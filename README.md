@@ -7,6 +7,7 @@
 DirectX 12 · Vulkan · USA · PAL · JP · KO · 8 languages
 
 <p>
+<a href="https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest"><img alt="Download" src="https://img.shields.io/badge/Download-2.1.0%20beta-E5A00D?style=for-the-badge&logo=windows&logoColor=white"></a>
 <a href="https://discord.gg/Hh29Dy8FqV"><img alt="Discord" src="https://img.shields.io/badge/Discord-community-5865F2?style=for-the-badge&logo=discord&logoColor=white"></a>
 <a href="https://www.youtube.com/@Rickubick"><img alt="YouTube" src="https://img.shields.io/badge/YouTube-%40Rickubick-FF0000?style=for-the-badge&logo=youtube&logoColor=white"></a>
 <a href="https://github.com/Rickubik/Rickubik-TwinSnakes-PC/issues/new/choose"><img alt="Report a bug" src="https://img.shields.io/badge/Bugs-report%20here-2EA043?style=for-the-badge&logo=github&logoColor=white"></a>
@@ -36,6 +37,14 @@ An independent fan project that brings **Metal Gear Solid: The Twin Snakes** to 
 > **BETA VERSION — it may have errors and bugs.** This is a test version: some scenes, menus, languages or PC setups can still break. If something goes wrong, please tell us (it takes 2 minutes, see below). Every report helps fix the game for everyone.
 
 > **The game is not included.** The game, disc images and proprietary game files are **not** distributed here. You need an original copy of the game and images (dumps) of your own discs.
+
+### Download and install
+
+1. Download **MGSTT-2.1.0-Instalador.zip** from the [latest release](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest) and extract it anywhere.
+2. Run **Instalar-MGSTT.exe**, pick your language and drop the two ISOs of your own discs onto the window.
+3. The installer downloads the mod data (about 4.9 GB for PAL, 5.5 GB for USA/JP/KO), checks every file and builds the game from your discs. Then open it with **MGSTT.exe**.
+
+Updates arrive through the launcher: it checks this page's releases and only installs files that were verified first.
 
 ### Found a bug? Report it in 4 easy steps
 
@@ -174,6 +183,14 @@ Projeto independente de fã que leva **Metal Gear Solid: The Twin Snakes** ao PC
 > **VERSÃO BETA — pode conter erros e bugs.** Esta é uma versão de teste: algumas cenas, menus, idiomas ou configurações de PC ainda podem dar problema. Se algo der errado, conte pra gente (leva 2 minutos, veja abaixo). Cada relato ajuda a deixar o jogo melhor pra todo mundo.
 
 > **O jogo não vem junto.** O jogo, os discos e os arquivos proprietários **não** são distribuídos aqui. Você precisa de uma cópia original do jogo e das imagens (dumps) dos seus próprios discos.
+
+### Baixar e instalar
+
+1. Baixe o **MGSTT-2.1.0-Instalador.zip** no [release mais recente](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest) e extraia em qualquer pasta.
+2. Abra o **Instalar-MGSTT.exe**, escolha o idioma e solte as duas ISOs dos seus discos na janela.
+3. O instalador baixa os dados do mod (cerca de 4,9 GB no PAL, 5,5 GB no USA/JP/KO), confere cada arquivo e monta o jogo a partir dos seus discos. Depois é só abrir pelo **MGSTT.exe**.
+
+As atualizações chegam pelo launcher: ele consulta os releases desta página e só instala arquivos conferidos antes.
 
 ### Achou um bug? Reporte em 4 passos fáceis
 
