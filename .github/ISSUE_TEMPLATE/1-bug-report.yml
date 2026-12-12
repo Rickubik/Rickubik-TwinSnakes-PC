@@ -1,0 +1,118 @@
+name: Bug report / Relatório de bug
+description: Something is wrong in the game, the installer or the launcher. / Algo errado no jogo, no instalador ou no launcher.
+title: "[Bug] "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping. One bug per report, please. Before sending, try again with a **preset** (Options → Graphics → Preset: ORIGINAL GAMECUBE, NEXT GEN or MIX): most picture and speed problems come from hand-made settings.
+        **Never upload** disc images, game files, BIOS, keys or anything you did not make yourself. Screenshots, videos and your own save files are fine.
+
+        Obrigado por ajudar. Um bug por relatório. Antes de enviar, teste de novo com um **preset** (Opções → Gráficos → Preset). **Nunca envie** imagens de disco, arquivos do jogo, chaves ou qualquer coisa que não seja sua.
+  - type: input
+    id: version
+    attributes:
+      label: Version / Versão
+      description: Shown in the launcher and at the bottom of the in-game menu. / Aparece no launcher e no rodapé do menu do jogo.
+      placeholder: "2.1 (C93U)"
+    validations:
+      required: true
+  - type: dropdown
+    id: edition
+    attributes:
+      label: Disc edition you installed from / Edição do disco usado na instalação
+      options:
+        - USA (GGSEA4)
+        - PAL / Europe (GGSPA4)
+        - Japan (GGSJA4)
+        - Korea (GGSJA4, Korean)
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where / Onde
+      options:
+        - Installer / Instalador
+        - Launcher
+        - Title, menus and save screen / Título, menus e tela de save
+        - Gameplay
+        - Cutscenes / Cenas
+        - Codec
+        - Graphics / Gráficos
+        - Audio / Áudio
+        - Controller / Controle
+        - Performance / Desempenho
+        - Crash or freeze / Fechou ou travou
+        - Translation / Tradução
+        - Other / Outro
+    validations:
+      required: true
+  - type: dropdown
+    id: language
+    attributes:
+      label: Game language / Idioma do jogo
+      options: [English, Français, Deutsch, Italiano, Español, Português (Brasil), 日本語, 한국어]
+    validations:
+      required: true
+  - type: dropdown
+    id: api
+    attributes:
+      label: Graphics API / API gráfica
+      options: [Direct3D 12, Vulkan]
+    validations:
+      required: true
+  - type: dropdown
+    id: preset
+    attributes:
+      label: Preset
+      options: [ORIGINAL GAMECUBE, NEXT GEN, MIX, CUSTOM (my own settings / minhas configurações)]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened / O que aconteceu
+      description: What you saw, and what you expected instead. / O que você viu e o que esperava ver.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / Como reproduzir
+      placeholder: |
+        1. Load save "Heliport" / Carregar o save "Heliponto"
+        2. Open the Codec / Abrir o Codec
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: How often / Com que frequência
+      options: [Every time / Sempre, Sometimes / Às vezes, Once / Uma vez]
+    validations:
+      required: true
+  - type: textarea
+    id: pc
+    attributes:
+      label: PC
+      description: CPU, GPU and driver version, RAM, Windows version, resolution and refresh rate. / Processador, placa e versão do driver, RAM, Windows, resolução e Hz.
+      placeholder: "Ryzen 7 5700X3D · RTX 4060 8 GB (driver 572.xx) · 32 GB · Windows 11 24H2 · 2560x1440 165 Hz"
+    validations:
+      required: true
+  - type: textarea
+    id: media
+    attributes:
+      label: Screenshots, video, error text / Prints, vídeo, texto do erro
+      description: Drag files here. For a crash, copy the text of the error window. / Arraste os arquivos aqui. Se fechou, copie o texto da janela de erro.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks / Conferências
+      options:
+        - label: I searched the open issues and this is not a duplicate. / Procurei nos relatórios abertos e não é repetido.
+          required: true
+        - label: I installed from my own discs and uploaded no game files. / Instalei com meus próprios discos e não enviei arquivos do jogo.
+          required: true

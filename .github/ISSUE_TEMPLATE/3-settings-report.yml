@@ -1,0 +1,61 @@
+name: Settings report / Relatório de configurações
+description: A combination of settings that worked better, worse or broke something. / Uma combinação de opções que ficou melhor, pior ou quebrou algo.
+title: "[Settings] "
+labels: ["settings-report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        We recommend the presets for normal play. Reports from players who try their own settings help us tune the presets for everyone. Change one thing at a time and say what changed.
+        Recomendamos os presets para jogar. Relatórios de quem testa outras opções ajudam a ajustar os presets para todos. Mude uma coisa por vez e conte o que mudou.
+  - type: input
+    id: version
+    attributes:
+      label: Version / Versão
+      placeholder: "2.1 (C93U)"
+    validations:
+      required: true
+  - type: input
+    id: pc
+    attributes:
+      label: CPU + GPU + RAM
+      placeholder: "Ryzen 7 5800X3D + RTX 4070 Ti SUPER 16 GB + 64 GB"
+    validations:
+      required: true
+  - type: dropdown
+    id: base
+    attributes:
+      label: Started from preset / Partiu do preset
+      options: [ORIGINAL GAMECUBE, NEXT GEN, MIX]
+    validations:
+      required: true
+  - type: textarea
+    id: changed
+    attributes:
+      label: What you changed / O que mudou
+      placeholder: |
+        Resolution / Resolução: 4K -> 1440p
+        MSAA: 8x -> 4x
+        Anisotropic / Anisotrópico: 16x
+        HD textures / Texturas HD: off
+        API: Vulkan
+    validations:
+      required: true
+  - type: dropdown
+    id: effect
+    attributes:
+      label: Result / Resultado
+      options:
+        - Better than the preset / Melhor que o preset
+        - Same / Igual
+        - Worse / Pior
+        - Broke something / Quebrou algo
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details / Detalhes
+      description: Frame rate before and after, where you tested, screenshots. / FPS antes e depois, onde testou, prints.
+    validations:
+      required: true

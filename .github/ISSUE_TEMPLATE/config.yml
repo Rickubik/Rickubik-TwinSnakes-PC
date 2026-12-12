@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: How to report / Como reportar
+    url: https://github.com/Rickubik/Rickubik-TwinSnakes-PC/blob/main/docs/REPORTING.md
+    about: Read this first. Which form to use, what to attach and what never to upload. / Leia antes. Qual formulário usar, o que anexar e o que nunca enviar.
+  - name: Discord community / Comunidade no Discord
+    url: https://discord.gg/Hh29Dy8FqV
+    about: Questions and setup help. / Dúvidas e ajuda com a instalação.

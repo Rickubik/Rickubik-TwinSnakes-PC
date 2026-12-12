@@ -1,0 +1,335 @@
+// MGSTT 2.1 - the game's data packs: downloaded (required) while installing, checked, unpacked and patched.
+// dados.json (pacotes/montar_pacotes.py): packs of parts ("<name>.<NNN>.rkz", zstd of an "RKPK1" stream: per file a JSON
+// line {"p": path, "n": bytes} and its bytes), each part and file with its SHA-256; patches (xdelta3) that turn a file of
+// the player's own disc into a mod's file. Where they come from: a "pacotes" folder next to the installer (offline), or
+// the URL in payload\dados-url.txt (downloads resume where they stopped). Tools next to the installer: tools\zstd.exe,
+// tools\libzstd.dll, tools\xzdec.exe + tools\liblzma-5.dll, tools\xdelta.exe (their licenses in LICENCAS).
+// (C94M) a pack says its codec ("xz" or "zstd", none = zstd); "joins" rebuild a file from one already placed (its
+// first prefix_bytes) plus a tail shipped in a pack: the CG60 demo.dat = the PT-BR demo.dat + the 60-pose scenes.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+
+class PackPart { public string file { get; set; } public long bytes { get; set; } public string sha256 { get; set; } }
+class PackFile { public string path { get; set; } public long bytes { get; set; } public string sha256 { get; set; } }
+class Pack { public string name { get; set; } public string region { get; set; } public string codec { get; set; } public List<PackPart> parts { get; set; } public List<PackFile> files { get; set; } public long unpacked { get; set; } }
+class PatchFrom { public string region { get; set; } public int disc { get; set; } public string @base { get; set; } public string base_sha256 { get; set; } public string patch { get; set; } public long bytes { get; set; } }
+class PatchEntry { public string path { get; set; } public long bytes { get; set; } public string sha256 { get; set; } public List<PatchFrom> from { get; set; } }
+class JoinEntry { public string path { get; set; } public long bytes { get; set; } public string sha256 { get; set; } public string prefix { get; set; } public long prefix_bytes { get; set; } public string tail { get; set; } }
+class DataManifest { public string version { get; set; } public List<Pack> packs { get; set; } public List<PatchEntry> patches { get; set; } public List<JoinEntry> joins { get; set; } }
+
+static class DataPacks
+{
+    static string LocalDir => Path.Combine(Core.Root, "pacotes");
+    static string UrlFile => Path.Combine(Core.Root, "payload", "dados-url.txt");
+
+    // where the packs come from, or null when this installer carries the data itself (older bundles)
+    public static string Source()
+    {
+        if (File.Exists(Path.Combine(LocalDir, "dados.json"))) return LocalDir;
+        if (File.Exists(UrlFile)) { string u = File.ReadAllText(UrlFile).Trim(); if (u.Length > 0) return u.TrimEnd('/'); }
+        return null;
+    }
+    static bool IsUrl(string s) => s.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || s.StartsWith("http://", StringComparison.OrdinalIgnoreCase);
+
+    public static DataManifest Load(string src)
+    {
+        string text;
+        if (IsUrl(src)) { using var w = new WebClient(); w.Headers.Add("User-Agent", "MGSTT-Installer"); w.Encoding = Encoding.UTF8; text = w.DownloadString(src + "/dados.json"); }
+        else text = File.ReadAllText(Path.Combine(src, "dados.json"));
+        var m = Core.Json.Deserialize<DataManifest>(text);
+        if (m?.packs == null || m.patches == null) throw new IOException("Manifesto de dados inválido");
+        return m;
+    }
+
+    public static IEnumerable<Pack> For(DataManifest m, string region) => m.packs.Where(p => string.IsNullOrEmpty(p.region) || p.region == region);
+    public static long DownloadBytes(DataManifest m, string region) => For(m, region).Sum(p => p.parts.Sum(x => x.bytes));
+    public static long UnpackedBytes(DataManifest m, string region) => For(m, region).Sum(p => p.unpacked) + m.patches.Where(e => e.from.Any(f => f.region == region)).Sum(e => e.bytes) + (m.joins ?? new List<JoinEntry>()).Sum(j => j.prefix_bytes);
+
+    static string Hex(byte[] h) => BitConverter.ToString(h).Replace("-", "").ToLowerInvariant();
+    static string ShaFile(string p) { using var s = SHA256.Create(); using var f = File.OpenRead(p); return Hex(s.ComputeHash(f)); }
+
+    // a part on disk, checked: the local copy as it is, or downloaded (resuming a partial file) into dl
+    static string Fetch(string src, PackPart part, string dl, Progress pr, CancellationToken ct)
+    {
+        if (!IsUrl(src))
+        {
+            string p = Path.Combine(src, part.file);
+            if (new FileInfo(p).Length != part.bytes || ShaFile(p) != part.sha256) throw new IOException("Pacote local corrompido: " + part.file);
+            Interlocked.Add(ref pr.Done, part.bytes);
+            return p;
+        }
+        Directory.CreateDirectory(dl);
+        string dst = Path.Combine(dl, part.file), tmp = dst + ".baixando";
+        if (File.Exists(dst) && new FileInfo(dst).Length == part.bytes && ShaFile(dst) == part.sha256) { Interlocked.Add(ref pr.Done, part.bytes); return dst; }
+        for (int attempt = 0; ; attempt++)
+        {
+            ct.ThrowIfCancellationRequested();
+            long have = File.Exists(tmp) ? new FileInfo(tmp).Length : 0;
+            if (have > part.bytes) { File.Delete(tmp); have = 0; }
+            try
+            {
+                if (have < part.bytes)
+                {
+                    ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                    var rq = (HttpWebRequest)WebRequest.Create(src + "/" + part.file);
+                    rq.UserAgent = "MGSTT-Installer";
+                    rq.Timeout = 20000; rq.ReadWriteTimeout = 30000;
+                    if (have > 0) rq.AddRange(have);
+                    using var rs = (HttpWebResponse)rq.GetResponse();
+                    if (have > 0 && rs.StatusCode != HttpStatusCode.PartialContent) have = 0;  // (no resume: from the start)
+                    using var body = rs.GetResponseStream();
+                    using var o = new FileStream(tmp, have > 0 ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20);
+                    Interlocked.Add(ref pr.Done, have);
+                    var buf = new byte[1 << 20];
+                    int n;
+                    while ((n = body.Read(buf, 0, buf.Length)) > 0)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        o.Write(buf, 0, n);
+                        Interlocked.Add(ref pr.Done, n);
+                    }
+                }
+                if (new FileInfo(tmp).Length != part.bytes || ShaFile(tmp) != part.sha256)
+                {
+                    File.Delete(tmp);
+                    throw new IOException("Download corrompido: " + part.file);
+                }
+                File.Move(tmp, dst);
+                return dst;
+            }
+            catch (Exception e) when (!(e is OperationCanceledException) && attempt < 6)
+            {
+                Interlocked.Add(ref pr.Done, -(File.Exists(tmp) ? new FileInfo(tmp).Length : 0));
+                Thread.Sleep(2000 * (attempt + 1));  // (the network dropped: try again from where it stopped)
+            }
+        }
+    }
+
+    static Process Tool(string exe, string args)
+    {
+        string path = Path.Combine(Core.Root, "tools", exe);
+        if (!File.Exists(path)) throw new IOException("Ferramenta ausente no instalador: tools\\" + exe);
+        var psi = new ProcessStartInfo(path, args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        return Process.Start(psi);
+    }
+
+    static byte[] ReadExact(Stream s, int n)
+    {
+        var b = new byte[n];
+        for (int o = 0; o < n;) { int k = s.Read(b, o, n - o); if (k <= 0) throw new IOException("Pacote cortado"); o += k; }
+        return b;
+    }
+    static string ReadLine(Stream s)
+    {
+        var sb = new List<byte>();
+        for (; ; ) { int c = s.ReadByte(); if (c < 0) return sb.Count == 0 ? null : Encoding.UTF8.GetString(sb.ToArray()); if (c == '\n') return Encoding.UTF8.GetString(sb.ToArray()); sb.Add((byte)c); }
+    }
+
+    // (11/12 C94M lab) dados.json keeps paths relative to Data ("mods/...", "textures/...", "Config/..."), but the install
+    // and its store map work on install paths ("Data\mods\..." -> "rt\s0\..."): without the prefix every file landed at
+    // the install's root (mods\, textures\, Config\...) and --verify-layout missed Data\Config\gamecontrollerdb.saved.txt
+    // MGSTT_PACOTES_SEM_DATA=1: the old placement (counter-proof)
+    static readonly bool OldPlacement = Environment.GetEnvironmentVariable("MGSTT_PACOTES_SEM_DATA") == "1";
+    static string DataPath(string rel) => (OldPlacement ? "" : "Data\\") + rel.Replace('/', '\\');
+
+    // the parts in order through zstd: each file to its place (Data paths into the install's store), checked
+    static void Unpack(Pack pack, List<string> parts, string stage, string patchDir, Progress pr, CancellationToken ct)
+    {
+        var want = pack.files.ToDictionary(f => f.path, f => f, StringComparer.Ordinal);
+        using var z = pack.codec == "xz" ? Tool("xzdec.exe", "-q") : Tool("zstd.exe", "-d -q -c --long=31");
+        var feeder = new Thread(() =>
+        {
+            try
+            {
+                var buf = new byte[1 << 20];
+                foreach (string p in parts)
+                    using (var f = File.OpenRead(p)) { int n; while ((n = f.Read(buf, 0, buf.Length)) > 0) z.StandardInput.BaseStream.Write(buf, 0, n); }
+            }
+            catch { }
+            finally { try { z.StandardInput.Close(); } catch { } }
+        }) { IsBackground = true };
+        feeder.Start();
+        var outp = new BufferedStream(z.StandardOutput.BaseStream, 1 << 20);
+        if (ReadLine(outp) != "RKPK1") throw new IOException("Pacote inválido: " + pack.name);
+        int seen = 0;
+        var copy = new byte[1 << 20];
+        for (string line; (line = ReadLine(outp)) != null;)
+        {
+            ct.ThrowIfCancellationRequested();
+            var h = Core.Json.Deserialize<Dictionary<string, object>>(line);
+            string rel = (string)h["p"];
+            long n = Convert.ToInt64(h["n"]);
+            bool isPatch = rel.StartsWith("patch/", StringComparison.Ordinal);
+            string dst = isPatch ? Core.Safe(patchDir, rel.Substring(6).Replace('/', '\\')) : Core.Safe(stage, Core.StorePath(DataPath(rel)));
+            Directory.CreateDirectory(Path.GetDirectoryName(dst));
+            using (var sha = SHA256.Create())
+            using (var o = new FileStream(dst, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20))
+            {
+                for (long left = n; left > 0;)
+                {
+                    int k = outp.Read(copy, 0, (int)Math.Min(copy.Length, left));
+                    if (k <= 0) throw new IOException("Pacote cortado: " + pack.name);
+                    sha.TransformBlock(copy, 0, k, null, 0);
+                    o.Write(copy, 0, k);
+                    left -= k;
+                    Interlocked.Add(ref pr.Done, k);
+                }
+                sha.TransformFinalBlock(copy, 0, 0);
+                if (!isPatch)
+                {
+                    if (!want.TryGetValue(rel, out var f) || f.sha256 != Hex(sha.Hash)) throw new IOException("Arquivo corrompido no pacote " + pack.name + ": " + rel);
+                    seen++;
+                }
+            }
+        }
+        z.WaitForExit();
+        if (z.ExitCode != 0) throw new IOException("Falha ao descompactar " + pack.name + ": " + z.StandardError.ReadToEnd().Trim());
+        if (seen != want.Count) throw new IOException("Pacote incompleto: " + pack.name);
+    }
+
+    // a file of a GameCube disc image, by its path in the disc's file table
+    static void ExtractFromDisc(string iso, string rel, string dst)
+    {
+        using var f = new FileStream(iso, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20);
+        uint U32(long at) { f.Position = at; var b = ReadExact(f, 4); return (uint)(b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]); }
+        long fo = U32(0x424), fsz = U32(0x428);
+        f.Position = fo;
+        var fst = ReadExact(f, (int)fsz);
+        uint R(int at) => (uint)(fst[at] << 24 | fst[at + 1] << 16 | fst[at + 2] << 8 | fst[at + 3]);
+        int count = (int)R(8), names = count * 12;
+        string Name(int i) { int o = names + (int)(R(i * 12) & 0xFFFFFF), e = Array.IndexOf(fst, (byte)0, o); return Encoding.ASCII.GetString(fst, o, e - o); }
+        string target = rel.ToLowerInvariant();
+        long off = -1, size = 0;
+        void Walk(int start, int end, string prefix)
+        {
+            for (int i = start; i < end && off < 0;)
+            {
+                string nm = prefix + Name(i);
+                if (fst[i * 12] != 0) { int next = (int)R(i * 12 + 8); Walk(i + 1, next, nm + "/"); i = next; }
+                else { if (nm.ToLowerInvariant() == target) { off = R(i * 12 + 4); size = R(i * 12 + 8); } i++; }
+            }
+        }
+        Walk(1, count, "");
+        if (off < 0) throw new IOException("Arquivo do disco não encontrado: " + rel);
+        f.Position = off;
+        using var o = new FileStream(dst, FileMode.Create, FileAccess.Write);
+        var buf = new byte[1 << 20];
+        for (long left = size; left > 0;) { int k = f.Read(buf, 0, (int)Math.Min(buf.Length, left)); if (k <= 0) throw new IOException("Disco cortado"); o.Write(buf, 0, k); left -= k; }
+    }
+
+    // the mods made from the player's own disc files
+    static List<FileEntry> ApplyPatches(DataManifest m, string region, string stage, string patchDir, Progress pr, CancellationToken ct)
+    {
+        var made = new List<FileEntry>();
+        string work = Path.Combine(patchDir, "_base");
+        Directory.CreateDirectory(work);
+        var bases = new Dictionary<string, string>();
+        foreach (var e in m.patches)
+        {
+            var f = e.from.FirstOrDefault(x => x.region == region);
+            if (f == null) continue;
+            ct.ThrowIfCancellationRequested();
+            string key = f.disc + ":" + f.@base;
+            if (!bases.TryGetValue(key, out string basePath))
+            {
+                basePath = Path.Combine(work, "b" + bases.Count);
+                ExtractFromDisc(Core.Safe(stage, "Discs\\Disc " + f.disc + ".iso"), f.@base, basePath);
+                if (ShaFile(basePath) != f.base_sha256) throw new IOException("O arquivo " + f.@base + " do seu disco não é o esperado");
+                bases[key] = basePath;
+            }
+            string dst = Core.Safe(stage, Core.StorePath(DataPath(e.path)));
+            Directory.CreateDirectory(Path.GetDirectoryName(dst));
+            string patch = Core.Safe(patchDir, f.patch.Substring(6).Replace('/', '\\'));
+            using (var x = Tool("xdelta.exe", $"-d -f -s \"{basePath}\" \"{patch}\" \"{dst}\""))
+            {
+                x.StandardInput.Close();
+                string err = x.StandardError.ReadToEnd();
+                x.WaitForExit();
+                if (x.ExitCode != 0) throw new IOException("Falha ao montar " + e.path + ": " + err.Trim());
+            }
+            if (new FileInfo(dst).Length != e.bytes || ShaFile(dst) != e.sha256) throw new IOException("Montagem conferida falhou: " + e.path);
+            Interlocked.Add(ref pr.Done, e.bytes);
+            made.Add(new FileEntry { path = DataPath(e.path), sha256 = e.sha256, region = region, bytes = e.bytes });
+        }
+        return made;
+    }
+
+    // (C94M) files rebuilt from one already placed (its start) + a tail from a pack, checked; the tail goes away
+    static void ApplyJoins(DataManifest m, string stage, List<FileEntry> placed, Progress pr, CancellationToken ct)
+    {
+        foreach (var j in m.joins ?? new List<JoinEntry>())
+        {
+            ct.ThrowIfCancellationRequested();
+            string tail = Core.Safe(stage, Core.StorePath(DataPath(j.tail)));
+            if (!File.Exists(tail)) continue;  // (not in this edition's packs)
+            string pre = Core.Safe(stage, Core.StorePath(DataPath(j.prefix)));
+            string dst = Core.Safe(stage, Core.StorePath(DataPath(j.path)));
+            if (!File.Exists(pre) || new FileInfo(pre).Length < j.prefix_bytes) throw new IOException("Falta o arquivo base para montar " + j.path);
+            Directory.CreateDirectory(Path.GetDirectoryName(dst));
+            using (var sha = SHA256.Create())
+            using (var o = new FileStream(dst, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20))
+            {
+                var buf = new byte[1 << 20];
+                void Copy(string src, long count)
+                {
+                    using var i = new FileStream(src, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20);
+                    for (long left = count; left > 0;)
+                    {
+                        int k = i.Read(buf, 0, (int)Math.Min(buf.Length, left));
+                        if (k <= 0) throw new IOException("Arquivo cortado ao montar " + j.path);
+                        sha.TransformBlock(buf, 0, k, null, 0);
+                        o.Write(buf, 0, k);
+                        left -= k;
+                        Interlocked.Add(ref pr.Done, k);
+                    }
+                }
+                Copy(pre, j.prefix_bytes);
+                Copy(tail, new FileInfo(tail).Length);
+                sha.TransformFinalBlock(buf, 0, 0);
+                if (o.Length != j.bytes || Hex(sha.Hash) != j.sha256) throw new IOException("Montagem conferida falhou: " + j.path);
+            }
+            File.Delete(tail);
+            string tailRel = DataPath(j.tail);
+            placed.RemoveAll(f => string.Equals(f.path, tailRel, StringComparison.OrdinalIgnoreCase));
+            placed.Add(new FileEntry { path = DataPath(j.path), sha256 = j.sha256, region = "", bytes = j.bytes });
+        }
+    }
+
+    // everything for one edition into the stage folder (its discs already there); the files it placed, for the record
+    public static List<FileEntry> Install(string src, DataManifest m, string region, string stage, Progress pr, CancellationToken ct)
+    {
+        // (downloads outside the stage folder: a cancelled or failed install keeps them, the next one resumes)
+        int cut = stage.LastIndexOf(".stage-", StringComparison.Ordinal);
+        string dl = (cut > 0 ? stage.Substring(0, cut) : stage) + ".baixando", patchDir = Path.Combine(stage, "_patches");
+        var placed = new List<FileEntry>();
+        try
+        {
+            foreach (var pack in For(m, region).OrderBy(p => p.name.StartsWith("patch-") ? 1 : 0))
+            {
+                pr.Phase = (IsUrl(src) ? "Baixando " : "Lendo ") + "o pacote " + pack.name;
+                var parts = pack.parts.Select(p => Fetch(src, p, dl, pr, ct)).ToList();
+                pr.Phase = "Descompactando " + pack.name;
+                Unpack(pack, parts, stage, patchDir, pr, ct);
+                foreach (var f in pack.files) placed.Add(new FileEntry { path = DataPath(f.path), sha256 = f.sha256, region = pack.region ?? "", bytes = f.bytes });
+                if (IsUrl(src)) foreach (string p in parts) File.Delete(p);
+            }
+            pr.Phase = "Montando os mods a partir dos seus discos";
+            placed.AddRange(ApplyPatches(m, region, stage, patchDir, pr, ct));
+            pr.Phase = "Montando as cenas a 60 quadros";
+            ApplyJoins(m, stage, placed, pr, ct);
+        }
+        finally
+        {
+            try { if (Directory.Exists(patchDir)) Directory.Delete(patchDir, true); } catch { }
+        }
+        try { if (Directory.Exists(dl)) Directory.Delete(dl, true); } catch { }
+        return placed;
+    }
+}

@@ -1,0 +1,356 @@
+============================================================================
+MGSTT PC | SOFTWARE LICENSES, LOCALIZATION & THIRD-PARTY NOTICES
+Release documentation | 2026
+
+This consolidated document records the applicable software licenses and
+technical acknowledgments for the MGSTT PC port. Each notice applies to
+its respective component; no endorsement or affiliation is implied.
+
+The original game and its assets remain the property of their respective
+rights holders. A public port distribution must not include unauthorized
+game images or other proprietary content. HD textures and community mods
+remain subject to their authors' applicable terms.
+
+CONTENTS
+01  Project software and Brazilian Portuguese localization
+02  Korean localization - independent community patch
+03  Dawn and Tint
+04  SDL 3
+05  SQLite
+06  DirectX Shader Compiler
+07  Aurora
+08  Snowflow Demo
+09  Forge GPU
+10  Project visual and gameplay modifications
+11  Community texture packs and character appearance
+12  Third-person camera and controls
+13  Community audio and voice modifications
+14  Third-party mod distribution
+============================================================================
+
+01 | PROJECT SOFTWARE AND BRAZILIAN PORTUGUESE (PT-BR)
+----------------------------------------------------------------------------
+MIT License
+
+Copyright (c) 2026 Rickubik
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Brazilian Portuguese localization (PT-BR): Rickubik.
+Translation, adaptation and localization credit: Rickubik (2026).
+
+
+02 | KOREAN LOCALIZATION (KO-KR)
+----------------------------------------------------------------------------
+Korean-language translation: credit belongs to the creators of the
+independent Korean fan-translation patch, not to the MGSTT PC project.
+The precise patch revision and author used by this build have not been
+verified against the original patch package.
+
+Publicly documented independent Korean translation releases:
+- Hanmaru (Korean localization workshop):
+  https://hanmarus.tistory.com/162
+- Vicious (2022 Korean patch; archive reference):
+  https://krmod.anis.co.kr/hanpatch/10324
+
+These are provenance references, not a claim that both patches were used.
+The original patch's author credits and distribution terms must be honored.
+No permission to redistribute the patch is granted by this document.
+
+
+03 | GRAPHICS BACKEND - DAWN AND TINT
+----------------------------------------------------------------------------
+Dawn (WebGPU implementation, including Tint)
+BSD 3-Clause License
+
+Copyright 2017-2025 The Dawn & Tint Authors
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Dawn's builds include further open-source components (among them abseil-cpp,
+SPIRV-Tools, SPIRV-Headers and the Vulkan headers, Apache License 2.0); their
+notices are in Dawn's source tree: https://dawn.googlesource.com/dawn
+
+
+04 | PLATFORM SERVICES - SDL 3
+----------------------------------------------------------------------------
+Simple DirectMedia Layer (SDL 3)
+Copyright (C) 1997-2025 Sam Lantinga <slouken@libsdl.org>
+
+This software is provided 'as-is', without any express or implied
+warranty.  In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.
+
+
+05 | DATA STORAGE - SQLITE
+----------------------------------------------------------------------------
+SQLite
+The author disclaims copyright to this source code. In place of a legal notice, here is a
+blessing: May you do good and not evil. May you find forgiveness for yourself and forgive
+others. May you share freely, never taking more than you give.
+(SQLite is in the public domain: https://www.sqlite.org/copyright.html)
+
+
+06 | SHADER COMPILATION - DIRECTX SHADER COMPILER
+----------------------------------------------------------------------------
+DirectX Shader Compiler (dxcompiler.dll, dxil.dll; Windows builds, used by Dawn's Direct3D 12 backend)
+https://github.com/microsoft/DirectXShaderCompiler
+
+dxcompiler.dll: University of Illinois/NCSA Open Source License
+
+Copyright (c) 2003-2015 University of Illinois at Urbana-Champaign.
+Copyright (c) Microsoft Corporation.
+All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal with
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+    * Redistributions of source code must retain the above copyright notice,
+      this list of conditions and the following disclaimers.
+
+    * Redistributions in binary form must reproduce the above copyright notice,
+      this list of conditions and the following disclaimers in the
+      documentation and/or other materials provided with the distribution.
+
+    * Neither the names of the LLVM Team, University of Illinois at
+      Urbana-Champaign, nor the names of its contributors may be used to
+      endorse or promote products derived from this Software without specific
+      prior written permission.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+CONTRIBUTORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS WITH THE
+SOFTWARE.
+
+dxil.dll: Copyright (c) Microsoft Corporation; redistributed under the terms of
+Microsoft's DirectX Shader Compiler release (LICENSE-MS.txt in its packages).
+
+
+07 | GRAPHICS COMPATIBILITY - AURORA
+----------------------------------------------------------------------------
+The MIT License
+
+Copyright (c) 2022 Luke Street
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+08 | TECHNICAL ACKNOWLEDGMENT - SNOWFLOW DEMO
+----------------------------------------------------------------------------
+The heliport's falling snow (src/runtime/gfx/gx_bridge.cpp, "the heliport's falling snow") keeps the flake
+model of our earlier port's V158 snow, a C adaptation of ideas from Noniv/snowflow_demo
+(https://github.com/Noniv/snowflow_demo, commit 545039733b74eec742862f161990142c7ca7c7ec), altered.
+No Babylon.js, WGSL or other source of that project is included.
+
+MIT License
+
+Copyright (c) 2026 Maksymilian Dendura
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+
+09 | TECHNICAL ACKNOWLEDGMENT - FORGE GPU
+----------------------------------------------------------------------------
+The heliport's night base (Aurora patch 0061, AuroraSetNightBase) follows our earlier port's V156/V157 night
+ambient, whose ambient-term factor concept was adapted from Rosy Game Studio's forge-gpu (lesson 10,
+lighting.frag.hlsl, commit 31f44fce9b69cb124b38c1bc90177ef17f1342c8), altered for the GX TEV. No forge-gpu
+source is included.
+
+Copyright (c) 2025 Rosy Game Studio
+
+This software is provided 'as-is', without any express or implied warranty.
+In no event will the authors be held liable for any damages arising from the
+use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it freely,
+subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not claim
+   that you wrote the original software. If you use this software in a product,
+   an acknowledgment in the product documentation would be appreciated but is
+   not required.
+
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+
+3. This notice may not be removed or altered from any source distribution.
+
+10 | PROJECT VISUAL & GAMEPLAY MODIFICATIONS
+----------------------------------------------------------------------------
+Rickubik (2026) - original MGSTT PC texture upscaling and restoration
+work, project-authored supplementary HD texture packs, texture processing
+and integration, PSX-style menu modification, and Start In-Game mod.
+
+These credits concern the new work contributed by Rickubik, not ownership
+of the underlying game assets or of third-party texture and sound work.
+The original Metal Gear Solid assets remain the property of their
+respective rights holders.
+
+11 | COMMUNITY TEXTURE PACKS AND CHARACTER APPEARANCE
+----------------------------------------------------------------------------
+NayefK93 - Metal Gear Solid: The Twin Snakes 4Upscale (HD texture pack).
+Original public release/reference:
+https://forums.dolphin-emu.org/Thread-metal-gear-solid-the-twin-snakes-4upscale-v0-3
+Author's v0.5 showcase: https://www.youtube.com/watch?v=Ws53tD_f4P8
+
+Solid-Snake-Plissken - Metal Gear Solid: The Twin Snakes HD Texture Pack.
+Public texture project documented in the development research:
+https://github.com/Solid-Snake-Plissken/mgstts-gchd-1
+
+Dan_Tsukasa - HD Rextexture Project (community texture work).
+Public reference: https://www.moddb.com/addons/metal-gear-solid-twin-snakes-hd-rextexture-project
+
+The precise file-level origin of each texture in the combined HD pack
+has not been fully reconciled against these original releases. The
+above independent projects are credited as community references, not
+as a claim that every listed pack is included.
+
+HanoiRocks - Solid Pliskin (Iroquois Pliskin's face texture).
+Original mod: https://www.moddb.com/games/metal-gear-solid-the-twin-snakes/addons/solid-pliskin-iroquois-pliskins-face-texture
+Adapted for MGSTT PC's optional character-texture pipeline.
+
+1998 Homage - original community Snake outfit modification.
+The local project's records identify the original mod as 1998 Homage.
+MGSTT PC's 1998 outfit-only variant is adapted from that modification.
+Original publication (user-provided):
+https://forums.dolphin-emu.org/Thread-metal-gear-solid-the-twin-snakes-1998-homage
+The original creator's name remains unverified;
+credit is reserved for the original creator. No exclusive authorship
+of the underlying mod is claimed by the MGSTT PC project.
+
+12 | THIRD-PERSON CAMERA & CONTROLS
+----------------------------------------------------------------------------
+DigitalCatharsis - Modern Third-Person Camera & Controls.
+Original GameBanana release: https://gamebanana.com/mods/716069
+Creator: https://gamebanana.com/members/3914074
+PC integration and regional compatibility work are credited separately
+from the original community camera and control modification.
+
+13 | COMMUNITY AUDIO AND VOICE MODIFICATIONS
+----------------------------------------------------------------------------
+AfroJack X - Metal Gear Solid: The Twin Snakes Classic OST Mod.
+Original soundtrack restoration and rearrangement for the remake.
+Original showcase: https://www.youtube.com/watch?v=W5DZPLZx6s4
+Release thread: https://forums.dolphin-emu.org/Thread-metal-gear-solid-the-twin-snakes-classic-ost-mod-v1-3
+
+jefazo2k5 - MGS-TTS PSX Audio Spanish.
+Restoration/adaptation of the original Spanish (Castilian) voice track.
+Original project: https://github.com/jefazo2k5/MGS-TTS-PSX-audio-spanish-
+The original Spanish voice actors, audio recordings, compositions and
+game sound assets retain their respective original rights and credits.
+
+Other project-authored audio edits and integration work are credited
+to Rickubik only to the extent of those original contributions.
+The public patch versions and all additional audio contributors should
+be reconciled with the exact shipped assets before public distribution.
+
+14 | THIRD-PARTY MOD DISTRIBUTION
+----------------------------------------------------------------------------
+Community credits do not establish permission to redistribute any mod,
+texture, recording or game asset. The original authors' terms and
+applicable rights must be checked against the files actually shipped.
+Existing software license notices above remain in force.
+
+============================================================================
+END OF SOFTWARE LICENSES AND NOTICES
+============================================================================
+----------------------------------------------------------------------
+Installer tools (used unmodified to unpack and assemble the game data)
+----------------------------------------------------------------------
+Zstandard (zstd.exe, libzstd.dll) 1.5.7 - Copyright (c) Meta Platforms, Inc. and affiliates. BSD 3-Clause License.
+https://github.com/facebook/zstd
+Xdelta (xdelta.exe) 3.1.0 - Copyright (C) Joshua MacDonald. Apache License 2.0.
+https://github.com/jmacd/xdelta
+XZ Utils (xzdec.exe, liblzma-5.dll) 5.8.4 - Lasse Collin and contributors. 0BSD License.
+https://tukaani.org/xz/

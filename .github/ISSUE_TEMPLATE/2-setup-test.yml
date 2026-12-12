@@ -1,0 +1,105 @@
+name: Setup test / Teste de configuração de PC
+description: How the game runs on your PC. Every setup helps, working or not. / Como o jogo roda no seu PC. Toda máquina ajuda, rodando bem ou não.
+title: "[Setup] <CPU> + <GPU>"
+labels: ["setup-test"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Play at least 10 minutes with one **preset**, without changing other settings, and fill in what you saw. Ideal route: title screen → load a save → Heliport → Tank Hangar.
+        Jogue pelo menos 10 minutos com um **preset**, sem mudar outras opções, e preencha o que viu. Caminho ideal: título → carregar save → Heliponto → Hangar de Tanques.
+  - type: input
+    id: version
+    attributes:
+      label: Version / Versão
+      placeholder: "2.1 (C93U)"
+    validations:
+      required: true
+  - type: input
+    id: cpu
+    attributes:
+      label: CPU / Processador
+      placeholder: "AMD Ryzen 5 5600"
+    validations:
+      required: true
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU, VRAM and driver / Placa, VRAM e driver
+      placeholder: "Radeon RX 580 4 GB, Adrenalin 24.x"
+    validations:
+      required: true
+  - type: input
+    id: ram
+    attributes:
+      label: RAM
+      placeholder: "16 GB DDR4-3200"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Windows
+      placeholder: "Windows 11 24H2"
+    validations:
+      required: true
+  - type: input
+    id: storage
+    attributes:
+      label: Install drive / Disco da instalação
+      placeholder: "NVMe SSD / SATA SSD / HDD"
+  - type: input
+    id: display
+    attributes:
+      label: Display / Monitor
+      placeholder: "1920x1080 60 Hz, fullscreen"
+    validations:
+      required: true
+  - type: dropdown
+    id: preset
+    attributes:
+      label: Preset
+      options: [ORIGINAL GAMECUBE, NEXT GEN, MIX]
+    validations:
+      required: true
+  - type: dropdown
+    id: api
+    attributes:
+      label: Graphics API / API gráfica
+      options: [Direct3D 12, Vulkan, Both (tell the difference below) / As duas (conte a diferença abaixo)]
+    validations:
+      required: true
+  - type: dropdown
+    id: edition
+    attributes:
+      label: Disc edition / Edição do disco
+      options: [USA, PAL, Japan, Korea]
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Overall / Resultado geral
+      options:
+        - Perfect, steady frame rate / Perfeito, sem quedas
+        - Good, small drops / Bom, quedas pequenas
+        - Playable, noticeable drops / Jogável, quedas visíveis
+        - Not playable / Não jogável
+        - Does not start / Não abre
+    validations:
+      required: true
+  - type: textarea
+    id: fps
+    attributes:
+      label: Frame rate per place / FPS por lugar
+      description: The in-game counter (Options → FPS) is enough. / O contador do jogo (Opções → FPS) basta.
+      placeholder: |
+        Title / Título: 60
+        Heliport / Heliponto: 55-60
+        Cutscenes / Cenas: 60
+        Codec: 60
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else / Observações
+      description: Stutters, loading times, temperatures, a background app, screenshots. / Engasgos, tempo de carregamento, temperatura, programa aberto junto, prints.
