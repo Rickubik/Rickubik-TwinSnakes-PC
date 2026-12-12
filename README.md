@@ -15,6 +15,7 @@ DirectX 12 · Vulkan · USA · PAL · JP · KO · 8 languages
 
 <p>
 <img alt="Platform" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-0078D6?style=flat-square&logo=windows&logoColor=white">
+<img alt="Coming soon" src="https://img.shields.io/badge/coming%20soon-Android%20%7C%20Linux%20%7C%20macOS-8A2BE2?style=flat-square">
 <img alt="Renderers" src="https://img.shields.io/badge/renderer-DirectX%2012%20%7C%20Vulkan-555?style=flat-square">
 <img alt="Editions" src="https://img.shields.io/badge/editions-USA%20%7C%20PAL%20%7C%20JP%20%7C%20KO-555?style=flat-square">
 <img alt="Languages" src="https://img.shields.io/badge/languages-8-555?style=flat-square">
@@ -162,6 +163,7 @@ Found a bug, or want to tell us how the game runs on your PC? Use the [issue for
 
 ### Roadmap
 
+- **Coming soon: Android, Linux and macOS versions.** The PC port comes first; the other platforms follow it.
 - Leave beta after the bug reports of the public test are fixed.
 - Wider GPU coverage in the tested setups table: send yours with the **Setup test** form.
 
@@ -308,6 +310,7 @@ Achou um bug ou quer contar como o jogo roda no seu PC? Use os [formulários](..
 
 ### Próximos passos
 
+- **Em breve: versões para Android, Linux e macOS.** O port de PC vem primeiro; as outras plataformas vêm depois dele.
 - Sair do beta depois de corrigir os bugs relatados no teste público.
 - Mais placas na tabela de configurações testadas: envie a sua pelo formulário **Teste de configuração de PC**.
 
