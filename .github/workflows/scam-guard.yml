@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check the text
-        uses: actions/github-script@v7
+        uses: actions/github-script@v8
         env:
           BLOCK_TOKEN: ${{ secrets.SCAM_GUARD_TOKEN }}
         with:
@@ -85,8 +85,9 @@ jobs:
             // block the author (needs the owner's token, see the top of this file)
             const token = process.env.BLOCK_TOKEN;
             if (!token) { core.warning('scam-guard: SCAM_GUARD_TOKEN not set, the author was not blocked'); return; }
-            const res = await fetch(`https://api.github.com/user/blocks/${encodeURIComponent(author)}`, {
-              method: 'PUT',
-              headers: { 'Authorization': `Bearer ${token}`, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' } });
-            if (res.status === 204) core.notice(`scam-guard: @${author} blocked`);
-            else core.warning(`scam-guard: block of @${author} answered ${res.status}`);
+            try {
+              await getOctokit(token).request('PUT /user/blocks/{username}', { username: author });
+              core.notice(`scam-guard: @${author} blocked`);
+            } catch (e) {
+              core.warning(`scam-guard: block of @${author} failed: ${e.status || ''} ${e.message}`);
+            }
