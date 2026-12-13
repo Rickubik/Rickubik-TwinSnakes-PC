@@ -47,6 +47,8 @@ An independent fan project that brings **Metal Gear Solid: The Twin Snakes** to 
 
 Updates arrive through the launcher: it checks this page's releases and only installs files that were verified first.
 
+📖 **Step-by-step guides with pictures:** [How to install (using your disc dumps)](docs/TUTORIAL-INSTALAR.md#english) · [Import your GameCube / Dolphin saves, any region](docs/TUTORIAL-SAVES.md#english)
+
 ### Found a bug? Report it in 4 easy steps
 
 1. **Open the bug page:** [click here to report a bug](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/issues/new/choose) (a free GitHub account is needed; no account? Post it on our [Discord](https://discord.gg/Hh29Dy8FqV), channel *bugs*).
@@ -193,6 +195,8 @@ Projeto independente de fã que leva **Metal Gear Solid: The Twin Snakes** ao PC
 3. O instalador baixa os dados do mod (cerca de 4,9 GB no PAL, 5,5 GB no USA/JP/KO), confere cada arquivo e monta o jogo a partir dos seus discos. Depois é só abrir pelo **MGSTT.exe**.
 
 As atualizações chegam pelo launcher: ele consulta os releases desta página e só instala arquivos conferidos antes.
+
+📖 **Passo a passo com imagens:** [Como instalar (com as dumps dos seus discos)](docs/TUTORIAL-INSTALAR.md#português) · [Importar seus saves do GameCube / Dolphin, de qualquer região](docs/TUTORIAL-SAVES.md#português)
 
 ### Achou um bug? Reporte em 4 passos fáceis
 
