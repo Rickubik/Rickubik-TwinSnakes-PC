@@ -28,6 +28,14 @@ DirectX 12 · Vulkan · USA · PAL · JP · KO · 8 languages
 
 </div>
 
+> [!CAUTION]
+> ## ⚠️ SCAM ALERT · ALERTA DE GOLPE
+> **Never paste a command from a comment, issue, Discord or forum into PowerShell, CMD, Win+R or a terminal.** Bots are answering bug reports with fake "fixes" (`iex`, `irm`, `curl ... | sh`, "fix.zip" with a password) that install password and crypto stealers. **We never ask you to do that**: fixes come only from [Releases](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases) and the launcher's update button.
+>
+> **Nunca cole no PowerShell, CMD, Win+R ou terminal um comando que veio de comentário, issue, Discord ou fórum.** Robôs estão respondendo relatórios de bug com "soluções" falsas que instalam ladrões de senhas e de criptomoedas. **Nós nunca pedimos isso**: correções saem só pelos [Releases](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases) e pelo botão de atualização do launcher.
+>
+> 👉 **[How to spot it and what to do if you ran it · Como reconhecer e o que fazer se você rodou](docs/SCAM-WARNING.md)**
+
 ---
 
 ## English

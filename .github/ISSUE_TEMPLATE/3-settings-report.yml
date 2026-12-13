@@ -6,6 +6,9 @@ body:
   - type: markdown
     attributes:
       value: |
+        > [!CAUTION]
+        > **Scam alert:** if anyone replies to your report asking you to paste a command into PowerShell, CMD, Win+R or a terminal, or to download a "fix", **it is malware. Do not run it.** We never ask that. [Read more](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/blob/main/docs/SCAM-WARNING.md) · **Golpe:** se alguém responder pedindo para colar um comando ou baixar uma "correção", **é malware, não rode.** Nós nunca pedimos isso.
+
         We recommend the presets for normal play. Reports from players who try their own settings help us tune the presets for everyone. Change one thing at a time and say what changed.
         Recomendamos os presets para jogar. Relatórios de quem testa outras opções ajudam a ajustar os presets para todos. Mude uma coisa por vez e conte o que mudou.
   - type: input

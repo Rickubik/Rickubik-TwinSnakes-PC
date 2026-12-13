@@ -1,0 +1,92 @@
+# Scam guard: deletes "fix" comments that make people run downloaded code (ClickFix / fake-fix malware), warns the
+# thread and blocks the author. See docs/SCAM-WARNING.md.
+#
+# Blocking needs a token of the repository owner, saved as the secret SCAM_GUARD_TOKEN:
+#   GitHub › Settings › Developer settings › Fine-grained tokens › Generate new token
+#   Account permissions › "Block another user": Read and write  (nothing else)
+# Without the secret the guard still deletes and warns; the block is skipped and the run says so.
+
+name: scam-guard
+
+on:
+  issue_comment:
+    types: [created, edited]
+  issues:
+    types: [opened, edited]
+
+permissions:
+  issues: write
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the text
+        uses: actions/github-script@v7
+        env:
+          BLOCK_TOKEN: ${{ secrets.SCAM_GUARD_TOKEN }}
+        with:
+          script: |
+            const isComment = !!context.payload.comment;
+            const item = isComment ? context.payload.comment : context.payload.issue;
+            const issue = context.payload.issue;
+            const author = item.user && item.user.login;
+            const assoc = item.author_association || '';
+            // the project's own people are trusted (their posts may quote a scam to explain it)
+            if (['OWNER', 'MEMBER', 'COLLABORATOR'].includes(assoc)) return;
+            if (!item.body) return;
+
+            // normalize: lower case, no zero-width or odd spaces, no markdown code marks, quotes made plain
+            const t = item.body
+              .replace(/[​-‍⁠﻿]/g, '')
+              .replace(/[  -   　]/g, ' ')
+              .replace(/[‘’“”]/g, '"')
+              .replace(/`/g, '')
+              .toLowerCase();
+
+            const run = /\b(iex|invoke-expression)\b|\|\s*(sh|bash|zsh|iex|powershell|pwsh)\b|\bpowershell(\.exe)?\b[^\n]{0,80}\s-(e|ec|enc|encodedcommand)\s|\bpwsh\b[^\n]{0,80}\s-(e|enc|encodedcommand)\s/;
+            const fetch = /\b(irm|iwr|invoke-restmethod|invoke-webrequest|downloadstring|downloadfile|net\.webclient|start-bitstransfer|curl|wget)\b|https?:\/\//;
+            const rules = [
+              ['download-and-run', run.test(t) && fetch.test(t)],
+              ['encoded-powershell', /-(enc|encodedcommand|e|ec)\s+[a-z0-9+\/=]{40,}/.test(t)],
+              ['format-obfuscation', /\b(iex|irm|iwr|invoke-\w+)\b[^\n]{0,60}"[^"\n]*\{\d\}[^"\n]*"\s*-f\s/.test(t)],
+              ['lolbin-download', /\b(mshta|certutil[^\n]{0,40}-urlcache|bitsadmin[^\n]{0,40}\/transfer|regsvr32[^\n]{0,40}\/i:http|rundll32[^\n]{0,60}https?:)/.test(t)],
+              ['run-box-paste', /\b(win\s*\+\s*r|windows\s*\+\s*r|run\s+dialog|caixa\s+executar)\b[^\n]{0,200}\b(paste|cole|colar|ctrl\s*\+\s*v)\b/.test(t) && fetch.test(t)],
+              ['password-archive', /\b(fix|patch|solution|update|soluc|correc)\w*\b/.test(t) && /\.(zip|rar|7z)\b|mediafire|mega\.nz|bit\.ly|gofile|pixeldrain|dropbox/.test(t) && /\b(pass|password|senha|pw)\s*[:=]/.test(t)],
+            ];
+            const hit = rules.filter(r => r[1]).map(r => r[0]);
+            if (hit.length === 0) return;
+
+            const where = isComment ? item.html_url : issue.html_url;
+            core.warning(`scam-guard: ${hit.join(', ')} by @${author} at ${where}`);
+            // evidence for the report (disarmed: no clickable addresses)
+            core.info(item.body.slice(0, 2000).replace(/https?:\/\//gi, 'hxxp://').replace(/\./g, '[.]'));
+
+            const { owner, repo } = context.repo;
+            if (isComment) {
+              await github.rest.issues.deleteComment({ owner, repo, comment_id: item.id });
+            } else {
+              await github.rest.issues.update({ owner, repo, issue_number: issue.number, state: 'closed', state_reason: 'not_planned',
+                title: '[removed] scam', body: '_This issue was removed automatically: it contained a command that downloads and runs code. See [the scam warning](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/blob/main/docs/SCAM-WARNING.md)._' });
+              await github.rest.issues.lock({ owner, repo, issue_number: issue.number, lock_reason: 'spam' }).catch(() => {});
+            }
+
+            // one warning per thread, for whoever already read it
+            if (isComment) {
+              const mark = '<!-- scam-guard-warning -->';
+              const old = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: issue.number, per_page: 100 });
+              if (!old.some(c => (c.body || '').includes(mark))) {
+                await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body:
+                  `${mark}\n> [!CAUTION]\n> **A comment in this thread was removed automatically: it asked you to run a command that downloads and runs code (malware).**\n> If you ran it, read **[what to do now](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/blob/main/docs/SCAM-WARNING.md)**. Official fixes come only from the Releases and the launcher; we never ask you to paste commands.\n>\n> **Um comentário deste tópico foi apagado automaticamente: pedia para rodar um comando que baixa e executa código (malware).** Se você rodou, veja **[o que fazer agora](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/blob/main/docs/SCAM-WARNING.md#português)**. Correções oficiais saem só pelos Releases e pelo launcher; nunca pedimos para colar comandos.` });
+              }
+            }
+
+            // block the author (needs the owner's token, see the top of this file)
+            const token = process.env.BLOCK_TOKEN;
+            if (!token) { core.warning('scam-guard: SCAM_GUARD_TOKEN not set, the author was not blocked'); return; }
+            const res = await fetch(`https://api.github.com/user/blocks/${encodeURIComponent(author)}`, {
+              method: 'PUT',
+              headers: { 'Authorization': `Bearer ${token}`, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' } });
+            if (res.status === 204) core.notice(`scam-guard: @${author} blocked`);
+            else core.warning(`scam-guard: block of @${author} answered ${res.status}`);

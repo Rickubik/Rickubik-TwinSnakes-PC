@@ -6,6 +6,9 @@ body:
   - type: markdown
     attributes:
       value: |
+        > [!CAUTION]
+        > **Scam alert:** if anyone replies to your report asking you to paste a command into PowerShell, CMD, Win+R or a terminal, or to download a "fix", **it is malware. Do not run it.** We never ask that. [Read more](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/blob/main/docs/SCAM-WARNING.md) · **Golpe:** se alguém responder pedindo para colar um comando ou baixar uma "correção", **é malware, não rode.** Nós nunca pedimos isso.
+
         Play at least 10 minutes with one **preset**, without changing other settings, and fill in what you saw. Ideal route: title screen → load a save → Heliport → Tank Hangar.
         Jogue pelo menos 10 minutos com um **preset**, sem mudar outras opções, e preencha o que viu. Caminho ideal: título → carregar save → Heliponto → Hangar de Tanques.
   - type: input

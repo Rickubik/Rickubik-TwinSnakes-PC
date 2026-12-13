@@ -6,6 +6,9 @@ body:
   - type: markdown
     attributes:
       value: |
+        > [!CAUTION]
+        > **Scam alert:** if anyone replies to your report asking you to paste a command into PowerShell, CMD, Win+R or a terminal, or to download a "fix", **it is malware. Do not run it.** We never ask that. [Read more](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/blob/main/docs/SCAM-WARNING.md) · **Golpe:** se alguém responder pedindo para colar um comando ou baixar uma "correção", **é malware, não rode.** Nós nunca pedimos isso.
+
         Thanks for helping. One bug per report, please. Before sending, try again with a **preset** (Options → Graphics → Preset: ORIGINAL GAMECUBE, NEXT GEN or MIX): most picture and speed problems come from hand-made settings.
         **Never upload** disc images, game files, BIOS, keys or anything you did not make yourself. Screenshots, videos and your own save files are fine.
 
