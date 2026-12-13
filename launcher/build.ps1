@@ -30,6 +30,7 @@ $srcs = Get-ChildItem (Join-Path $here 'src') -Filter *.cs | ForEach-Object Full
 
 # (the art is private: not in the repository; without it the launcher runs with its plain backdrop)
 $art = Join-Path $here 'res\reel-v8'
+# (13/12) a arte volta para dentro do exe: com ela num MGSTT.res ao lado, o VirusTotal subiu de 3/69 para 5/69
 if (Test-Path $art) { $common += Get-ChildItem $art -File | ForEach-Object { "/resource:$($_.FullName),$($_.Name)" } }
 
 # the arguments go in a response file: 250 resources overflow the command line
@@ -40,6 +41,8 @@ $rsp = Join-Path $out 'csc.rsp'
 if ($LASTEXITCODE) { throw 'falha ao compilar' }
 
 Copy-Item "$out\MGSTT.exe" "$out\Instalar-MGSTT.exe" -Force
+# (a arte já está no exe: um MGSTT.res antigo ao lado teria preferência, então sai)
+Remove-Item "$out\MGSTT.res" -ErrorAction SilentlyContinue
 
 Get-FileHash "$out\MGSTT.exe" | Select-Object Hash, Path
 

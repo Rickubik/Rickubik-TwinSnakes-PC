@@ -4,20 +4,32 @@
 
 ## Português
 
-O instalador 2.1.1 confere os discos pelo **conteúdo do jogo** (os arquivos do disco), não pelo arquivo byte a byte.
+O instalador (2.1.1 e 2.1.2) confere os discos pelo **conteúdo do jogo** (os arquivos do disco), não pelo arquivo byte a byte.
 Para cada edição, ele aceita qualquer cópia limpa dos seus próprios discos, em **qualquer formato**:
 
 - **ISO / GCM completa** (dump padrão, como o do Redump ou do CleanRip): 1.459.978.240 bytes por disco;
 - **NKit** (`.nkit.iso`);
 - **ISO reduzida ou "scrubbed"** (cortada no fim ou com o enchimento zerado);
-- **RVZ, WIA, GCZ e CISO** (os formatos comprimidos do Dolphin): lidos direto, sem converter antes.
+- **RVZ, WIA, GCZ e CISO** (os formatos comprimidos do Dolphin): lidos direto, sem converter antes;
+- **dump dividido em partes** pelo CleanRip num cartão FAT32 (`GAMEID.part0.iso`, `GAMEID.part1.iso`...), a partir da
+  2.1.2: deixe todas as partes na mesma pasta e escolha qualquer uma delas;
+- **uma pasta inteira**, a partir da 2.1.2: arraste a pasta com os dois discos para a janela, e o instalador acha os
+  dois.
+
+Uma ISO reduzida ou NKit é completada até o tamanho cheio do disco na instalação, com bytes zerados no fim. Assim o
+jogo nunca lê além do fim do arquivo.
 
 O instalador **recusa**:
 
 - arquivos **compactados** (`.zip`, `.7z`, `.rar`): extraia a imagem de dentro deles primeiro;
-- ISO **modificada**: tradução de fãs, patch, mod ou hack;
-- disco **danificado** ou download incompleto;
-- **Disco 1 e Disco 2 de edições diferentes**.
+- ISO **modificada**: tradução de fãs, patch, mod ou hack, como os mods de trilha sonora que trocam arquivos no disco.
+  Use o dump limpo; os mods do MGSTT já vêm na instalação;
+- disco **danificado** ou download incompleto. Um disco 2 mal dumpado já travou a luta com o Vulcan Raven no Dolphin,
+  e o instalador barra isso antes;
+- **Disco 1 e Disco 2 de edições diferentes**, inclusive Japão com Coreia, que usam o mesmo código GGSJA4.
+
+Cada edição tem uma revisão conhecida, a 0. Se você tiver uma reedição, como a Player's Choice dos EUA, e o instalador
+recusar os discos com E113, mande o relatório pelo botão **ENVIAR RELATÓRIO**. Assim dá para acrescentar essa revisão.
 
 Cada edição tem dois discos, Disco 1 e Disco 2, e os dois precisam ser da mesma edição. Toda edição recebe todos os
 idiomas do MGSTT, inclusive o português (Brasil).
@@ -41,20 +53,31 @@ ISO reduzida ou um RVZ têm outro hash e outro tamanho, mas são aceitos do mesm
 
 ## English
 
-The 2.1.1 installer checks the discs by **the game's content** (the files on the disc), not by the file's exact bytes.
+The installer (2.1.1 and 2.1.2) checks the discs by **the game's content** (the files on the disc), not by the file's exact bytes.
 For each edition it accepts any clean copy of your own discs, in **any format**:
 
 - **full ISO / GCM** (standard dump, as from Redump or CleanRip): 1,459,978,240 bytes per disc;
 - **NKit** (`.nkit.iso`);
 - **trimmed or scrubbed ISO** (cut at the end, or with the padding zeroed);
-- **RVZ, WIA, GCZ and CISO** (Dolphin's compressed formats): read directly, no conversion needed.
+- **RVZ, WIA, GCZ and CISO** (Dolphin's compressed formats): read directly, no conversion needed;
+- a **dump split in parts** by CleanRip on a FAT32 card (`GAMEID.part0.iso`, `GAMEID.part1.iso`...), from 2.1.2 on:
+  keep every part in the same folder and pick any of them;
+- **a whole folder**, from 2.1.2 on: drag the folder with both discs onto the window and the installer finds them.
+
+A trimmed or NKit image is padded to the full disc size during installation, with zeroed bytes at the end, so the
+game never reads past the end of the file.
 
 The installer **refuses**:
 
 - **archives** (`.zip`, `.7z`, `.rar`): extract the image inside them first;
-- a **modified** ISO: fan translation, patch, mod or hack;
-- a **damaged** disc or an incomplete download;
-- **Disc 1 and Disc 2 from different editions**.
+- a **modified** ISO: fan translation, patch, mod or hack, such as soundtrack mods that replace files on the disc. Use
+  the clean dump; MGSTT's own mods come with the installation;
+- a **damaged** disc or an incomplete download. A badly dumped disc 2 is known to freeze the Vulcan Raven fight in
+  Dolphin, and the installer stops it first;
+- **Disc 1 and Disc 2 from different editions**, Japan with Korea included, which share the game ID GGSJA4.
+
+Each edition has one known revision, 0. If you own a reprint, such as the USA Player's Choice, and the installer
+refuses the discs with E113, send the report with the **SEND REPORT** button so that revision can be added.
 
 Each edition has two discs, Disc 1 and Disc 2, and both must be from the same edition. Every edition gets all of
 MGSTT's languages, Brazilian Portuguese included.

@@ -12,8 +12,38 @@ static class DiscImage
 {
     public const long GcSize = 1459978240;
 
+    // (13/12/2026) CleanRip on a FAT32 card can cut a dump into GAMEID.part0.iso, GAMEID.part1.iso...: the parts, in
+    // order and all in the same folder, are read as the one ISO they make
+    static readonly System.Text.RegularExpressions.Regex PartName =
+        new System.Text.RegularExpressions.Regex(@"^(.*)\.part(\d+)\.(iso|gcm)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    public static string[] Parts(string p)
+    {
+        var m = PartName.Match(Path.GetFileName(p));
+        if (!m.Success) return null;
+        string dir = Path.GetDirectoryName(Path.GetFullPath(p)), stem = m.Groups[1].Value;
+        var found = new System.Collections.Generic.SortedDictionary<int, string>();
+        foreach (var f in Directory.EnumerateFiles(dir))
+        {
+            var q = PartName.Match(Path.GetFileName(f));
+            if (q.Success && string.Equals(q.Groups[1].Value, stem, StringComparison.OrdinalIgnoreCase)) found[int.Parse(q.Groups[2].Value)] = f;
+        }
+        int want = 0;
+        foreach (var k in found.Keys) { if (k != want) break; want++; }
+        if (want == 0 || want != found.Count)
+            throw Err.E(115, Lang.F("Falta a parte {0} do dump dividido ({1}.part{0}.iso). Deixe todas as partes .partN.iso juntas na mesma pasta.", want, stem));
+        var list = new string[want];
+        for (int i = 0; i < want; i++) list[i] = found[i];
+        return list;
+    }
+    // the file that stands for the disc: part0 for a split dump, the file itself otherwise
+    public static string Main(string p) { var parts = Parts(p); return parts == null ? p : parts[0]; }
+    // a part after the first is only a piece of the disc (the disc is its part0)
+    public static bool IsLaterPart(string p) { var m = PartName.Match(Path.GetFileName(p)); return m.Success && m.Groups[2].Value.TrimStart('0').Length > 0; }
+
     public static Stream Open(string p)
     {
+        var parts = Parts(p);
+        if (parts != null && parts.Length > 1) return new PartsStream(parts);
         var f = new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1 << 16, FileOptions.RandomAccess);
         try
         {
@@ -46,9 +76,53 @@ static class DiscImage
     internal static void ReadAt(Stream f, long off, byte[] b, int at, int n)
     {
         f.Position = off;
-        for (int o = 0; o < n;) { int k = f.Read(b, at + o, n - o); if (k <= 0) throw new IOException(Lang.S("O arquivo do disco está incompleto ou danificado.")); o += k; }
+        for (int o = 0; o < n;) { int k = f.Read(b, at + o, n - o); if (k <= 0) throw Err.E(109, Lang.S("O arquivo do disco está incompleto ou danificado.")); o += k; }
     }
     internal static byte[] ReadAt(Stream f, long off, int n) { var b = new byte[n]; ReadAt(f, off, b, 0, n); return b; }
+}
+
+// a dump split in parts, read as one file
+sealed class PartsStream : Stream
+{
+    readonly FileStream[] fs; readonly long[] start; readonly long size; long pos;
+    public PartsStream(string[] parts)
+    {
+        fs = new FileStream[parts.Length]; start = new long[parts.Length];
+        try
+        {
+            for (int i = 0; i < parts.Length; i++)
+            {
+                fs[i] = new FileStream(parts[i], FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1 << 16, FileOptions.RandomAccess);
+                start[i] = size; size += fs[i].Length;
+            }
+        }
+        catch { foreach (var f in fs) f?.Dispose(); throw; }
+    }
+    public override int Read(byte[] buffer, int offset, int count)
+    {
+        int done = 0;
+        while (done < count && pos < size)
+        {
+            int i = Array.BinarySearch(start, pos); if (i < 0) i = ~i - 1;
+            while (i + 1 < start.Length && start[i + 1] <= pos) i++;
+            var f = fs[i];
+            f.Position = pos - start[i];
+            int k = f.Read(buffer, offset + done, (int)Math.Min(count - done, f.Length - f.Position));
+            if (k <= 0) break;
+            pos += k; done += k;
+        }
+        return done;
+    }
+    public override bool CanRead => true;
+    public override bool CanSeek => true;
+    public override bool CanWrite => false;
+    public override long Length => size;
+    public override long Position { get => pos; set => pos = value; }
+    public override long Seek(long offset, SeekOrigin origin) { pos = origin == SeekOrigin.Begin ? offset : origin == SeekOrigin.Current ? pos + offset : size + offset; return pos; }
+    public override void Flush() { }
+    public override void SetLength(long value) => throw new NotSupportedException();
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    protected override void Dispose(bool disposing) { if (disposing) foreach (var f in fs) f?.Dispose(); base.Dispose(disposing); }
 }
 
 // a read-only stream over decoded blocks (the last one kept: reads are mostly sequential)
@@ -102,7 +176,7 @@ sealed class GczStream : BlockStream
         Size = (long)BitConverter.ToUInt64(h, 16);
         bs = BitConverter.ToUInt32(h, 24);
         uint n = BitConverter.ToUInt32(h, 28);
-        if (bs == 0 || n == 0 || n > (1 << 24)) throw new IOException(Lang.S("O arquivo do disco está incompleto ou danificado."));
+        if (bs == 0 || n == 0 || n > (1 << 24)) throw Err.E(109, Lang.S("O arquivo do disco está incompleto ou danificado."));
         var t = DiscImage.ReadAt(f, 32, (int)n * 8);
         ptr = new ulong[n];
         for (int i = 0; i < n; i++) ptr[i] = BitConverter.ToUInt64(t, i * 8);
@@ -132,7 +206,7 @@ sealed class CisoStream : BlockStream
     {
         var h = DiscImage.ReadAt(f, 0, 0x8000);
         bs = BitConverter.ToUInt32(h, 4);
-        if (bs == 0 || bs > (64 << 20)) throw new IOException(Lang.S("O arquivo do disco está incompleto ou danificado."));
+        if (bs == 0 || bs > (64 << 20)) throw Err.E(109, Lang.S("O arquivo do disco está incompleto ou danificado."));
         int n = 0x8000 - 8, last = -1;
         phys = new long[n];
         long next = 0x8000;
@@ -168,9 +242,9 @@ sealed class WiaStream : BlockStream
         var head = DiscImage.ReadAt(f, 0, 0x48);
         Size = (long)DiscImage.Be64(head, 0x24);
         uint discSize = DiscImage.Be32(head, 0x0C);
-        if (discSize < 0xDC || discSize > 0x10000) throw new IOException(Lang.S("O arquivo do disco está incompleto ou danificado."));
+        if (discSize < 0xDC || discSize > 0x10000) throw Err.E(109, Lang.S("O arquivo do disco está incompleto ou danificado."));
         var d = DiscImage.ReadAt(f, 0x48, (int)discSize);
-        if (DiscImage.Be32(d, 0) != 1) throw new IOException(Lang.S("Este arquivo não é uma imagem de disco de GameCube."));
+        if (DiscImage.Be32(d, 0) != 1) throw Err.E(104, Lang.S("Este arquivo não é uma imagem de disco de GameCube."));
         method = DiscImage.Be32(d, 4);
         chunk = DiscImage.Be32(d, 0x0C);
         dhead = new byte[0x80]; Buffer.BlockCopy(d, 0x10, dhead, 0, 0x80);
@@ -178,7 +252,7 @@ sealed class WiaStream : BlockStream
         uint nGroups = DiscImage.Be32(d, 0xC4); long groupOff = (long)DiscImage.Be64(d, 0xC8); uint groupSz = DiscImage.Be32(d, 0xD0);
         props = new byte[Math.Min((int)d[0xD4], 7)]; Buffer.BlockCopy(d, 0xD5, props, 0, props.Length);
         if (chunk == 0 || nRaw > 4096 || nGroups > (1 << 24) || method > 5 || (method == 5 && !rvz))
-            throw new IOException(Lang.S("O arquivo do disco está incompleto ou danificado."));
+            throw Err.E(109, Lang.S("O arquivo do disco está incompleto ou danificado."));
 
         var rt = Decompress(DiscImage.ReadAt(f, rawOff, (int)rawSz), (int)nRaw * 0x18);
         rawStart = new long[nRaw]; rawEnd = new long[nRaw]; rawGroup = new uint[nRaw];
@@ -220,7 +294,7 @@ sealed class WiaStream : BlockStream
 
     byte[] Group(long g, long start, int len)
     {
-        if (g >= gOff.Length) throw new IOException(Lang.S("O arquivo do disco está incompleto ou danificado."));
+        if (g >= gOff.Length) throw Err.E(109, Lang.S("O arquivo do disco está incompleto ou danificado."));
         uint sz = gSize[g];
         bool compressed = !rvz || (sz & 0x80000000) != 0;
         sz &= 0x7FFFFFFF;
@@ -266,7 +340,7 @@ sealed class WiaStream : BlockStream
             case 4: return Lzma.DecodeLzma2(src, outLen);
             case 5: return Zstd.Decode(src, outLen);
         }
-        throw new IOException(Lang.S("O arquivo do disco está incompleto ou danificado."));
+        throw Err.E(109, Lang.S("O arquivo do disco está incompleto ou danificado."));
     }
 
     // purge: (offset, size, bytes) segments, zeros between them, a SHA-1 at the end
@@ -277,7 +351,7 @@ sealed class WiaStream : BlockStream
         while (i + 8 <= end)
         {
             uint off = DiscImage.Be32(s, i), n = DiscImage.Be32(s, i + 4); i += 8;
-            if (off + n > outLen || i + n > end) throw new IOException(Lang.S("O arquivo do disco está incompleto ou danificado."));
+            if (off + n > outLen || i + n > end) throw Err.E(109, Lang.S("O arquivo do disco está incompleto ou danificado."));
             Buffer.BlockCopy(s, i, o, (int)off, (int)n); i += (int)n;
         }
         return o;

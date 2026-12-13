@@ -95,18 +95,24 @@ static class SaveImport
         return r ^ 0xFFFFFFFF;
     }
     // f: os dados do arquivo (sem a entrada do diretório)
+    // why a save cannot be used (keys of Lang.cs) and their codes (Err.cs)
+    public const string ShortSave = "Arquivo curto demais: não é um save completo.";
+    public const string NotSave = "Não é um save do Twin Snakes.";
+    public const string BadCrc = "Save danificado: a conferência (CRC) não bate.";
+    public const string UnknownStamp = "Save de uma versão desconhecida do jogo.";
+    public static int ProblemCode(string p) => p == BadCrc ? 302 : p == UnknownStamp ? 303 : p == null ? 0 : 301;
     static string ReadSave(byte[] f, char r, out byte[] main, out byte[] second, out uint stamp)
     {
         int L = MainLen(r), mark = 0x2020 + L;
         main = second = null; stamp = 0;
-        if (f.Length < mark + 0x11 + Second) return "arquivo curto";
-        if (f[mark] != 0xAA || f[mark + 8] != 0x55) return "não é um save do jogo";
+        if (f.Length < mark + 0x11 + Second) return ShortSave;
+        if (f[mark] != 0xAA || f[mark + 8] != 0x55) return NotSave;
         uint seed = Be32(f, mark + 9);
         main = Decode(f, 0x2020, L, ref seed);
         second = Decode(f, mark + 0x11, Second, ref seed);
         stamp = Be32(f, mark + 4);
-        if ((Crc(main) ^ Crc(second)) != Be32(f, mark + 13)) return "save danificado (CRC)";
-        if (Array.IndexOf(Known, stamp) < 0) return "carimbo desconhecido";
+        if ((Crc(main) ^ Crc(second)) != Be32(f, mark + 13)) return BadCrc;
+        if (Array.IndexOf(Known, stamp) < 0) return UnknownStamp;
         return null;
     }
     static byte[] WriteSave(byte[] f, char r, byte[] main, byte[] second)
@@ -142,7 +148,7 @@ static class SaveImport
         var data = new byte[s.Gci.Length - E];
         Buffer.BlockCopy(s.Gci, E, data, 0, data.Length);
         string err = ReadSave(data, s.Region, out var main, out var second, out uint stamp);
-        if (err != null) throw new InvalidDataException(err);
+        if (err != null) throw Err.E(ProblemCode(err), Lang.S(err));
         if (s.Region == to && stamp == StampOf(to)) return (byte[])s.Gci.Clone();
         var nd = WriteSave(data, to, ConvertMain(main, s.Region, to), second);
         var g = new byte[s.Gci.Length];
@@ -352,7 +358,7 @@ static class SaveImport
     {
         var r = new SaveImportResult { Card = CardPath(profDir, region) };
         byte[] img = OurCard(r.Card, out bool existed);
-        if (img == null) throw new InvalidDataException(Lang.S("O cartão de memória do jogo está danificado: nada foi mudado."));
+        if (img == null) throw Err.E(304, Lang.S("O cartão de memória do jogo está danificado: nada foi mudado."));
         var have = new Dictionary<string, byte[]>();
         foreach (var g in CardFiles(img)) have[Ascii(g, 0, 6) + "/" + Ascii(g, 8, 32)] = g;
         foreach (var s in saves)

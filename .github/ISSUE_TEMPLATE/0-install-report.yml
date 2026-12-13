@@ -1,0 +1,34 @@
+name: Install problem (report from the installer) / Problema na instalação (relatório do instalador)
+description: Sent by the SEND REPORT button of the installer. / Enviado pelo botão ENVIAR RELATÓRIO do instalador.
+title: "[Install] "
+labels: ["install", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > [!CAUTION]
+        > **Scam alert:** if anyone replies asking you to paste a command into PowerShell, CMD, Win+R or a terminal, or to download a "fix", **it is malware. Do not run it.** We never ask that. [Read more](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/blob/main/docs/SCAM-WARNING.md) · **Golpe:** se alguém responder pedindo para colar um comando ou baixar uma "correção", **é malware, não rode.**
+
+        The report below was made by the installer: file names, formats, sizes, disc IDs and hashes, the error code and your Windows version. No game data, no folders, no user name. Check it and click **Submit new issue**.
+
+        O relatório abaixo foi feito pelo instalador: nomes dos arquivos, formatos, tamanhos, IDs dos discos e hashes, o código do erro e a versão do Windows. Nada do jogo, nenhuma pasta, nenhum nome de usuário. Confira e clique em **Submit new issue**.
+  - type: textarea
+    id: report
+    attributes:
+      label: Installer report / Relatório do instalador
+      description: Filled in by the installer. If it is empty, paste it here (Ctrl+V). / Preenchido pelo instalador. Se estiver vazio, cole aqui (Ctrl+V).
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else? / Algo mais?
+      description: Optional. Where the dump came from (your own disc, which tool), and what you tried. / Opcional. De onde veio o dump (seu disco, qual programa) e o que você já tentou.
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Rules / Regras
+      options:
+        - label: I did not attach disc images or game files. / Não anexei imagens de disco nem arquivos do jogo.
+          required: true

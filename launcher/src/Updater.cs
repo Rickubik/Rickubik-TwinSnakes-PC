@@ -33,7 +33,7 @@ static class Updater
 {
     const string Repo = "Rickubik/Rickubik-TwinSnakes-PC";
     const string Asset = "mgstt-update.json";
-    public const string CurrentVersion = "2.1.0";  // (the version this launcher was built as; installed.json wins)
+    public const string CurrentVersion = "2.1.2";  // (the version this launcher was built as; installed.json wins)
 
     public static bool Enabled => Environment.GetEnvironmentVariable("MGSTT_UPDATE") != "0";
 
@@ -104,7 +104,7 @@ static class Updater
 
     static string GetText(string url, string accept)
     {
-        if (!TrustedUrl(url)) throw new IOException("endereço não confiável");
+        if (!TrustedUrl(url)) throw Err.E(401, "endereço não confiável");
         using (var resp = Request(url, accept).GetResponse())
         using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8)) return sr.ReadToEnd();
     }

@@ -293,7 +293,7 @@ class LauncherVisual:Form {
  new[]{"\u30db\u30fc\u30e0","\u8a2d\u5b9a","\u30d5\u30a1\u30a4\u30eb","\u8a00\u8a9e","\u60c5\u5831","\u30bb\u30fc\u30d6"},
  new[]{"\ud648","\uc124\uc815","\ud30c\uc77c","\uc5b8\uc5b4","\uc815\ubcf4","\uc138\uc774\ube0c"}};
  void PlaySound(bool back=false){if(!sound)return;try{if(back&&backSound==null)backSound=Audio("ui_exit.wav");if(!back&&clickSound==null)clickSound=Audio("ui_cursor.wav");var p=back?backSound:clickSound;if(p!=null)p.Play();}catch{}}
- System.Media.SoundPlayer Audio(string name){try{var s=Assembly.GetExecutingAssembly().GetManifestResourceStream(name);if(s==null)return null;var p=new System.Media.SoundPlayer(s);p.Load();return p;}catch{return null;}}
+ System.Media.SoundPlayer Audio(string name){try{var s=LauncherArt.Open(name);if(s==null)return null;var p=new System.Media.SoundPlayer(s);p.Load();return p;}catch{return null;}}
  void Swap(ref Image image,string name){if(image!=null)image.Dispose();image=LoadArt(name);}
  int InstalledArt(){if(installation!=null&&(installation.region=="JAP"||installation.region=="KO"))return 5;return 0;}
  void PickLocale(int i){
@@ -377,6 +377,7 @@ class LauncherVisual:Form {
   // Media is deferred until the native window has appeared.
   LoadGraphics();
   {string saved=Lang.Saved(profDir);if(saved!=null)locale=Math.Max(0,Array.IndexOf(codes,saved));else askLang=true;}
+  Lang.Code=codes[locale];  // (13/12) the texts drawn with Lang.S (SAVES, notes, errors) follow the chosen language too
   try{foreach(var l in File.ReadAllLines(Path.Combine(profDir,"launcher.ini"))){if(l=="ui_sound=0")sound=false;if(l=="ui_motion=0")reduceMotion=true;}}catch{}
   soundButton.Muted=!sound;UiSound.Muted=!sound;TacticalButton.HoverSound=()=>UiSound.Play(UiSound.Kind.Hover);
   Shown+=(s,e)=>BeginInvoke(new Action(()=>{
@@ -384,7 +385,7 @@ class LauncherVisual:Form {
    cover=LoadArt(art+"-front");
    snakeFrames=new[]{LoadArt("snake-0"),LoadArt("snake-1"),LoadArt("snake-2")};
    if(reelOld){
-    motionResources=Array.FindAll(Assembly.GetExecutingAssembly().GetManifestResourceNames(),x=>x.StartsWith("native-frame-"));Array.Sort(motionResources,StringComparer.Ordinal);
+    motionResources=Array.FindAll(LauncherArt.Names(),x=>x.StartsWith("native-frame-"));Array.Sort(motionResources,StringComparer.Ordinal);
     AdvanceNativeMotion(0);
    }
    StartUpdateCheck();
@@ -418,7 +419,7 @@ class LauncherVisual:Form {
   MouseMove+=(s,e)=>{if(!Capture)Cursor=!askLang&&CanCheck()&&StatusRect().Contains(e.Location)?Cursors.Hand:Cursors.Default;};
   PickLocale(locale);
  }
- static Image LoadArt(string n){using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream(n)){if(stream==null)return null;using(var im=Image.FromStream(stream))return new Bitmap(im);}}
+ static Image LoadArt(string n){using(var stream=LauncherArt.Open(n)){if(stream==null)return null;using(var im=Image.FromStream(stream))return new Bitmap(im);}}
  TacticalButton Btn(string text,int x,int y,int w,int h,Action action){
   var b=new TacticalButton{Text=text,Location=new Point((int)(x*k),(int)(y*k)),Size=new Size((int)(w*k),(int)(h*k)),Font=new Font("Segoe UI Semibold",Math.Max(8,10*k),FontStyle.Regular,GraphicsUnit.Point),AccessibleName=text};
   b.Click+=(s,e)=>action(); Controls.Add(b);logical[b]=new Rectangle(x,y,w,h);return b;
@@ -509,13 +510,15 @@ class LauncherVisual:Form {
  TacticalButton scanSaves,pickSaves,importSaves,savesPrev,savesNext;TacticalButton[] saveRows=new TacticalButton[6];
  Dictionary<Control,float> fontPt=new Dictionary<Control,float>();  // botões com fonte menor (os outros: 10 pt)
  void Small(TacticalButton b,float pt){fontPt[b]=pt;var old=b.Font;b.Font=new Font("Segoe UI Semibold",Math.Max(6.5f,pt*k));old.Dispose();}
- List<CardSave> found=new List<CardSave>();int savesPage=0,saveStamp=0;string savesNote="",savesCardInfo="";
+ List<CardSave> found=new List<CardSave>();int savesPage=0,saveStamp=0;Func<string> savesNote=()=>"";string savesCardInfo="";  // (the note is made again in the current language at each paint)
  char OurRegion(){return installation==null?'E':SaveImport.RegionOfInstall(installation.region);}
  string OurCardPath(){return installation==null||profDir==null?null:SaveImport.CardPath(profDir,OurRegion());}
  // o jogo aberto (por este launcher ou não) regravaria o cartão por cima
  bool GameOpen(){
   if(running)return true;
-  try{string exe=Path.GetFileNameWithoutExtension(installation.exe);foreach(var p in Process.GetProcessesByName(exe)){try{if(p.MainModule.FileName.StartsWith(Core.Root,StringComparison.OrdinalIgnoreCase))return true;}catch{}finally{p.Dispose();}}}catch{}
+  // (13/12) the game is bin\\MGSTT.exe, the launcher MGSTT.exe: same name, so the game is the process with the game's own path
+  try{string want=Path.GetFullPath(Core.Safe(Core.Root,installation.exe));int me=Process.GetCurrentProcess().Id;
+   foreach(var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(installation.exe))){try{if(p.Id!=me&&string.Equals(Path.GetFullPath(p.MainModule.FileName),want,StringComparison.OrdinalIgnoreCase))return true;}catch{}finally{p.Dispose();}}}catch{}
   return false;
  }
  // marca os que cabem no cartão (os mais novos primeiro); os que o cartão já tem ficam desmarcados
@@ -538,7 +541,7 @@ class LauncherVisual:Form {
    int sp=s.Line2.IndexOf(' ');if(sp>0){when=s.Line2.Substring(0,sp);string t=s.Line2.Substring(sp+1);int c=t.IndexOf(':');int h;if(c>0&&int.TryParse(t.Substring(0,c),out h))play=h+t.Substring(c);}
    string reg=SaveImport.RegionName(s.Region)+(s.Region!=ours?" → "+SaveImport.RegionName(ours):"");
    // ■ marcado  □ desmarcado  ✓ já no cartão  ✕ danificado
-   b.Text=(!s.Ok?"✕  ":s.Present&&!s.Selected?"✓  ":s.Selected?"■  ":"□  ")+Lang.S("ÁREA")+" "+s.Area+"   "+when+"   "+play+"   "+reg+(!s.Ok?"   "+Lang.S("DANIFICADO"):"");
+   b.Text=(!s.Ok?"✕  ":s.Present&&!s.Selected?"✓  ":s.Selected?"■  ":"□  ")+Lang.S("ÁREA")+" "+s.Area+"   "+when+"   "+play+"   "+reg+(!s.Ok?"   "+Err.Prefix(SaveImport.ProblemCode(s.Problem))+Lang.S("DANIFICADO"):"");
    b.Selected=s.Selected;b.Enabled=s.Ok;b.AccessibleName=b.Text;b.Invalidate();
   }
   savesPrev.Visible=savesNext.Visible=inSaves&&found.Count>6;savesPrev.Enabled=savesPage>0;savesNext.Enabled=(savesPage+1)*6<found.Count;
@@ -549,7 +552,7 @@ class LauncherVisual:Form {
  void ToggleSave(int row){int idx=savesPage*6+row;if(idx<found.Count&&found[idx].Ok){found[idx].Selected=!found[idx].Selected;PlaySound();RefreshSection();}}
  void ScanDolphin(){
   PlaySound();var files=SaveImport.DolphinFiles();
-  if(files.Count==0){found.Clear();savesNote=Lang.S("Nenhum cartão do Dolphin foi encontrado. Use ESCOLHER ARQUIVO.");RefreshSection();return;}
+  if(files.Count==0){found.Clear();savesNote=()=>Lang.S("Nenhum cartão do Dolphin foi encontrado. Use ESCOLHER ARQUIVO.");RefreshSection();return;}
   LoadSaves(files.ToArray(),false);
  }
  void PickSaveFiles(){
@@ -562,26 +565,29 @@ class LauncherVisual:Form {
   if(preferences)ApplySidebar(false);
   if(section!=7){section=7;transition.Restart();}
   found=SaveImport.Collect(files);savesPage=0;MarkFitting();
-  if(found.Count==0){savesNote=Lang.S("Nenhum save do Twin Snakes nesses arquivos.");RefreshSection();return;}
+  if(found.Count==0){savesNote=()=>Err.Prefix(301)+Lang.S("Nenhum save do Twin Snakes nesses arquivos.");RefreshSection();return;}
   if(now&&found.Any(s=>s.Selected)){ImportSelected();return;}
-  savesNote=Lang.F("{0} saves encontrados: marque os que quiser e clique em IMPORTAR.",found.Count);
+  int nf=found.Count;var why=found.Where(x=>!x.Ok).Select(x=>x.Problem).Distinct().ToList();
+  savesNote=()=>Lang.F("{0} saves encontrados: marque os que quiser e clique em IMPORTAR.",nf)+string.Concat(why.Select(w=>" "+Err.Prefix(SaveImport.ProblemCode(w))+Lang.S(w)));
   RefreshSection();
  }
  void ImportSelected(){
   if(preview||installation==null)return;
-  if(GameOpen()){savesNote=Lang.S("Feche o jogo antes de importar saves.");UiSound.Play(UiSound.Kind.Alert);RefreshSection();return;}
+  if(GameOpen()){savesNote=()=>Err.Prefix(306)+Lang.S("Feche o jogo antes de importar saves.");UiSound.Play(UiSound.Kind.Alert);RefreshSection();return;}
   var pick=found.Where(s=>s.Selected&&s.Ok).ToList();
-  if(pick.Count==0){savesNote=Lang.S("Nenhum save marcado.");RefreshSection();return;}
+  if(pick.Count==0){savesNote=()=>Lang.S("Nenhum save marcado.");RefreshSection();return;}
   try{
    var r=SaveImport.Import(profDir,OurRegion(),pick);
-   var parts=new List<string>();
-   if(r.Added+r.Replaced>0)parts.Add(Lang.F("{0} saves convertidos para {1} e gravados no seu cartão.",r.Added+r.Replaced,installation.region));
-   if(r.Same>0)parts.Add(Lang.F("{0} já estavam no cartão.",r.Same));
-   if(r.NoSpace>0)parts.Add(Lang.F("{0} não couberam: o cartão tem 59 blocos, 3 por save, e sempre sobra lugar para 1 save novo.",r.NoSpace));
-   if(r.Bad>0)parts.Add(Lang.F("{0} danificados ficaram de fora.",r.Bad));
-   savesNote=string.Join(" ",parts);
+   string region=installation.region;
+   savesNote=()=>{
+    var parts=new List<string>();
+    if(r.Added+r.Replaced>0)parts.Add(Lang.F("{0} saves convertidos para {1} e gravados no seu cartão.",r.Added+r.Replaced,region));
+    if(r.Same>0)parts.Add(Lang.F("{0} já estavam no cartão.",r.Same));
+    if(r.NoSpace>0)parts.Add(Err.Prefix(305)+Lang.F("{0} não couberam: o cartão tem 59 blocos, 3 por save, e sempre sobra lugar para 1 save novo.",r.NoSpace));
+    if(r.Bad>0)parts.Add(Lang.F("{0} danificados ficaram de fora.",r.Bad));
+    return string.Join(" ",parts);};
    UiSound.Play(r.Changed?UiSound.Kind.Choose:UiSound.Kind.Alert);
-  }catch(Exception ex){savesNote=Core.Friendly(ex);UiSound.Play(UiSound.Kind.Alert);}
+  }catch(Exception ex){savesNote=()=>Core.Friendly(ex);UiSound.Play(UiSound.Kind.Alert);}
   MarkFitting();RefreshSection();
  }
  void TW(Graphics g,string t,float x,float y,float w,float h,float size,Color c){
@@ -778,7 +784,7 @@ class LauncherVisual:Form {
     TW(g,"3   "+Lang.S("A conversão é na hora; o cartão anterior fica guardado em Profile\\saves\\backup."),292,374,410,40,13,white);
    }
    T(g,savesCardInfo,292,493,11,teal,FontStyle.Regular,"Consolas");
-   TW(g,savesNote,292,576,410,40,11,amber);
+   TW(g,savesNote(),292,576,410,40,11,amber);
   }else if(section==5){
    T(g,Lang.S("SOM DO LAUNCHER"),292,136,30,white,FontStyle.Bold);
    T(g,Lang.S("Ativa os sons locais de navega\u00e7\u00e3o e sele\u00e7\u00e3o."),292,201,14,muted);

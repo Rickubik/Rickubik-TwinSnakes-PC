@@ -17,11 +17,13 @@
 
 ### Passo 1: baixar e extrair
 
-1. Baixe o **MGSTT-2.1.1-Instalador.zip** na página de [Releases](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest).
+1. Baixe o **MGSTT-2.1.2-Instalador.zip** na página de [Releases](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest).
 2. Clique com o botão direito no zip e escolha **Extrair tudo...**. **Não** abra o instalador de dentro do zip.
 3. Na pasta extraída, abra o **Instalar-MGSTT.exe**.
 
-> Se o Windows mostrar "O Windows protegeu o computador", clique em **Mais informações** e depois em **Executar assim mesmo**. O instalador e o jogo são assinados pelo projeto.
+> Se o Windows mostrar "O Windows protegeu o computador", clique em **Mais informações** e depois em **Executar assim mesmo**. O instalador e o jogo levam a assinatura própria do projeto (RICKUBIK), mas ainda não um certificado de código reconhecido pelo Windows, e por isso ele avisa.
+>
+> Se aparecer **"O Controle Inteligente de Aplicativos bloqueou…"** (Smart App Control, Windows 11), não há botão para executar: esse recurso bloqueia todo programa sem certificado. A única saída é desligá-lo em Segurança do Windows › Controle de aplicativos e do navegador › Controle Inteligente de Aplicativos. Em algumas versões do Windows ele não volta a ligar depois sem reinstalar o sistema, então decida com calma.
 
 ### Passo 2: escolher o idioma
 
@@ -84,11 +86,13 @@ Já tem saves do Dolphin ou do GameCube? Veja [como importar seus saves](TUTORIA
 
 ### Step 1: download and extract
 
-1. Download **MGSTT-2.1.1-Instalador.zip** from [Releases](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest).
+1. Download **MGSTT-2.1.2-Instalador.zip** from [Releases](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest).
 2. Right-click the zip and choose **Extract All...**. Do **not** run the installer from inside the zip.
 3. In the extracted folder, open **Instalar-MGSTT.exe**.
 
-> If Windows says "Windows protected your PC", click **More info** and then **Run anyway**. The installer and the game are signed by the project.
+> If Windows says "Windows protected your PC", click **More info** and then **Run anyway**. The installer and the game carry the project's own signature (RICKUBIK), but not yet a code-signing certificate Windows recognizes, so it warns.
+>
+> If you see **"Smart App Control blocked…"** (Windows 11), there is no run button: that feature blocks every program without a certificate. The only way is to turn it off in Windows Security › App & browser control › Smart App Control. On some Windows versions it cannot be turned back on without reinstalling Windows, so decide calmly.
 
 ### Step 2: pick the language
 

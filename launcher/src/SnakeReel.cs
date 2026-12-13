@@ -36,13 +36,12 @@ sealed class SnakeReel : IDisposable
 
     public static SnakeReel FromResources(string prefix, int fps, Color tint)
     {
-        var asm = Assembly.GetExecutingAssembly();
-        var names = Array.FindAll(asm.GetManifestResourceNames(), x => x.StartsWith(prefix, StringComparison.Ordinal));
+        var names = Array.FindAll(LauncherArt.Names(), x => x.StartsWith(prefix, StringComparison.Ordinal));
         if (names.Length < 2) return null;
         Array.Sort(names, StringComparer.Ordinal);
         var data = new byte[names.Length][];
         for (int i = 0; i < names.Length; i++)
-            using (var s = asm.GetManifestResourceStream(names[i]))
+            using (var s = LauncherArt.Open(names[i]))
             using (var m = new MemoryStream())
             { s.CopyTo(m); data[i] = m.ToArray(); }
         return new SnakeReel(data, fps, tint);

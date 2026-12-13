@@ -23,8 +23,8 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("MGSTT 2.1 - RICKUBIK")]
 [assembly: AssemblyCompany("RICKUBIK")]
 [assembly: AssemblyCopyright("RICKUBIK")]
-[assembly: AssemblyVersion("2.1.0.0")]
-[assembly: AssemblyFileVersion("2.1.0.0")]
+[assembly: AssemblyVersion("2.1.2.0")]
+[assembly: AssemblyFileVersion("2.1.2.0")]
 
 // ---------------------------------------------------------------------------------------------------------------------
 // dados
@@ -75,7 +75,7 @@ static class Core
     {
         if (!Directory.Exists(dir)) return;
         var di = new DirectoryInfo(dir);
-        di.Attributes |= FileAttributes.Hidden | FileAttributes.System | FileAttributes.NotContentIndexed;
+        di.Attributes |= FileAttributes.Hidden | FileAttributes.NotContentIndexed;   // (13/12) hidden only: 'system' looked like malware to the antivirus models
     }
     static void SealInstall(string root)
     {
@@ -99,16 +99,23 @@ static class Core
     {
         using var f = DiscImage.Open(p);
         var h = new byte[8];
-        if (f.Read(h, 0, 8) != 8) throw new IOException(Lang.S("Este arquivo não é uma imagem de disco."));
+        if (f.Read(h, 0, 8) != 8) throw Err.E(103, Lang.S("Este arquivo não é uma imagem de disco."));
         return (Encoding.ASCII.GetString(h, 0, 6), h[6]);
     }
 
     // what the player reads when something fails: Windows' own errors said in plain words, in the chosen language
+    // the code (Err.cs) and what happened and what to do, in the player's language
     public static string Friendly(Exception e)
     {
         if (e is AggregateException a && a.InnerExceptions.Count > 0) e = a.InnerExceptions[0];
+        return Err.Prefix(Err.CodeOf(e)) + FriendlyText(e);
+    }
+    static string FriendlyText(Exception e)
+    {
         if (e is UnauthorizedAccessException)
-            return Lang.S("Sem permissão para gravar nessa pasta. Escolha uma pasta sua, por exemplo C:\\Jogos (Arquivos de Programas e a raiz do C: pedem administrador).");
+            return Lang.S("Sem permissão para gravar nessa pasta. Escolha uma pasta sua, por exemplo C:\\Jogos (Arquivos de Programas e a raiz do C: pedem administrador).")
+                 // (13/12) Windows Defender's Controlled folder access blocks Documents, Pictures and the Desktop
+                 + " " + Lang.S("Em Documentos ou na Área de Trabalho, o Acesso controlado a pastas do Windows Defender também bloqueia programas novos.");
         if (e is PathTooLongException)
             return Lang.S("O caminho é longo demais para o Windows. Escolha uma pasta mais curta, por exemplo C:\\Jogos.");
         if (e is System.Net.WebException w)
@@ -133,7 +140,7 @@ static class Core
     public static Bundle LoadBundle()
     {
         var b = Read<Bundle>(Safe(Root, "payload\\manifest.json"));
-        if (b.version != "2.1" || b.files == null || b.discs == null) throw new IOException("Manifesto inválido");
+        if (b.version != "2.1" || b.files == null || b.discs == null) throw Err.E(205, "Manifesto inválido");
         return b;
     }
 
@@ -147,7 +154,7 @@ static class Core
             {
                 if (string.Equals(f, disc, StringComparison.OrdinalIgnoreCase)) continue;
                 string ext = Path.GetExtension(f).ToLowerInvariant();
-                if (Array.IndexOf(DiscImage.Extensions, ext) < 0) continue;
+                if (Array.IndexOf(DiscImage.Extensions, ext) < 0 || DiscImage.IsLaterPart(f)) continue;
                 try { var (id2, n2) = Header(f); if (id2 == id && n2 == 1 - n) return f; } catch { }
             }
         }
@@ -160,10 +167,10 @@ static class Core
     {
         var (id1, n1) = Header(d1);
         var (id2, n2) = Header(d2);
-        if (n1 != 0 || n2 != 1) throw new IOException(Lang.S("Ordem dos discos trocada: escolha o Disco 1 e depois o Disco 2"));
-        if (id1 != id2) throw new IOException(Lang.F("O Disco 1 é {0} e o Disco 2 é {1}: os dois precisam ser da mesma edição.", DiscCheck.Edition(id1), DiscCheck.Edition(id2)));
+        if (n1 != 0 || n2 != 1) throw Err.E(110, Lang.S("Ordem dos discos trocada: escolha o Disco 1 e depois o Disco 2"));
+        if (id1 != id2) throw Err.E(111, Lang.F("O Disco 1 é {0} e o Disco 2 é {1}: os dois precisam ser da mesma edição.", DiscCheck.Edition(id1), DiscCheck.Edition(id2)));
         var c = b.discs.Where(x => x.id == id1).ToList();
-        if (c.Count == 0) throw new IOException(Lang.F("Edição não suportada ({0})", id1));
+        if (c.Count == 0) throw Err.E(112, Lang.F("Edição não suportada ({0})", id1));
         return c;
     }
 
@@ -201,7 +208,7 @@ static class Core
 
     public static long NeededBytes(Bundle b, DiscEntry r, string d1, string d2)
     {
-        long n = b.files.Where(x => string.IsNullOrEmpty(x.region) || x.region == r.region).Sum(x => x.bytes) + DiscImage.Length(d1) + DiscImage.Length(d2);
+        long n = b.files.Where(x => string.IsNullOrEmpty(x.region) || x.region == r.region).Sum(x => x.bytes) + Math.Max(DiscImage.GcSize, DiscImage.Length(d1)) + Math.Max(DiscImage.GcSize, DiscImage.Length(d2));
         var m = Data(out _);
         return m == null ? n : n + DataPacks.UnpackedBytes(m, r.region) + DataPacks.DownloadBytes(m, r.region);
     }
@@ -209,15 +216,15 @@ static class Core
     public static Installed Install(string dest, string d1, string d2, Progress pr, CancellationToken ct)
     {
         var b = LoadBundle();
-        if (b.status != "private-review" && b.status != "beta") throw new IOException("Pacote não suportado");
-        if (string.IsNullOrWhiteSpace(dest)) throw new IOException(Lang.S("Escolha a pasta de destino"));
+        if (b.status != "private-review" && b.status != "beta") throw Err.E(205, "Pacote não suportado");
+        if (string.IsNullOrWhiteSpace(dest)) throw Err.E(201, Lang.S("Escolha a pasta de destino"));
         dest = Path.GetFullPath(dest);
-        if (Directory.Exists(dest) || File.Exists(dest)) throw new IOException(Lang.S("Escolha uma pasta nova: nada existente é sobrescrito (os saves ficam seguros)"));
+        if (Directory.Exists(dest) || File.Exists(dest)) throw Err.E(202, Lang.S("Escolha uma pasta nova: nada existente é sobrescrito (os saves ficam seguros)"));
         var cands = Candidates(b, d1, d2);
         DiscCheck.Inspect(d1); DiscCheck.Inspect(d2);
         long need = cands.Max(c => NeededBytes(b, c, d1, d2));
         var drive = new DriveInfo(Path.GetPathRoot(dest));
-        if (drive.AvailableFreeSpace < need + (256L << 20)) throw new IOException(Lang.F("Espaço insuficiente em {0}: precisa de {1:0.0} GB", drive.Name, need / 1073741824.0));
+        if (drive.AvailableFreeSpace < need + (256L << 20)) throw Err.E(203, Lang.F("Espaço insuficiente em {0}: precisa de {1:0.0} GB", drive.Name, need / 1073741824.0));
         string stage = dest + ".stage-" + Guid.NewGuid().ToString("N");
         Directory.CreateDirectory(stage);
         try
@@ -239,13 +246,21 @@ static class Core
                     Interlocked.Add(ref pr.Total, len);
                     string k = DiscCheck.Content(to, pr, ct);
                     same = cands.Where(x => DiscCheck.KnownContent(x.region, n) == k).ToList();
-                    if (same.Count == 0) throw new IOException(DiscCheck.Mismatch(n, to));
+                    // (13/12) the Japanese and the Korean discs share an ID: a disc of the other one is not a "changed" dump
+                    string other = DiscCheck.RegionOf(k);
+                    if (same.Count == 0 && n == 2 && other != null)
+                        throw Err.E(116, Lang.F("O Disco 1 é da edição {0} e o Disco 2 é da edição {1}: os dois precisam ser da mesma edição.", DiscCheck.RegionName(cands[0].region), DiscCheck.RegionName(other)));
+                    if (same.Count == 0) throw Err.E(113, DiscCheck.Mismatch(n, to));
                 }
                 cands = same;
+                // (13/12) a trimmed image (NKit, scrubbed, cut after the last file) is made whole again: the game's reads
+                // are rounded up to the drive's blocks, and a read past the end of the file is the dvdfs "out of file" FATAL
+                if (new FileInfo(to).Length < DiscImage.GcSize)
+                    using (var pad = new FileStream(to, FileMode.Open, FileAccess.Write, FileShare.None)) pad.SetLength(DiscImage.GcSize);
             }
             var r = cands[0];
             var entries = b.files.Where(x => string.IsNullOrEmpty(x.region) || x.region == r.region).ToList();
-            if (!entries.Any(x => x.path == r.exe) || !entries.Any(x => x.path == "MGSTT.exe")) throw new IOException(Lang.S("Pacote incompleto"));
+            if (!entries.Any(x => x.path == r.exe) || !entries.Any(x => x.path == "MGSTT.exe")) throw Err.E(205, Lang.S("Pacote incompleto"));
             var data = Data(out string dataSrc);
             pr.Total = pr.Done + entries.Sum(x => x.bytes) + (data == null ? 0 : DataPacks.DownloadBytes(data, r.region) + DataPacks.UnpackedBytes(data, r.region));
             pr.Phase = "Instalando a edição " + r.region;
@@ -257,7 +272,7 @@ static class Core
                 if (new FileInfo(src).Length != x.bytes) { bad.Add(x.path); return; }
                 if (CopyHashing(src, Safe(stage, StorePath(x.path)), pr, ct) != x.sha256) bad.Add(x.path);
             });
-            if (!bad.IsEmpty) throw new IOException(Lang.F("Arquivo do instalador corrompido ou faltando: {0}. Extraia o zip de novo (download incompleto, ou o antivírus apagou algo).", bad.First()));
+            if (!bad.IsEmpty) throw Err.E(204, Lang.F("Arquivo do instalador corrompido ou faltando: {0}. Extraia o zip de novo (download incompleto, ou o antivírus apagou algo).", bad.First()));
             // the game's data: the required packs (downloaded or next to the installer), checked, and the mods made
             // from the player's own discs
             if (data != null) entries.AddRange(DataPacks.Install(dataSrc, data, r.region, stage, pr, ct));
@@ -285,9 +300,9 @@ static class Core
     public static Installed VerifyLayout(string root)
     {
         var a = Read<Installed>(Safe(root, "installation.json"));
-        if (a.version != "2.1" || !Regions.Contains(a.region)) throw new IOException(Lang.S("Instalação inválida"));
+        if (a.version != "2.1" || !Regions.Contains(a.region)) throw Err.E(206, Lang.S("Instalação inválida"));
         foreach (string p in new[] { a.exe, a.disc1, a.disc2, a.profile + "\\settings.ini", "Data\\Config\\gamecontrollerdb.saved.txt" })
-            if (!File.Exists(Safe(root, p))) throw new IOException(Lang.S("Faltando: ") + p);
+            if (!File.Exists(Safe(root, p))) throw Err.E(206, Lang.S("Faltando: ") + p);
         return a;
     }
 
@@ -348,7 +363,7 @@ static class Core
             string at = null;
             try { at = q.MainModule.FileName; } catch { }
             if (at == null || string.Equals(Path.GetFullPath(at), Path.GetFullPath(exe), StringComparison.OrdinalIgnoreCase))
-                if (q.Id != Process.GetCurrentProcess().Id) throw new IOException(Lang.S("O jogo já está aberto"));
+                if (q.Id != Process.GetCurrentProcess().Id) throw Err.E(207, Lang.S("O jogo já está aberto"));
         }
         string ini = Safe(root, a.profile + "\\settings.ini");
         WriteIni(ini, new Dictionary<string, string> { ["backend"] = backend, ["language"] = language, ["check_updates"] = "0", ["discord_presence"] = "0" });
@@ -591,6 +606,8 @@ sealed class MainForm : Form
     // installer state
     int step = 0;                       // 0 discs, 1 destination, 2 installing, 3 done
     string disc1, disc2, dest, regionGuess, message = "", error = "";
+    // the report (Report.cs): the last file that failed counts too, beside the two discs
+    string lastFailed; Task<string> reportJob; Progress reportPr; string reportNote = "";
     Progress progress; CancellationTokenSource cancel; Task<Installed> job; Installed done;
     bool shortcut = true;
     double speedMBs; long speedBytes; double speedT;
@@ -824,11 +841,14 @@ sealed class MainForm : Form
             // what went wrong and what to do, whole, where the player is looking
             if (!string.IsNullOrEmpty(error))
             {
-                var box = new RectangleF(x, y + 24, w, Math.Max(40, r.Bottom - 96 - (y + 24)));
+                var box = new RectangleF(x, y + 24, w, Math.Max(52, r.Bottom - 96 - (y + 24)));
                 using (var bb = new SolidBrush(Color.FromArgb(90, 110, 14, 14))) g.FillRectangle(bb, box);
                 using (var bp = new Pen(Color.FromArgb(210, 255, 110, 110), 1f)) g.DrawRectangle(bp, box.X, box.Y, box.Width, box.Height);
                 using (var tb = new SolidBrush(Color.FromArgb(255, 255, 200, 200)))
-                    g.DrawString(Lang.S(error), fSmall, tb, new RectangleF(box.X + 10, box.Y + 7, box.Width - 20, box.Height - 10));
+                    g.DrawString(Lang.S(error) + (reportNote.Length > 0 ? "\n\n" + reportNote : ""), fSmall, tb, new RectangleF(box.X + 10, box.Y + 7, box.Width - 210, box.Height - 10));
+                // one click: the dump's hashes, the error code and the versions, ready to send (Report.cs)
+                string rl = reportJob != null ? Lang.F("GERANDO… {0:0}%", (reportPr?.Fraction ?? 0) * 100) : Lang.S("ENVIAR RELATÓRIO");
+                Button(g, "report", new RectangleF(box.Right - 190, box.Y + 8, 180, 34), rl, false, reportJob == null, Color.FromArgb(255, 110, 110));
             }
             Toggle(g, "shortcut", Lang.S("Criar atalho na Área de Trabalho"), shortcut, x, r.Bottom - 74);
             bool ready = disc1 != null && disc2 != null && !string.IsNullOrWhiteSpace(dest);
@@ -925,13 +945,25 @@ sealed class MainForm : Form
     static string RegionName(string r) => Lang.S(r == "PAL" ? "Europa" : r == "USA" ? "América do Norte" : r == "JAP" ? "Japão" : r == "KO" ? "Coreia" : r);
 
     // ---------------- widgets ----------------
+    // the size of a chosen disc file (a split dump: all its parts), read once and not on every frame
+    readonly Dictionary<string, long> slotBytes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+    long SlotBytes(string p)
+    {
+        if (!slotBytes.TryGetValue(p, out long n))
+        {
+            var parts = DiscImage.Parts(p);
+            n = parts == null ? new FileInfo(p).Length : parts.Sum(x => new FileInfo(x).Length);
+            slotBytes[p] = n;
+        }
+        return n;
+    }
     void DiscSlot(Graphics g, string label, string path, string id, float x, float y, float w)
     {
         Txt(g, label, fSmall, Scene.Teal, x, y);
         Field(g, path == null ? "—" : Path.GetFileName(path), x, y + 18, w - 112);
         Button(g, id, new RectangleF(x + w - 104, y + 16, 104, 30), Lang.S("PROCURAR"), false, true);
         if (path != null)
-            try { var (gid, n) = Core.Header(path); Txt(g, gid + Lang.S(" · disco ") + (n + 1) + " · " + new FileInfo(path).Length / (1 << 20) + " MB", fMono, Color.FromArgb(140, Scene.Ink), x, y + 50); } catch { }
+            try { var (gid, n) = Core.Header(path); Txt(g, gid + Lang.S(" · disco ") + (n + 1) + " · " + SlotBytes(path) / (1 << 20) + " MB", fMono, Color.FromArgb(140, Scene.Ink), x, y + 50); } catch { }
     }
 
     void Field(Graphics g, string s, float x, float y, float w)
@@ -1060,7 +1092,16 @@ sealed class MainForm : Form
     protected override void OnDragEnter(DragEventArgs e) { e.Effect = setup && step >= 0 && step <= 1 && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None; }
     protected override void OnDragDrop(DragEventArgs e)
     {
-        foreach (var f in (string[])e.Data.GetData(DataFormats.FileDrop)) TakeDisc(f);
+        foreach (var f in (string[])e.Data.GetData(DataFormats.FileDrop))
+            if (Directory.Exists(f)) TakeFolder(f); else TakeDisc(f);
+    }
+    // (13/12) a folder dropped on the window: the disc images in it (a part after part0 is a piece of its disc)
+    void TakeFolder(string f)
+    {
+        foreach (var g in Directory.EnumerateFiles(f).OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+            if (Array.IndexOf(DiscImage.Extensions, Path.GetExtension(g).ToLowerInvariant()) >= 0 && !DiscImage.IsLaterPart(g))
+                try { var (_, n) = Core.Header(g); if ((n == 0 && disc1 == null) || (n == 1 && disc2 == null)) TakeDisc(g); } catch { }
+        if (disc1 == null && disc2 == null) error = Err.Prefix(103) + Lang.S("Nenhuma imagem de disco do jogo nessa pasta.");
     }
     bool snapDone, snapping;
     protected override void OnFormClosing(FormClosingEventArgs e)
@@ -1086,11 +1127,13 @@ sealed class MainForm : Form
 
     void TakeDisc(string f)
     {
+        reportNote = "";
         try
         {
+            f = DiscImage.Main(f);  // (a split dump: its part0)
             DiscCheck.Inspect(f);
             var (gid, n) = Core.Header(f);
-            if (n == 0) disc1 = f; else if (n == 1) disc2 = f; else throw new IOException(Lang.S("Não parece um disco do jogo"));
+            if (n == 0) disc1 = f; else if (n == 1) disc2 = f; else throw Err.E(106, Lang.S("Não parece um disco do jogo"));
             if (n == 0 && disc2 == null) disc2 = Core.FindPartner(f);
             if (n == 1 && disc1 == null) disc1 = Core.FindPartner(f);
             regionGuess = null; error = "";
@@ -1101,11 +1144,41 @@ sealed class MainForm : Form
             }
             step = disc1 != null && disc2 != null ? 1 : 0;
         }
-        catch (Exception ex) { error = Core.Friendly(ex); }
+        catch (Exception ex) { error = Core.Friendly(ex); lastFailed = f; }
+    }
+
+    // the error's code, from the text Core.Friendly made ("E113 · ...")
+    static int CodeIn(string e)
+    {
+        if (e != null && e.Length > 5 && e[0] == 'E' && int.TryParse(e.Substring(1, 3), out int c)) return c;
+        return 0;
+    }
+
+    void StartReport()
+    {
+        if (reportJob != null) return;
+        reportPr = new Progress(); reportNote = Lang.S("Lendo os discos para o relatório (cerca de 1 minuto)…");
+        string err = Lang.S(error); int code = CodeIn(err);
+        var files = new[] { disc1, disc2, lastFailed };
+        var pr = reportPr;
+        reportJob = Task.Run(() => Report.Build(files, err, code, pr, CancellationToken.None));
+        reportJob.ContinueWith(t => BeginInvoke(new Action(() =>
+        {
+            reportJob = null;
+            if (t.IsFaulted) { reportNote = Core.Friendly(t.Exception); return; }
+            bool copied = false;
+            try { Clipboard.SetText(t.Result); copied = true; } catch { }
+            try { File.WriteAllText(Path.Combine(Path.GetTempPath(), "MGSTT-report.txt"), t.Result, new UTF8Encoding(false)); } catch { }
+            try { Process.Start(new ProcessStartInfo(Report.IssueUrl(t.Result, code)) { UseShellExecute = true }); }
+            catch { }
+            reportNote = copied ? Lang.S("Relatório pronto e copiado. A página do GitHub abriu com ele preenchido: confira e clique em Submit new issue. Se não abriu, cole (Ctrl+V) numa issue nova.")
+                                : Lang.S("Relatório pronto. A página do GitHub abriu com ele preenchido: confira e clique em Submit new issue.");
+        })));
     }
 
     void Act(string id)
     {
+        if (id == "report") { StartReport(); return; }
         error = "";
         try
         {
@@ -1188,6 +1261,7 @@ sealed class MainForm : Form
         string shotDest = Environment.GetEnvironmentVariable("MGSTT_SHOT_DEST");
         if (!string.IsNullOrEmpty(shotDest)) dest = shotDest;
         if (extra.Length >= 2 && File.Exists(extra[0])) { TakeDisc(extra[0]); TakeDisc(extra[1]); stepAnim = step; }
+        if (extra.Length >= 1 && Directory.Exists(extra[0])) { TakeFolder(extra[0]); stepAnim = step; }  // (tests: a dropped folder)
         if (extra.Length >= 1 && extra[0] == "progress")
         {
             progress = new Progress { Total = 14L << 30, Done = 6L << 30, Phase = "Instalando a edição USA" };
@@ -1257,6 +1331,7 @@ static class Program
             }
             // (tests) --disc-content <iso>: the content key of a disc (DiscCheck.Known); --check-disc <iso>: the checks
             // the installer runs when a disc is chosen; MGSTT_UI_LANG picks the language of the answer
+            if (args.Length == 3 && args[0] == "--pack-art") { LauncherArt.Pack(args[1], args[2]); return 0; }
             if (args.Length == 2 && args[0] == "--disc-sha")
             {
                 var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -1265,6 +1340,13 @@ static class Program
                 while ((k = ds.Read(hb, 0, hb.Length)) > 0) { sh.TransformBlock(hb, 0, k, null, 0); tot += k; }
                 sh.TransformFinalBlock(hb, 0, 0);
                 Console.Out.WriteLine(BitConverter.ToString(sh.Hash).Replace("-", "").ToLowerInvariant() + " " + tot + " " + sw.ElapsedMilliseconds + "ms");
+                return 0;
+            }
+            // the installer's report, written to the console: --report <disc> [disc...]
+            if (args.Length >= 2 && args[0] == "--report")
+            {
+                Lang.Code = Lang.Saved(null) ?? "pt-br";
+                Console.Out.Write(Report.Build(args.Skip(1), null, 0, null, CancellationToken.None));
                 return 0;
             }
             if (args.Length == 2 && args[0] == "--disc-content") { Console.Out.WriteLine(DiscCheck.Content(args[1], null, CancellationToken.None)); return 0; }

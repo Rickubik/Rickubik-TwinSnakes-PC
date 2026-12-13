@@ -24,6 +24,12 @@ static class DiscCheck
         ["KO1"] = "67c3f4a983e5fe94198112adaaeac7e8b7fdfd248a6f302e5cf47eaaf610ab1d", ["KO2"] = "d3ea7ea15da8645e28e380550841cdb73199597d3533b84b7ab13d28efcf11f8",
     };
     public static string KnownContent(string region, int disc) => Known.TryGetValue(region + disc, out var s) ? s : null;
+    // the edition whose disc has this content (null: none we know)
+    public static string RegionOf(string content) { foreach (var kv in Known) if (kv.Value == content) return kv.Key.TrimEnd('1', '2'); return null; }
+    public static string RegionName(string region) =>
+        region == "PAL" ? Lang.S("Europa (PAL)") : region == "JAP" ? Lang.S("Japão") : region == "KO" ? Lang.S("Coreia") : region;
+    // which original disc a content is (USA1, PAL2...), or null
+    public static string KnownName(string content) => Known.FirstOrDefault(kv => kv.Value == content).Key;
 
     static readonly Encoding Raw = Encoding.GetEncoding(28591);  // names as their bytes (Shift-JIS stays as it is)
     static uint Be32(byte[] b, int o) => (uint)(b[o] << 24 | b[o + 1] << 16 | b[o + 2] << 8 | b[o + 3]);
@@ -52,11 +58,11 @@ static class DiscCheck
         for (int i = 0; i < 18; i++) dolSize = Math.Max(dolSize, (long)Be32(dol, i * 4) + Be32(dol, 0x90 + i * 4));
         items.Add(("\0main.dol", dolOff, dolSize));
         long fstOff = Be32(h, 0x424), fstSize = Be32(h, 0x428);
-        if (fstSize < 12 || fstSize > (64 << 20) || fstOff + fstSize > len) throw new IOException(Incomplete(len, fstOff + fstSize));
+        if (fstSize < 12 || fstSize > (64 << 20) || fstOff + fstSize > len) throw Err.E(108, Incomplete(len, fstOff + fstSize));
         var fst = new byte[fstSize];
         ReadAt(f, fstOff, fst, (int)fstSize);
         long n = Be32(fst, 8);
-        if (n < 1 || n * 12 > fstSize) throw new IOException(Lang.S("A tabela de arquivos do disco está danificada."));
+        if (n < 1 || n * 12 > fstSize) throw Err.E(108, Lang.S("A tabela de arquivos do disco está danificada."));
         long names = n * 12;
         var dirs = new Stack<(long end, string path)>();
         dirs.Push((n, ""));
@@ -85,8 +91,8 @@ static class DiscCheck
             int r = raw.Read(h, 0, 8);
             string a4 = Encoding.ASCII.GetString(h, 0, 4);
             if (r >= 4 && ((h[0] == 'P' && h[1] == 'K') || a4.StartsWith("7z") || a4 == "Rar!"))
-                throw new IOException(Lang.S("Este arquivo está compactado (.zip, .7z ou .rar): extraia a ISO de dentro dele primeiro."));
-            if (a4 == "WBFS") throw new IOException(Lang.S("Este é um disco de Wii, não de GameCube."));
+                throw Err.E(101, Lang.S("Este arquivo está compactado (.zip, .7z ou .rar): extraia a ISO de dentro dele primeiro."));
+            if (a4 == "WBFS") throw Err.E(102, Lang.S("Este é um disco de Wii, não de GameCube."));
         }
         // ISO/GCM (full, NKit, trimmed), RVZ, WIA, GCZ and CISO: all read as the ISO they hold (DiscImage.cs)
         using var f = DiscImage.Open(p);
@@ -94,17 +100,17 @@ static class DiscCheck
         Array.Clear(h, 0, h.Length);
         int got = 0;
         for (int k; got < h.Length && (k = f.Read(h, got, h.Length - got)) > 0;) got += k;
-        if (got < h.Length || len < 0x2460) throw new IOException(Lang.S("Este arquivo não é uma imagem de disco."));
-        if (Be32(h, 0x18) == 0x5D1C9EA3) throw new IOException(Lang.S("Este é um disco de Wii, não de GameCube."));
-        if (Be32(h, 0x1C) != 0xC2339F3D) throw new IOException(Lang.S("Este arquivo não é uma imagem de disco de GameCube."));
+        if (got < h.Length || len < 0x2460) throw Err.E(103, Lang.S("Este arquivo não é uma imagem de disco."));
+        if (Be32(h, 0x18) == 0x5D1C9EA3) throw Err.E(102, Lang.S("Este é um disco de Wii, não de GameCube."));
+        if (Be32(h, 0x1C) != 0xC2339F3D) throw Err.E(104, Lang.S("Este arquivo não é uma imagem de disco de GameCube."));
         string id = Encoding.ASCII.GetString(h, 0, 6);
         if (!id.StartsWith("GGS") || !id.EndsWith("A4"))
-            throw new IOException(Lang.F("Este disco é de outro jogo ({0}). Escolha os discos de Metal Gear Solid: The Twin Snakes.", id.Trim('\0', ' ')));
-        if (h[6] > 1) throw new IOException(Lang.S("Não parece um disco do jogo"));
+            throw Err.E(105, Lang.F("Este disco é de outro jogo ({0}). Escolha os discos de Metal Gear Solid: The Twin Snakes.", id.Trim('\0', ' ')));
+        if (h[6] > 1) throw Err.E(106, Lang.S("Não parece um disco do jogo"));
         // the files must fit in the file: a download or a copy that stopped halfway shows here, before the long copy
         var items = Items(f, len);
         long end = items.Max(x => x.off + x.size);
-        if (end > len) throw new IOException(Incomplete(len, end));
+        if (end > len) throw Err.E(107, Incomplete(len, end));
     }
 
     // what the disc holds, independent of where it keeps it
@@ -117,14 +123,14 @@ static class DiscCheck
         var buf = new byte[1 << 20];
         foreach (var it in items.OrderBy(x => x.off))
         {
-            if (it.off + it.size > len) throw new IOException(Incomplete(len, it.off + it.size));
+            if (it.off + it.size > len) throw Err.E(107, Incomplete(len, it.off + it.size));
             using var sha = SHA256.Create();
             f.Position = it.off;
             for (long left = it.size; left > 0;)
             {
                 ct.ThrowIfCancellationRequested();
                 int k = f.Read(buf, 0, (int)Math.Min(buf.Length, left));
-                if (k <= 0) throw new IOException(Incomplete(len, it.off + it.size));
+                if (k <= 0) throw Err.E(107, Incomplete(len, it.off + it.size));
                 sha.TransformBlock(buf, 0, k, null, 0);
                 left -= k;
                 if (pr != null) Interlocked.Add(ref pr.Done, k);

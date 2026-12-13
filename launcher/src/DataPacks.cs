@@ -44,7 +44,7 @@ static class DataPacks
         if (IsUrl(src)) { using var w = new WebClient(); w.Headers.Add("User-Agent", "MGSTT-Installer"); w.Encoding = Encoding.UTF8; text = w.DownloadString(src + "/dados.json"); }
         else text = File.ReadAllText(Path.Combine(src, "dados.json"));
         var m = Core.Json.Deserialize<DataManifest>(text);
-        if (m?.packs == null || m.patches == null) throw new IOException("Manifesto de dados inválido");
+        if (m?.packs == null || m.patches == null) throw Err.E(205, "Manifesto de dados inválido");
         return m;
     }
 
@@ -61,7 +61,7 @@ static class DataPacks
         if (!IsUrl(src))
         {
             string p = Path.Combine(src, part.file);
-            if (new FileInfo(p).Length != part.bytes || ShaFile(p) != part.sha256) throw new IOException("Pacote local corrompido: " + part.file);
+            if (new FileInfo(p).Length != part.bytes || ShaFile(p) != part.sha256) throw Err.E(204, "Pacote local corrompido: " + part.file);
             Interlocked.Add(ref pr.Done, part.bytes);
             return p;
         }
@@ -99,7 +99,7 @@ static class DataPacks
                 if (new FileInfo(tmp).Length != part.bytes || ShaFile(tmp) != part.sha256)
                 {
                     File.Delete(tmp);
-                    throw new IOException("Download corrompido: " + part.file);
+                    throw Err.E(205, "Download corrompido: " + part.file);
                 }
                 File.Move(tmp, dst);
                 return dst;
@@ -115,7 +115,7 @@ static class DataPacks
     static Process Tool(string exe, string args)
     {
         string path = Path.Combine(Core.Root, "tools", exe);
-        if (!File.Exists(path)) throw new IOException(Lang.F("Arquivo do instalador corrompido ou faltando: {0}. Extraia o zip de novo (download incompleto, ou o antivírus apagou algo).", "tools\\" + exe));
+        if (!File.Exists(path)) throw Err.E(204, Lang.F("Arquivo do instalador corrompido ou faltando: {0}. Extraia o zip de novo (download incompleto, ou o antivírus apagou algo).", "tools\\" + exe));
         var psi = new ProcessStartInfo(path, args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
         return Process.Start(psi);
     }
@@ -123,7 +123,7 @@ static class DataPacks
     static byte[] ReadExact(Stream s, int n)
     {
         var b = new byte[n];
-        for (int o = 0; o < n;) { int k = s.Read(b, o, n - o); if (k <= 0) throw new IOException("Pacote cortado"); o += k; }
+        for (int o = 0; o < n;) { int k = s.Read(b, o, n - o); if (k <= 0) throw Err.E(205, "Pacote cortado"); o += k; }
         return b;
     }
     static string ReadLine(Stream s)
@@ -157,7 +157,7 @@ static class DataPacks
         }) { IsBackground = true };
         feeder.Start();
         var outp = new BufferedStream(z.StandardOutput.BaseStream, 1 << 20);
-        if (ReadLine(outp) != "RKPK1") throw new IOException("Pacote inválido: " + pack.name);
+        if (ReadLine(outp) != "RKPK1") throw Err.E(205, "Pacote inválido: " + pack.name);
         int seen = 0;
         var copy = new byte[1 << 20];
         for (string line; (line = ReadLine(outp)) != null;)
@@ -175,7 +175,7 @@ static class DataPacks
                 for (long left = n; left > 0;)
                 {
                     int k = outp.Read(copy, 0, (int)Math.Min(copy.Length, left));
-                    if (k <= 0) throw new IOException("Pacote cortado: " + pack.name);
+                    if (k <= 0) throw Err.E(205, "Pacote cortado: " + pack.name);
                     sha.TransformBlock(copy, 0, k, null, 0);
                     o.Write(copy, 0, k);
                     left -= k;
@@ -184,14 +184,14 @@ static class DataPacks
                 sha.TransformFinalBlock(copy, 0, 0);
                 if (!isPatch)
                 {
-                    if (!want.TryGetValue(rel, out var f) || f.sha256 != Hex(sha.Hash)) throw new IOException("Arquivo corrompido no pacote " + pack.name + ": " + rel);
+                    if (!want.TryGetValue(rel, out var f) || f.sha256 != Hex(sha.Hash)) throw Err.E(205, "Arquivo corrompido no pacote " + pack.name + ": " + rel);
                     seen++;
                 }
             }
         }
         z.WaitForExit();
-        if (z.ExitCode != 0) throw new IOException("Falha ao descompactar " + pack.name + ": " + z.StandardError.ReadToEnd().Trim());
-        if (seen != want.Count) throw new IOException("Pacote incompleto: " + pack.name);
+        if (z.ExitCode != 0) throw Err.E(205, "Falha ao descompactar " + pack.name + ": " + z.StandardError.ReadToEnd().Trim());
+        if (seen != want.Count) throw Err.E(205, "Pacote incompleto: " + pack.name);
     }
 
     // a file of a GameCube disc image, by its path in the disc's file table
@@ -217,11 +217,11 @@ static class DataPacks
             }
         }
         Walk(1, count, "");
-        if (off < 0) throw new IOException("Arquivo do disco não encontrado: " + rel);
+        if (off < 0) throw Err.E(108, "Arquivo do disco não encontrado: " + rel);
         f.Position = off;
         using var o = new FileStream(dst, FileMode.Create, FileAccess.Write);
         var buf = new byte[1 << 20];
-        for (long left = size; left > 0;) { int k = f.Read(buf, 0, (int)Math.Min(buf.Length, left)); if (k <= 0) throw new IOException("Disco cortado"); o.Write(buf, 0, k); left -= k; }
+        for (long left = size; left > 0;) { int k = f.Read(buf, 0, (int)Math.Min(buf.Length, left)); if (k <= 0) throw Err.E(107, "Disco cortado"); o.Write(buf, 0, k); left -= k; }
     }
 
     // the mods made from the player's own disc files
@@ -241,7 +241,7 @@ static class DataPacks
             {
                 basePath = Path.Combine(work, "b" + bases.Count);
                 ExtractFromDisc(Core.Safe(stage, "Discs\\Disc " + f.disc + ".iso"), f.@base, basePath);
-                if (ShaFile(basePath) != f.base_sha256) throw new IOException(Lang.F("O arquivo {0} do seu disco não é o esperado", f.@base));
+                if (ShaFile(basePath) != f.base_sha256) throw Err.E(114, Lang.F("O arquivo {0} do seu disco não é o esperado", f.@base));
                 bases[key] = basePath;
             }
             string dst = Core.Safe(stage, Core.StorePath(DataPath(e.path)));
@@ -252,9 +252,9 @@ static class DataPacks
                 x.StandardInput.Close();
                 string err = x.StandardError.ReadToEnd();
                 x.WaitForExit();
-                if (x.ExitCode != 0) throw new IOException("Falha ao montar " + e.path + ": " + err.Trim());
+                if (x.ExitCode != 0) throw Err.E(205, "Falha ao montar " + e.path + ": " + err.Trim());
             }
-            if (new FileInfo(dst).Length != e.bytes || ShaFile(dst) != e.sha256) throw new IOException("Montagem conferida falhou: " + e.path);
+            if (new FileInfo(dst).Length != e.bytes || ShaFile(dst) != e.sha256) throw Err.E(205, "Montagem conferida falhou: " + e.path);
             Interlocked.Add(ref pr.Done, e.bytes);
             made.Add(new FileEntry { path = DataPath(e.path), sha256 = e.sha256, region = region, bytes = e.bytes });
         }
@@ -271,7 +271,7 @@ static class DataPacks
             if (!File.Exists(tail)) continue;  // (not in this edition's packs)
             string pre = Core.Safe(stage, Core.StorePath(DataPath(j.prefix)));
             string dst = Core.Safe(stage, Core.StorePath(DataPath(j.path)));
-            if (!File.Exists(pre) || new FileInfo(pre).Length < j.prefix_bytes) throw new IOException("Falta o arquivo base para montar " + j.path);
+            if (!File.Exists(pre) || new FileInfo(pre).Length < j.prefix_bytes) throw Err.E(114, "Falta o arquivo base para montar " + j.path);
             Directory.CreateDirectory(Path.GetDirectoryName(dst));
             using (var sha = SHA256.Create())
             using (var o = new FileStream(dst, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20))
@@ -283,7 +283,7 @@ static class DataPacks
                     for (long left = count; left > 0;)
                     {
                         int k = i.Read(buf, 0, (int)Math.Min(buf.Length, left));
-                        if (k <= 0) throw new IOException("Arquivo cortado ao montar " + j.path);
+                        if (k <= 0) throw Err.E(107, "Arquivo cortado ao montar " + j.path);
                         sha.TransformBlock(buf, 0, k, null, 0);
                         o.Write(buf, 0, k);
                         left -= k;
@@ -293,7 +293,7 @@ static class DataPacks
                 Copy(pre, j.prefix_bytes);
                 Copy(tail, new FileInfo(tail).Length);
                 sha.TransformFinalBlock(buf, 0, 0);
-                if (o.Length != j.bytes || Hex(sha.Hash) != j.sha256) throw new IOException("Montagem conferida falhou: " + j.path);
+                if (o.Length != j.bytes || Hex(sha.Hash) != j.sha256) throw Err.E(205, "Montagem conferida falhou: " + j.path);
             }
             File.Delete(tail);
             string tailRel = DataPath(j.tail);
