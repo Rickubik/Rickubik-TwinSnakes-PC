@@ -13,11 +13,11 @@
 - **Internet durante a instalação:** o instalador baixa os pacotes de dados da sua edição (cerca de 4,9 GB no PAL e 5,5 GB no USA, JAP e KO).
 - **Os 2 discos do seu jogo original**, *Metal Gear Solid: The Twin Snakes* de GameCube, em dump **.iso** ou **.gcm**. Vale PAL, USA, japonês ou coreano. **O jogo não vem no pacote** e não compartilhamos dumps.
 
-> **Como ter a dump dos seus discos:** use um Wii ou Wii U desbloqueado com o **CleanRip**, ou a mesma dump que você já usa no Dolphin. Se a sua dump estiver em **.rvz**, **.wia** ou **.ciso**, converta para ISO no Dolphin: clique com o botão direito no jogo, escolha **Converter arquivo...** e o formato **ISO**. Dumps **NKit** não servem: use a dump completa.
+> **Como ter a dump dos seus discos:** use um Wii ou Wii U desbloqueado com o **CleanRip**, ou a mesma dump que você já usa no Dolphin. Qualquer formato serve a partir da 2.1.1: **ISO**, **NKit**, ISO reduzida, **.rvz**, **.wia**, **.gcz** e **.ciso**, sem converter. Só arquivos **.zip**, **.7z** ou **.rar** precisam ser extraídos antes. Veja [as dumps aceitas e os hashes do Redump](DUMPS.md#português).
 
 ### Passo 1: baixar e extrair
 
-1. Baixe o **MGSTT-2.1.0-Instalador.zip** na página de [Releases](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest).
+1. Baixe o **MGSTT-2.1.1-Instalador.zip** na página de [Releases](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest).
 2. Clique com o botão direito no zip e escolha **Extrair tudo...**. **Não** abra o instalador de dentro do zip.
 3. Na pasta extraída, abra o **Instalar-MGSTT.exe**.
 
@@ -63,7 +63,7 @@ No launcher, clique no botão redondo **JOGAR**. O launcher também avisa quando
 
 ### Deu problema?
 
-- **"Edição não reconhecida" ou erro de hash:** a dump está incompleta, em NKit ou de outro jogo. Faça a dump de novo ou converta para ISO.
+- **"Edição não reconhecida" ou erro de conteúdo:** a dump está incompleta, modificada (tradução, patch) ou é de outro jogo. Confira os hashes em [DUMPS.md](DUMPS.md#português) ou faça a dump de novo.
 - **"Precisa de X GB":** escolha outra pasta em **ALTERAR**, num disco com mais espaço.
 - **Outro erro:** [reporte um bug](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/issues/new/choose) ou fale no nosso [Discord](https://discord.gg/Hh29Dy8FqV), canal *bugs*.
 
@@ -80,11 +80,11 @@ Já tem saves do Dolphin ou do GameCube? Veja [como importar seus saves](TUTORIA
 - **Internet while installing:** the installer downloads your edition's data packs (about 4.9 GB for PAL, 5.5 GB for USA, JAP and KO).
 - **Both discs of your original game**, *Metal Gear Solid: The Twin Snakes* for GameCube, as **.iso** or **.gcm** dumps. PAL, USA, Japanese or Korean all work. **The game is not included** and we do not share dumps.
 
-> **How to dump your discs:** use a homebrewed Wii or Wii U with **CleanRip**, or the same dump you already play in Dolphin. If your dump is **.rvz**, **.wia** or **.ciso**, convert it to ISO in Dolphin: right-click the game, choose **Convert File...** and the **ISO** format. **NKit** dumps do not work: use the full dump.
+> **How to dump your discs:** use a homebrewed Wii or Wii U with **CleanRip**, or the same dump you already play in Dolphin. From 2.1.1 any format works: **ISO**, **NKit**, trimmed ISO, **.rvz**, **.wia**, **.gcz** and **.ciso**, no conversion needed. Only **.zip**, **.7z** or **.rar** files must be extracted first. See [accepted dumps and Redump hashes](DUMPS.md#english).
 
 ### Step 1: download and extract
 
-1. Download **MGSTT-2.1.0-Instalador.zip** from [Releases](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest).
+1. Download **MGSTT-2.1.1-Instalador.zip** from [Releases](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest).
 2. Right-click the zip and choose **Extract All...**. Do **not** run the installer from inside the zip.
 3. In the extracted folder, open **Instalar-MGSTT.exe**.
 
@@ -130,7 +130,7 @@ In the launcher, click the round **PLAY** button. The launcher also tells you wh
 
 ### Trouble?
 
-- **"Edition not recognized" or a hash error:** the dump is incomplete, NKit, or another game. Dump it again or convert it to ISO.
+- **"Edition not recognized" or a content error:** the dump is incomplete, modified (translation, patch) or another game. Check the hashes in [DUMPS.md](DUMPS.md#english) or dump it again.
 - **"Needs X GB":** pick another folder with **ALTERAR**, on a drive with more space.
 - **Anything else:** [report a bug](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/issues/new/choose) or ask on our [Discord](https://discord.gg/Hh29Dy8FqV), channel *bugs*.
 

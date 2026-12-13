@@ -155,7 +155,7 @@ static class Updater
             foreach (var f in files)
             {
                 string target = Core.Placed(root, f.path), staged = Core.Safe(staging, f.path);
-                if (!TrustedUrl(f.url) || string.IsNullOrEmpty(f.sha256)) return "atualização recusada: arquivo sem endereço do GitHub ou sem SHA-256 (" + f.path + ")";
+                if (!TrustedUrl(f.url) || string.IsNullOrEmpty(f.sha256)) return Lang.F("atualização recusada: arquivo sem endereço do GitHub ou sem SHA-256 ({0})", f.path);
                 if (File.Exists(target) && new FileInfo(target).Length == f.bytes && Sha256(target) == f.sha256.ToLowerInvariant()) { done += f.bytes; continue; }
                 Directory.CreateDirectory(Path.GetDirectoryName(staged));
                 using (var resp = Request(f.url, "application/octet-stream").GetResponse())
@@ -171,7 +171,7 @@ static class Updater
                     }
                 }
                 if (new FileInfo(staged).Length != f.bytes || Sha256(staged) != f.sha256.ToLowerInvariant())
-                    return "atualização desfeita: " + f.path + " chegou diferente do esperado (tamanho ou SHA-256)";
+                    return Lang.F("atualização desfeita: {0} chegou diferente do esperado (tamanho ou SHA-256)", f.path);
             }
             // 2) swap: the current file to the backup, the new one in its place (a running exe can be renamed)
             if (Directory.Exists(backup)) Directory.Delete(backup, true);
@@ -195,13 +195,13 @@ static class Updater
             {
                 for (int i = moved.Count - 1; i >= 0; i--)
                     try { if (File.Exists(moved[i].target)) File.Delete(moved[i].target); if (moved[i].saved != null) File.Move(moved[i].saved, moved[i].target); } catch { }
-                return "atualização desfeita, nada mudou: " + ex.Message;
+                return Lang.S("atualização desfeita, nada mudou: ") + Core.Friendly(ex);
             }
             SaveState(root, m.version, false);
             progress?.Invoke(1, "Atualizado para " + m.version);
             try { Directory.Delete(staging, true); } catch { }
             return null;
         }
-        catch (Exception ex) { return "atualização não aplicada: " + ex.Message; }
+        catch (Exception ex) { return Lang.S("atualização não aplicada: ") + Core.Friendly(ex); }
     }
 }

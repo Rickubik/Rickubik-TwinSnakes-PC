@@ -7,7 +7,7 @@
 DirectX 12 · Vulkan · USA · PAL · JP · KO · 8 languages
 
 <p>
-<a href="https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest"><img alt="Download" src="https://img.shields.io/badge/Download-2.1.0%20beta-E5A00D?style=for-the-badge&logo=windows&logoColor=white"></a>
+<a href="https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest"><img alt="Download" src="https://img.shields.io/badge/Download-2.1.1%20beta-E5A00D?style=for-the-badge&logo=windows&logoColor=white"></a>
 <a href="https://discord.gg/Hh29Dy8FqV"><img alt="Discord" src="https://img.shields.io/badge/Discord-community-5865F2?style=for-the-badge&logo=discord&logoColor=white"></a>
 <a href="https://www.youtube.com/@Rickubick"><img alt="YouTube" src="https://img.shields.io/badge/YouTube-%40Rickubick-FF0000?style=for-the-badge&logo=youtube&logoColor=white"></a>
 <a href="https://github.com/Rickubik/Rickubik-TwinSnakes-PC/issues/new/choose"><img alt="Report a bug" src="https://img.shields.io/badge/Bugs-report%20here-2EA043?style=for-the-badge&logo=github&logoColor=white"></a>
@@ -49,13 +49,13 @@ An independent fan project that brings **Metal Gear Solid: The Twin Snakes** to 
 
 ### Download and install
 
-1. Download **MGSTT-2.1.0-Instalador.zip** from the [latest release](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest) and extract it anywhere.
+1. Download **MGSTT-2.1.1-Instalador.zip** from the [latest release](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest) and extract it anywhere.
 2. Run **Instalar-MGSTT.exe**, pick your language and drop the two ISOs of your own discs onto the window.
 3. The installer downloads the mod data (about 4.9 GB for PAL, 5.5 GB for USA/JP/KO), checks every file and builds the game from your discs. Then open it with **MGSTT.exe**.
 
 Updates arrive through the launcher: it checks this page's releases and only installs files that were verified first.
 
-📖 **Step-by-step guides with pictures:** [How to install (using your disc dumps)](docs/TUTORIAL-INSTALAR.md#english) · [Import your GameCube / Dolphin saves, any region](docs/TUTORIAL-SAVES.md#english)
+📖 **Step-by-step guides with pictures:** [How to install (using your disc dumps)](docs/TUTORIAL-INSTALAR.md#english) · [Import your GameCube / Dolphin saves, any region](docs/TUTORIAL-SAVES.md#english) · [Accepted dumps and hashes](docs/DUMPS.md#english)
 
 ### Found a bug? Report it in 4 easy steps
 
@@ -92,7 +92,7 @@ You must dump the discs **from your own original copy** of the game. Both discs 
 | Korea (Japanese discs + Korean patch) | `GGSJA4` | Disc 1 + Disc 2, with the Korean patch applied |
 
 - **How to dump:** use a GameCube or a Wii with a disc-dumping homebrew such as CleanRip, and keep the full 1:1 image (`.iso`, about 1.4 GB per disc).
-- **Format:** the installer reads plain `.iso` images. Compressed formats (NKit, RVZ, CISO) must be converted back to a full ISO first.
+- **Format:** any clean dump of your own discs works: full ISO/GCM, NKit, trimmed, and Dolphin's RVZ, WIA, GCZ and CISO (from 2.1.1). Only `.zip`/`.7z`/`.rar` must be extracted first. [Accepted dumps and Redump hashes](docs/DUMPS.md#english).
 - **Any edition works:** the installer recognizes which edition you have from the discs themselves, and every edition gets all eight languages and every feature.
 
 ### Installer and launcher
@@ -198,13 +198,13 @@ Projeto independente de fã que leva **Metal Gear Solid: The Twin Snakes** ao PC
 
 ### Baixar e instalar
 
-1. Baixe o **MGSTT-2.1.0-Instalador.zip** no [release mais recente](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest) e extraia em qualquer pasta.
+1. Baixe o **MGSTT-2.1.1-Instalador.zip** no [release mais recente](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest) e extraia em qualquer pasta.
 2. Abra o **Instalar-MGSTT.exe**, escolha o idioma e solte as duas ISOs dos seus discos na janela.
 3. O instalador baixa os dados do mod (cerca de 4,9 GB no PAL, 5,5 GB no USA/JP/KO), confere cada arquivo e monta o jogo a partir dos seus discos. Depois é só abrir pelo **MGSTT.exe**.
 
 As atualizações chegam pelo launcher: ele consulta os releases desta página e só instala arquivos conferidos antes.
 
-📖 **Passo a passo com imagens:** [Como instalar (com as dumps dos seus discos)](docs/TUTORIAL-INSTALAR.md#português) · [Importar seus saves do GameCube / Dolphin, de qualquer região](docs/TUTORIAL-SAVES.md#português)
+📖 **Passo a passo com imagens:** [Como instalar (com as dumps dos seus discos)](docs/TUTORIAL-INSTALAR.md#português) · [Importar seus saves do GameCube / Dolphin, de qualquer região](docs/TUTORIAL-SAVES.md#português) · [Dumps aceitas e hashes](docs/DUMPS.md#português)
 
 ### Achou um bug? Reporte em 4 passos fáceis
 
@@ -241,7 +241,7 @@ As imagens precisam ser tiradas (dump) **da sua própria cópia original** do jo
 | Coreia (discos japoneses + patch coreano) | `GGSJA4` | Disco 1 + Disco 2, com o patch coreano aplicado |
 
 - **Como fazer o dump:** use um GameCube ou um Wii com um homebrew de cópia de disco, como o CleanRip, e guarde a imagem completa 1:1 (`.iso`, cerca de 1,4 GB por disco).
-- **Formato:** o instalador lê imagens `.iso` comuns. Formatos comprimidos (NKit, RVZ, CISO) precisam ser convertidos de volta para ISO completa antes.
+- **Formato:** qualquer dump limpa dos seus discos serve: ISO/GCM completa, NKit, reduzida, e os formatos do Dolphin RVZ, WIA, GCZ e CISO (a partir da 2.1.1). Só `.zip`/`.7z`/`.rar` precisam ser extraídos antes. [Dumps aceitas e hashes do Redump](docs/DUMPS.md#português).
 - **Qualquer edição serve:** o instalador reconhece a edição pelos próprios discos, e todas recebem os oito idiomas e todos os recursos.
 
 ### Instalador e launcher

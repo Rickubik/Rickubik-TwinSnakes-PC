@@ -115,7 +115,7 @@ static class DataPacks
     static Process Tool(string exe, string args)
     {
         string path = Path.Combine(Core.Root, "tools", exe);
-        if (!File.Exists(path)) throw new IOException("Ferramenta ausente no instalador: tools\\" + exe);
+        if (!File.Exists(path)) throw new IOException(Lang.F("Arquivo do instalador corrompido ou faltando: {0}. Extraia o zip de novo (download incompleto, ou o antivírus apagou algo).", "tools\\" + exe));
         var psi = new ProcessStartInfo(path, args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
         return Process.Start(psi);
     }
@@ -241,7 +241,7 @@ static class DataPacks
             {
                 basePath = Path.Combine(work, "b" + bases.Count);
                 ExtractFromDisc(Core.Safe(stage, "Discs\\Disc " + f.disc + ".iso"), f.@base, basePath);
-                if (ShaFile(basePath) != f.base_sha256) throw new IOException("O arquivo " + f.@base + " do seu disco não é o esperado");
+                if (ShaFile(basePath) != f.base_sha256) throw new IOException(Lang.F("O arquivo {0} do seu disco não é o esperado", f.@base));
                 bases[key] = basePath;
             }
             string dst = Core.Safe(stage, Core.StorePath(DataPath(e.path)));

@@ -7,6 +7,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Collections.Generic;
+using System.Linq;
 class TacticalButton:Button {
  public bool Selected,Primary=false;
  public Color Accent=Color.FromArgb(148,211,200);
@@ -37,6 +39,7 @@ class TacticalButton:Button {
    case 6:g.DrawLine(p,2,9,17,9);g.DrawLines(p,new[]{new PointF(7,4),new PointF(2,9),new PointF(7,14)});break;
    case 7:g.DrawPolygon(p,new[]{new PointF(1,6),new PointF(5,6),new PointF(10,2),new PointF(10,16),new PointF(5,12),new PointF(1,12)});g.DrawArc(p,7,4,8,10,-65,130);break;
    case 8:g.DrawLines(p,new[]{new PointF(1,12),new PointF(5,12),new PointF(8,4),new PointF(11,15),new PointF(14,8),new PointF(17,8)});break;
+   case 9:g.DrawPolygon(p,new[]{new PointF(3,1),new PointF(12,1),new PointF(15,4),new PointF(15,17),new PointF(3,17)});g.DrawLine(p,6,1,6,5);g.DrawLine(p,9,1,9,5);g.DrawRectangle(p,6,10,6,4);break;  // cartão de memória (SAVES)
    }
   }g.Restore(state);
  }
@@ -124,7 +127,7 @@ class LauncherVisual:Form {
  const int W=1120,H=680;
  readonly Color bg=Color.FromArgb(10,15,19), muted=Color.FromArgb(140,161,165), teal=Color.FromArgb(153,218,205), white=Color.FromArgb(231,239,235), red=Color.FromArgb(191,76,67);
  readonly bool preview; Installed installation; string message; int section=0, backend=0; bool running=false; float k=1; Image cover;
- float navY=193; int[] navPositions={193,400,253,193,385};
+ float navY=193; int[] navPositions={193,400,253,193,385,313};
  bool preferences=false,reduceMotion=false,sidebarTarget=false;int lastMain=0,sidebarPhase=0;float sidebarOffset=0;long lastPulse=0;
  Stopwatch sidebarTransition=Stopwatch.StartNew(),pulseClock=Stopwatch.StartNew();
  TacticalButton exitNav,backNav,renderNav,audioNav,motionNav,soundPref,motionPref,maxButton;
@@ -182,7 +185,7 @@ class LauncherVisual:Form {
  void Relayout(){
   if(logical.Count==0)return;
   float prior=k;k=Math.Max(.25f,Math.Min(ClientSize.Width/(float)W,ClientSize.Height/(float)H));ox=(ClientSize.Width-W*k)*.5f;oy=(ClientSize.Height-H*k)*.5f;
-  foreach(var kv in logical){var r=kv.Value;var b=kv.Key;b.SetBounds((int)(ox+r.X*k),(int)(oy+r.Y*k),(int)(r.Width*k),(int)(r.Height*k));if(Math.Abs(prior-k)>.015f){var old=b.Font;b.Font=new Font("Segoe UI Semibold",Math.Max(8,10*k));old.Dispose();}}
+  foreach(var kv in logical){var r=kv.Value;var b=kv.Key;b.SetBounds((int)(ox+r.X*k),(int)(oy+r.Y*k),(int)(r.Width*k),(int)(r.Height*k));if(Math.Abs(prior-k)>.015f){var old=b.Font;float pt;if(!fontPt.TryGetValue(b,out pt))pt=10;b.Font=new Font("Segoe UI Semibold",Math.Max(pt<10?6.5f:8,pt*k));old.Dispose();}}
   play.ShapeCircle();Invalidate();
  }
  void CycleGfx(int i){
@@ -246,7 +249,7 @@ class LauncherVisual:Form {
  }
 
  ToolTip hints=new ToolTip();
- TacticalButton[] SideItems(){return new[]{nav[0],nav[1],nav[2],nav[3],nav[4],exitNav,backNav,renderNav,audioNav,motionNav};}
+ TacticalButton[] SideItems(){return new[]{nav[0],nav[1],nav[2],nav[3],nav[4],nav[5],exitNav,backNav,renderNav,audioNav,motionNav};}
  void SwitchSidebar(bool show){
   if(preferences==show||sidebarPhase==1)return;
   sidebarTarget=show;PlaySound();
@@ -262,11 +265,11 @@ class LauncherVisual:Form {
 
  void ToggleSound(){sound=!sound;UiSound.Muted=!sound;Lang.SetIni(profDir,"ui_sound",sound?"1":"0");soundButton.Muted=!sound;soundButton.AccessibleName=sound?"Silenciar sons":"Ativar sons";soundButton.Invalidate();if(sound)PlaySound();RefreshSection();}
  void ToggleMotion(){reduceMotion=!reduceMotion;Lang.SetIni(profDir,"ui_motion",reduceMotion?"0":"1");if(reduceMotion){play.Pulse=0;play.Invalidate();}RefreshSection();}
- float SelectedRow(){if(!preferences)return section==2?253:193;return section==3?193:section==5?289:section==6?337:section==4?385:241;}
+ float SelectedRow(){if(!preferences)return section==2?253:section==7?313:193;return section==3?193:section==5?289:section==6?337:section==4?385:241;}
 
- TacticalButton[] nav=new TacticalButton[5]; TacticalButton dx,vk,play,open,close,min; Point drag;
+ TacticalButton[] nav=new TacticalButton[6]; TacticalButton dx,vk,play,open,close,min; Point drag;
 
- string[] names={"01   IN\u00cdCIO","02   CONFIGURA\u00c7\u00d5ES","03   ARQUIVOS","04   IDIOMA","05   SOBRE"};
+ string[] names={"01   IN\u00cdCIO","02   CONFIGURA\u00c7\u00d5ES","03   ARQUIVOS","04   IDIOMA","05   SOBRE","06   SAVES"};
  string[] codes={"pt-br","en","fr","de","es","it","ja","ko"};
  string[] languageNames={"PORTUGU\u00caS BR","ENGLISH","FRAN\u00c7AIS","DEUTSCH","ESPA\u00d1OL","ITALIANO","\u65e5\u672c\u8a9e","\ud55c\uad6d\uc5b4"};
  int[] editions={-1,0,1,2,3,4,5,-1};
@@ -281,14 +284,14 @@ class LauncherVisual:Form {
  string[] artifactNames={"USA / EN","PAL / FR","PAL / DE","PAL / ES","PAL / IT","JAP / JA"};
  string[] headings={"IN\u00cdCIO","CONFIGURA\u00c7\u00d5ES","ARQUIVOS","IDIOMA","SOBRE"};
  string[][] translatedNav={
- new[]{"IN\u00cdCIO","CONFIGURA\u00c7\u00d5ES","ARQUIVOS","IDIOMA","SOBRE"},
- new[]{"HOME","SETTINGS","FILES","LANGUAGE","ABOUT"},
- new[]{"ACCUEIL","PARAM\u00c8TRES","FICHIERS","LANGUE","\u00c0 PROPOS"},
- new[]{"START","OPTIONEN","DATEIEN","SPRACHE","INFO"},
- new[]{"INICIO","AJUSTES","ARCHIVOS","IDIOMA","ACERCA DE"},
- new[]{"HOME","IMPOSTAZIONI","FILE","LINGUA","INFO"},
- new[]{"\u30db\u30fc\u30e0","\u8a2d\u5b9a","\u30d5\u30a1\u30a4\u30eb","\u8a00\u8a9e","\u60c5\u5831"},
- new[]{"\ud648","\uc124\uc815","\ud30c\uc77c","\uc5b8\uc5b4","\uc815\ubcf4"}};
+ new[]{"IN\u00cdCIO","CONFIGURA\u00c7\u00d5ES","ARQUIVOS","IDIOMA","SOBRE","SAVES"},
+ new[]{"HOME","SETTINGS","FILES","LANGUAGE","ABOUT","SAVES"},
+ new[]{"ACCUEIL","PARAM\u00c8TRES","FICHIERS","LANGUE","\u00c0 PROPOS","SAUVEGARDES"},
+ new[]{"START","OPTIONEN","DATEIEN","SPRACHE","INFO","SPIELST\u00c4NDE"},
+ new[]{"INICIO","AJUSTES","ARCHIVOS","IDIOMA","ACERCA DE","PARTIDAS"},
+ new[]{"HOME","IMPOSTAZIONI","FILE","LINGUA","INFO","SALVATAGGI"},
+ new[]{"\u30db\u30fc\u30e0","\u8a2d\u5b9a","\u30d5\u30a1\u30a4\u30eb","\u8a00\u8a9e","\u60c5\u5831","\u30bb\u30fc\u30d6"},
+ new[]{"\ud648","\uc124\uc815","\ud30c\uc77c","\uc5b8\uc5b4","\uc815\ubcf4","\uc138\uc774\ube0c"}};
  void PlaySound(bool back=false){if(!sound)return;try{if(back&&backSound==null)backSound=Audio("ui_exit.wav");if(!back&&clickSound==null)clickSound=Audio("ui_cursor.wav");var p=back?backSound:clickSound;if(p!=null)p.Play();}catch{}}
  System.Media.SoundPlayer Audio(string name){try{var s=Assembly.GetExecutingAssembly().GetManifestResourceStream(name);if(s==null)return null;var p=new System.Media.SoundPlayer(s);p.Load();return p;}catch{return null;}}
  void Swap(ref Image image,string name){if(image!=null)image.Dispose();image=LoadArt(name);}
@@ -335,9 +338,19 @@ class LauncherVisual:Form {
   try{Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);}catch{}
   // Audio loaded on first interaction.
   message=preview?"PR\u00c9VIA VISUAL  /  INICIALIZA\u00c7\u00c3O DESABILITADA":"INSTALA\u00c7\u00c3O LOCAL";
-  if(!preview)try{installation=Core.VerifyLayout(Core.Root);}catch(Exception ex){message=ex.Message;}
+  if(!preview)try{installation=Core.VerifyLayout(Core.Root);}catch(Exception ex){message=Core.Friendly(ex);}
   if(installation!=null)try{profDir=Core.Safe(Core.Root,installation.profile);ver=Updater.InstalledVersion(Core.Root);}catch{}
-  for(int i=0;i<5;i++){int j=i;nav[i]=Btn(names[i],29,navPositions[i],215,43,()=>{if(j==1)SwitchSidebar(true);else ChangeSection(j);});nav[i].NavIndex=i;}
+  for(int i=0;i<6;i++){int j=i;nav[i]=Btn(names[i],29,navPositions[i],215,43,()=>{if(j==1)SwitchSidebar(true);else ChangeSection(j==5?7:j);});nav[i].NavIndex=i==5?9:i;}
+  // SAVES (12/12/2026): saves do GameCube de qualquer região, convertidos na hora para a edição instalada
+  scanSaves=Btn("PROCURAR NO DOLPHIN",292,192,200,42,ScanDolphin);Small(scanSaves,7.6f);
+  pickSaves=Btn("ESCOLHER ARQUIVO",500,192,200,42,PickSaveFiles);Small(pickSaves,7.6f);
+  for(int i=0;i<6;i++){int j=i;saveRows[i]=Btn("",292,244+i*40,408,36,()=>ToggleSave(j));Small(saveRows[i],8f);}
+  savesPrev=Btn("<",618,486,38,28,()=>{if(savesPage>0){savesPage--;PlaySound();RefreshSection();}});
+  savesNext=Btn(">",662,486,38,28,()=>{if((savesPage+1)*6<found.Count){savesPage++;PlaySound();RefreshSection();}});
+  importSaves=Btn("IMPORTAR",292,524,408,46,ImportSelected);importSaves.Primary=true;
+  AllowDrop=true;
+  DragEnter+=(s,e)=>{if(!askLang&&!preview&&installation!=null&&e.Data.GetDataPresent(DataFormats.FileDrop))e.Effect=DragDropEffects.Copy;};
+  DragDrop+=(s,e)=>{if(e.Data.GetData(DataFormats.FileDrop) is string[] f)LoadSaves(f,true);};
   exitNav=Btn("SAIR",29,450,215,40,()=>{Trace("SAIR");Close();});exitNav.NavIndex=5;
   backNav=Btn("VOLTAR",29,450,215,40,()=>SwitchSidebar(false));backNav.NavIndex=6;
   renderNav=Btn("GR\u00c1FICOS",29,241,215,43,()=>ChangeSection(1));renderNav.NavIndex=1;
@@ -411,12 +424,13 @@ class LauncherVisual:Form {
   b.Click+=(s,e)=>action(); Controls.Add(b);logical[b]=new Rectangle(x,y,w,h);return b;
  }
  void RefreshSection(){
-  for(int i=0;i<5;i++){nav[i].Text=translatedNav[locale][i];nav[i].AccessibleName=nav[i].Text;nav[i].Visible=preferences?(i==3||i==4):(i==0||i==1||i==2);nav[i].Selected=i==section;nav[i].Invalidate();}
+  for(int i=0;i<6;i++){nav[i].Text=translatedNav[locale][i];nav[i].AccessibleName=nav[i].Text;nav[i].Visible=preferences?(i==3||i==4):(i==0||i==1||i==2||i==5);nav[i].Selected=i==5?section==7:i==section;nav[i].Invalidate();}
+  RefreshSaves();
   exitNav.Text=Lang.S("SAIR");backNav.Text=Lang.S("VOLTAR");renderNav.Text=Lang.S("GR\u00c1FICOS");audioNav.Text=Lang.S("SOM");motionNav.Text=Lang.S("ANIMA\u00c7\u00d5ES");open.Text=Lang.S("ABRIR PASTA");
   foreach(var b in new[]{exitNav,backNav,renderNav,audioNav,motionNav,open})b.AccessibleName=b.Text;
   hints.SetToolTip(play,Lang.S("Jogar"));hints.SetToolTip(soundButton,Lang.S("Ativar ou silenciar som do launcher"));
   exitNav.Visible=!preferences;backNav.Visible=renderNav.Visible=audioNav.Visible=motionNav.Visible=preferences;
-  nav[0].TabIndex=0;nav[2].TabIndex=1;nav[4].TabIndex=2;nav[1].TabIndex=3;exitNav.TabIndex=4;
+  nav[0].TabIndex=0;nav[2].TabIndex=1;nav[5].TabIndex=2;nav[4].TabIndex=2;nav[1].TabIndex=3;exitNav.TabIndex=4;
   nav[3].TabIndex=0;renderNav.TabIndex=1;audioNav.TabIndex=2;motionNav.TabIndex=3;backNav.TabIndex=4;
   dx.TabIndex=10;vk.TabIndex=11;play.TabIndex=12;manualButton.TabIndex=13;
   for(int i=0;i<8;i++)languages[i].TabIndex=10+i;
@@ -469,8 +483,8 @@ class LauncherVisual:Form {
   updating=true;RefreshSection();var m=pendingUpdate;var inst=installation;
   System.Threading.Tasks.Task.Run(()=>Updater.Apply(Core.Root,inst,m,(f,txt)=>{try{BeginInvoke(new Action(()=>{message=Lang.Phase(txt).ToUpperInvariant()+"  "+(int)(f*100)+"%";Invalidate();}));}catch{}}))
    .ContinueWith(t=>{try{BeginInvoke(new Action(()=>{
-    updating=false;string err=t.IsFaulted?t.Exception.GetBaseException().Message:t.Result;
-    if(err!=null){message=err.ToUpperInvariant();RefreshSection();return;}
+    updating=false;string err=t.IsFaulted?Core.Friendly(t.Exception.GetBaseException()):t.Result;
+    if(err!=null){message=Lang.S(err).ToUpperInvariant();RefreshSection();return;}
     message=Lang.F("ATUALIZADO PARA {0}: REINICIANDO",m.version);UiSound.Play(UiSound.Kind.Choose);Invalidate();
     try{Process.Start(new ProcessStartInfo(Path.Combine(Core.Root,"MGSTT.exe")){WorkingDirectory=Core.Root,UseShellExecute=true});}catch{}
     snapDone=true;Close();
@@ -489,7 +503,90 @@ class LauncherVisual:Form {
    gfxChanged=false;Array.Clear(dirty,0,dirty.Length);
    process.Exited+=(s,e)=>{try{if(!IsDisposed&&IsHandleCreated)BeginInvoke(new Action(()=>{running=false;message="JOGO ENCERRADO";LoadGraphics();RefreshSection();}));}catch(InvalidOperationException){}process.Dispose();};
    process.EnableRaisingEvents=true;message="OPERA\u00c7\u00c3O INICIADA";Invalidate();
-  }catch(Exception ex){running=false;message=ex.Message;RefreshSection();}
+  }catch(Exception ex){running=false;message=Core.Friendly(ex);RefreshSection();}
+ }
+ // ---------- SAVES: saves do GameCube de qualquer região para a edição instalada (SaveImport.cs) ----------
+ TacticalButton scanSaves,pickSaves,importSaves,savesPrev,savesNext;TacticalButton[] saveRows=new TacticalButton[6];
+ Dictionary<Control,float> fontPt=new Dictionary<Control,float>();  // botões com fonte menor (os outros: 10 pt)
+ void Small(TacticalButton b,float pt){fontPt[b]=pt;var old=b.Font;b.Font=new Font("Segoe UI Semibold",Math.Max(6.5f,pt*k));old.Dispose();}
+ List<CardSave> found=new List<CardSave>();int savesPage=0,saveStamp=0;string savesNote="",savesCardInfo="";
+ char OurRegion(){return installation==null?'E':SaveImport.RegionOfInstall(installation.region);}
+ string OurCardPath(){return installation==null||profDir==null?null:SaveImport.CardPath(profDir,OurRegion());}
+ // o jogo aberto (por este launcher ou não) regravaria o cartão por cima
+ bool GameOpen(){
+  if(running)return true;
+  try{string exe=Path.GetFileNameWithoutExtension(installation.exe);foreach(var p in Process.GetProcessesByName(exe)){try{if(p.MainModule.FileName.StartsWith(Core.Root,StringComparison.OrdinalIgnoreCase))return true;}catch{}finally{p.Dispose();}}}catch{}
+  return false;
+ }
+ // marca os que cabem no cartão (os mais novos primeiro); os que o cartão já tem ficam desmarcados
+ void MarkFitting(){
+  var names=new HashSet<string>();int free=59-SaveImport.Reserve;  // (sempre sobra lugar para 1 save novo)
+  try{bool ex;var card=SaveImport.OurCard(OurCardPath(),out ex);if(card!=null){foreach(var s in SaveImport.OurSaves(card))names.Add(s.Name);free=SaveImport.FreeBlocks(card)-SaveImport.Reserve;}}catch{}
+  foreach(var s in found){s.Present=names.Contains(s.Name);int blocks=(s.Gci.Length-SaveImport.E)/SaveImport.B;s.Selected=s.Ok&&!s.Present&&blocks<=free;if(s.Selected)free-=blocks;}
+ }
+ void RefreshSaves(){
+  bool inSaves=!preferences&&section==7&&!askLang;
+  bool can=!preview&&installation!=null;
+  scanSaves.Text=Lang.S("PROCURAR NO DOLPHIN");pickSaves.Text=Lang.S("ESCOLHER ARQUIVO");
+  scanSaves.Visible=pickSaves.Visible=importSaves.Visible=inSaves;scanSaves.Enabled=pickSaves.Enabled=can;
+  int sel=found.Count(s=>s.Selected&&s.Ok);
+  importSaves.Text=sel>0?Lang.F("IMPORTAR {0} SAVES",sel):Lang.S("IMPORTAR");importSaves.Enabled=can&&sel>0;
+  char ours=OurRegion();
+  for(int i=0;i<6;i++){
+   int idx=savesPage*6+i;var b=saveRows[i];b.Visible=inSaves&&idx<found.Count;if(!b.Visible)continue;
+   var s=found[idx];string when=s.Line2,play="";
+   int sp=s.Line2.IndexOf(' ');if(sp>0){when=s.Line2.Substring(0,sp);string t=s.Line2.Substring(sp+1);int c=t.IndexOf(':');int h;if(c>0&&int.TryParse(t.Substring(0,c),out h))play=h+t.Substring(c);}
+   string reg=SaveImport.RegionName(s.Region)+(s.Region!=ours?" → "+SaveImport.RegionName(ours):"");
+   // ■ marcado  □ desmarcado  ✓ já no cartão  ✕ danificado
+   b.Text=(!s.Ok?"✕  ":s.Present&&!s.Selected?"✓  ":s.Selected?"■  ":"□  ")+Lang.S("ÁREA")+" "+s.Area+"   "+when+"   "+play+"   "+reg+(!s.Ok?"   "+Lang.S("DANIFICADO"):"");
+   b.Selected=s.Selected;b.Enabled=s.Ok;b.AccessibleName=b.Text;b.Invalidate();
+  }
+  savesPrev.Visible=savesNext.Visible=inSaves&&found.Count>6;savesPrev.Enabled=savesPage>0;savesNext.Enabled=(savesPage+1)*6<found.Count;
+  savesCardInfo="";
+  if(can)try{bool ex;var card=SaveImport.OurCard(OurCardPath(),out ex);if(card!=null)savesCardInfo=Lang.F("{0}  ·  {1} saves no cartão  ·  {2}/59 blocos livres",installation.region,SaveImport.OurSaves(card).Count,SaveImport.FreeBlocks(card));}catch{}
+  saveStamp++;
+ }
+ void ToggleSave(int row){int idx=savesPage*6+row;if(idx<found.Count&&found[idx].Ok){found[idx].Selected=!found[idx].Selected;PlaySound();RefreshSection();}}
+ void ScanDolphin(){
+  PlaySound();var files=SaveImport.DolphinFiles();
+  if(files.Count==0){found.Clear();savesNote=Lang.S("Nenhum cartão do Dolphin foi encontrado. Use ESCOLHER ARQUIVO.");RefreshSection();return;}
+  LoadSaves(files.ToArray(),false);
+ }
+ void PickSaveFiles(){
+  using(var d=new OpenFileDialog{Multiselect=true,Title=Lang.S("Escolha o cartão ou os saves"),Filter=Lang.S("Saves do GameCube")+" (*.raw;*.gci;*.gcs;*.sav)|*.raw;*.gci;*.gcs;*.sav|"+Lang.S("Todos os arquivos")+" (*.*)|*.*"})
+   if(d.ShowDialog(this)==DialogResult.OK)LoadSaves(d.FileNames,true);
+ }
+ // um arquivo escolhido ou arrastado: converte e grava na hora; a busca no Dolphin mostra a lista para escolher
+ void LoadSaves(string[] files,bool now){
+  if(preview||installation==null||askLang)return;
+  if(preferences)ApplySidebar(false);
+  if(section!=7){section=7;transition.Restart();}
+  found=SaveImport.Collect(files);savesPage=0;MarkFitting();
+  if(found.Count==0){savesNote=Lang.S("Nenhum save do Twin Snakes nesses arquivos.");RefreshSection();return;}
+  if(now&&found.Any(s=>s.Selected)){ImportSelected();return;}
+  savesNote=Lang.F("{0} saves encontrados: marque os que quiser e clique em IMPORTAR.",found.Count);
+  RefreshSection();
+ }
+ void ImportSelected(){
+  if(preview||installation==null)return;
+  if(GameOpen()){savesNote=Lang.S("Feche o jogo antes de importar saves.");UiSound.Play(UiSound.Kind.Alert);RefreshSection();return;}
+  var pick=found.Where(s=>s.Selected&&s.Ok).ToList();
+  if(pick.Count==0){savesNote=Lang.S("Nenhum save marcado.");RefreshSection();return;}
+  try{
+   var r=SaveImport.Import(profDir,OurRegion(),pick);
+   var parts=new List<string>();
+   if(r.Added+r.Replaced>0)parts.Add(Lang.F("{0} saves convertidos para {1} e gravados no seu cartão.",r.Added+r.Replaced,installation.region));
+   if(r.Same>0)parts.Add(Lang.F("{0} já estavam no cartão.",r.Same));
+   if(r.NoSpace>0)parts.Add(Lang.F("{0} não couberam: o cartão tem 59 blocos, 3 por save, e sempre sobra lugar para 1 save novo.",r.NoSpace));
+   if(r.Bad>0)parts.Add(Lang.F("{0} danificados ficaram de fora.",r.Bad));
+   savesNote=string.Join(" ",parts);
+   UiSound.Play(r.Changed?UiSound.Kind.Choose:UiSound.Kind.Alert);
+  }catch(Exception ex){savesNote=Core.Friendly(ex);UiSound.Play(UiSound.Kind.Alert);}
+  MarkFitting();RefreshSection();
+ }
+ void TW(Graphics g,string t,float x,float y,float w,float h,float size,Color c){
+  if(string.IsNullOrEmpty(t))return;
+  using(var f=new Font("Segoe UI",size,FontStyle.Regular,GraphicsUnit.Pixel))using(var br=new SolidBrush(c))g.DrawString(t,f,br,new RectangleF(x,y,w,h));
  }
  void T(Graphics g,string t,float x,float y,float size,Color c,FontStyle style=FontStyle.Regular,string face="Segoe UI"){
   using(var f=new Font(face,size,style,GraphicsUnit.Pixel))using(var br=new SolidBrush(c))g.DrawString(t,f,br,x,y,StringFormat.GenericTypographic);
@@ -523,7 +620,7 @@ class LauncherVisual:Form {
   }
   int fade=(!reduceMotion&&transition.ElapsedMilliseconds<280)?(int)(135*Math.Pow(1-transition.ElapsedMilliseconds/280.0,2)):0;
   var cs=ClientSize;
-  string key=String.Join("|",new[]{section.ToString(),preferences.ToString(),locale.ToString(),art.ToString(),manual.ToString(),page.ToString(),artReady.ToString(),angle.ToString("F2",System.Globalization.CultureInfo.InvariantCulture),navY.ToString("F2",System.Globalization.CultureInfo.InvariantCulture),message,fade.ToString(),reduceMotion.ToString(),askLang.ToString(),ver,cs.Width.ToString(),cs.Height.ToString()});
+  string key=String.Join("|",new[]{saveStamp.ToString(),section.ToString(),preferences.ToString(),locale.ToString(),art.ToString(),manual.ToString(),page.ToString(),artReady.ToString(),angle.ToString("F2",System.Globalization.CultureInfo.InvariantCulture),navY.ToString("F2",System.Globalization.CultureInfo.InvariantCulture),message,fade.ToString(),reduceMotion.ToString(),askLang.ToString(),ver,cs.Width.ToString(),cs.Height.ToString()});
   if(overlayCache==null||overlayKey!=key){
    if(overlayCache==null||overlayCache.Width!=cs.Width||overlayCache.Height!=cs.Height){if(overlayCache!=null)overlayCache.Dispose();overlayCache=new Bitmap(Math.Max(1,cs.Width),Math.Max(1,cs.Height),System.Drawing.Imaging.PixelFormat.Format32bppPArgb);}
    using(var layer=Graphics.FromImage(overlayCache)){
@@ -544,7 +641,11 @@ class LauncherVisual:Form {
  // user plays); MGSTT_SNAPSHOT=<file prefix> saves two pictures 0.7 s apart after 4 s and closes
  static readonly bool offscreen=Environment.GetEnvironmentVariable("MGSTT_OFFSCREEN")=="1";
  protected override bool ShowWithoutActivation{get{return offscreen||base.ShowWithoutActivation;}}
+ // tests: MGSTT_SAVES_TEST=<arquivo;arquivo> abre SAVES com eles (MGSTT_SAVES_NOW=1: importa na hora, como ao arrastar)
  protected override void OnShown(EventArgs e){base.OnShown(e);if(offscreen){Location=new Point(-6000,-6000);ShowInTaskbar=false;}
+  string savesTest=Environment.GetEnvironmentVariable("MGSTT_SAVES_TEST");
+  if(savesTest=="aba")BeginInvoke(new Action(()=>ChangeSection(7)));  // (só a aba, vazia)
+  else if(!String.IsNullOrEmpty(savesTest))BeginInvoke(new Action(()=>LoadSaves(savesTest.Split(';'),Environment.GetEnvironmentVariable("MGSTT_SAVES_NOW")=="1")));
   string snap=Environment.GetEnvironmentVariable("MGSTT_SNAPSHOT");if(String.IsNullOrEmpty(snap))return;
   int n=0;var t=new System.Windows.Forms.Timer{Interval=4000};t.Tick+=(s,a)=>{t.Interval=700;try{using(var bm=new Bitmap(Width,Height)){DrawToBitmap(bm,new Rectangle(0,0,Width,Height));bm.Save(snap+"-"+n+".png");}}catch{}if(++n>=2){t.Stop();Close();}};t.Start();}
  // closing turns the window to dust (SnapClose.cs, our own: no Windows mod needed); MGSTT_SNAP=0: plain close
@@ -642,7 +743,7 @@ class LauncherVisual:Form {
   Fill(g,new RectangleF(716,578,378,26),Color.FromArgb(135,8,13,17));
   T(g,manual?"MANUAL":"THE TWIN SNAKES",731,583,12,white,FontStyle.Bold);
   T(g,manual?(art==0?(page+1)+"/40":(page+1)+"/2"):artifactNames[art],987,584,10,teal,FontStyle.Regular,"Consolas");
-  T(g,section==0?"TACTICAL ESPIONAGE ACTION":section==1?"SYSTEM / RENDER":section==2?"LOCAL / STORAGE":section==3?"LANGUAGE / EDITION":section==5?"SYSTEM / AUDIO":section==6?"SYSTEM / MOTION":"PROJECT / INFORMATION",292,91,12,teal,FontStyle.Regular,"Consolas");
+  T(g,section==0?"TACTICAL ESPIONAGE ACTION":section==1?"SYSTEM / RENDER":section==2?"LOCAL / STORAGE":section==3?"LANGUAGE / EDITION":section==5?"SYSTEM / AUDIO":section==6?"SYSTEM / MOTION":section==7?"LOCAL / MEMORY CARD":"PROJECT / INFORMATION",292,91,12,teal,FontStyle.Regular,"Consolas");
   if(section==0){
    T(g,"METAL GEAR",290,124,47,white,FontStyle.Bold,"Bahnschrift");
    T(g,"SOLID",290,178,47,white,FontStyle.Bold,"Bahnschrift");
@@ -668,6 +769,16 @@ class LauncherVisual:Form {
    T(g,Lang.S("CAPA / MANUAL"),292,430,12,teal,FontStyle.Regular,"Consolas");
    T(g,artifactNames[art]+(editions[locale]<0?"  /  FALLBACK":""),292,455,18,white);
    T(g,Lang.S("O idioma vale para o launcher e para o jogo. A regi\u00e3o vem dos seus discos."),292,492,13,muted);
+  }else if(section==7){
+   T(g,translatedNav[locale][5],292,114,30,white,FontStyle.Bold);
+   TW(g,Lang.S("Saves do GameCube de qualquer região: o launcher converte na hora para a sua edição."),292,152,410,38,12,muted);
+   if(found.Count==0){
+    TW(g,"1   "+Lang.S("PROCURAR NO DOLPHIN acha sozinho os cartões de memória do Dolphin."),292,256,410,40,13,white);
+    TW(g,"2   "+Lang.S("ESCOLHER ARQUIVO, ou arraste para esta janela: cartão .raw ou saves .gci .gcs .sav (Dolphin, Nintendont)."),292,306,410,58,13,white);
+    TW(g,"3   "+Lang.S("A conversão é na hora; o cartão anterior fica guardado em Profile\\saves\\backup."),292,374,410,40,13,white);
+   }
+   T(g,savesCardInfo,292,493,11,teal,FontStyle.Regular,"Consolas");
+   TW(g,savesNote,292,576,410,40,11,amber);
   }else if(section==5){
    T(g,Lang.S("SOM DO LAUNCHER"),292,136,30,white,FontStyle.Bold);
    T(g,Lang.S("Ativa os sons locais de navega\u00e7\u00e3o e sele\u00e7\u00e3o."),292,201,14,muted);
