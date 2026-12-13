@@ -8,7 +8,7 @@
 
 Já jogou o Twin Snakes no Dolphin, no Nintendont ou num GameCube? Traga o seu progresso. O launcher converte o save de **qualquer região** para a **sua edição** na hora. Por exemplo: o save é PAL do Dolphin, mas a sua dump é USA, e ele vira USA sozinho. Vale PAL, USA, japonês e coreano, em qualquer combinação.
 
-> A aba **SAVES** chega com a atualização **2.1.1** do launcher. Quando ela sair, o launcher mostra **ATUALIZAR** na tela inicial: é só clicar.
+> A aba **SAVES** está no launcher **2.1.1**. Se o seu ainda é o 2.1.0, ele mostra **ATUALIZAR** na tela inicial: é só clicar.
 
 ### O que dá para trazer
 
@@ -68,7 +68,7 @@ Problema? [Reporte um bug](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/is
 
 Played Twin Snakes in Dolphin, Nintendont or on a GameCube? Bring your progress. The launcher converts a save from **any region** to **your edition** right away. For example: your save is a PAL Dolphin save but your dump is USA, and it becomes USA by itself. PAL, USA, Japanese and Korean all work, in any combination.
 
-> The **SAVES** tab comes with launcher update **2.1.1**. When it is out, the launcher shows **UPDATE** on its home screen: just click it. (The pictures show the launcher in Portuguese; in English the same buttons are in English.)
+> The **SAVES** tab is in launcher **2.1.1**. If yours is still 2.1.0, it shows **UPDATE** on its home screen: just click it. (The pictures show the launcher in Portuguese; in English the same buttons are in English.)
 
 ### What you can bring
 

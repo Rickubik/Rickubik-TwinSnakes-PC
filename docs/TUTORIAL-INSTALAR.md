@@ -11,7 +11,7 @@
 - **Windows 10 ou 11 (64 bits)** e uma placa de vídeo com DirectX 12 ou Vulkan.
 - **Espaço livre:** cerca de **21 GB** no disco onde você vai instalar. O instalador mostra quanto precisa e quanto tem.
 - **Internet durante a instalação:** o instalador baixa os pacotes de dados da sua edição (cerca de 4,9 GB no PAL e 5,5 GB no USA, JAP e KO).
-- **Os 2 discos do seu jogo original**, *Metal Gear Solid: The Twin Snakes* de GameCube, em dump **.iso** ou **.gcm**. Vale PAL, USA, japonês ou coreano. **O jogo não vem no pacote** e não compartilhamos dumps.
+- **Os 2 discos do seu jogo original**, *Metal Gear Solid: The Twin Snakes* de GameCube, em dump de qualquer formato (ISO, NKit, RVZ, WIA, GCZ ou CISO). Vale PAL, USA, japonês ou coreano. **O jogo não vem no pacote** e não compartilhamos dumps.
 
 > **Como ter a dump dos seus discos:** use um Wii ou Wii U desbloqueado com o **CleanRip**, ou a mesma dump que você já usa no Dolphin. Qualquer formato serve a partir da 2.1.1: **ISO**, **NKit**, ISO reduzida, **.rvz**, **.wia**, **.gcz** e **.ciso**, sem converter. Só arquivos **.zip**, **.7z** ou **.rar** precisam ser extraídos antes. Veja [as dumps aceitas e os hashes do Redump](DUMPS.md#português).
 
@@ -35,7 +35,7 @@ Clique em **PROCURAR** no **DISCO 1** e escolha a dump do disco 1. Faça o mesmo
 
 ![Escolher os discos](img/tutorial/instalar-02-discos.png)
 
-O instalador lê os discos e mostra a edição que encontrou (PAL, USA, JAP ou KO). A edição é confirmada pelo hash durante a instalação: se a dump estiver errada ou incompleta, ele avisa antes de copiar qualquer coisa.
+O instalador lê os discos e mostra a edição que encontrou (PAL, USA, JAP ou KO). A edição é confirmada pelo conteúdo do jogo durante a instalação: se a dump estiver modificada, danificada ou incompleta, ele avisa antes de instalar o resto.
 
 ![Discos reconhecidos](img/tutorial/instalar-03-discos-ok.png)
 
@@ -78,7 +78,7 @@ Já tem saves do Dolphin ou do GameCube? Veja [como importar seus saves](TUTORIA
 - **Windows 10 or 11 (64-bit)** and a graphics card with DirectX 12 or Vulkan.
 - **Free space:** about **21 GB** on the drive you install to. The installer shows how much it needs and how much you have.
 - **Internet while installing:** the installer downloads your edition's data packs (about 4.9 GB for PAL, 5.5 GB for USA, JAP and KO).
-- **Both discs of your original game**, *Metal Gear Solid: The Twin Snakes* for GameCube, as **.iso** or **.gcm** dumps. PAL, USA, Japanese or Korean all work. **The game is not included** and we do not share dumps.
+- **Both discs of your original game**, *Metal Gear Solid: The Twin Snakes* for GameCube, as dumps in any format (ISO, NKit, RVZ, WIA, GCZ or CISO). PAL, USA, Japanese or Korean all work. **The game is not included** and we do not share dumps.
 
 > **How to dump your discs:** use a homebrewed Wii or Wii U with **CleanRip**, or the same dump you already play in Dolphin. From 2.1.1 any format works: **ISO**, **NKit**, trimmed ISO, **.rvz**, **.wia**, **.gcz** and **.ciso**, no conversion needed. Only **.zip**, **.7z** or **.rar** files must be extracted first. See [accepted dumps and Redump hashes](DUMPS.md#english).
 
@@ -102,7 +102,7 @@ Click **PROCURAR** (browse) next to **DISCO 1** and choose your disc 1 dump. Do 
 
 ![Pick the discs](img/tutorial/instalar-02-discos.png)
 
-The installer reads the discs and shows the edition it found (PAL, USA, JAP or KO). The edition is confirmed by hash during the install: a wrong or incomplete dump is reported before anything is copied.
+The installer reads the discs and shows the edition it found (PAL, USA, JAP or KO). The edition is confirmed by the game's content during the install: a modified, damaged or incomplete dump is reported before the rest is installed.
 
 ![Discs recognized](img/tutorial/instalar-03-discos-ok.png)
 
