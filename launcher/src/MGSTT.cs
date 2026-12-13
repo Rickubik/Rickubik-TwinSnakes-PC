@@ -58,9 +58,10 @@ static class Core
     // The texture and mod stores (~15k small files) live in the install's runtime store, hidden and marked as system:
     // Windows Search and real-time scanners skip such folders, and their per-file indexing stalled texture streaming on
     // first play. The game reads them through the launcher's environment, so their place is free.
+    // (13/12, 2.1.3) readable names; installs from 2.1.0 to 2.1.2 used rt\s0..s3 and are renamed by Tidy
     static readonly string[][] StoreMap = {
-        new[] { "Data\\mods\\", "rt\\s0\\" }, new[] { "Data\\texmods\\", "rt\\s1\\" },
-        new[] { "Data\\textures\\", "rt\\s2\\" }, new[] { "Data\\caixa3d\\", "rt\\s3\\" } };
+        new[] { "Data\\mods\\", "rt\\mods\\", "rt\\s0\\" }, new[] { "Data\\texmods\\", "rt\\texmods\\", "rt\\s1\\" },
+        new[] { "Data\\textures\\", "rt\\textures\\", "rt\\s2\\" }, new[] { "Data\\caixa3d\\", "rt\\case3d\\", "rt\\s3\\" } };
     public static string StorePath(string p)
     {
         p = p.Replace('/', '\\');
@@ -68,27 +69,86 @@ static class Core
             if (p.StartsWith(m[0], StringComparison.OrdinalIgnoreCase)) return m[1] + p.Substring(m[0].Length);
         return p;
     }
-    // a file of the bundle where this install keeps it (installs before the store: as listed)
-    public static string Placed(string root, string p) =>
-        Directory.Exists(Path.Combine(root, "rt")) ? Safe(root, StorePath(p)) : Safe(root, p);
-    static void Seal(string dir)
+    // a file of the bundle where this install keeps it (installs before the store: as listed; a store not yet
+    // renamed, because a file in it was in use: under the old name)
+    public static string Placed(string root, string p)
     {
-        if (!Directory.Exists(dir)) return;
-        var di = new DirectoryInfo(dir);
-        di.Attributes |= FileAttributes.Hidden | FileAttributes.NotContentIndexed;   // (13/12) hidden only: 'system' looked like malware to the antivirus models
+        if (!Directory.Exists(Path.Combine(root, "rt"))) return Safe(root, p);
+        p = p.Replace('/', '\\');
+        foreach (var m in StoreMap)
+            if (p.StartsWith(m[0], StringComparison.OrdinalIgnoreCase))
+                return Safe(root, StoreDir(root, m) + "\\" + p.Substring(m[0].Length));
+        return Safe(root, p);
     }
-    static void SealInstall(string root)
+    static string StoreDir(string root, string[] m)
     {
-        foreach (string d in new[] { "rt", "bin", "Data", "Discs" }) Seal(Path.Combine(root, d));
-        foreach (string f in new[] { "installed-resources.json", "installation.json" })
+        string now = m[1].TrimEnd('\\'), old = m[2].TrimEnd('\\');
+        return !Directory.Exists(Path.Combine(root, now)) && Directory.Exists(Path.Combine(root, old)) ? old : now;
+    }
+    // (13/12, 2.1.3) installs from 2.1.0 to 2.1.2 marked rt, bin, Data and Discs hidden + system and the two json
+    // hidden (the Explorer showed 58 MB of a 15 GB install, GitHub issue 3). The launcher shows them again,
+    // gives the store readable names and leaves a README saying what each folder is. Nothing is hidden any more.
+    public static void Tidy(string root)
+    {
+        const FileAttributes hide = FileAttributes.Hidden | FileAttributes.System;
+        void Show(string p, bool dir)
         {
-            string p = Path.Combine(root, f);
-            if (File.Exists(p)) File.SetAttributes(p, File.GetAttributes(p) | FileAttributes.Hidden);
+            try
+            {
+                if (dir ? !Directory.Exists(p) : !File.Exists(p)) return;
+                var a = File.GetAttributes(p);
+                if ((a & hide) != 0) File.SetAttributes(p, a & ~hide);
+            }
+            catch { }
         }
+        foreach (string d in new[] { "rt", "bin", "Data", "Discs" }) Show(Path.Combine(root, d), true);
+        foreach (var m in StoreMap) { Show(Path.Combine(root, m[1].TrimEnd('\\')), true); Show(Path.Combine(root, m[2].TrimEnd('\\')), true); }
+        foreach (string f in new[] { "installed-resources.json", "installation.json" }) Show(Path.Combine(root, f), false);
+        foreach (var m in StoreMap)
+        {
+            string old = Path.Combine(root, m[2].TrimEnd('\\')), now = Path.Combine(root, m[1].TrimEnd('\\'));
+            try { if (Directory.Exists(old) && !Directory.Exists(now)) Directory.Move(old, now); } catch { }  // (in use: next time)
+        }
+        try { string r = Path.Combine(root, "README.txt"); if (!File.Exists(r)) File.WriteAllText(r, Readme, new UTF8Encoding(true)); } catch { }
     }
-    static string Store(string root, string dataSub, string storeSub)
+    const string Readme =
+"MGSTT 2.1 - what is in this folder\r\n" +
+"==================================\r\n\r\n" +
+"MGSTT.exe     the launcher (PLAY, settings, saves, updates)\r\n" +
+"bin\\           the game and its libraries\r\n" +
+"Data\\          game data and controller mappings\r\n" +
+"Discs\\         Disc 1 and Disc 2, made from your own dump\r\n" +
+"rt\\mods\\      mods made from your discs (translations, audio, models)\r\n" +
+"rt\\texmods\\   texture mods\r\n" +
+"rt\\textures\\  HD textures\r\n" +
+"rt\\case3d\\    the 3D game case on the title screen\r\n" +
+"Profile\\       your settings, memory card saves and logs\r\n" +
+"update\\        updates being downloaded, and the backup of the files they replace\r\n" +
+"LICENCAS\\      licenses of the project and of third-party software\r\n\r\n" +
+"Everything stays in this folder. Outside it there are only the desktop shortcut (if you chose it)\r\n" +
+"and error logs in your temp folder. The launcher connects only to GitHub: to check for updates and,\r\n" +
+"if you press SEND REPORT, to open a report. To uninstall, delete this folder.\r\n\r\n" +
+"Source code of the launcher and installer: https://github.com/Rickubik/Rickubik-TwinSnakes-PC\r\n\r\n\r\n" +
+"MGSTT 2.1 - o que tem nesta pasta\r\n" +
+"=================================\r\n\r\n" +
+"MGSTT.exe     o launcher (JOGAR, opções, saves, atualizações)\r\n" +
+"bin\\           o jogo e suas bibliotecas\r\n" +
+"Data\\          dados do jogo e mapeamento de controles\r\n" +
+"Discs\\         Disco 1 e Disco 2, feitos a partir do seu próprio dump\r\n" +
+"rt\\mods\\      mods feitos dos seus discos (traduções, áudio, modelos)\r\n" +
+"rt\\texmods\\   mods de textura\r\n" +
+"rt\\textures\\  texturas HD\r\n" +
+"rt\\case3d\\    a caixa 3D do jogo na tela de título\r\n" +
+"Profile\\       suas opções, saves do cartão de memória e logs\r\n" +
+"update\\        atualizações sendo baixadas e o backup dos arquivos que elas trocam\r\n" +
+"LICENCAS\\      licenças do projeto e dos programas de terceiros\r\n\r\n" +
+"Tudo fica nesta pasta. Fora dela só ficam o atalho na Área de Trabalho (se você escolheu) e logs de erro\r\n" +
+"na pasta temporária. O launcher só se conecta ao GitHub: para ver se há atualização e, se você apertar\r\n" +
+"ENVIAR RELATÓRIO, para abrir um relatório. Para desinstalar, apague esta pasta.\r\n\r\n" +
+"Código do launcher e do instalador: https://github.com/Rickubik/Rickubik-TwinSnakes-PC\r\n";
+    static string Store(string root, string dataSub, string[] m)
     {
-        string s = Path.Combine(root, storeSub);
+        string s = Path.Combine(root, StoreDir(root, m));
         return Directory.Exists(s) ? s : Safe(root, dataSub);
     }
 
@@ -286,7 +346,7 @@ static class Core
             File.WriteAllText(Safe(stage, "installation.json"), Json.Serialize(inst), new UTF8Encoding(false));
             Directory.CreateDirectory(Safe(stage, "rt"));
             Directory.Move(stage, dest);
-            try { SealInstall(dest); } catch { }
+            Tidy(dest);   // (2.1.3) the README; nothing hidden
             pr.Phase = "Instalação concluída";
             return inst;
         }
@@ -373,11 +433,11 @@ static class Core
                 k.StartsWith("SDL_", StringComparison.OrdinalIgnoreCase) || k.StartsWith("MGS_", StringComparison.OrdinalIgnoreCase) ||
                 k.StartsWith("MGSTTLAUNCHER", StringComparison.OrdinalIgnoreCase))
                 p.EnvironmentVariables.Remove(k);
-        p.EnvironmentVariables["R2_MODS_DIR"] = Store(root, "Data\\mods", "rt\\s0");
-        p.EnvironmentVariables["R2_TEXMODS_DIR"] = Store(root, "Data\\texmods", "rt\\s1");
-        p.EnvironmentVariables["R2_TEXTURES_DIR"] = Store(root, "Data\\textures", "rt\\s2");
+        p.EnvironmentVariables["R2_MODS_DIR"] = Store(root, "Data\\mods", StoreMap[0]);
+        p.EnvironmentVariables["R2_TEXMODS_DIR"] = Store(root, "Data\\texmods", StoreMap[1]);
+        p.EnvironmentVariables["R2_TEXTURES_DIR"] = Store(root, "Data\\textures", StoreMap[2]);
         p.EnvironmentVariables["SDL_GAMECONTROLLERCONFIG_FILE"] = Safe(root, "Data\\Config\\gamecontrollerdb.saved.txt");
-        string caixa = Store(root, "Data\\caixa3d", "rt\\s3");
+        string caixa = Store(root, "Data\\caixa3d", StoreMap[3]);
         if (Directory.Exists(caixa)) p.EnvironmentVariables["R2_CASE3D_DIR"] = caixa;
         // the Next Gen save menu over the title's snakes: ten saves a page, continuous scene, the diary over it too
         foreach (string k in new[] { "R2_CARD_REVIEW", "R2_CARD_GLASS_PROBE", "R2_CARD_GLASS_ALPHA_PROBE", "R2_CARD_GLASS_SECOND_COVER",
@@ -658,6 +718,7 @@ sealed class MainForm : Form
             try
             {
                 inst = Core.VerifyLayout(root);
+                Core.Tidy(root);   // (2.1.3) installs from 2.1.0-2.1.2: shown again, readable names, README
                 var ini = Core.ReadIni(Core.Safe(root, inst.profile + "\\settings.ini"));
                 if (ini.TryGetValue("backend", out var b) && (b == "1" || b == "2")) backend = b;
                 if (ini.TryGetValue("language", out var l) && LangCodes.Contains(l)) Lang.Code = language = l;
@@ -1301,6 +1362,8 @@ static class Program
                 return 0;
             }
             if (args.Length == 2 && args[0] == "--verify-layout") { Core.VerifyLayout(args[1]); return 0; }
+            // (tests) --tidy <installation>: what the launcher does to an installation when it opens
+            if (args.Length == 2 && args[0] == "--tidy") { Core.VerifyLayout(args[1]); Core.Tidy(args[1]); return 0; }
             // (tests) --launch-test <installation> <seconds>: the PLAY button's own launch, silent and off screen, closed after
             if (args.Length == 3 && args[0] == "--launch-test")
             {

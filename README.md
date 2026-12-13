@@ -7,7 +7,7 @@
 DirectX 12 · Vulkan · USA · PAL · JP · KO · 8 languages
 
 <p>
-<a href="https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest"><img alt="Download" src="https://img.shields.io/badge/Download-2.1.2%20beta-E5A00D?style=for-the-badge&logo=windows&logoColor=white"></a>
+<a href="https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest"><img alt="Download" src="https://img.shields.io/badge/Download-2.1.3%20beta-E5A00D?style=for-the-badge&logo=windows&logoColor=white"></a>
 <a href="https://discord.gg/Hh29Dy8FqV"><img alt="Discord" src="https://img.shields.io/badge/Discord-community-5865F2?style=for-the-badge&logo=discord&logoColor=white"></a>
 <a href="https://www.youtube.com/@Rickubick"><img alt="YouTube" src="https://img.shields.io/badge/YouTube-%40Rickubick-FF0000?style=for-the-badge&logo=youtube&logoColor=white"></a>
 <a href="https://github.com/Rickubik/Rickubik-TwinSnakes-PC/issues/new/choose"><img alt="Report a bug" src="https://img.shields.io/badge/Bugs-report%20here-2EA043?style=for-the-badge&logo=github&logoColor=white"></a>
@@ -49,7 +49,7 @@ An independent fan project that brings **Metal Gear Solid: The Twin Snakes** to 
 
 ### Download and install
 
-1. Download **MGSTT-2.1.2-Instalador.zip** from the [latest release](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest) and extract it anywhere.
+1. Download **MGSTT-2.1.3-Instalador.zip** from the [latest release](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest) and extract it anywhere.
 2. Run **Instalar-MGSTT.exe**, pick your language and drop the two ISOs of your own discs onto the window.
 3. The installer downloads the mod data (about 4.9 GB for PAL, 5.5 GB for USA/JP/KO), checks every file and builds the game from your discs. Then open it with **MGSTT.exe**.
 
@@ -102,6 +102,7 @@ This repository holds the source of the **installer** and the **launcher** (C#, 
 - **Discs:** drag both ISOs onto the window or use BROWSE. The installer pairs them by itself and refuses a swapped disc, a disc out of order or one from another edition.
 - **Verified copy:** every file is copied and SHA-256-verified in the same pass, over several copy lanes. Nothing outside the new folder is changed, and a cancelled install never leaves a half-made folder.
 - **Launcher:** picks the installed edition, the graphics API (DX12/Vulkan) and the language, and starts the game with a clean environment.
+- **Nothing hidden:** every file and folder the installer writes, everything outside the install folder and everything the launcher connects to is listed in [What the installer writes](docs/INSTALL-FOLDER.md#english).
 
 <img src="docs/img/launcher.png" alt="MGSTT 2.1 launcher" width="760">
 
@@ -198,7 +199,7 @@ Projeto independente de fã que leva **Metal Gear Solid: The Twin Snakes** ao PC
 
 ### Baixar e instalar
 
-1. Baixe o **MGSTT-2.1.2-Instalador.zip** no [release mais recente](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest) e extraia em qualquer pasta.
+1. Baixe o **MGSTT-2.1.3-Instalador.zip** no [release mais recente](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest) e extraia em qualquer pasta.
 2. Abra o **Instalar-MGSTT.exe**, escolha o idioma e solte as duas ISOs dos seus discos na janela.
 3. O instalador baixa os dados do mod (cerca de 4,9 GB no PAL, 5,5 GB no USA/JP/KO), confere cada arquivo e monta o jogo a partir dos seus discos. Depois é só abrir pelo **MGSTT.exe**.
 
@@ -251,6 +252,7 @@ Este repositório traz o código do **instalador** e do **launcher** (C#, .NET F
 - **Discos:** arraste as duas ISOs para a janela ou use PROCURAR. O instalador acha o par sozinho e recusa disco trocado, fora de ordem ou de outra edição.
 - **Cópia conferida:** cada arquivo é copiado e conferido por SHA-256 ao mesmo tempo, em várias linhas de cópia. Nada fora da pasta nova é alterado, e um cancelamento não deixa pasta pela metade.
 - **Launcher:** escolhe a edição instalada, a API gráfica (DX12/Vulkan) e o idioma, e abre o jogo com o ambiente limpo.
+- **Nada oculto:** cada arquivo e pasta que o instalador grava, tudo o que fica fora da pasta de instalação e tudo com o que o launcher se conecta estão em [O que o instalador grava](docs/INSTALL-FOLDER.md#português).
 
 <img src="docs/img/launcher.png" alt="Launcher MGSTT 2.1" width="760">
 
