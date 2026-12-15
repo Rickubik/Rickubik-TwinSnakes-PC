@@ -1,0 +1,124 @@
+# GGSPA4 (Metal Gear Solid: The Twin Snakes, Europe rev 0); addresses in comments are the USA edition's.
+# <kind> <name|address>
+#   hle     replace with hle_<name> (src/runtime); the translated body stays as <fn>_orig
+#   savectx the function returns twice (its callers keep a jump buffer)
+#   entry   extra function entry the analysis cannot see
+#   noentry drop a false-positive entry
+#   idle    head of a spin-wait loop: its back-edge blocks the host thread until an event
+#           is due instead of spinning (the loop can only end through an interrupt)
+
+# OS context switching runs on host fibers (src/runtime/threads.cpp)
+savectx OSSaveContext
+hle     OSSaveContext
+hle     OSLoadContext
+hle     OSInitContext
+
+# The runtime library's memcpy (a byte loop): native within MEM1 (src/runtime/hle_os.cpp)
+hle     memcpy
+
+# The SDK's audio sample rate converter check: timed with the host's clock, it never passes under
+# translated execution (src/runtime/hle_os.cpp)
+hle     AISrcInit
+
+# Debug output and fatal paths (src/runtime/hle_os.cpp)
+hle     OSReport
+hle     PPCHalt
+hle     OSPanic
+
+# 2003 SDK memory protection: the BAT setup runs in real mode (rfi in and out); the runtime
+# maps memory itself, so it is left out (src/runtime/hle_os.cpp)
+hle     RealMode
+
+# OS idle loop in __OSReschedule: no runnable thread, interrupts enabled, spins on
+# RunQueueBits until an interrupt handler readies a thread (bl OSEnableInterrupts at 80023E24;
+# lwz r0,RunQueueBits(r13); cmplwi; beq back - the same code as Rebel Strike's 800260C0)
+idle    80023474
+
+# The game module (shared/mgso.rel) must be linked where the recompiler linked it (src/runtime/hle_game.cpp)
+hle     OSLink
+
+# The SDK's VM library: SDR1 is set in real mode (rfi in and out); the runtime sets it directly
+# (src/runtime/hle_os.cpp). Page faults go to VMDsiHandler (src/runtime/vm.cpp), reached in the
+# game only through the patched DSI vector and an rfi: an entry of its own.
+hle     VMSetSdr1
+entry   VMDsiHandler
+
+# A GX FIFO manager thread (context 8020C120, started at boot at 8004BED8): forever "work
+# (8004BEF0: polls the CPU / GP FIFO pointers, 800410FC, and swaps buffers when the GPU caught
+# up), then OSYieldThread". What it polls only changes after an interrupt or a timed hardware
+# event, so between passes it waits for one: each pass was a full context save and load here,
+# most of the game thread's time (profile, the opening), and the game thread never idled.
+idle    8004C954
+
+# Widescreen: the game's views projected (and culled) for the display aspect (src/runtime/hle_game.cpp)
+hle     MakeProjection
+
+# The codec's background: the frame on screen copied on the GPU (src/runtime/hle_game.cpp)
+hle     XfbToTexture
+
+# The disc change: the drive model swaps to the disc the game asks for (src/runtime/hle_game.cpp, hw.cpp)
+hle     DVDChangeDiskAsync
+
+# The crawl view's dark ring: one full-screen layer in widescreen, or left out (src/runtime/hle_game.cpp)
+hle     OverlayDraw
+
+# Psycho Mantis reads the memory card: the games and saves he finds as set (src/runtime/hle_game.cpp)
+hle     MantisReadCard
+
+# Pass the torture: the torture's own life kept full while the cheat is on (src/runtime/hle_game.cpp)
+hle     TortureUpdate
+
+# Radar in alert mode: the radar's update sees the phase as sneaking during an alert (src/runtime/hle_game.cpp)
+hle     RadarUpdate
+
+# Run on diagonals: the main stick from the clamp's circle to a square, as a PS2 stick (src/runtime/hle_game.cpp)
+hle     PADClampCircle
+
+# The Options screen's PC SETTINGS (row 9, SCREEN ADJUSTMENT in the game): this port's menu, its help line
+# (src/runtime/hle_game.cpp)
+hle     OptionsUpdate
+hle     OptionsHelp
+hle     MsgGet
+
+# The PSX Game Over over the game's (src/runtime/hle_game.cpp, gfx/psx_gameover.cpp)
+hle     GameOverUpdate
+hle     GameOverFree
+
+# The PSX title screen over the game's (src/runtime/hle_game.cpp, gfx/psx_title.cpp)
+hle     TitleUpdate
+hle     TitleFree
+
+# The PSX menu's colour cycle, HUE2 (src/runtime/hle_game.cpp)
+hle     TitleStrips
+hle     TitleStripsEnd
+hle     GXBegin
+
+# The memory card list: straight to the saves, one B back, LB/RB pages (src/runtime/hle_game.cpp)
+hle     CardUpdate
+
+# The ceilings with the mod camera (src/runtime/hle_game.cpp)
+hle     RenderView
+hle     ObjDrawList
+hle     ObjSelect
+
+# (issue 4, Korean) the Korean patch's letter lookup on the European disc (src/runtime/hle_game.cpp)
+hle     GlyphAddr
+
+# 60 FPS cutscenes (src/runtime/cut60_route.h): the demo stream player's decode loop waits for its
+# clock; 805A3230 is the player's catch-up count
+include cut60_route.h
+inject  before 7F251D2C if (cut60HoldLift(c.r[27])) { c.r[30] = 0x00000001u; cut60HoldStop(0x805A3230u); }
+
+# Europe's 60-frame cutscene routes (src/runtime/cut60_route.cpp)
+inject  before 7F13A200 cut60Event(kCut60Select, c.r[3], c.r[4]); c.r[4] = cut60SelectStream(c.r[3], c.r[4]);
+inject  before 7F128260 c.r[3] = cut60RouteArg(c.r[3]);
+inject  before 8004A960 c.r[3] = cut60RouteArg(c.r[3]);
+inject  after  7F251CC4 cut60Event(kCut60ClockDivided, c.r[27], c.r[0]);
+inject  after  7F251CF4 cut60Event(kCut60ClockQueried, c.r[27], c.r[3]);
+inject  after  7F251D10 cut60Event(kCut60ClockScaled, c.r[27], c.r[0]);
+inject  after  7F251DB8 c.r[0] = cut60DecodeLead(c.r[27], c.r[4]);
+inject  after  7F251DC0 c.cmps(0, s32(cut60VisualClock(c.r[27], c.r[3])), s32(c.r[0]));
+inject  before 7F251E08 { const u32 was = c.r[30]; const u64 hold = cut60HoldFrame(c.r[27], c.r[30], c.r[29]); c.r[30] = u32(hold >> 32); c.r[29] = u32(hold); if (!was && c.r[30]) cut60HoldStop(0x805A3230u); }
+inject  after  7F251EEC cut60Event(kCut60Attach, c.r[4], c.r[0]);
+inject  before 7F251F9C cut60Event(kCut60End, c.r[3], 0);
+inject  after  7F2539B4 cut60Event(kCut60Stop, c.r[3], 0);

@@ -1,0 +1,19 @@
+name: Launcher
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Build the launcher and the installer
+        shell: powershell
+        run: ./launcher/build.ps1
+      - name: Run the launcher's tests
+        shell: powershell
+        run: ./tests/run-launcher.ps1

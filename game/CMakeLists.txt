@@ -1,0 +1,335 @@
+cmake_minimum_required(VERSION 3.25)
+project(MGSTT LANGUAGES C CXX RC)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+set(MGSTT_DEFS _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
+set(MGSTT_UNIFIED_BUILD ON CACHE BOOL "Universal host and region modules" FORCE)
+if(NOT WIN32 OR NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+    message(FATAL_ERROR "Unified build requires Windows x64 MSVC ABI")
+endif()
+# CMake's RelWithDebInfo for MSVC-style compilers inlines only functions marked inline (/Ob1):
+# the bridge's small helpers (vertexSize, isPalette, cmdLength, ...) and Aurora's stayed calls
+# on paths taken for every draw. Full inlining, as in Release.
+string(REPLACE "/Ob1" "/Ob2" CMAKE_C_FLAGS_RELWITHDEBINFO "${CMAKE_C_FLAGS_RELWITHDEBINFO}")
+string(REPLACE "/Ob1" "/Ob2" CMAKE_CXX_FLAGS_RELWITHDEBINFO "${CMAKE_CXX_FLAGS_RELWITHDEBINFO}")
+
+# --- Aurora (renderer, window, input): extern/aurora, MIT ---------------------------------
+# The game's own SDK code runs recompiled, so only Aurora's renderer and platform layer are
+# used: no DVD (we read the disc), no THP, no memory card (EXI is ours).
+set(AURORA_ENABLE_DVD OFF CACHE BOOL "" FORCE)
+set(AURORA_ENABLE_THP OFF CACHE BOOL "" FORCE)
+set(AURORA_ENABLE_CARD OFF CACHE BOOL "" FORCE)
+set(AURORA_ENABLE_RMLUI OFF CACHE BOOL "" FORCE)
+set(AURORA_ENABLE_TESTS OFF CACHE BOOL "" FORCE)
+set(AURORA_ENABLE_EXAMPLES OFF CACHE BOOL "" FORCE)
+add_subdirectory(extern/aurora EXCLUDE_FROM_ALL)
+
+# The game's own main.dol, or the user's disc image (ISO/GCM/RVZ/WIA) it is read from; never
+# committed. Defaults to the first that exists of the usual places.
+set(MGSTT_GAME_ID "GGSEA4" CACHE STRING "the disc the game is recompiled from: GGSEA4 (USA), GGSJA4 (Japan; also the Korean patch), GGSPA4 (Europe); config/<ID> holds its layout, hooks and symbols")
+set(_mgstt_dol_default "${CMAKE_SOURCE_DIR}/orig/GGSEA4/sys/main.dol")
+foreach(_c orig/GGSEA4/sys/main.dol orig/GGSEA4.iso orig/GGSEA4.rvz)
+    if(EXISTS "${CMAKE_SOURCE_DIR}/${_c}")
+        set(_mgstt_dol_default "${CMAKE_SOURCE_DIR}/${_c}")
+        break()
+    endif()
+endforeach()
+set(MGSTT_DOL "${_mgstt_dol_default}" CACHE FILEPATH "disc 1 image (ISO/GCM/RVZ/WIA/GCZ) or main.dol of the edition MGSTT_GAME_ID names")
+set(MGSTT_GEN_FILES 96 CACHE STRING "number of generated code files")
+# Generated files are large: cap how many compile at once (memory).
+set(MGSTT_GEN_JOBS 12 CACHE STRING "parallel compiles of generated code")
+set_property(GLOBAL APPEND PROPERTY JOB_POOLS mgstt_gen=${MGSTT_GEN_JOBS})
+
+
+# --- recompiler -------------------------------------------------------------------------
+add_executable(mgsrecomp
+    src/recompiler/main.cpp
+    src/recompiler/analysis.cpp
+    src/recompiler/emit.cpp
+    src/recompiler/ppc.cpp
+    src/common/disc_image.cpp)
+target_compile_definitions(mgsrecomp PRIVATE ${MGSTT_DEFS})
+target_link_libraries(mgsrecomp PRIVATE zstd::libzstd ZLIB::ZLIB)
+add_custom_command(TARGET mgsrecomp POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:mgsrecomp> $<TARGET_FILE_DIR:mgsrecomp>
+    COMMAND_EXPAND_LISTS VERBATIM)
+
+# disc_compare <a> <b>: check the disc image reader (not built by default)
+add_executable(disc_compare EXCLUDE_FROM_ALL src/common/disc_compare.cpp src/common/disc_image.cpp)
+target_link_libraries(disc_compare PRIVATE zstd::libzstd ZLIB::ZLIB)
+
+# --- generated code ---------------------------------------------------------------------
+set(GEN_DIR "${CMAKE_BINARY_DIR}/gen")
+set(GEN_SOURCES "${GEN_DIR}/table.cpp")
+math(EXPR _last "${MGSTT_GEN_FILES} - 1")
+foreach(i RANGE ${_last})
+    string(LENGTH "${i}" _len)
+    if(_len EQUAL 1)
+        set(_n "00${i}")
+    elseif(_len EQUAL 2)
+        set(_n "0${i}")
+    else()
+        set(_n "${i}")
+    endif()
+    list(APPEND GEN_SOURCES "${GEN_DIR}/code_${_n}.cpp")
+endforeach()
+set(MGSTT_CONFIG_NAME "${MGSTT_GAME_ID}" CACHE STRING "config/<name>: the region's layout, hooks and symbols (GGSJA4-KO: the Korean patch on the Japanese disc)")
+file(GLOB MGSTT_CONFIG "${CMAKE_SOURCE_DIR}/config/${MGSTT_CONFIG_NAME}/*.txt")
+add_compile_definitions(MGSTT_GAME_ID="${MGSTT_GAME_ID}")
+if(MGSTT_GAME_ID STREQUAL "GGSJA4")
+    add_compile_definitions(MGSTT_REGION_JAPAN)
+    if(MGSTT_CONFIG_NAME STREQUAL "GGSJA4-KO")
+        add_compile_definitions(MGSTT_REGION_KOREAN)  # the Korean patch: its text, the menus in Korean
+    endif()
+elseif(MGSTT_GAME_ID STREQUAL "GGSPA4")
+    add_compile_definitions(MGSTT_REGION_PAL)
+endif()
+set(_mgstt_recomp mgsrecomp)
+set(_mgstt_recomp_dep mgsrecomp)
+# Guest registers kept in each translated function's locals (src/recompiler/emit.cpp); OFF keeps
+# them in the Ctx throughout, as before (a comparison when something behaves differently)
+option(MGSTT_REGCACHE "Recompiled functions keep guest registers in locals" ON)
+set(_mgstt_recomp_args)
+if(NOT MGSTT_REGCACHE)
+    list(APPEND _mgstt_recomp_args --no-regcache)
+endif()
+add_custom_command(
+    OUTPUT ${GEN_SOURCES} "${GEN_DIR}/funcs.h"
+    COMMAND ${_mgstt_recomp} "${MGSTT_DOL}" "${CMAKE_SOURCE_DIR}/config/${MGSTT_CONFIG_NAME}" "${GEN_DIR}" --files ${MGSTT_GEN_FILES} ${_mgstt_recomp_args}
+    DEPENDS ${_mgstt_recomp_dep} "${MGSTT_DOL}" ${MGSTT_CONFIG}
+    COMMENT "Recompiling main.dol"
+    VERBATIM)
+
+add_library(mgstt_game STATIC ${GEN_SOURCES})
+set_target_properties(mgstt_game PROPERTIES JOB_POOL_COMPILE mgstt_gen)
+target_compile_definitions(mgstt_game PRIVATE ${MGSTT_DEFS})
+target_include_directories(mgstt_game PUBLIC src/runtime "${GEN_DIR}")
+# clang-cl: generated code is huge and full of labels
+target_compile_options(mgstt_game PRIVATE /O2 -Wno-unused-label -Wno-unused-variable -Wno-unused-but-set-variable
+    -fno-strict-aliasing /GS-)
+# MGSTT_ARCH: the x86-64 level the game and runtime code are compiled for. x86-64-v3 (Haswell /
+# Zen and later: AVX2, FMA, MOVBE, BMI2, LZCNT) makes the PowerPC's fused multiply-adds one
+# instruction instead of a call into the C library and big-endian loads/stores one MOVBE.
+# Floating-point contraction stays off: the game's separate multiplies and adds round as on
+# the GameCube. Empty: the compiler's baseline (any x86-64; ARM builds: always the baseline).
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+    set(MGSTT_ARCH "x86-64-v3" CACHE STRING "x86-64 level for the game and runtime code (empty: baseline)")
+else()
+    set(MGSTT_ARCH "" CACHE STRING "x86-64 level for the game and runtime code (empty: baseline)")
+endif()
+if(MGSTT_ARCH)
+    set(_mgstt_arch "/clang:-march=${MGSTT_ARCH}")
+endif()
+# (clang-cl takes clang's own options behind /clang:; without it the option was ignored)
+set(_mgstt_fp "/clang:-ffp-contract=off")
+target_compile_options(mgstt_game PRIVATE ${_mgstt_arch} ${_mgstt_fp})
+
+# --- rcheevos (RetroAchievements client): extern/rcheevos, MIT ------------------------------
+file(GLOB MGSTT_RCHEEVOS_SOURCES
+    extern/rcheevos/src/rapi/*.c
+    extern/rcheevos/src/rcheevos/*.c
+    extern/rcheevos/src/rhash/*.c)
+add_library(rcheevos STATIC ${MGSTT_RCHEEVOS_SOURCES}
+    extern/rcheevos/src/rc_client.c
+    extern/rcheevos/src/rc_compat.c
+    extern/rcheevos/src/rc_util.c
+    extern/rcheevos/src/rc_version.c)
+target_include_directories(rcheevos PUBLIC extern/rcheevos/include)
+target_compile_definitions(rcheevos PUBLIC RC_CLIENT_SUPPORTS_HASH PRIVATE _CRT_SECURE_NO_WARNINGS)
+
+# --- runtime ----------------------------------------------------------------------------
+set(MGSTT_RUNTIME_SOURCES
+    src/runtime/main.cpp
+    src/runtime/memory.cpp
+    src/runtime/cpu.cpp
+    src/runtime/events.cpp
+    src/runtime/threads.cpp
+    src/runtime/sjlj.cpp
+    src/runtime/vm.cpp
+    src/runtime/interp.cpp
+    src/runtime/profiler.cpp
+    src/runtime/audio.cpp
+    src/runtime/realtime_codec.cpp
+    src/runtime/realtime_codec_core.c
+    src/runtime/hle_musyx.cpp
+    src/common/disc_image.cpp
+    src/runtime/hw/musyx_dsp.cpp
+    src/runtime/hw/ax_dsp.cpp
+    src/runtime/log_writer.cpp
+    src/runtime/sysinfo.cpp
+    src/runtime/hle_os.cpp
+    src/runtime/hw/hw.cpp
+    src/runtime/hw/gx_fifo.cpp
+    src/runtime/gfx/gx_bridge.cpp
+    src/runtime/gfx/gx_frames.cpp
+    src/runtime/gfx/gx_vertex.cpp
+    src/runtime/gfx/gx_textures.cpp
+    src/runtime/gfx/gx_efb_copies.cpp
+    src/runtime/gfx/gx_stream.cpp
+    src/runtime/gfx/gx_menu_backgrounds.cpp
+    src/runtime/gfx/gx_night_sky.cpp
+    src/runtime/gfx/gx_ambient_occlusion.cpp
+    src/runtime/gfx/gx_menus.cpp
+    src/runtime/gfx/gx_commands.cpp
+    src/runtime/gfx/codec_hud.cpp
+    src/runtime/gfx/tex_dump.cpp
+    src/runtime/gfx/button_icons.cpp
+    src/runtime/gfx/prompt_text.cpp
+    src/runtime/gfx/png_file.cpp
+    src/runtime/gfx/subtitles_hd.cpp
+    src/runtime/input.cpp
+    src/runtime/gyro.cpp
+    src/runtime/settings.cpp
+    src/runtime/hle_game.cpp
+    src/runtime/hle_options.cpp
+    src/runtime/hle_hud_text.cpp
+    src/runtime/hle_memory_card.cpp
+    src/runtime/hle_title_camera.cpp
+    src/runtime/hle_controls.cpp
+    src/runtime/mods.cpp
+    src/runtime/codes.cpp
+    src/runtime/code_patch.cpp
+    src/runtime/file_mods.cpp
+    src/runtime/card_image.cpp
+    src/runtime/dolphin_import.cpp
+    src/runtime/gfx/menu.cpp
+    src/runtime/gfx/menu_input.cpp
+    src/runtime/gfx/menu_rows.cpp
+    src/runtime/gfx/menu_page_game.cpp
+    src/runtime/gfx/menu_presets.cpp
+    src/runtime/gfx/case_viewer.cpp
+    src/runtime/gfx/menu_pages.cpp
+    src/runtime/gfx/menu_achievements.cpp
+    src/runtime/gfx/menu_mods.cpp
+    src/runtime/gfx/menu_discs.cpp
+    src/runtime/gfx/menu_installer.cpp
+    src/runtime/gfx/menu_window.cpp
+    src/runtime/gfx/menu_exit.cpp
+    src/runtime/gfx/menu_letters.cpp
+    src/runtime/gfx/case_web.cpp
+    src/runtime/gfx/menu_music.cpp
+    src/runtime/gfx/loading_scene.cpp
+    src/runtime/gfx/menu_labels.cpp
+    src/runtime/gfx/psx_gameover.cpp
+    src/runtime/gfx/psx_title.cpp
+    src/runtime/gfx/installer_win.cpp
+    src/runtime/gfx/intro4k.cpp
+    src/runtime/shortcut_icons.cpp
+    src/runtime/gfx/lang.cpp
+    src/runtime/gfx/touch.cpp
+    src/runtime/savestate.cpp
+    src/runtime/hotkeys.cpp
+    src/runtime/achievements.cpp
+    src/runtime/cpu_speed.cpp
+    src/runtime/stage_area.cpp
+    src/runtime/discord_presence.cpp
+    src/runtime/ra_web_login.cpp
+    src/runtime/http.cpp
+    src/runtime/update.cpp)
+# one module per edition (mgstt_<config>.dll); the USA configuration also builds the executable that loads them
+add_library(mgstt_runtime SHARED ${MGSTT_RUNTIME_SOURCES} src/unified/module_entry.cpp)
+set_target_properties(mgstt_runtime PROPERTIES OUTPUT_NAME "mgstt_${MGSTT_CONFIG_NAME}")
+target_compile_definitions(mgstt_runtime PRIVATE MGSTT_UNIFIED_MODULE=1)
+target_include_directories(mgstt_runtime PRIVATE src/runtime/hw src/runtime/gfx)
+if(MGSTT_CONFIG_NAME STREQUAL "GGSPA4")
+    target_sources(mgstt_runtime PRIVATE src/runtime/cut60_route.cpp)
+endif()
+if(MGSTT_CONFIG_NAME STREQUAL "GGSEA4")
+    add_executable(mgstt_host WIN32 src/unified/host.cpp src/common/disc_image.cpp res/mgstt.manifest)
+    set_target_properties(mgstt_host PROPERTIES OUTPUT_NAME MGSTT)
+    target_compile_definitions(mgstt_host PRIVATE ${MGSTT_DEFS})
+    target_link_libraries(mgstt_host PRIVATE zstd::libzstd ZLIB::ZLIB shell32 user32 kernel32)
+    target_link_options(mgstt_host PRIVATE /ENTRY:mainCRTStartup /STACK:16777216 /DYNAMICBASE:NO /BASE:0x130000000
+        /Brepro)
+    # The two programs a package shows the player (src/stub/stub.c): each starts MGSTT.exe in bin\ with its
+    # arguments, the launcher's with --launcher
+    add_executable(mgstt_stub_game WIN32 src/stub/stub.c)
+    add_executable(mgstt_stub_launcher WIN32 src/stub/stub.c)
+    target_compile_definitions(mgstt_stub_launcher PRIVATE MGSTT_LAUNCHER)
+    set_target_properties(mgstt_stub_game PROPERTIES OUTPUT_NAME "MGS Twin Snakes")
+    set_target_properties(mgstt_stub_launcher PROPERTIES OUTPUT_NAME "MGS Twin Snakes - Launcher")
+    foreach(_t mgstt_stub_game mgstt_stub_launcher)
+        target_compile_definitions(${_t} PRIVATE UNICODE _UNICODE ${MGSTT_DEFS})
+        target_link_libraries(${_t} PRIVATE shell32 user32)
+    endforeach()
+endif()
+target_include_directories(mgstt_runtime PRIVATE src/runtime "${GEN_DIR}" extern/aurora/lib)
+# The resource packages' key (src/runtime/vfs_impl.inc): a private folder holding rkpak_key.inc
+set(MGSTT_RKPAK_KEY_DIR "" CACHE PATH "folder with the private rkpak_key.inc (empty: packages are not read)")
+if(MGSTT_RKPAK_KEY_DIR)
+    target_include_directories(mgstt_runtime PRIVATE "${MGSTT_RKPAK_KEY_DIR}")
+endif()
+# The build's git commit for the session log (tools/build_info.cmake, every build; rewritten only
+# when it changed)
+set(MGSTT_BUILD_INFO_DIR "${CMAKE_BINARY_DIR}/build_info")
+add_custom_target(mgstt_build_info ALL
+    COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -DOUT=${MGSTT_BUILD_INFO_DIR}/build_info.h
+            -P ${CMAKE_SOURCE_DIR}/tools/build_info.cmake
+    BYPRODUCTS ${MGSTT_BUILD_INFO_DIR}/build_info.h)
+add_dependencies(mgstt_runtime mgstt_build_info)
+target_include_directories(mgstt_runtime PRIVATE "${MGSTT_BUILD_INFO_DIR}")
+# The product version comes from VERSION
+file(STRINGS "${CMAKE_SOURCE_DIR}/VERSION" MGSTT_VERSION LIMIT_COUNT 1)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/VERSION")
+set_source_files_properties(src/runtime/update.cpp PROPERTIES COMPILE_DEFINITIONS "MGSTT_VERSION=\"${MGSTT_VERSION}\"")
+# Discord Rich Presence (discord_presence.cpp): the MGSTT application's ID from Discord's developer
+# portal (empty: no Rich Presence) and the two buttons the profile shows
+set(MGSTT_DISCORD_APP_ID "" CACHE STRING "Discord application ID for Rich Presence (empty: none)")
+set(MGSTT_DISCORD_PROJECT_URL "https://github.com/Rickubik/Rickubik-TwinSnakes-PC" CACHE STRING "the Get MGSTT button's page (empty: no button)")
+set(MGSTT_DISCORD_INVITE "https://discord.gg/Hh29Dy8FqV" CACHE STRING "the Community button's invite (empty: no button)")
+set_source_files_properties(
+    src/runtime/discord_presence.cpp
+    PROPERTIES COMPILE_DEFINITIONS
+    "MGSTT_DISCORD_APP_ID=\"${MGSTT_DISCORD_APP_ID}\";MGSTT_DISCORD_PROJECT_URL=\"${MGSTT_DISCORD_PROJECT_URL}\";MGSTT_DISCORD_INVITE=\"${MGSTT_DISCORD_INVITE}\"")
+# Program icon: your own res/icon.ico (not in the repository) when it exists, else the project's
+# own res/mgstt.ico (no game artwork; what public builds use: -DMGSTT_ICON=res/mgstt.ico).
+if(EXISTS "${CMAKE_SOURCE_DIR}/res/icon.ico")
+    set(_mgstt_icon_default "${CMAKE_SOURCE_DIR}/res/icon.ico")
+else()
+    set(_mgstt_icon_default "${CMAKE_SOURCE_DIR}/res/mgstt.ico")
+endif()
+set(MGSTT_ICON "${_mgstt_icon_default}" CACHE FILEPATH "program icon (.ico, Windows)")
+if(WIN32 AND MGSTT_ICON)
+    get_filename_component(_mgstt_icon "${MGSTT_ICON}" ABSOLUTE BASE_DIR "${CMAKE_SOURCE_DIR}")
+    if(EXISTS "${_mgstt_icon}")
+        configure_file(res/mgstt.rc.in "${CMAKE_BINARY_DIR}/mgstt.rc" @ONLY)
+        target_sources(mgstt_runtime PRIVATE "${CMAKE_BINARY_DIR}/mgstt.rc")
+        foreach(_t mgstt_host mgstt_stub_game mgstt_stub_launcher)
+            if(TARGET ${_t})
+                target_sources(${_t} PRIVATE "${CMAKE_BINARY_DIR}/mgstt.rc")
+            endif()
+        endforeach()
+        set_source_files_properties("${CMAKE_BINARY_DIR}/mgstt.rc" PROPERTIES OBJECT_DEPENDS "${_mgstt_icon}")
+        target_compile_definitions(mgstt_runtime PRIVATE MGSTT_HAS_ICON=1)
+    endif()
+endif()
+target_compile_definitions(mgstt_runtime PRIVATE ${MGSTT_DEFS})
+target_compile_options(mgstt_runtime PRIVATE ${_mgstt_arch} ${_mgstt_fp})
+target_link_libraries(mgstt_runtime PRIVATE mgstt_game aurora::core aurora::gx aurora::vi aurora::pad xxHash::xxhash zstd::libzstd
+    ZLIB::ZLIB rcheevos PNG::PNG nlohmann_json::nlohmann_json)
+target_link_libraries(mgstt_runtime PRIVATE winmm dbghelp winhttp ws2_32 dxgi ole32 uuid shell32)
+# /GS-: save states keep the guest threads' host stacks, also into a later session, whose
+# stack cookies differ (the generated code is built without them too)
+target_compile_options(mgstt_runtime PRIVATE -fno-strict-aliasing /GS-)
+# No ASLR: those stacks hold return addresses into the module (savestate.h)
+target_link_options(mgstt_runtime PRIVATE /DYNAMICBASE:NO /BASE:0x140000000 /Brepro)
+# UTF-8 as the process code page (Windows 10 1903+): fopen and the A functions take the
+# UTF-8 paths SDL gives (the program's folder, which may be anywhere: portable user folder)
+target_sources(mgstt_runtime PRIVATE res/mgstt.manifest)
+# A CPU without MGSTT_ARCH's instructions gets a message box instead of a silent crash: the check
+# is compiled for the baseline and runs before anything else (cpu_check.cpp)
+if(MGSTT_ARCH AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+    target_sources(mgstt_runtime PRIVATE src/runtime/cpu_check.cpp)
+    set_source_files_properties(src/runtime/cpu_check.cpp PROPERTIES
+        COMPILE_OPTIONS "/clang:-march=x86-64" COMPILE_DEFINITIONS MGSTT_CPU_CHECK=1)
+    target_link_options(mgstt_runtime PRIVATE /INCLUDE:mgsttCpuCheck)
+endif()
+
+# Dawn and SDL3 are DLLs on Windows: copy them next to the executable
+include(extern/aurora/cmake/AuroraCopyRuntimeDLLs.cmake)
+aurora_copy_runtime_dlls(mgstt_runtime)
+if(TARGET mgstt_host)
+    aurora_copy_runtime_dlls(mgstt_host)
+endif()

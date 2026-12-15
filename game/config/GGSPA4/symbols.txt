@@ -1,0 +1,184 @@
+# Names for GGSPA4 (Metal Gear Solid: The Twin Snakes, Europe rev 0; main.dol and mgso.rel are the
+# same on both discs), identified by analysis: functions and the data words the runtime uses.
+# There are no symbols for this game. "sigmatch" = matched against the same SDK functions of another
+# game built with it (masked code: call targets, small-data offsets and address halves left out).
+# <address> <name>
+8000519C memcpy                  # Metrowerks runtime (__mem.c, in .init): a byte loop, forward or backward by overlap
+80005240 __start                 # the DOL's entry point
+# SDK OS (2003 SDK, 0x2301: OS and DVD "Jul 23 2003", most others "Apr 17 2003")
+8001D8F8 OSSetCurrentContext     # sigmatch exact  [USA 8001E2AC]
+8001D954 OSGetCurrentContext     # lis r3,0x8000; lwz r3,0xD4(r3); blr - right after OSSetCurrentContext  [USA 8001E308]
+8001D960 OSSaveContext           # stmw r13,52(r3); mfspr gqr1..; 0x80 bytes before OSLoadContext, as in Rebel Strike  [USA 8001E314]
+8001D9E0 OSLoadContext           # sigmatch exact  [USA 8001E394]
+8001DAB8 OSGetStackPointer       # sigmatch exact  [USA 8001E46C]
+8001DAF0 OSClearContext          # sigmatch exact  [USA 8001E4A4]
+8001DB14 OSInitContext           # sigmatch exact  [USA 8001E4C8]
+8001DBD0 OSDumpContext           # sigmatch exact  [USA 8001E584]
+8001FCCC OSDisableInterrupts     # sigmatch exact  [USA 80020680]
+8001FCE0 OSEnableInterrupts      # sigmatch exact  [USA 80020694]
+8001FCF4 OSRestoreInterrupts     # sigmatch exact  [USA 800206A8]
+8001B63C PPCHalt                 # sigmatch exact (sync; nop; li r3,0; nop; b .)  [USA 8001BFF0]
+8001DF44 OSReport                # sigmatch exact  [USA 8001E8F8]
+8001DFC4 OSPanic                 # sigmatch exact  [USA 8001E978]
+8001C11C OSDefaultExceptionHandler  # sigmatch exact  [USA 8001CAD0]
+80026FE8 DVDReadAsyncPrio        # sigmatch exact  [USA 8002799C]
+8002913C DVDChangeDiskAsync      # (block r3, disc ID r4, callback r5): command 3 (called from the module at 7F2379B0); its assert "DVDChangeDiskAsync(): You can't specify NULL to company name"  [USA 80029AF0]
+80020EC0 RealMode                # sigmatch exact (2003 SDK): rfi into the BAT setup with IR/DR off  [USA 80021874]
+80020E40 Config24MB              # sigmatch exact (two candidates: 800217F4, 80021774)  [USA 800217F4]
+80020AD8 OSLink                  # called by the module loader 800066F8 with (module, bss)  [USA 8002148C]
+80062ED0 PadClampRegion          # (data) the SDK's clamp table: triggers 30 / 180, main stick 15 / 72 / 40, C-stick 15 / 59 / 31, circles 56 / 44  [USA 800630B0]
+8002D480 PADClampCircle          # SDK (status r3): each controller's sticks to circles - main 56, C 44, after 15 of dead zone (table 800630B0 +2/+8, +5/+9) - and the triggers; called by the module's pad update 7F3CAA50 and 80005CC8  [USA 8002DE34]
+8002F5BC AISrcInit               # SDK __AI_SRC_INIT (matched by its code): times AISCNT ticks at 32 / 48 kHz with OSGetTime  [USA 8002FF70]
+# The module loader (main.dol): reads shared/mgso.rel (mgso_pal.rel, mgso_kor.rel by region)
+# into a heap buffer, copies it to 0x7F008000 (virtual memory), allocates its bss and links it
+800066F8 LoadModule              # (name r3, address r4 = 0x7F008000, limit r5 = 0x7C2000)
+80006814 LoadGameModule          # picks the module by the disc's region, LoadModule, checks its size
+800055E0 VMSetup                 # (0x1A0000 bytes of MEM1 for pages, at the arena's start + 0x580000; 0xA7C000 bytes of VM)
+# The SDK's VM library (virtual memory at 0x7E000000-0x7FFFFFFF paged from ARAM; mgso.rel lives there)
+80048E38 VMSetSdr1               # (msr r3 with IR/DR off, SDR1 r4): rfi to its physical self, mtsdr1, rfi back  [USA 800497EC]
+80048E80 VMInstallVectors        # patches 0x80000300 (DSI) and 0x80000400 (ISI) with branches to the stubs below  [USA 80049834]
+80048FFC VMDsiVector             # DSI stub, run untranslated: DAR in 0x7E000000-0x7FFFFFFF and DSISR "no translation" -> VMDsiHandler  [USA 800499B0]
+800491A4 VMIsiVector             # the same for ISI (never taken: recompiled code fetches nothing)  [USA 80049B58]
+80049140 VMDsiHandler            # (context r3, DAR r4): pager [r13-31028](DAR) in a temporary context, then OSLoadContext(context)  [USA 80049AF4]
+# The SDK's AX library (audio): its DSP ucode is run by src/runtime/hw/ax_dsp.cpp
+8003167C AXInit                  # registers the "AX" banner (0x8027DED0 -> 0x801E1B50), AXInitEx(0)  [USA 80032030]
+80032A80 AXOutInit               # 3 output buffers of 640 bytes at 0x801F3220, the DSP task (ucode 0x801E36C0), AI DMA  [USA 80033434]
+800326B0 AXOutNewFrame           # builds the list (0x8003297C), mails 0xBABE0180 + its address  [USA 80033064]
+80031FC8 AXBuildCommandList      # (S buffer 0x801F39A0, output buffer): commands 0 7/17 2 3 4 5 19/16 18 14 15  [USA 8003297C]
+80032868 AXOutAiCallback         # AI DMA interrupt: a new frame unless the DSP is still busy, the next output buffer  [USA 8003321C]
+80032930 AXOutResumeCallback     # the DSP's "resume" (0xDCD10001): a frame that came while it was busy  [USA 800332E4]
+# Game threads in main.dol
+8004C948 GxFifoThread            # loops: GxFifoWork, OSYieldThread (context 8020C120, from boot)  [USA 8004BED8]
+8004C960 GxFifoWork              # polls the FIFOs (GetFifoPtrs 800410FC), state block 0x8020BD48 (+188 state, +5884, +10268)  [USA 8004BEF0]
+80040748 GXGetFifoPtrs           # (fifo r3, &read r4, &write r5): the CPU FIFO from PI, the GP FIFO from CP 0x30-0x3A  [USA 800410FC]
+80023580 OSYieldThread           # OSDisableInterrupts, the scheduler 80023CDC (yield), OSRestoreInterrupts  [USA 80023F34]
+80023328 SelectThread            # __OSReschedule's worker: saves the current context, loads the next ready thread's  [USA 80023CDC]
+# Game state (the module's bss, 0x8054A180+; data in the module's virtual memory)
+7F47D798 StageSlotTable          # two pointers (module data, ADDR32 relocations): StageSlotA, StageSlotB  [USA 7F493638]
+80566590 StageSlotA              # a stage record: its area name at +0x30 ("area01a" at the dock)  [USA 805A18F8]
+805680F8 StageSlotB              # the other one (current / next not known yet)  [USA 805A345C]
+# The game's status record (the one StageSlotTable's first pointer names: the LIFE bar and O2 gauge
+# read it): life +0x11E, its most +0x120, O2 +0x122, its most +0x124; s16 arrays per weapon and item
+80556C60 WeaponAmmoPtr           # (bss) -> s16 per weapon: its ammo, -1 not had (the record + 0x2D4)  [USA 80556C90]
+80556C64 WeaponAmmoMaxPtr        # (bss) -> s16 per weapon: the most it can hold  [USA 80556C94]
+80556C68 ItemCountPtr            # (bss) -> s16 per item: how many (the item box's "%d/%d")  [USA 80556C98]
+80556C6C ItemCountMaxPtr         # (bss) -> s16 per item: the most  [USA 80556C9C]
+805577DC SnakeActorPtr           # (bss) -> Snake's actor: life +0x5B2 (what damage takes), grip time +0x158  [USA 8055780C]
+805B08F6 MagazineSize            # (bss) s16: the rounds a magazine of the weapon in hand holds (15 with the SOCOM)  [USA 80580936]
+805B08FA MagazineRounds          # (bss) s16: the rounds left in it  [USA 8058093A]
+# Cameras (the module): every 3D view's projection comes from MakeProjection, at exactly 4:3
+7F12FBEC ViewSetup               # at stage load: the view objects' matrices (MakeProjection, 7F114E64, 7F1146A0)  [USA 7F3BF15C]
+7F116840 MakeProjection          # (out r3, zoom f1, x scale f2, y scale f3, offsets f4 f5, depth f6 f7, f8 + stack): zoom x projection  [USA 7F114BA0]
+7F11D1FC RenderView              # (view object r3): its 4 matrices (+0x00 .. +0xC0 = projection) to the renderer 0x805ACC24 +0xB80.., GXSetProjection  [USA 7F3AA360]
+80045F04 GXSetProjection         # (mtx r3, type r4: 0 perspective, 1 orthographic): XF 0x1020-0x1026  [USA 800468B8]
+80045FA8 GXSetProjectionv        # the vector form: XF 0x1020-0x1026  [USA 8004695C]
+800462C0 GXSetViewport           # XF 0x101A-0x101F  [USA 80046C74]
+800251D0 MTX44Transpose          # (src r3, dst r4), paired singles  [USA 80025B84]
+
+# The frame snapshot (the codec's background: the scene as the call came in)
+8004D5B4 XfbToTexture            # (xfb r3, texture r4): the XFB's YUYV to an RGB565 texture on the CPU (YUV->RGB 8004CA28)  [USA 8004CB44]
+8020B920 XfbRenderModePtr        # (data) the render mode it reads: fbWidth +4, efbHeight +6, xfbHeight +8  [USA 8020BD50]
+8020E138 XfbToTextureBlack       # (data) nonzero: it fills the texture black instead  [USA 8020E568]
+# The game's 2D overlay pass: the radar's dark box, the first-person view's tint and head shadow,
+# and the crawl view's dark ring (first person in a duct or a gap under a wall). A draw callback
+# registered at boot (7F2E4628; its texture setup 7F2E46E8: a white 8x8 RGBA8 at 80581180, texture
+# object 80581140), called every frame.
+7F3FB31C OverlayDraw             # the crawl ring: 2 x 32 black quads, alpha 160 inside, 255 outside, orthographic in GS units  [USA 7F2E43A4]
+# First-person view (Z held, and the crawl view): found by memory diffs in the holding cells
+805576FC FirstPersonFlag         # (bss) u32: 1 in first-person view, 0 otherwise  [USA 8055772C]
+8055771C FirstPersonPitch        # (bss) s16, 4096 a turn: stick up makes it negative (looks up), stops near -600  [USA 8055774C]
+80556C88 HudWindowFlags          # (bss) u32: 0x800 the usual HUD, 0x200 the item window open, 0x100 the weapon window (memory diffs, Tank Hangar)  [USA 80556CB8]
+# Psycho Mantis reads the memory card (his actor, 0x710 bytes: the scan's results at +0x6F8 - [0] a
+# card, [1] this game's saves, [2] their files, [3..6] Melee / Sunshine / Wind Waker / Eternal Darkness
+# files; the scan 7F31C3B4 -> 7F31C158 probe + mount, 7F31C0A8 this game's files, 7F31BFB4 the four
+# games, codes at 7F489CF0)
+7F09CDB0 TortureUpdate           # (object r3, every frame of Ocelot's torture): its life +0x5F2 -> the record's +0x11E  [USA 7F0A41E4]
+7F046A84 MantisReadCard          # (actor r3, r4 0 at the first call): his lines on the results, then saves (record +0x15E) > 8 or not  [USA 7F04E08C]
+8055771E FirstPersonYaw          # (bss) s16: stick right lowers it; at most ~38 a frame (200 deg/s), linear in the clamped stick to ~58 of 72  [USA 8055774E]
+# The alert phase (the status record + 0x13E: 0 sneaking, 1 alert, 2 evasion, 3 caution), run every frame by
+# 7F17176C (r3 = the alert manager 805724C0, +0x20 the alert level: 1024 or more starts an alert). The radar's
+# update (its object's act function, registered at 7F2EE068) asks 7F2EBC94 for its mode - 4 (jammed) when
+# game flag 16 or 128 is set, else the phase - into the radar + 0xA4, and 7F2ED0DC (called only from it)
+# reads the phase too.
+7F404514 RadarUpdate             # (the radar object r3, every frame in play)  [USA 7F2ED5A8]
+
+# The Options screen (the title menu's OPTIONS): its update, help line and the
+# message getter it reads the line with; row 9 (SCREEN ADJUSTMENT) is PC SETTINGS (hle_game.cpp).
+7F1A2FB4 OptionsUpdate           # (the Options actor r3; +0x100 the row; returns 3 for A on row 9)  [USA 7F309B48]
+7F1A2CF4 OptionsHelp             # (the actor r3: the help line of the cursor's row; message 17 for row 9)  [USA 7F309888]
+7F198E2C MsgGet                  # (message table id r3, index r4 -> the text)  [USA 7F2FFA44]
+
+# The Game Over screen's actor (the PSX Game Over over it: hle_game.cpp)
+7F3434CC GameOverUpdate          # (the actor r3; +0x3A2BC the state, +0x34 the choice)  [USA 7F2351A0]
+7F3439E8 GameOverFree            # (the actor r3, when it ends)  [USA 7F2356BC]
+
+# The title screen's actor (the PSX title over it: hle_game.cpp)
+7F1B9050 TitleUpdate             # (the actor r3; +0x34 initialized, +0x280 the state, +0x48C ticks)  [USA 7F31FBE0]
+7F1B96FC TitleFree               # (the actor r3, when it ends)  [USA 7F32028C]
+
+# The main menu's background strips and the GX call around them (HUE2: hle_game.cpp)
+7F1B8938 TitleStrips             # (r3 the title actor): the 49 wavy strips copied from the background
+7F1B7A34 TitleStripsEnd          # the empty call after the last strip (7F1B8B40)
+80042458 GXBegin                 # (primitive r3, vertex format r4, vertices r5)
+
+# The memory card screen (hle_game.cpp)
+7F1B20EC CardUpdate              # (r3 the card screen actor): +0x34 mode, +0x38 busy, +0x88 result, +0x8C state, the list at +0x128
+7F1B8C4C TitleMessage            # (r3 the message to the title: 4 = back to its menu)
+7F1ADC18 SaveListDraw            # (r3 the save list): redraws its rows from the top row (+0x0C)
+7F009DD8 MenuSe                  # (r3 0x20, r4 0x3F, r5 0xF8: the menu cursor sound)
+7F1AD7CC MenuClip                # (r3 the clip, r4..r6 the list targets +0x2C..+0x34): the cursor row animation
+
+# The ceilings with the mod camera (hle_game.cpp)
+7F11BB70 ObjDrawList             # (camera record r3): the list at +0x38C drawn; skips +0x50 & (0x1000 << +0x3AC), bit 0x80, +0x60 == 2
+7F135F38 ObjSelect               # (object r3): matrix and visibility for the camera being set up (mask at 0x80571A70: +0x60 = 2)
+
+# Ten saves a page on the card screen (hle_game.cpp)
+7F0FCEB8 CardMalloc              # (size r3): heap 2's malloc (block header 0x20 bytes before: +0x10 0xC001C01D)
+7F0FCF18 CardFree                # (block r3): heap 2's free
+7F008B3C CardNop                 # a blr (the copied layout nodes' free hook)
+7F3FB1B4 CardElFree              # the layout engine's node free hook (layout node +0x10)
+7F3F9818 CardNumber              # (text r3, number r4, r5, r6): the card list's page count
+7F47D798 CardVars                # (data) the module's variables (the scene table at *this - 0x1C410 + 0x66C20)
+7F019178 GlyphAddr               # (r3 a letter's two bytes) -> its 144-byte picture (the text's letter lookup)  [USA 7F0209D0]
+
+# Data and functions the runtime reads per edition (gameSym), so its code names no edition's addresses.
+7F1B9778 TitleGlassDraw          # the title's glass: its draw callback
+7F1B7DD8 TitleGlassGradient      # the title's glass: its gradient
+7F1B8B5C TitleGlassModel         # the title's glass: its model
+7F1B9528 TitleGlassModelLR       # return address of TitleGlassDraw's call to TitleGlassModel
+7F0FBE88 ActorDestroy            # the actor scheduler's actor end: unlink, its free, free
+7F1B7370 TitleCameraReset        # the title's camera reset (Europe only so far)
+7F1B8D38 TitleCameraResetLR      # return address of the title draw's call to TitleCameraReset
+7F1B9D90 TitleCameraResetNewLR   # return address of the new title actor's call to TitleCameraReset
+7F1B72A0 TitleCameraSetup        # the title's native camera setup
+80556C94 GameOverCount           # the game manager's count to the Game Over (read at 7F018684)
+801E7DD8 TextLanguage            # the codec and cutscene text language byte (1 EN .. 7 JA)
+805718C4 CullFlags               # the static map models' hide flags (the roof fix)
+80596CFC CameraRecord            # camera record 0 (+0x3B4 the next; +0x3AC its id)
+805B0ADC ViewMode                # the view mode word (0x22 first person)
+805A3000 DemoStreamPlayer        # the demo stream player's object (non-zero while a stream plays)
+8059CDD8 ZoneMask                # the camera's zone mask
+8059CDD4 ZoneSkip                # set while the zone test is skipped
+805B0B24 PlayerSlot              # the player slot: Snake's actor (+0x40 his position)
+8056D888 ActorLists              # the actor scheduler's 12 levels, 0x44 bytes each
+7F1A0864 MainMenuUpdate          # the main menu actor's update
+7F1A08F0 MainMenuFree            # the main menu actor's free
+805995E4 CadenceDivisor          # the game's frame divisor (0: 60, 2: 30)
+805995D8 CadenceTime             # the game time the cadence actor counts
+7F0FBA38 ActorScheduler          # the actor scheduler: 12 levels, a level skipped while paused
+8056DBB8 PauseMask               # the game's pause mask (bit 1: the radio)
+7F2481FC CodecEntry              # the codec's entry
+7F24883C CodecActorTick          # the codec actor's tick
+7F2487DC CodecPartyVoiceReset    # the codec's voice reset
+7F24AFB0 CodecDialogueParse      # the codec's dialogue parser
+7F0FC6EC PauseClear              # pause mask &= ~r3
+7F248DA8 CodecReleaseLR          # return address of the codec's own PauseClear(1)
+8004D3A4 CodecSnapshotLR         # XfbToTexture's caller when the codec takes its background
+80566298 GclState                # the script interpreter's state (0xF8 bytes)
+7F47D860 PadTables               # the game's two tables of 4 controllers
+80588438 DrawStop                # the draw trigger the codec's opening swaps
+80597F74 DrawClose               # the renderer's channels +0x1278
+7F123D04 FreePackets             # frees every object's draw packets
+7F24AEF0 CodecOpening            # the codec's opening
+7F24B400 CodecOpeningEnd         # the codec's opening: its end
+7F45E4EC ModuleTextEnd           # where the module's text (shared/mgso.rel, linked at 7F008000) ends

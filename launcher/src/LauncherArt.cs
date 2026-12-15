@@ -1,5 +1,5 @@
 // MGSTT 2.1 - the launcher's art and sounds: built into the program (build.ps1), or read from an MGSTT.res beside it.
-// (13/12/2026) The art went out to MGSTT.res to look less like a dropper to the antivirus models; VirusTotal went
+// The art went out to MGSTT.res to look less like a dropper to the antivirus models; VirusTotal went
 // from 3/69 to 5/69 instead, so it is built in again. MGSTT.res stays readable when present:
 //   "MGSTTRES" | u32 count | count x (u16 name length, name UTF-8, u32 size) | the files, in the same order
 // When MGSTT.res is missing the resources built into the program are used (older builds), and with neither the
@@ -32,9 +32,12 @@ static class LauncherArt
             var list = new List<(string name, int len)>();
             for (int i = 0; i < n; i++)
             {
-                int nl = BitConverter.ToUInt16(b, at); at += 2;
-                string name = Encoding.UTF8.GetString(b, at, nl); at += nl;
-                int len = BitConverter.ToInt32(b, at); at += 4;
+                int nl = BitConverter.ToUInt16(b, at);
+                at += 2;
+                string name = Encoding.UTF8.GetString(b, at, nl);
+                at += nl;
+                int len = BitConverter.ToInt32(b, at);
+                at += 4;
                 list.Add((name, len));
             }
             var ix = new Dictionary<string, (int, int)>(StringComparer.Ordinal);
@@ -44,9 +47,14 @@ static class LauncherArt
                 ix[name] = (at, len);
                 at += len;
             }
-            index = ix; data = b;
+            index = ix;
+            data = b;
         }
-        catch { index = null; data = null; }
+        catch
+        {
+            index = null;
+            data = null;
+        }
     }
 
     public static string[] Names()
@@ -59,7 +67,8 @@ static class LauncherArt
     public static Stream Open(string name)
     {
         Load();
-        if (index != null) return index.TryGetValue(name, out var e) ? new MemoryStream(data, e.off, e.len, false) : null;
+        if (index != null)
+            return index.TryGetValue(name, out var e) ? new MemoryStream(data, e.off, e.len, false) : null;
         return Assembly.GetExecutingAssembly().GetManifestResourceStream(name);
     }
 
@@ -74,7 +83,9 @@ static class LauncherArt
         foreach (var f in files)
         {
             var nb = Encoding.UTF8.GetBytes(Path.GetFileName(f));
-            w.Write((ushort)nb.Length); w.Write(nb); w.Write((int)new FileInfo(f).Length);
+            w.Write((ushort)nb.Length);
+            w.Write(nb);
+            w.Write((int)new FileInfo(f).Length);
         }
         foreach (var f in files) w.Write(File.ReadAllBytes(f));
     }

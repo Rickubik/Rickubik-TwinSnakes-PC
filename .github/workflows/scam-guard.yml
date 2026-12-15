@@ -78,11 +78,16 @@ jobs:
               const old = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: issue.number, per_page: 100 });
               if (!old.some(c => (c.body || '').includes(mark))) {
                 await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body:
-                  `${mark}\n> [!CAUTION]\n> **A comment in this thread was removed automatically: it asked you to run a command that downloads and runs code (malware).**\n> If you ran it, read **[what to do now](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/blob/main/docs/SCAM-WARNING.md)**. Official fixes come only from the Releases and the launcher; we never ask you to paste commands.\n>\n> **Um comentário deste tópico foi apagado automaticamente: pedia para rodar um comando que baixa e executa código (malware).** Se você rodou, veja **[o que fazer agora](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/blob/main/docs/SCAM-WARNING.md#português)**. Correções oficiais saem só pelos Releases e pelo launcher; nunca pedimos para colar comandos.` });
+                  `${mark}\n> [!CAUTION]\n> **A comment in this thread was removed automatically: it contained a command that downloads and runs code (malware). Do not run it.**\n> If you ran it, read **[what to do now](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/blob/main/docs/SCAM-WARNING.md)**. Official fixes come only from the Releases and the launcher; we never ask you to paste commands.\n>\n> **Um comentário deste tópico foi apagado automaticamente: continha um comando que baixa e executa código (malware). Não rode esse comando.** Se você rodou, veja **[o que fazer agora](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/blob/main/docs/SCAM-WARNING.md#português)**. Correções oficiais saem só pelos Releases e pelo launcher; nunca pedimos para colar comandos.` });
               }
             }
 
-            // block the author (needs the owner's token, see the top of this file)
+            // block the author (needs the owner's token, see the top of this file); never the person who opened
+            // the issue: a reporter may quote a scam posted to them while describing what happened
+            if (isComment && issue.user && issue.user.login === author) {
+              core.warning('scam-guard: the issue\'s own author quoted the command; removed, not blocked');
+              return;
+            }
             const token = process.env.BLOCK_TOKEN;
             if (!token) { core.warning('scam-guard: SCAM_GUARD_TOKEN not set, the author was not blocked'); return; }
             try {

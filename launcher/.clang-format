@@ -1,0 +1,16 @@
+# The style of the launcher and installer (C#).
+Language: CSharp
+BasedOnStyle: Microsoft
+ColumnLimit: 120
+IndentWidth: 4
+BreakStringLiterals: false
+ReflowComments: false
+SortIncludes: Never
+AllowShortFunctionsOnASingleLine: All
+AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortLoopsOnASingleLine: true
+AllowShortBlocksOnASingleLine: Always
+AllowShortLambdasOnASingleLine: All
+SpacesBeforeTrailingComments: 2
+AlignTrailingComments:
+  Kind: Leave

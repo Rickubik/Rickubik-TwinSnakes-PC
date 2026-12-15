@@ -18,7 +18,7 @@ body:
     attributes:
       label: Version / Versão
       description: Shown in the launcher and at the bottom of the in-game menu. / Aparece no launcher e no rodapé do menu do jogo.
-      placeholder: "2.1 (C93U)"
+      placeholder: "2.1.4"
     validations:
       required: true
   - type: dropdown

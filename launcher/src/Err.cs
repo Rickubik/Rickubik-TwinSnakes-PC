@@ -1,9 +1,11 @@
 // MGSTT 2.1 - error codes: every problem the player can meet has a short code (E105) beside the plain explanation,
 // the same code in every language, so a report or a screenshot tells us at once what happened.
-// (13/12/2026) The list is public in docs/ERRORS.md. 1xx the discs, 2xx the installation, 3xx the saves,
+// The list is public in docs/ERRORS.md. 1xx the discs, 2xx the installation, 3xx the saves,
 // 4xx updates, 9xx Windows (permission, disk, network...).
 using System;
+using System.Collections.Concurrent;
 using System.IO;
+using System.Runtime.CompilerServices;
 
 sealed class MgsError : IOException
 {
@@ -13,10 +15,34 @@ sealed class MgsError : IOException
 
 static class Err
 {
+    // A best-effort step that failed (a temporary file left behind, an icon not found, a window already closed): the
+    // player goes on as before, and the failure is written to %TEMP%\mgstt-launcher-ignored.txt (the first three times
+    // per place, with the file, method and line), so nothing fails silently.
+    static readonly ConcurrentDictionary<string, int> ignoredAt = new ConcurrentDictionary<string, int>();
+    public static void Ignore(Exception e, [CallerMemberName] string member = "", [CallerFilePath] string file = "",
+                              [CallerLineNumber] int line = 0)
+    {
+        string at = Path.GetFileName(file) + ":" + line;
+        if (ignoredAt.AddOrUpdate(at, 1, (_, n) => n + 1) > 3) return;
+        try
+        {
+            string log = Path.Combine(Path.GetTempPath(), "mgstt-launcher-ignored.txt");
+            if (File.Exists(log) && new FileInfo(log).Length > 256 * 1024) File.Delete(log);
+            File.AppendAllText(log, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " " + at + " " + member + ": " +
+                                        e.GetType().Name + ": " + e.Message + "\r\n");
+        }
+        catch (IOException)
+        {
+        }  // (the log itself could not be written: nothing more to do)
+        catch (UnauthorizedAccessException)
+        {
+        }
+    }
+
     public static MgsError E(int code, string message) => new MgsError(code, message);
 
     // "E105 · " in front of the message (nothing for 0)
-    public static string Prefix(int code) => code > 0 ? "E" + code + " · " : "";
+    public static string Prefix(int code) => code > 0? "E" + code + " · " : "";
 
     // the code of an exception, as Core.Friendly explains it
     public static int CodeOf(Exception e)
@@ -50,46 +76,86 @@ static class Err
     {
         switch (code)
         {
-            case 101: return "archive (.zip/.7z/.rar), not a disc image";
-            case 102: return "Wii disc, not GameCube";
-            case 103: return "not a disc image";
-            case 104: return "not a GameCube disc image";
-            case 105: return "disc of another game";
-            case 106: return "not one of the game's two discs";
-            case 107: return "dump incomplete (download or copy stopped)";
-            case 108: return "disc file table damaged";
-            case 109: return "compressed disc file (RVZ/WIA/GCZ/CISO) damaged";
-            case 110: return "discs swapped (disc 2 chosen as disc 1)";
-            case 111: return "the two discs are from different editions";
-            case 112: return "edition not supported";
-            case 113: return "disc content differs from the original (modified or bad dump)";
-            case 114: return "a file of the disc is not the expected one";
-            case 115: return "a part of a split dump (.partN.iso) is missing";
-            case 116: return "disc 1 and disc 2 are from different editions (Japan and Korea share GGSJA4)";
-            case 201: return "no destination folder chosen";
-            case 202: return "destination folder already exists";
-            case 203: return "not enough free space";
-            case 204: return "installer file corrupted or missing (zip not fully extracted, or removed by antivirus)";
-            case 205: return "installer package damaged";
-            case 206: return "installation damaged or incomplete";
-            case 207: return "the game is already open";
-            case 301: return "not a Twin Snakes save";
-            case 302: return "save damaged (CRC)";
-            case 303: return "save from an unknown version of the game";
-            case 304: return "game memory card damaged";
-            case 305: return "not enough room on the memory card";
-            case 306: return "game open while importing saves";
-            case 401: return "update address not trusted";
-            case 901: return "no permission to write to that folder";
-            case 902: return "path too long for Windows";
-            case 903: return "no internet connection";
-            case 904: return "file not found (moved, or drive removed)";
-            case 905: return "file in use by another program";
-            case 906: return "read error on the drive (bad sector or failing drive)";
-            case 907: return "drive full";
-            case 908: return "drive not ready (disconnected?)";
-            case 909: return "file is in the cloud (OneDrive) and not downloaded";
-            case 999: return "unexpected error";
+        case 101:
+            return "archive (.zip/.7z/.rar), not a disc image";
+        case 102:
+            return "Wii disc, not GameCube";
+        case 103:
+            return "not a disc image";
+        case 104:
+            return "not a GameCube disc image";
+        case 105:
+            return "disc of another game";
+        case 106:
+            return "not one of the game's two discs";
+        case 107:
+            return "dump incomplete (download or copy stopped)";
+        case 108:
+            return "disc file table damaged";
+        case 109:
+            return "compressed disc file (RVZ/WIA/GCZ/CISO) damaged";
+        case 110:
+            return "discs swapped (disc 2 chosen as disc 1)";
+        case 111:
+            return "the two discs are from different editions";
+        case 112:
+            return "edition not supported";
+        case 113:
+            return "disc content differs from the original (modified or bad dump)";
+        case 114:
+            return "a file of the disc is not the expected one";
+        case 115:
+            return "a part of a split dump (.partN.iso) is missing";
+        case 116:
+            return "disc 1 and disc 2 are from different editions (Japan and Korea share GGSJA4)";
+        case 201:
+            return "no destination folder chosen";
+        case 202:
+            return "destination folder already exists";
+        case 203:
+            return "not enough free space";
+        case 204:
+            return "installer file corrupted or missing (zip not fully extracted, or removed by antivirus)";
+        case 205:
+            return "installer package damaged";
+        case 206:
+            return "installation damaged or incomplete";
+        case 207:
+            return "the game is already open";
+        case 301:
+            return "not a Twin Snakes save";
+        case 302:
+            return "save damaged (CRC)";
+        case 303:
+            return "save from an unknown version of the game";
+        case 304:
+            return "game memory card damaged";
+        case 305:
+            return "not enough room on the memory card";
+        case 306:
+            return "game open while importing saves";
+        case 401:
+            return "update address not trusted";
+        case 901:
+            return "no permission to write to that folder";
+        case 902:
+            return "path too long for Windows";
+        case 903:
+            return "no internet connection";
+        case 904:
+            return "file not found (moved, or drive removed)";
+        case 905:
+            return "file in use by another program";
+        case 906:
+            return "read error on the drive (bad sector or failing drive)";
+        case 907:
+            return "drive full";
+        case 908:
+            return "drive not ready (disconnected?)";
+        case 909:
+            return "file is in the cloud (OneDrive) and not downloaded";
+        case 999:
+            return "unexpected error";
         }
         return "";
     }

@@ -1,0 +1,796 @@
+// The game module: mouse look, camera leases, widescreen views and the first-person view.
+#include "hle_game_internal.h"
+
+namespace rt {
+
+// --- raw mouse look --------------------------------------------------------------------
+// input.cpp kbmApply, setting mouse_raw: the mouse's turn, in the game's view units (4096 a turn;
+// right lowers the yaw and up lowers the pitch, as the stick does), put straight into the
+// first-person view - no stick, so no top speed and no easing in. The view's update (FirstPersonView,
+// every frame) moves its pitch (FirstPersonPitch) and copies its yaw from Snake's facing (the view
+// object + 0x62; writing FirstPersonYaw itself was undone at once) - or, when 7F29011C(0, 8), turns a
+// yaw of its own; after each update the hook notes which, and the view object. The turn goes in at
+// the start of the next frame (the game's pad update, PADClampCircle): the game works out its targets
+// from the angles before the view's update, and a write just before that update moved the pitch at
+// most 38 a frame; at the retrace, where the input is polled, a write could fall between the game
+// reading an angle and writing it back. Measured in the hangar elevator: the pitch moves by exactly
+// the turn and stops at the game's range; Snake's facing moves by 88% of each frame's turn (50 a
+// frame gave 44, 100 gave 88: the game's own smoothing of his turn, not a cap), the view with it.
+// The game's own range for the pitch (the stick held up / down in the hangar elevator:
+// -800 up, +640 down; back to 0 when the view ends). The yaw runs free (-11,134 after 5 s of turning:
+// the game takes it modulo a turn), so it wraps as a halfword, as the game's own turning does.
+constexpr int kPitchUp = -800, kPitchDown = 640;
+constexpr u32 kViewFacing = 0x62;
+static float s_turnYaw = 0.f, s_turnPitch = 0.f;
+static u32 s_viewObj = 0;  // the first-person view's object, from its last update
+static bool s_viewYawIsFacing = true;  // its yaw copied Snake's facing in that update
+void firstPersonTurn(float yaw, float pitch) {
+    s_turnYaw += yaw;
+    s_turnPitch += pitch;
+}
+
+static void applyFirstPersonTurn() {
+    if (s_turnYaw == 0.f && s_turnPitch == 0.f) return;
+    static const u32 yawAddr = gameSym("FirstPersonYaw"), pitchAddr = gameSym("FirstPersonPitch");
+    const u32 obj = s_viewObj;
+    if (!yawAddr || !pitchAddr || !isMem1(obj) || !isMem1(obj + 0x100) || !firstPersonAim()) {
+        s_turnYaw = s_turnPitch = 0.f;
+        return;
+    }
+    const int dy = int(s_turnYaw), dp = int(s_turnPitch);  // (whole units; the rest waits)
+    s_turnYaw -= float(dy);
+    s_turnPitch -= float(dp);
+    const u32 yaw = s_viewYawIsFacing ? obj + kViewFacing : yawAddr;
+    if (dy) wr16(yaw, u16(int(s16(rd16(yaw))) + dy));
+    if (dp) wr16(pitchAddr, u16(s16(std::clamp(int(s16(rd16(pitchAddr))) + dp, kPitchUp, kPitchDown))));
+}
+
+// raw mouse look needs FirstPersonView hooked in the translated code (hooks.txt): without it the mouse steers
+// the stick, as before (input.cpp, menu.cpp hide the row)
+bool rawMouseLookAvailable() {
+    static const bool on = [] {
+        const u32 a = gameSym("FirstPersonView");
+        return a && lookupOrig(a) && !(rt::envGet("MGSTT_RAW_LOOK") && atoi(rt::envGet("MGSTT_RAW_LOOK")) == 0);
+    }();
+    return on;
+}
+
+void hle_FirstPersonView(Ctx& c) {
+    static const GuestFn orig = lookupOrig(gameSym("FirstPersonView"));
+    if (!orig) fatal("hle_FirstPersonView: FirstPersonView is not hooked at its symbols.txt address");
+    static const u32 yawAddr = gameSym("FirstPersonYaw");
+    const u32 obj = c.r[3];
+    orig(c);
+    if (!yawAddr || !isMem1(obj) || !isMem1(obj + 0x100)) return;
+    s_viewObj = obj;
+    const bool facing = rd16(yawAddr) == rd16(obj + kViewFacing);
+    if (facing != s_viewYawIsFacing) {
+        s_viewYawIsFacing = facing;
+        static int lines = 0;
+        if (lines++ < 10)
+            logf("input", "first-person view: its yaw %s (raw mouse look turns that)",
+                 facing ? "follows Snake's facing" : "is its own");
+    }
+}
+
+// --- Run on diagonals ------------------------------------------------------------
+// The game clamps each controller's sticks to circles (the SDK's PADClampCircle: the main stick to
+// 56 past a dead zone of 15) and its pad update (7F3CAA00) turns them into a PS2 pad's readings:
+// 255 per 56, and a "pressure" for each direction. Snake runs only when one direction reads near
+// full - the engine is MGS2's, made for a PS2 stick that reaches its corners - so a full push to a
+// diagonal (39, 39: 177 each) walks: 1,600 units a second against 3,900 straight, measured with
+// the keyboard and a scripted pad (a known bug of the original; speedrunners use the D-pad). With
+// the setting each main stick goes from the circle to a square after the clamp: the same direction,
+// its larger axis as far out as the push is (a full push: 56 on it, 255 for its direction).
+void hle_PADClampCircle(Ctx& c) {
+    static const GuestFn orig = lookupOrig(gameSym("PADClampCircle"));
+    if (!orig) fatal("hle_PADClampCircle: PADClampCircle is not hooked at its symbols.txt address");
+    applyFirstPersonTurn();  // (raw mouse look, above: at the start of the frame)
+    const u32 status = c.r[3];
+    orig(c);
+    if (!settings::get().diagonalRun || !status) return;
+    static const u32 region = gameSym("PadClampRegion");
+    const int radius = region ? int(rd8(region + 8)) : 56;
+    for (u32 i = 0; i < 4; i++) {
+        const u32 p = status + i * 12;  // PADStatus: buttons, stick x / y, C-stick x / y, triggers, A / B, err
+        if (rd8(p + 10) != 0) continue;  // no controller there (the clamp leaves those alone too)
+        const int x = s8(rd8(p + 2)), y = s8(rd8(p + 3));
+        const int big = std::max(std::abs(x), std::abs(y));
+        if (x == 0 || y == 0) continue;
+        const float k = std::sqrt(float(x * x + y * y)) / float(big);
+        const int nx = std::clamp(int(std::lround(float(x) * k)), -radius, radius);
+        const int ny = std::clamp(int(std::lround(float(y) * k)), -radius, radius);
+        wr8(p + 2, u8(s8(nx)));
+        wr8(p + 3, u8(s8(ny)));
+        static bool told = false;
+        if (!told) {
+            told = true;
+            logf("input", "run on diagonals: the stick's %d, %d reaches the game as %d, %d (a square, as a PS2 stick)",
+                 x, y, nx, ny);
+        }
+    }
+}
+
+// --- Psycho Mantis reads the memory card ---------------------------------------------------------
+// As his fight begins, his actor (0x710 bytes) has the game scan both memory card slots (7F31C3B4
+// starts it: 7F31C158 probes and mounts, 7F31C0A8 counts this game's files, 7F31BFB4 the files of
+// four other games - Super Smash Bros. Melee, Super Mario Sunshine, The Wind Waker and Eternal
+// Darkness, game codes GAL / GMS / GZL / GED in any region, table 7F489CF0). The results land at the
+// actor + 0x6F8: [0] a card is there, [1] saves of this game, [2] how many files, [3..6] the four
+// games' file counts. MantisReadCard (7F04E08C; r3 his actor, r4 0 at its first call) is what he
+// says about them: no card is a line of its own, and each game found is another; then the saves
+// the game has counted (the record + 0x15E, the rank's figure): more than 8 is another line than 8
+// or fewer. Settings mantis_card / mantis_saves (GAME > GAMEPLAY): the scan's results as chosen,
+// written before his first read; the save count as chosen only while his reading runs (the rank
+// keeps the real one).
+static const char* const kMantisGames[] = {"Super Smash Bros. Melee", "Super Mario Sunshine", "The Wind Waker",
+                                           "Eternal Darkness"};
+void hle_MantisReadCard(Ctx& c) {
+    static const GuestFn orig = lookupOrig(gameSym("MantisReadCard"));
+    if (!orig) fatal("hle_MantisReadCard: MantisReadCard is not hooked at its symbols.txt address");
+    const settings::Settings& s = settings::get();
+    const u32 res = c.r[3] + 0x6F8;
+    // (the actor starts this only once the scan has finished, 7F04D610: these writes are the last)
+    static u32 s_logged = 0;  // the actor last logged: one set of lines per fight
+    const bool log = c.r[4] == 0 && c.r[3] != s_logged;
+    if (c.r[4] == 0 && isMem1(c.r[3]) && isMem1(res + 7)) {
+        if (log)
+            logf("game",
+                 "Psycho Mantis reads the memory card: %s; saves of this game %u (%u files); Melee %u, Sunshine %u, "
+                 "Wind Waker %u, Eternal Darkness %u files",
+                 rd8(res) ? "a card" : "no card", rd8(res + 1), rd8(res + 2), rd8(res + 3), rd8(res + 4), rd8(res + 5),
+                 rd8(res + 6));
+        if (s.mantisCard == settings::kMantisCardCount - 2) {
+            wr8(res, 0);
+            if (log) logf("game", "  as set: no memory card");
+        } else if (s.mantisCard >= 0) {
+            wr8(res, 1);
+            for (int g = 0; g < 4; g++) wr8(res + 3 + g, s.mantisCard == 4 || s.mantisCard == g ? 1 : 0);
+            if (log)
+                logf("game", "  as set: a save of %s", s.mantisCard == 4 ? "all four" : kMantisGames[s.mantisCard]);
+        }
+    }
+    const u32 rec = s.mantisSaves >= 0 ? statusRecord() : 0;
+    const u32 real = rec ? rd16(rec + kSaves) : 0;
+    if (rec) {
+        const u32 shown = s.mantisSaves ? 20 : 3;
+        if (log) logf("game", "  saves he counts: %u as set (the game's own %u)", shown, real);
+        wr16(rec + kSaves, shown);
+    }
+    if (log) s_logged = c.r[3];
+    orig(c);
+    if (rec) wr16(rec + kSaves, real);
+}
+
+// Every retrace (hw.cpp onVi): the cheats, and a [state] line whenever the area changes.
+// --- the duct camera lease ------------------------------------------------------------------------
+// The duct camera's native lease:
+// in a duct or a gap under a wall the game goes to its crawl view (first person, the dark ring), which the camera
+// mod's free camera does not know. While the crawl view is up the game's own camera takes over: the mod's mode word
+// (0x80004D8C: 0 its camera, anything else the game's) is set to 2 - our token, not the player's choice - and R3 /
+// the pause menu's CAMERA row do not switch it (input.cpp). Out of the crawl view (a third of a second in play) the
+// word goes back to what the player had; a choice made while it was held is kept. Never switched back over a
+// cutscene, Game Over or a menu (not in play). The crawl view: FirstPersonFlag 1 with the ring drawn in the last 10
+// retraces (the same test as firstPersonAim). MGSTT_DUCT_CAMERA=0 turns it off.
+static std::atomic<bool> s_ductHeld{false};
+static void ductCameraTick() {
+    static const bool on = !rt::envGet("MGSTT_DUCT_CAMERA") || atoi(rt::envGet("MGSTT_DUCT_CAMERA")) != 0;
+    constexpr u32 kModeWord = 0x80004D8Cu, kToken = 2;
+    static bool active = false;
+    static u32 previous = 0;
+    static int away = 0;
+    if (!on || !input::cameraModOn()) return;
+    // Regression: inside area04a's duct,
+    // each codec opening or switch of view let the lease go after 20 retraces - the codec is not the crawl view - and the
+    // mod's camera, outside the duct, showed it grey) a call, original or live, keeps the lease as it is.
+    // MGSTT_DUCT_CODEC_HOLD=0: as before
+    static const bool codecHold = !rt::envGet("MGSTT_DUCT_CODEC_HOLD") || atoi(rt::envGet("MGSTT_DUCT_CODEC_HOLD")) != 0;
+    if (codecHold && codecShown()) {
+        if (active) away = 0;
+        return;
+    }
+    static const u32 flag = gameSym("FirstPersonFlag");
+    const u32 ring = gfx::shadeRingSeenAt();
+    const bool crawl = s_inPlay && flag && !codecOpen() && rd32(flag) == 1 && ring && viRetraceCount() - ring < 10;
+    const u32 cur = rd32(kModeWord);
+    if (!active && crawl) {
+        active = true;
+        previous = cur;
+        logf("camera", "duct camera: the crawl view, the game's own camera (the player's was %s)",
+             cur ? "the game's" : "the mod's");
+    } else if (active && cur != kToken) {
+        previous = cur;  // (the player chose while it was held: kept)
+    }
+    if (!active) return;
+    if (crawl) {
+        away = 0;
+        if (cur == 0) wr32(kModeWord, kToken);
+        s_ductHeld.store(true);
+        return;
+    }
+    if (!s_inPlay || ++away < 20) return;
+    active = false;
+    s_ductHeld.store(false);
+    if (rd32(kModeWord) == kToken) wr32(kModeWord, previous);
+    logf("camera", "duct camera: out of the crawl view, the player's camera back (%s)",
+         previous ? "the game's" : "the mod's");
+}
+
+// --- the stairs camera lease ----------------------------------------------------------------------------------------
+// on stairs the stick is read against the mod's free camera, so a push along the
+// steps lands against the wall beside them and the game turns it into its wall press. The game's own stairs cameras
+// line the stick up with the steps. So, as in the ducts: while Snake climbs or goes down a flight - running (his
+// ground position moving) while his height changes with it - the game's camera takes over (the mod's mode word
+// 0x80004D8C = 2, our token); a second after he stops climbing, the player's camera is back. Lifts (height changes
+// standing still) and ladders (no ground movement) do not count. MGSTT_STAIR_CAMERA=0 turns it off.
+static std::atomic<bool> s_stairHeld{false};
+static float rdf32(u32 addr) {
+    const u32 v = rd32(addr);
+    float f;
+    memcpy(&f, &v, 4);
+    return f;
+}
+static void stairCameraTick() {
+    static const bool on = !rt::envGet("MGSTT_STAIR_CAMERA") || atoi(rt::envGet("MGSTT_STAIR_CAMERA")) != 0;
+    constexpr u32 kModeWord = 0x80004D8Cu, kToken = 2;
+    constexpr int kWin = 10;  // retraces: the movement over a sixth of a second
+    static float hist[kWin][3];
+    static int filled = 0, at = 0, away = 0;
+    static bool active = false;
+    static u32 previous = 0, lastActor = 0;
+    if (!on || !input::cameraModOn() || s_ductHeld.load()) return;
+    static const u32 ap = gameSym("SnakeActorPtr");
+    const u32 actor = ap ? rd32(ap) : 0;
+    const bool live = s_inPlay && !codecOpen() && isMem1(actor) && isMem1(actor + 0x50);
+    bool climbing = false;
+    if (live) {
+        if (actor != lastActor) lastActor = actor, filled = 0;
+        const float x = rdf32(actor + 0x2C), y = rdf32(actor + 0x3C), z = rdf32(actor + 0x4C);
+        const int old = (at + kWin - (filled < kWin ? filled : kWin)) % kWin;
+        if (filled >= kWin) {
+            const float dx = x - hist[old][0], dy = y - hist[old][1], dz = z - hist[old][2];
+            const float ground = std::sqrt(dx * dx + dz * dz);
+            // (traced: running moves him ~4600 units a second; a flight climbs a good part of that)
+            climbing = ground > 150.f && ground < 4000.f && std::fabs(dy) > 60.f && std::fabs(dy) < 2000.f &&
+                       std::fabs(dy) > ground * 0.15f;
+        }
+        hist[at][0] = x, hist[at][1] = y, hist[at][2] = z;
+        at = (at + 1) % kWin;
+        if (filled < kWin) filled++;
+    } else {
+        filled = 0;
+    }
+    const u32 cur = rd32(kModeWord);
+    if (!active && climbing) {
+        active = true;
+        previous = cur;
+        logf("camera", "stairs camera: climbing, the game's own camera (the player's was %s)",
+             cur ? "the game's" : "the mod's");
+    } else if (active && cur != kToken) {
+        previous = cur;
+    }
+    if (!active) return;
+    if (climbing) {
+        away = 0;
+        if (cur == 0) wr32(kModeWord, kToken);
+        s_stairHeld.store(true);
+        return;
+    }
+    if (s_inPlay && ++away < 60) return;  // (a second off the steps; out of play: at once)
+    active = false;
+    s_stairHeld.store(false);
+    if (rd32(kModeWord) == kToken) wr32(kModeWord, previous);
+    logf("camera", "stairs camera: off the steps, the player's camera back (%s)",
+         previous ? "the game's" : "the mod's");
+}
+
+bool input::ductCameraHeld() {
+    return s_ductHeld.load() || s_stairHeld.load();
+}  // (declared with the camera mod's, runtime.h)
+
+// the game's cadence divisor (0 = 60 a second, 2 = 30) and its game time in every region: PAL
+// 0x805995E4/D8 (module bss + 0x4F464/58); USA, Japan and Korea 0x8059BA68/5C (their WAIT_LEASE reads it at
+// 7F3B77C0/7F3B7968)
+const u32 kDivisor = gameSym("CadenceDivisor"), kCadenceTime = gameSym("CadenceTime");
+// the demo stream player's object (PAL 7F251EFC, the others 7F197B28) and its catch-up lead (PAL: clock >= pts + 6,
+// its packets are 6 ticks apart; the others 7F1979E4: clock >= pts + 5)
+const u32 kStreamPlayer = gameSym("DemoStreamPlayer");
+#if defined(MGSTT_REGION_PAL)
+constexpr u32 kStreamLead = 6;
+#else
+constexpr u32 kStreamLead = 5;
+#endif
+// set while gameStateTick has lifted the cutscene divisor (MGSTT_CUT60_LIFT)
+bool s_cut60Lifted = false;
+u64 s_cut60Holds = 0, s_cut60Passes = 0;
+// The demo stream player at 60 a second (hooks.txt places the call at its decode loop's entry: USA 7F197958,
+// Japan/Korea 7F197AB0, Europe 7F251D2C): true = decode no packet this call, the shown one's time (owner +0x25E8 -> -8)
+// is still ahead of the clock (+0x25D8) less the game's own catch-up lead. Only while lifted: at 30 a second the game
+// decodes as it always did (and in Europe a 60-frame route has its own hold, cut60HoldFrame).
+bool cut60HoldLift(u32 owner) {
+    if (!s_cut60Lifted || !isMem1(owner) || !isMem1(owner + 0x2610)) return false;
+    const u32 head = rd32(owner + 0x25E8u);
+    if (!isMem1(head - 8)) return false;
+    const s32 pts = s32(rd32(head - 8)), clock = s32(rd32(owner + 0x25D8u));
+    const bool hold = clock < pts + s32(kStreamLead);
+    (hold ? s_cut60Holds : s_cut60Passes)++;
+    return hold;
+}
+void cut60PreIntroOriginal(bool preIntro);  // (file_mods.cpp)
+// Maintain the demo's timer cadence at 60 FPS. Each
+// call of the stream player zeroes its catch-up count (Europe 805A3230, USA/Japan/Korea 80573508) and adds 1 for each
+// packet decoded to catch up; the demo's timer actors (Europe 7F2539C8, USA 7F1995xx) take count + 1 off what is
+// left each tick - the packets decoded. At 30 a call always decodes. Lifted, a call the hold above lets go without a
+// packet still took 1 off: 60 a second against 50 packets, the timers 1.2x fast. The pre-intro's demo (277 s at 30)
+// ended at 237 s: its divisor actor died there (7F33F194), the sonar's views and the swim's light with
+// it - found by dumping MEM1 at the same stream clocks at 30 and at 60 (MGSTT_CLOCK_MEMDUMP): the timer
+// at +0x30 fell 1668 per 10000 clock at 30 and 2000 at 60, 2000/1668 = 360/300. hooks.txt
+// calls this where a hold ends the loop: the count loses the packet that was not decoded. MGSTT_CUT60_TIMERFIX=0: as before.
+u64 s_cut60Stops = 0;
+void cut60HoldStop(u32 catchUp) {
+    static const bool fix = !rt::envGet("MGSTT_CUT60_TIMERFIX") || atoi(rt::envGet("MGSTT_CUT60_TIMERFIX")) != 0;
+    if (!fix || !isMem1(catchUp)) return;
+    wr32(catchUp, rd32(catchUp) - 1u);
+    s_cut60Stops++;
+}
+// Maintain the game tick counters at the original logical rate when rendering at 60 FPS.
+// Two runs of the pre-intro, at 30 and lifted to 60, their MEM1 dumped at the same stream clocks (MGSTT_CLOCK_MEMDUMP):
+// the game time (+delta) moved 2000 per 10000 clock in both, but a few words moved
+// exactly 1000 at 30 and 2000 at 60 - counters of ticks, which the script's effects time themselves by (the sonar's
+// overlays, the light shafts, the swim's warp: half as long and out of step at 60, the end dark). While lifted, each
+// of them keeps half of what the game adds (the rest carried): the game reads them moving as at 30, the pictures at 60.
+// MGSTT_TICKHALF=<hex addr>[,...]: the list (0: none).
+void cut60TickHalf(bool on) {
+    // (the test: halving the six tick counters of Europe - 8020D0EC,8020D0F0,8056669C,805666F4,8056EC50,81083918 -
+    // changed nothing: they are not what the effects run on; off unless named here)
+    static const char* kDefault = "";
+    struct Word {
+        u32 addr, seen;
+        u32 carry;
+        bool valid;
+    };
+    static std::vector<Word> words = [] {
+        std::vector<Word> v;
+        const char* s = rt::envGet("MGSTT_TICKHALF") ? rt::envGet("MGSTT_TICKHALF") : kDefault;
+        while (s && *s) {
+            char* e;
+            const u32 a = u32(strtoul(s, &e, 16));
+            if (e == s) break;
+            if (a) v.push_back({a, 0, 0, false});
+            s = *e ? e + 1 : e;
+        }
+        if (!v.empty()) logf("cadence", "tick counters halved while lifted: %u words", u32(v.size()));
+        return v;
+    }();
+    static bool was = false;
+    if (on != was) {
+        was = on;
+        for (Word& w : words) w.valid = false;
+        logf("cadence", "tick counters halved %s", on ? "on" : "off");
+    }
+    if (!on) return;
+    for (Word& w : words) {
+        if (!isMem1(w.addr)) continue;
+        const u32 cur = rd32(w.addr);
+        const u32 r = cur - w.seen;
+        if (!w.valid || r > 64) {  // (the first look, or the game set it: follow)
+            w.seen = cur, w.carry = 0, w.valid = true;
+            continue;
+        }
+        const u32 total = r + w.carry, keep = total / 2;
+        w.carry = total - 2 * keep;
+        w.seen += keep;
+        if (w.seen != cur) wr32(w.addr, w.seen);
+    }
+}
+void gameStateTick() {
+    static std::string last;
+    static u32 n = 0;
+    bootSkipTick();
+    {  // every tick: the CG60 demo's pick comes ~0.36 s after the stage shows
+        const std::string a = stageName("StageSlotA"), b = stageName("StageSlotB");
+        const std::string& st = a.empty() ? b : a;
+        // Mount before the title actor performs its initial card probe.
+        if (st == "n_title" && settings::get().devSaves && !envFlag("MGSTT_DEV_SAVES_OFF")) {
+            cardDevLoadView();
+            cardDevKeepView();
+        }
+        // Preserve briefing (area99a) playback: with the CG60 demo.dat
+        // its security tape stopped at 01:20 and the plain room played at 60 (English,
+        // the disc's demo.dat, keeps the tape as the original does). MGSTT_BRIEF_CG60=1: the CG60 there
+        static const bool briefCg60 = rt::envGet("MGSTT_BRIEF_CG60") && atoi(rt::envGet("MGSTT_BRIEF_CG60")) != 0;
+        cut60PreIntroOriginal(st == "demo50a" || (!briefCg60 && st == "area99a"));
+        // the GameCube keeps the EFB from one frame to the
+        // next (no copy of the pre-intro clears it): its underwater shots draw the water once and then only the
+        // particles and the warp over it. Aurora cleared every frame - black with the water in one corner. Kept on
+        // demo50a only (recording.cpp; MGSTT_EFB_KEEP=1 everywhere, =0 never)
+        {
+            static bool keep = false;
+            if ((st == "demo50a") != keep) {
+                keep = !keep;
+                ::AuroraSetEfbKeep(keep);
+                logf("gfx", "EFB kept between frames %s (%s)", keep ? "on" : "off", st.c_str());
+            }
+        }
+    }
+    cheatsTick();
+    hudWordsTick();  // (the HUD's words in the language)
+    textLangTick();  // (issue 4: codec and cutscene text in the language on the American disc)
+    gfx::bootRemakeTick();  // (the PSX boot by itself where the disc has no boot movie)
+    ductCameraTick();
+    stairCameraTick();
+    {  // gyro aiming and Invert Y: in first-person view only (firstPersonAim, below)
+        static bool was = false;
+        static int lines = 0;
+        const bool fp = firstPersonAim();
+        gyro::setFirstPerson(fp);
+        if (fp != was && lines < 60) {
+            lines++;
+            logf("state", "first-person view %s%s", fp ? "on" : "off", lines == 60 ? " (no more of these lines)" : "");
+        }
+        was = fp;
+    }
+    // (diagnosis) MGSTT_SNAKE_TRACE=1: Snake's actor (its first 0x900 bytes) and the camera
+    // mod's mode word, 30 times a second in play - to find his place and the "against the wall" state (tower stairs)
+    if (static const bool trace = envFlag("MGSTT_SNAKE_TRACE"); trace && s_inPlay && n % 2 == 0) {
+        static const u32 ap = gameSym("SnakeActorPtr");
+        const u32 actor = ap ? rd32(ap) : 0;
+        if (isMem1(actor) && isMem1(actor + 0x900)) {
+            for (u32 part = 0; part < 3; part++) {  // (three lines: a log line holds about 4 KB)
+                std::string hex;
+                hex.reserve(0x300 * 2 + 8);
+                char b[12];
+                for (u32 o = part * 0x300; o < part * 0x300 + 0x300; o += 4) {
+                    snprintf(b, sizeof b, "%08X", rd32(actor + o));
+                    hex += b;
+                }
+                logf("snake", "trace %08X mode %u part %u %s", actor, rd32(0x80004D8Cu), part, hex.c_str());
+            }
+        }
+    }
+    // cutscenes at 60 a second in every region and language, on by default (MGSTT_CUT60_LIFT=0: off). While the demo stream player plays on its clock - its object (kStreamPlayer) bound to a stream
+    // node (+0x25EC) with its 300 Hz clock (+0x25D8) moving - the divisor the game sets in cutscenes (2: 30 a second)
+    // is lifted to 0 (60), and the player's decode loop waits for its clock (cut60HoldLift above): at
+    // 30 a second it never had to (it only catches up), so lifted without the wait it ran its packets 1.2x ahead of the
+    // voice (the picture 6 s ahead after 30 s). With it pts stays within a packet of the clock (JP
+    // demo01a: 59.9 pictures a second, the scene ending at the same second as at 30).
+    // The streams are 6 ticks apart (50 poses a second), so one picture in six repeats its pose. Europe's 60-frame
+    // routes (the streams re-timed to 5 ticks, 60 poses, with their own pacing and hold) go first: no lift while
+    // one plays (cut60RouteActive). =2: lifted for the whole cutscene, without the stream test (the first test: the
+    // intro's titles ran twice as fast). =3: only the MGSTT_CUT60_LOG lines.
+    if (static const int cut60Lift = rt::envGet("MGSTT_CUT60_LIFT") ? atoi(rt::envGet("MGSTT_CUT60_LIFT")) : 1; cut60Lift) {
+        static bool lifted = false;
+        static u32 lastClock = 0, still = 0;
+        const u32 owner = peekGuest32(kStreamPlayer);
+        // MGSTT_CLOCK_MEMDUMP=<clock>[,<clock>...]: MEM1 (24 MB) -> build/memclk_<clock>.bin the
+        // first tick the stream player's 300 Hz clock reaches each one - the same moments of a cutscene at 30 and at 60,
+        // to find what counts pictures instead of time (a counter of ticks moves twice as far at 60 between two clocks)
+        if (static const char* md = rt::envGet("MGSTT_CLOCK_MEMDUMP"); md && *md && isMem1(owner) && isMem1(owner + 0x2610)) {
+            static std::vector<u32> marks = [] {
+                std::vector<u32> v;
+                for (const char* s = rt::envGet("MGSTT_CLOCK_MEMDUMP"); *s;) {
+                    char* e;
+                    v.push_back(u32(strtoul(s, &e, 10)));
+                    s = *e ? e + 1 : e;
+                }
+                return v;
+            }();
+            const u32 clk = peekGuest32(owner + 0x25D8u);
+            for (u32& m : marks) {
+                if (m && s32(clk) >= s32(m) && s32(clk) < s32(m) + 300) {
+                    if (const u8* mem = physPtr(0, 0x01800000u)) {
+                        char name[64];
+                        snprintf(name, sizeof name, "build/memclk_%u.bin", m);
+                        if (FILE* f = fopen(name, "wb")) {
+                            fwrite(mem, 1, 0x01800000u, f);
+                            fclose(f);
+                            logf("dump", "%s at clock %u (divisor %u, game time %u, retrace %u)", name, clk,
+                                 peekGuest32(kDivisor), peekGuest32(kCadenceTime), viRetraceCount());
+                        }
+                    }
+                    m = 0;
+                }
+            }
+        }
+        bool playing = false;
+        if (isMem1(owner) && isMem1(owner + 0x2610)) {
+            const u32 node = peekGuest32(owner + 0x25ECu), clock = peekGuest32(owner + 0x25D8u);
+            still = clock != lastClock ? 0 : still + 1;
+            lastClock = clock;
+            playing = node && s32(clock) > 0 && still < 4;
+        }
+        // MGSTT_CUT60_LOG=1: the player's clock and the shown packet's time (owner +0x25E8 -> -8) twice a second
+        if (static const bool cutLog = envFlag("MGSTT_CUT60_LOG"); cutLog && isMem1(owner) && viRetraceCount() % 30 == 0) {
+            const u32 head = peekGuest32(owner + 0x25E8u);
+            logf("cut60", "clock %u pts %d divisor %u node %08X state %u", peekGuest32(owner + 0x25D8u),
+                 isMem1(head) ? s32(peekGuest32(head - 8)) : -1, peekGuest32(kDivisor), peekGuest32(owner + 0x25ECu),
+                 peekGuest32(owner + 0x25F8u));
+        }
+#if defined(MGSTT_REGION_PAL)
+        const bool overlayLease = cut60RouteActive();  // (a 60-frame route plays: it leads)
+#else
+        constexpr bool overlayLease = false;
+#endif
+        // Frame rate 30 (settings fps): the cutscenes as on the disc, never lifted
+        // the
+        // pre-intro (demo50a) is not lifted either: at 60 its last shots - the swim up to the lit surface, its
+        // distortion, the rock - stay dark (lifted; at 30, not: right).
+        // MGSTT_PREINTRO_LIFT=1: lifted as before.
+        // the cause found - the demo's timers (cut60HoldStop): the pre-intro lifted like every cutscene.
+        // MGSTT_PREINTRO_LIFT=0: at 30.
+        static const bool preIntroLift = !rt::envGet("MGSTT_PREINTRO_LIFT") || atoi(rt::envGet("MGSTT_PREINTRO_LIFT")) != 0;
+        // lifted again up to the sonar: a shot a
+        // second, are the same picture for picture at 30 and at 60 until the cut to the green sonar view (stream clock
+        // ~56550, 300 a second: 188 s in); from there at 60 its 2D overlays (the scope frame, the scan lines) and the
+        // later shots' effects run on frame counts and break (half as long, out of step: the dark swim). So 60 a
+        // second until the clock passes MGSTT_PREINTRO60_UNTIL, 30 from there to the end. But lifted for any part of it the
+        // later shots still break (back to 30 at 56300; at 45000, 187 s - the swim end dark
+        // all the same): something of the script counts the lifted pictures. So by default not lifted at all (0: the
+        // whole pre-intro at 30, right); MGSTT_PREINTRO_LIFT=1: all of it at 60 (broken).
+        static const u32 preIntroUntil = rt::envGet("MGSTT_PREINTRO60_UNTIL") ? u32(atoi(rt::envGet("MGSTT_PREINTRO60_UNTIL"))) : 0u;
+        const bool preIntro = !preIntroLift && currentStage() == "demo50a" &&
+                              !(isMem1(owner) && peekGuest32(owner + 0x25D8u) < preIntroUntil);
+        const bool want = s_inScene && !overlayLease && !preIntro && settings::get().fps != 30 &&
+                          (cut60Lift == 2 || (cut60Lift == 1 && playing));  // (=3: the log)
+        const u32 div = peekGuest32(kDivisor);
+        if (want && div == 2) {
+            if (!lifted)
+                logf("cadence", "cutscene divisor 2 lifted to 0 (MGSTT_CUT60_LIFT=%d; stream player %08X)", cut60Lift,
+                     owner);
+            wr32(kDivisor, 0);
+            lifted = s_cut60Lifted = true;
+        } else if (!want && lifted) {
+            if (div == 0) wr32(kDivisor, 2);
+            logf("cadence",
+                 "cutscene divisor back to 2 (%s; %llu calls held, %llu decoded; %llu timer steps given back)",
+                 overlayLease ? "the CG60 overlay's lease" : "the stream player stopped",
+                 (unsigned long long)s_cut60Holds, (unsigned long long)s_cut60Passes, (unsigned long long)s_cut60Stops);
+            lifted = s_cut60Lifted = false;
+        }
+        cut60TickHalf(lifted && currentStage() == "demo50a");
+    }
+    // Frame rate 30: in play the game's own
+    // divisor goes 0 -> 2, as its cadence-control actor does in heavy scenes: the game waits two retraces a frame and
+    // moves by its time delta (+0x4F454), so it plays at its speed at 30 a second. Only 0 is changed (the codec's 1 and
+    // the game's own 2 are left); back to 0 when 60 is chosen again in play or the title comes. Cutscenes: not lifted
+    // (above). 60: as before.
+    {
+        static bool forced = false;
+        static const bool divisor30 = rt::envGet("MGSTT_FPS30_DIVISOR") && atoi(rt::envGet("MGSTT_FPS30_DIVISOR")) != 0;
+        const bool want30 = divisor30 && settings::get().fps == 30 && s_inPlay;
+        const u32 div = peekGuest32(kDivisor);
+        if (want30 && div == 0) {
+            if (!forced) logf("cadence", "frame rate 30: the game's divisor 0 -> 2 in play");
+            wr32(kDivisor, 2);
+            forced = true;
+        } else if (!want30 && forced) {
+            if (div == 2 && (s_inPlay || s_inTitle)) wr32(kDivisor, 0);
+            logf("cadence", "frame rate 30 let go (%s)",
+                 s_inPlay    ? "60 chosen"
+                 : s_inTitle ? "the title"
+                             : "a cutscene");
+            forced = false;
+        }
+    }
+    if (++n % 15) return;  // (four times a second is enough)
+    codecOpen();  // (its "codec closed" line)
+    // Widescreen HUD at the screen edges (the setting): in play and in cutscenes. Aurora moves 2D
+    // pieces that sit clearly at one side of the 4:3 frame (the life bar, the radar; the intro's
+    // scanner: its scale and readouts, its frame bars stretched to join them) out to that edge of
+    // the wide one; title screens and menus keep their 4:3 layout, and so do all-2D screens such
+    // as the codec (menu.cpp hudFrameEnd).
+    {
+        const std::string a = stageName("StageSlotA"), b = stageName("StageSlotB");
+        const std::string& cur = a.empty() ? b : a;
+        {
+            std::lock_guard lk(s_stageMutex);
+            s_stageNow = cur;
+        }
+        const char* kind = stageKind(cur);
+        s_inPlay = !strcmp(kind, "in play");
+        s_inScene = !strcmp(kind, "cutscene");
+        s_inTitle = !strcmp(kind, "title and menus");
+        gfx::setHudAnchoring(settings::get().hudEdges && (s_inPlay || !strcmp(kind, "cutscene")));
+        // (the briefing's PLAY bars with holes) on the briefing stage the test pattern's
+        // columns stretch with the wide screen, as the frame does. MGSTT_BRIEF_COLUMNS=0: as before
+        {
+            static const bool columnsOff = rt::envGet("MGSTT_BRIEF_COLUMNS") && atoi(rt::envGet("MGSTT_BRIEF_COLUMNS")) == 0;
+            static bool last = false;
+            const bool on = !columnsOff && cur == "area99a";
+            if (on != last) ::AuroraSetStretchColumns(last = on);
+        }
+        gameOptionsTick();  // (the player's game options over a save's)
+        bloodRearm();
+        // (tests) MGSTT_CADENCE_LOG=1: the game's cadence divisor (PAL: module bss + 0x4F464; 0 =
+        // 60 a second, 2 = 30) and its game time (bss + 0x4F458) four times a second
+        // (tests) MGSTT_CUT60_TEST=1: the divisor lifted to 0 in cutscenes (does the cutscene follow its clock or the frames?)
+        static const bool cut60 = envFlag("MGSTT_CUT60_TEST");
+        if (cut60) {
+            static bool warned = false;
+            if (!warned) {
+                warned = true;
+                logf("cadence", "global divisor refused; native owner/packet lease required");
+            }
+        }
+        static const bool cadLog = envFlag("MGSTT_CADENCE_LOG");
+        if (cadLog) {
+            static u32 lastG = 0, lastVi = 0;
+            const u32 g = peekGuest32(kCadenceTime), vi = viRetraceCount();
+            if (vi - lastVi >= 15) {
+                logf("cadence", "%s: divisor %u, game time +%u in %u retraces", cur.c_str(), peekGuest32(kDivisor),
+                     g - lastG, vi - lastVi);
+                lastG = g, lastVi = vi;
+            }
+        }
+        stagearea::setCurrent(cur);  // the debug overlay's stage line
+        presence::update(s_inPlay    ? presence::Scene::Playing
+                         : s_inScene ? presence::Scene::Cutscene
+                         : s_inTitle ? presence::Scene::Title
+                                     : presence::Scene::Starting,
+                         cur, s_inPlay && codecOpen());
+    }
+    const std::string now = areaText();
+    if (now == last) return;
+    last = now;
+    logf("state", "%s", now.c_str());
+}
+
+// --- widescreen: the game's own views at the display aspect --------------------------------
+// The aspect the frame is rendered at (menu.cpp sets it every frame: the setting's or the
+// window's, 4:3 for the original).
+double s_gameAspect = 4.0 / 3.0;
+void setGameAspect(double aspect) { s_gameAspect = aspect > 0.5 ? aspect : 4.0 / 3.0; }
+
+// MakeProjection(out matrix r3, zoom f1, horizontal scale f2, vertical scale f3, center offset
+// f4 / f5, depth range f6 / f7 and f8 / one on the stack) builds a view's projection as a
+// uniform zoom times the projection proper. Every 3D view the game sets up comes through it
+// (ViewSetup at stage load; the dock: m00 2.0, m11 2.667), always at exactly 4:3: the
+// horizontal scale is 0.75 of the vertical one. Aurora widened those on the GPU, but the game
+// still culled for 4:3 - objects at the sides of a wide picture could go missing.
+// In widescreen the horizontal scale (and its center offset) shrinks by 4:3 over the display
+// aspect: the game projects and culls for the wide view itself, and Aurora is told this aspect
+// is already widened (noteWidenedAspect) so it shows the projection as it is.
+void hle_MakeProjection(Ctx& c) {
+    static const GuestFn orig = lookupOrig(gameSym("MakeProjection"));
+    if (!orig) fatal("hle_MakeProjection: MakeProjection is not hooked at its symbols.txt address");
+    const double a = s_gameAspect;
+    const double sx = c.f[2], sy = c.f[3];
+    if (a > 4.0 / 3.0 + 0.01 && sx > 0.0 && sy > 0.0 && std::fabs(sx / sy - 0.75) < 0.005) {
+        // 16:9 and wider: the 4:3 view widened to the display's aspect. Narrower widescreen (16:10):
+        // 16:9's view across and more of it up and down, as native widescreen games do
+        // (widened only by the aspect, 16:10 showed less at the sides than 16:9).
+        const double wide = 16.0 / 9.0;
+        const double kx = (4.0 / 3.0) / std::max(a, wide), ky = std::min(a / wide, 1.0);
+        c.f[2] = sx * kx;
+        c.f[4] *= kx;
+        c.f[3] = sy * ky;
+        c.f[5] *= ky;
+        gfx::noteWidenedAspect(float(a));
+        static int logged = 0;
+        if (logged++ < 6)
+            logf("wide", "view projection for %.4f (from %08X): horizontal scale %.4f -> %.4f, vertical %.4f -> %.4f",
+                 a, c.lr, sx, c.f[2], sy, c.f[3]);
+    }
+    orig(c);
+}
+
+void hle_XfbToTexture(Ctx& c) {
+    static const GuestFn orig = lookupOrig(gameSym("XfbToTexture"));
+    if (!orig) fatal("hle_XfbToTexture: XfbToTexture is not hooked at its symbols.txt address");
+    const u32 caller = c.lr;
+    const u32 rmode = rd32(gameSym("XfbRenderModePtr"));
+    const u32 w = rmode ? rd16(rmode + 4) : 0, xfbHeight = rmode ? rd16(rmode + 8) : 0;
+    const bool black = rd32(gameSym("XfbToTextureBlack")) != 0;
+    const u32 dest = c.r[4], textureHeight = rmode ? rd16(rmode + 6) : 0;
+    if (!black) gfx::readXfbToRam(c.r[3], w, xfbHeight);
+    orig(c);  // Convert YUYV to tiled RGB565 in guest RAM.
+    gfx::codecSnapshotWritten(dest, w, textureHeight, black);
+    if (s_inPlay) {
+        if (!s_codec) {
+            logf("state", "codec open");
+            realtimeCodecOpened(caller, dest, black);
+        }
+        s_codec = true;
+        s_codecAt = viRetraceCount();
+    }
+}
+
+// DVDChangeDiskAsync(command block r3, disc ID r4, callback r5): the SDK's disc change. The game
+// asks for disc 2 this way near the middle of the story (and for disc 1 when a save from it is
+// loaded on disc 2); the ID's byte 6 is the disc number it wants. The drive model (hw.cpp) then
+// changes the disc by itself: the player never swaps anything.
+void hle_DVDChangeDiskAsync(Ctx& c) {
+    static const GuestFn orig = lookupOrig(gameSym("DVDChangeDiskAsync"));
+    if (!orig) fatal("hle_DVDChangeDiskAsync: DVDChangeDiskAsync is not hooked at its symbols.txt address");
+    const u32 id = c.r[4];
+    if (id) diWantDisc(int(rd8(id + 6)));  // (before the request: its first command stops the motor)
+    orig(c);
+}
+
+// --- the crawl view's dark ring -----------------------------------------------------------------
+// When Snake crawls into a duct or a gap under a wall, the view goes to first person and the game
+// darkens the screen toward its edges: its 2D overlay pass (OverlayDraw, 0x7F2E43A4, a draw
+// callback registered at boot and called every frame; it also draws the radar's box and the
+// first-person tint and head shadow) then draws a ring of 2 x 32 black quads around the middle of
+// the screen with a white 8x8 texture, alpha 160 at the inner edge and 255 at the outer one,
+// orthographic in the game's 1/16 pixel units - a soft gradient at 4:3. In widescreen Aurora took
+// each quad for a HUD piece of its own: those out at the sides went to the screen's edges and the
+// rest stayed, and the ring fell apart into hard black shards with gaps. The pass is bracketed for the bridge
+// (gx_bridge.cpp ringKind): the ring's quads go to Aurora as one full-screen layer (screen space:
+// stretched to the width as a whole, as the game sizes it to the 4:3 screen), or are dropped with
+// the setting crawl_shade off; the rest of the pass is drawn as before.
+static void gatherBp(u32 v) {
+    wr8(0xCC008000, 0x61);
+    wr32(0xCC008000, v);
+}
+void hle_OverlayDraw(Ctx& c) {
+    static const GuestFn orig = lookupOrig(gameSym("OverlayDraw"));
+    if (!orig) fatal("hle_OverlayDraw: OverlayDraw is not hooked at its symbols.txt address");
+    const bool shown = settings::get().crawlShade;
+    static int logged = -1;
+    if (logged != int(shown)) {
+        logged = int(shown);
+        logf("wide", "crawl view's shade ring %s", shown ? "drawn as one layer" : "left out (setting crawl_shade)");
+    }
+    gatherBp(shown ? 0x7E5C5221 : 0x7E5C5231);
+    orig(c);
+    gatherBp(shown ? 0x7E5C5220 : 0x7E5C5230);
+}
+
+// --- first-person view: Invert Y and gyro aiming -----------------------------------------------
+// FirstPersonFlag (bss) is 1 while the view is Snake's own: Z / RB held, and the crawl view (found
+// by memory diffs in the holding cells). The look is the stick: up looks up, right turns right,
+// pitch and yaw at FirstPersonPitch / FirstPersonYaw. The crawl view is left out - there the stick
+// crawls ahead and turns - by its dark ring: the bridge notes the retrace the ring's bracket last held
+// draws (gfx::shadeRingSeenAt; also with the ring left out).
+// The pause screen (Start in play): HudWindowFlags has 0x40000 while it is up (0x0004003F; 0x800 in
+// play, 0x0100180F with the codec - the cell and the Tower B roof). The first-person flag
+// stays set behind it.
+bool gamePaused() {
+    static const u32 flags = gameSym("HudWindowFlags");
+    return s_inPlay && flags && (rd32(flags) & 0x40000);
+}
+
+// Snake up against a wall (the triggers peek around its corner there): his actor's +0x220
+// is -1 away from walls and the wall's number (0x800, 0x801) from the moment he walks into one, about
+// 0.3 s before the game turns the camera to him flattened against it; +0x218 then points at the wall.
+// Found at the cargo dock's first wall (memory diffs walking into it and away, twice).
+bool snakeAgainstWall() {
+    static const u32 actorPtr = gameSym("SnakeActorPtr");
+    if (!s_inPlay || !actorPtr) return false;
+    const u32 actor = rd32(actorPtr);
+    if (!isMem1(actor) || !isMem1(actor + 0x224)) return false;
+    return rd32(actor + 0x220) != 0xFFFFFFFFu;
+}
+
+bool firstPersonAim() {
+    static const u32 flag = gameSym("FirstPersonFlag");
+    if (!s_inPlay || !flag || codecOpen()) return false;
+    if (const u32 ring = gfx::shadeRingSeenAt(); ring && viRetraceCount() - ring < 10) return false;
+    return rd32(flag) == 1;
+}
+
+// --- the item and weapon windows -----------------------------------------------------------------
+// HudWindowFlags (bss): 0x800 while the usual HUD is up (the equipped item's and weapon's boxes),
+// 0x200 while the item window is open, 0x100 the weapon window (0x800 then clear); 0x1000 with them
+// while the window is still opening (from the press, ~20 retraces; a quick tap ends there), when
+// the usual HUD is still drawn. Found by memory diffs in the Tank Hangar. Not the triggers
+// themselves: in first-person view L / R lean, with no window open (the HUD went to the other side
+// and the far box into the middle).
+int hudWindowSide(bool* opening) {
+    static const u32 flags = gameSym("HudWindowFlags");
+    const u32 f = s_inPlay && flags ? rd32(flags) : 0x800;
+    const int side = (f & 0x800) ? 0 : (f & 0x200) ? -1 : (f & 0x100) ? 1 : 0;
+    if (opening) *opening = side != 0 && (f & 0x1000) != 0;
+    return side;
+}
+
+// The game has no passcode unlocks: the menu lists none (state -1).
+namespace unlocks {
+const char* name(int) { return ""; }
+const char* help(int) { return ""; }
+int state(int) { return -1; }
+void set(int, bool) {}
+}  // namespace unlocks
+
+}  // namespace rt

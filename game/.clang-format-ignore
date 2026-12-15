@@ -1,0 +1,5 @@
+# Third-party code (each keeps its own style) and generated tables.
+extern/**
+src/runtime/gfx/mgs_menu_glyphs.h
+src/runtime/gfx/subtitle_layout_pal.h
+**/*.inc

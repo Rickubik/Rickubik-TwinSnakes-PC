@@ -15,7 +15,7 @@ body:
     id: version
     attributes:
       label: Version / Versão
-      placeholder: "2.1 (C93U)"
+      placeholder: "2.1.4"
     validations:
       required: true
   - type: input

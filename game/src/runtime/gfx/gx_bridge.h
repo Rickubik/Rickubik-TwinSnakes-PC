@@ -1,0 +1,45 @@
+// The game's GX command stream rendered with Aurora (gx_bridge.cpp).
+#pragma once
+#include <string>
+#include <vector>
+
+#include "../ctx.h"
+
+namespace rt::gfx {
+// window + renderer; registers the GX command sink. disc: the image the game starts with (""
+// if none was found); without a usable one the launcher asks for it and disc is its choice.
+// discNote: why there is none (shown on the launcher's disc page).
+bool init(int argc, char** argv, std::string& disc, const std::string& discNote);
+void vblank();                     // once per emulated retrace (keeps the window responsive)
+u64 frames();                      // frames presented
+std::string stats();               // Aurora's per-frame statistics
+
+// menu.cpp: the settings menu (F1 or the controller's Back/Select button)
+void menuEvent(const void* sdlEvent);  // every SDL event (opens/closes the menu)
+u32 titleLabelsSeenVi();  // the retrace the main menu's PT-BR labels were last drawn
+u32 titleExtrasSeenVi();  // the retrace the main menu's last native row (EXTRAS) was last drawn
+u32 titleExtrasAlpha();   // its vertex alpha then (the game's fade), 255 without vertex colours
+void titleExtrasOffsetThisFrame(float& x, float& y);  // native row motion in picture fractions
+int titleExtrasAlphaThisFrame();  // its alpha in the host frame being built (the menu overlay's), -1: not drawn
+// menu.cpp: SAIR drawn in the game picture: art, UV and quad (picture fractions), alpha; false: none
+bool titleExitQuad(int labelAlpha, const std::vector<unsigned char>*& pixels, int& w, int& h, float quad[4],
+                   float uv[4], float& alpha);
+void menuDraw();                       // inside a frame, before it ends (ImGui)
+void launcherPresetEarly();            // the launcher's apply_preset: settings + file mods, before the boot
+// menu.cpp: the startup screen while shaders compile and textures prefetch (inside a frame)
+void drawShaderProgress(u32 done, u32 total, u64 texDone, u64 texTotal, u64 texBytes);
+void applyDisplaySettings();           // resolution, aspect, fullscreen, frame rate -> Aurora/VI
+void pausedCard();                     // menu.cpp: the PAUSED card over the paused game (inside a frame)
+void applyLetterboxFill();             // menu.cpp: Aurora's letterbox fill for the aspect and XFB height
+u32 xfbLines();                        // gx_bridge.cpp: lines in the XFB the VI shows (0: none yet)
+void hudFrameEnd(bool world);          // menu.cpp: a frame was shown; world: it drew the 3D scene
+int uberShaderMode();                  // AuroraSetUberShaders' mode: 0 off, 1 hybrid (MGSTT_UBER overrides)
+void menuImGuiInit(const void* windowSize);  // Aurora's ImGui init callback: fonts and style
+// menu.cpp: the launcher - the settings menu before the game boots (gx_bridge.cpp runLauncher)
+void launcherOpen();
+void menuSetInstaller();  // --install: the launcher is the installer (menu.cpp pageInstall)
+void msaaCheckCleanExit();  // the program ends cleanly: the 4x MSAA start check found nothing wrong
+bool launcherFrame();  // one frame, inside an ImGui frame; true: the player started the game
+void launcherSetDisc(const std::string& path, const std::string& note);  // the disc found at start (also in game)
+std::string launcherDisc();  // the disc chosen (the launcher only starts the game with a usable one)
+}  // namespace rt::gfx

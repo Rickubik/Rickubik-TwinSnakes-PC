@@ -7,7 +7,7 @@
 DirectX 12 · Vulkan · USA · PAL · JP · KO · 8 languages
 
 <p>
-<a href="https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest"><img alt="Download" src="https://img.shields.io/badge/Download-2.1.3%20beta-E5A00D?style=for-the-badge&logo=windows&logoColor=white"></a>
+<a href="https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest"><img alt="Download" src="https://img.shields.io/badge/Download-2.1.4%20beta-E5A00D?style=for-the-badge&logo=windows&logoColor=white"></a>
 <a href="https://discord.gg/Hh29Dy8FqV"><img alt="Discord" src="https://img.shields.io/badge/Discord-community-5865F2?style=for-the-badge&logo=discord&logoColor=white"></a>
 <a href="https://www.youtube.com/@Rickubick"><img alt="YouTube" src="https://img.shields.io/badge/YouTube-%40Rickubick-FF0000?style=for-the-badge&logo=youtube&logoColor=white"></a>
 <a href="https://github.com/Rickubik/Rickubik-TwinSnakes-PC/issues/new/choose"><img alt="Report a bug" src="https://img.shields.io/badge/Bugs-report%20here-2EA043?style=for-the-badge&logo=github&logoColor=white"></a>
@@ -49,7 +49,7 @@ An independent fan project that brings **Metal Gear Solid: The Twin Snakes** to 
 
 ### Download and install
 
-1. Download **MGSTT-2.1.3-Instalador.zip** from the [latest release](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest) and extract it anywhere.
+1. Download **MGSTT-2.1.4-Instalador.zip** from the [latest release](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest) and extract it anywhere.
 2. Run **Instalar-MGSTT.exe**, pick your language and drop the two ISOs of your own discs onto the window.
 3. The installer downloads the mod data (about 4.9 GB for PAL, 5.5 GB for USA/JP/KO), checks every file and builds the game from your discs. Then open it with **MGSTT.exe**.
 
@@ -95,30 +95,44 @@ You must dump the discs **from your own original copy** of the game. Both discs 
 - **Format:** any clean dump of your own discs works: full ISO/GCM, NKit, trimmed, and Dolphin's RVZ, WIA, GCZ and CISO (from 2.1.1). Only `.zip`/`.7z`/`.rar` must be extracted first. [Accepted dumps and Redump hashes](docs/DUMPS.md#english).
 - **Any edition works:** the installer recognizes which edition you have from the discs themselves, and every edition gets all eight languages and every feature.
 
-### Installer and launcher
+### Source code
 
-This repository holds the source of the **installer** and the **launcher** (C#, .NET Framework 4.8, which ships with Windows 10 and 11):
+This repository holds the whole source: the **game** (`game/`: the PowerPC-to-C++ recompiler, the runtime
+that stands in for the console, and each edition's configuration) and the **installer** and **launcher**
+(`launcher/`, C#, .NET Framework 4.8, which ships with Windows 10 and 11). The game's code and data are not
+in it: a build recompiles them from your own disc.
 
-- **Discs:** drag both ISOs onto the window or use BROWSE. The installer pairs them by itself and refuses a swapped disc, a disc out of order or one from another edition.
-- **Verified copy:** every file is copied and SHA-256-verified in the same pass, over several copy lanes. Nothing outside the new folder is changed, and a cancelled install never leaves a half-made folder.
-- **Launcher:** picks the installed edition, the graphics API (DX12/Vulkan) and the language, and starts the game with a clean environment.
+- **Discs:** drag both ISOs onto the installer's window or use BROWSE. It pairs them by itself and refuses a swapped disc, a disc out of order or one from another edition.
+- **Verified copy:** every file is copied and SHA-256-verified in the same pass. Nothing outside the new folder is changed, and a cancelled install never leaves a half-made folder.
+- **Launcher:** picks the installed edition, the graphics API (DX12/Vulkan) and the language, and starts the game with a clean environment. `MGSTT.exe --play` starts the game directly.
 - **Nothing hidden:** every file and folder the installer writes, everything outside the install folder and everything the launcher connects to is listed in [What the installer writes](docs/INSTALL-FOLDER.md#english).
 
 <img src="docs/img/launcher.png" alt="MGSTT 2.1 launcher" width="760">
 
 #### Build
 
+You need Visual Studio 2022 or later with **Desktop development with C++** and **C++ Clang tools for
+Windows**. Run these from an *x64 Native Tools Command Prompt*; the first configure downloads the
+libraries the renderer needs.
+
+The installer and the launcher (one program: the file name picks the mode):
+
 ```powershell
 powershell -ExecutionPolicy Bypass -File launcher\build.ps1
 ```
 
-The script uses Visual Studio's C# compiler (Roslyn) and produces `launcher\bin\MGSTT.exe` (launcher) and `launcher\bin\Instalar-MGSTT.exe` (installer). It is one program: the file name picks the mode.
-
-Headless checks:
+The game, one module per edition, each recompiled from that edition's disc 1. The USA configuration also
+builds `MGSTT.exe`, which loads the module that matches the disc:
 
 ```powershell
-launcher\bin\MGSTT.exe --selftest
+cmake -S game -B build\usa -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DMGSTT_DOL="<USA disc 1>"
+cmake --build build\usa
+cmake -S game -B build\pal -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DMGSTT_GAME_ID=GGSPA4 -DMGSTT_DOL="<PAL disc 1>"
+cmake --build build\pal --target mgstt_runtime
 ```
+
+Japan: `-DMGSTT_GAME_ID=GGSJA4`. Korea: `-DMGSTT_GAME_ID=GGSJA4 -DMGSTT_CONFIG_NAME=GGSJA4-KO` with the patched disc.
+Developer notes are in [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ### System requirements
 
@@ -182,6 +196,9 @@ Found a bug, or want to tell us how the game runs on your PC? Use the [issue for
 
 Project development, Brazilian Portuguese localization and original modifications: **RICKUBIK**.
 
+Rendering builds on [Aurora](https://github.com/encounter/aurora) (MIT) and achievements use
+[rcheevos](https://github.com/RetroAchievements/rcheevos) (MIT).
+
 The project also uses third-party software and community work (Korean localization, HD textures, camera, audio, and libraries such as SDL 3, Dawn, SQLite, DirectX Shader Compiler and Aurora). Each one's notices and licenses are in [LICENSES_AND_NOTICES.txt](LICENSES_AND_NOTICES.txt). Inclusion does not imply endorsement or affiliation.
 
 *Metal Gear Solid* and *The Twin Snakes* are trademarks of their respective owners. This is a non-commercial fan project, not affiliated with Konami or Nintendo.
@@ -199,7 +216,7 @@ Projeto independente de fã que leva **Metal Gear Solid: The Twin Snakes** ao PC
 
 ### Baixar e instalar
 
-1. Baixe o **MGSTT-2.1.3-Instalador.zip** no [release mais recente](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest) e extraia em qualquer pasta.
+1. Baixe o **MGSTT-2.1.4-Instalador.zip** no [release mais recente](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest) e extraia em qualquer pasta.
 2. Abra o **Instalar-MGSTT.exe**, escolha o idioma e solte as duas ISOs dos seus discos na janela.
 3. O instalador baixa os dados do mod (cerca de 4,9 GB no PAL, 5,5 GB no USA/JP/KO), confere cada arquivo e monta o jogo a partir dos seus discos. Depois é só abrir pelo **MGSTT.exe**.
 
@@ -245,30 +262,44 @@ As imagens precisam ser tiradas (dump) **da sua própria cópia original** do jo
 - **Formato:** qualquer dump limpa dos seus discos serve: ISO/GCM completa, NKit, reduzida, e os formatos do Dolphin RVZ, WIA, GCZ e CISO (a partir da 2.1.1). Só `.zip`/`.7z`/`.rar` precisam ser extraídos antes. [Dumps aceitas e hashes do Redump](docs/DUMPS.md#português).
 - **Qualquer edição serve:** o instalador reconhece a edição pelos próprios discos, e todas recebem os oito idiomas e todos os recursos.
 
-### Instalador e launcher
+### Código-fonte
 
-Este repositório traz o código do **instalador** e do **launcher** (C#, .NET Framework 4.8, que já vem no Windows 10 e 11):
+Este repositório traz o código inteiro: o **jogo** (`game/`: o recompilador de PowerPC para C++, o runtime
+que faz o papel do console e a configuração de cada edição) e o **instalador** e o **launcher** (`launcher/`,
+C#, .NET Framework 4.8, que já vem no Windows 10 e 11). O código e os dados do jogo não estão aqui: a
+compilação os recompila a partir do seu próprio disco.
 
-- **Discos:** arraste as duas ISOs para a janela ou use PROCURAR. O instalador acha o par sozinho e recusa disco trocado, fora de ordem ou de outra edição.
-- **Cópia conferida:** cada arquivo é copiado e conferido por SHA-256 ao mesmo tempo, em várias linhas de cópia. Nada fora da pasta nova é alterado, e um cancelamento não deixa pasta pela metade.
-- **Launcher:** escolhe a edição instalada, a API gráfica (DX12/Vulkan) e o idioma, e abre o jogo com o ambiente limpo.
+- **Discos:** arraste as duas ISOs para a janela do instalador ou use PROCURAR. Ele acha o par sozinho e recusa disco trocado, fora de ordem ou de outra edição.
+- **Cópia conferida:** cada arquivo é copiado e conferido por SHA-256 ao mesmo tempo. Nada fora da pasta nova é alterado, e um cancelamento não deixa pasta pela metade.
+- **Launcher:** escolhe a edição instalada, a API gráfica (DX12/Vulkan) e o idioma, e abre o jogo com o ambiente limpo. `MGSTT.exe --play` abre o jogo direto.
 - **Nada oculto:** cada arquivo e pasta que o instalador grava, tudo o que fica fora da pasta de instalação e tudo com o que o launcher se conecta estão em [O que o instalador grava](docs/INSTALL-FOLDER.md#português).
 
 <img src="docs/img/launcher.png" alt="Launcher MGSTT 2.1" width="760">
 
 #### Compilar
 
+Você precisa do Visual Studio 2022 ou mais novo com **Desenvolvimento para desktop com C++** e **Ferramentas
+do C++ Clang para Windows**. Rode os comandos num *x64 Native Tools Command Prompt*; a primeira configuração
+baixa as bibliotecas que o renderizador usa.
+
+O instalador e o launcher (o mesmo programa: o nome do arquivo decide o modo):
+
 ```powershell
 powershell -ExecutionPolicy Bypass -File launcher\build.ps1
 ```
 
-O script usa o compilador C# (Roslyn) do Visual Studio e gera `launcher\bin\MGSTT.exe` (launcher) e `launcher\bin\Instalar-MGSTT.exe` (instalador). É o mesmo programa: o nome do arquivo decide o modo.
-
-Verificações sem janela:
+O jogo, um módulo por edição, cada um recompilado a partir do disco 1 daquela edição. A configuração USA
+também gera o `MGSTT.exe`, que carrega o módulo do disco escolhido:
 
 ```powershell
-launcher\bin\MGSTT.exe --selftest
+cmake -S game -B build\usa -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DMGSTT_DOL="<disco 1 USA>"
+cmake --build build\usa
+cmake -S game -B build\pal -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DMGSTT_GAME_ID=GGSPA4 -DMGSTT_DOL="<disco 1 PAL>"
+cmake --build build\pal --target mgstt_runtime
 ```
+
+Japão: `-DMGSTT_GAME_ID=GGSJA4`. Coreia: `-DMGSTT_GAME_ID=GGSJA4 -DMGSTT_CONFIG_NAME=GGSJA4-KO` com o disco patcheado.
+As notas de desenvolvimento estão em [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ### Requisitos do sistema
 
@@ -331,6 +362,9 @@ Achou um bug ou quer contar como o jogo roda no seu PC? Use os [formulários](..
 ### Créditos e licenças
 
 Desenvolvimento do projeto, localização em português do Brasil e modificações originais: **RICKUBIK**.
+
+A renderização usa o [Aurora](https://github.com/encounter/aurora) (MIT) e as conquistas usam o
+[rcheevos](https://github.com/RetroAchievements/rcheevos) (MIT).
 
 O projeto também usa software de terceiros e trabalhos da comunidade (localização coreana, texturas HD, câmera, áudio e bibliotecas como SDL 3, Dawn, SQLite, DirectX Shader Compiler e Aurora). Os avisos e licenças de cada um estão em [LICENSES_AND_NOTICES.txt](LICENSES_AND_NOTICES.txt). A inclusão não indica apoio nem vínculo.
 

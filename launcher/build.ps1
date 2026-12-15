@@ -1,12 +1,17 @@
-﻿# MGSTT 2.1 - compila o instalador e o launcher (um fonte, dois nomes). .NET Framework 4.8 (já vem no Windows 10/11).
+﻿# MGSTT 2.1 - builds the installer and the launcher (one source, two names). .NET Framework 4.8 (part of Windows 10/11).
+#   build.ps1 [-Art <folder>]   the launcher's artwork and sounds (default: res\art)
+param([string]$Art = '')
 
 $ErrorActionPreference = 'Stop'
 
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 
-$csc = 'C:\Program Files\Microsoft Visual Studio\18\Enterprise\MSBuild\Current\Bin\Roslyn\csc.exe'
-
-if (-not (Test-Path $csc)) { $csc = (Get-ChildItem 'C:\Program Files\Microsoft Visual Studio' -Recurse -Filter csc.exe -ErrorAction SilentlyContinue | Where-Object FullName -match 'Roslyn' | Select-Object -First 1).FullName }
+$vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+if (-not (Test-Path $vswhere)) { throw 'Visual Studio Installer is required.' }
+$vs = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -property installationPath
+if (-not $vs) { throw 'MSBuild installation not found.' }
+$csc = Join-Path $vs 'MSBuild\Current\Bin\Roslyn\csc.exe'
+if (-not (Test-Path $csc)) { throw 'Roslyn compiler not found.' }
 
 $fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 
@@ -26,11 +31,9 @@ if (Test-Path $icon) { $common += "/win32icon:$icon" }
 
 $srcs = Get-ChildItem (Join-Path $here 'src') -Filter *.cs | ForEach-Object FullName
 
-# the launcher's art and sounds (visual v8): resources named as their files
-
-# (the art is private: not in the repository; without it the launcher runs with its plain backdrop)
-$art = Join-Path $here 'res\reel-v8'
-# (13/12) a arte volta para dentro do exe: com ela num MGSTT.res ao lado, o VirusTotal subiu de 3/69 para 5/69
+# The launcher's art and sounds, embedded as resources named as their files. The art is not part of the
+# repository; without it the launcher runs with its plain backdrop.
+$art = if ($Art) { $Art } else { Join-Path $here 'res\art' }
 if (Test-Path $art) { $common += Get-ChildItem $art -File | ForEach-Object { "/resource:$($_.FullName),$($_.Name)" } }
 
 # the arguments go in a response file: 250 resources overflow the command line
@@ -38,10 +41,10 @@ $rsp = Join-Path $out 'csc.rsp'
 (@($common | Where-Object { $_ -ne '/noconfig' }) + @("/out:$out\MGSTT.exe") + @($srcs) | ForEach-Object { '"' + ($_ -replace '"','') + '"' }) -join "`r`n" | Set-Content -Encoding UTF8 $rsp
 & $csc /noconfig "@$rsp"
 
-if ($LASTEXITCODE) { throw 'falha ao compilar' }
+if ($LASTEXITCODE) { throw 'compilation failed' }
 
 Copy-Item "$out\MGSTT.exe" "$out\Instalar-MGSTT.exe" -Force
-# (a arte já está no exe: um MGSTT.res antigo ao lado teria preferência, então sai)
+# (the art is inside the exe: a MGSTT.res left next to it would take precedence, so it goes)
 Remove-Item "$out\MGSTT.res" -ErrorAction SilentlyContinue
 
 Get-FileHash "$out\MGSTT.exe" | Select-Object Hash, Path
