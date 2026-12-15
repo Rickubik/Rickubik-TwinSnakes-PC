@@ -26,6 +26,9 @@ DirectX 12 · Vulkan · USA · PAL · JP · KO · 8 languages
 
 [English](#english) · [Português](#português) · [Discord](https://discord.gg/Hh29Dy8FqV) · [YouTube](https://www.youtube.com/@Rickubick) · [Report a bug](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/issues/new/choose)
 
+
+**[▶ Watch the project showcase / Assista ao vídeo de apresentação](https://youtu.be/FzW5HXvvAK4)**
+
 </div>
 
 > [!CAUTION]
