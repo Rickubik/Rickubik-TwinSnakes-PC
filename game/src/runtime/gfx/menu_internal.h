@@ -118,6 +118,8 @@ extern ImFont* s_fontBig;
 constexpr float kFontPx = 34.f, kBigPx = 72.f;
 constexpr float kMgsCap = 0.62f;  // the game's capitals' height / the font's size (mgsGlyphsAdd)
 void caseViewerOpen();  // (case_viewer.cpp: the game case in 3D)
+bool reportPossible();  // (menu_page_game.cpp: the problem report, where the launcher is)
+void reportStart();
 void applyStyle();
 void drawText(ImDrawList* dl, ImFont* font, float px, ImVec2 at, ImU32 col, const char* text, float tracking = 0.f,
               ImU32 glow = 0);

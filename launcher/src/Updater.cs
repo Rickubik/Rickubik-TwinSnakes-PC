@@ -10,7 +10,8 @@
 //
 // What the launcher does: at most every 6 hours, in the background (never blocking the window), it reads the latest
 // release; if its version is newer than update\installed.json's, the launcher offers it. Applying: the game must be
-// closed; every file is downloaded to update\staging and checked (size + SHA-256) BEFORE anything is touched; then each
+// closed; every file is downloaded to update\staging and checked (size + SHA-256) BEFORE anything is touched (a dropped
+// connection is tried again and goes on from where it stopped, also in a later try of the same version); then each
 // current file goes to update\backup and the new one takes its place (the running launcher is renamed, which Windows
 // allows); the installation is checked again (Core.VerifyLayout); any failure puts every file back from the backup.
 // Only then update\installed.json gets the new version and the launcher restarts itself.
@@ -49,7 +50,7 @@ static class Updater
 {
     const string Repo = "Rickubik/Rickubik-TwinSnakes-PC";
     const string Asset = "mgstt-update.json";
-    public const string CurrentVersion = "2.1.6";  // (the version this launcher was built as; installed.json wins)
+    public const string CurrentVersion = "2.1.7";  // (the version this launcher was built as; installed.json wins)
 
     public static bool Enabled => Environment.GetEnvironmentVariable("MGSTT_UPDATE") != "0";
 
@@ -131,7 +132,8 @@ static class Updater
     static bool TrustedUrl(string url)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var u)) return false;
-        if (u.Scheme == Uri.UriSchemeFile && Environment.GetEnvironmentVariable("MGSTT_UPDATE_ALLOW_FILE") == "1")
+        if ((u.Scheme == Uri.UriSchemeFile || u.Scheme == Uri.UriSchemeHttp && u.IsLoopback) &&
+            Environment.GetEnvironmentVariable("MGSTT_UPDATE_ALLOW_FILE") == "1")
             return true;  // (tests)
         if (u.Scheme != Uri.UriSchemeHttps) return false;
         string h = u.Host.ToLowerInvariant();
@@ -139,7 +141,7 @@ static class Updater
                h == "raw.githubusercontent.com" || h == "release-assets.githubusercontent.com";
     }
 
-    static WebRequest Request(string url, string accept)
+    static WebRequest Request(string url, string accept, long from = 0)
     {
         ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
         if (url.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) return WebRequest.Create(url);  // (tests)
@@ -148,8 +150,70 @@ static class Updater
         r.Accept = accept;
         r.Timeout = 8000;
         r.ReadWriteTimeout = 15000;
-        r.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+        if (from > 0)
+            r.AddRange(from);
+        else
+            r.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
         return r;
+    }
+
+    const int Tries = 6;  // in a row without a byte more
+    public static int RetryWait = 1000;  // ms, longer each time
+
+    // One file into staging, whole and checked. What an earlier try left there is used; false: it arrived different.
+    static bool Fetch(UpdateFile f, string staged, Action<long> got)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(staged));
+        string want = f.sha256.ToLowerInvariant();
+        bool again = false;
+        for (int idle = 0;;)
+        {
+            long have = File.Exists(staged) ? new FileInfo(staged).Length : 0;
+            if (have >= f.bytes)
+            {
+                if (have == f.bytes && Sha256(staged) == want) return true;
+                File.Delete(staged);
+                if (again) return false;
+                again = true;  // (once more from the start: what was left there may have been another file's)
+                continue;
+            }
+            long at = have;
+            try
+            {
+                using (var resp = Request(f.url, "application/octet-stream", have).GetResponse())
+                {
+                    if (have > 0 && (resp as HttpWebResponse)?.StatusCode != HttpStatusCode.PartialContent)
+                        at = have = 0;  // (no resume: from the start)
+                    using (var input = resp.GetResponseStream()) using (
+                        var output = new FileStream(staged, have > 0 ? FileMode.Append : FileMode.Create, FileAccess.Write))
+                    {
+                        var buf = new byte[1 << 18];
+                        int n;
+                        while (at <= f.bytes && (n = input.Read(buf, 0, buf.Length)) > 0)
+                        {
+                            output.Write(buf, 0, n);
+                            at += n;
+                            got(at);
+                        }
+                    }
+                }
+                if (at < f.bytes) throw new WebException("", WebExceptionStatus.ConnectionClosed);
+            }
+            catch (Exception e) when (e is WebException || e is IOException && !(e is MgsError))
+            {
+                if (File.Exists(staged) && e is IOException && Err.CodeOf(e) >= 900 && DiskProblem(e)) throw;
+                idle = at > have ? 0 : idle + 1;
+                if (idle >= Tries)
+                    throw e as WebException ?? new WebException(e.Message, WebExceptionStatus.ConnectionClosed);
+                System.Threading.Thread.Sleep(RetryWait * (idle + 1));
+            }
+        }
+    }
+    // a full disk or a file in use is not the network: told as it is, at once
+    static bool DiskProblem(Exception e)
+    {
+        int code = e.HResult & 0xFFFF;
+        return (e.HResult >> 16 & 0x1FFF) == 7 && (code == 112 || code == 39 || code == 32 || code == 33 || code == 5);
     }
 
     static string GetText(string url, string accept)
@@ -214,8 +278,12 @@ static class Updater
         }
         try
         {
-            if (Directory.Exists(staging)) Directory.Delete(staging, true);
+            // what an earlier try of this same version downloaded stays
+            string of = Path.Combine(dir, "staging-version");
+            if (Directory.Exists(staging) && !(File.Exists(of) && File.ReadAllText(of) == m.version))
+                Directory.Delete(staging, true);
             Directory.CreateDirectory(staging);
+            File.WriteAllText(of, m.version);
             long total = Math.Max(1, files.Sum(f => f.bytes)), done = 0;
             // 1) everything downloaded and checked first: nothing installed is touched yet
             foreach (var f in files)
@@ -229,22 +297,11 @@ static class Updater
                     done += f.bytes;
                     continue;
                 }
-                Directory.CreateDirectory(Path.GetDirectoryName(staged));
-                using (var resp = Request(f.url, "application/octet-stream").GetResponse()) using (
-                    var input = resp.GetResponseStream()) using (var output = File.Create(staged))
-                {
-                    var buf = new byte[1 << 20];
-                    int n;
-                    while ((n = input.Read(buf, 0, buf.Length)) > 0)
-                    {
-                        output.Write(buf, 0, n);
-                        done += n;
-                        progress?.Invoke(0.9 * done / total, "Baixando " + f.path);
-                    }
-                }
-                if (new FileInfo(staged).Length != f.bytes || Sha256(staged) != f.sha256.ToLowerInvariant())
+                long before = done;
+                if (!Fetch(f, staged, at => progress?.Invoke(0.9 * (before + at) / total, "Baixando " + f.path)))
                     return Lang.F("atualização desfeita: {0} chegou diferente do esperado (tamanho ou SHA-256)",
                                   f.path);
+                done += f.bytes;
             }
             // 2) swap: the current file to the backup, the new one in its place (a running exe can be renamed)
             // Persist a recovery marker before replacing any installed file.

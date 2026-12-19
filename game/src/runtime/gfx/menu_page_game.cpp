@@ -182,20 +182,30 @@ void artRow() {
     }
 }
 
-// The problem report: the launcher next to the game makes it (MGSTT.exe --report-bug: the logs and settings in a .zip
-// and the GitHub form filled in). Only in an installation, where that launcher is.
-void reportRow() {
+// The problem report: the launcher next to the game makes it (MGSTT.exe --report-bug: its window asks what to send, puts
+// it in a .zip and opens the GitHub form filled in). During a game the moment is kept first, as a save state the window
+// offers to attach. Only in an installation, where that launcher is.
+const std::filesystem::path& reportLauncher() {
     static const std::filesystem::path launcher = [] {
         const std::filesystem::path p = artInstallRoot() / "MGSTT.exe";
         std::error_code ec;
         return std::filesystem::exists(p, ec) ? p : std::filesystem::path();
     }();
-    if (launcher.empty()) return;
+    return launcher;
+}
+bool reportPossible() { return !reportLauncher().empty(); }
+void reportStart() {
+    logf("menu", "problem report asked for");
+    if (!s_launcher) state::saveForReport();
+    installStart(reportLauncher().wstring(), reportLauncher().parent_path().wstring(), L"--report-bug");
+}
+void reportRow() {
+    if (!reportPossible()) return;
     if (buttonRow(lang::t("Report a problem"), lang::t("CREATE REPORT"),
-                  lang::t("Puts the last logs and your settings in a .zip, without folders or names, and opens the "
-                          "GitHub form filled in. Nothing is sent by itself."))) {
-        logf("menu", "problem report asked for");
-        installStart(launcher.wstring(), launcher.parent_path().wstring(), L"--report-bug");
+                  lang::t("Keeps this moment of the game and opens a window that puts it in a .zip with the log, without "
+                          "folders or names, and fills in the GitHub form. Nothing is sent by itself. Here while "
+                          "the game is in beta."))) {
+        reportStart();
     }
 }
 

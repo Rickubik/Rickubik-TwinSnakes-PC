@@ -572,6 +572,7 @@ bool drawPause(settings::Settings& s, float t) {
         PFps,
         PBezel,
         PSettings,
+        PReport,
         PMenu,
         PQuit
     };
@@ -595,6 +596,7 @@ bool drawPause(settings::Settings& s, float t) {
     rows.push_back({PFps, "FPS COUNTER"});
     if (s.aspect == settings::Aspect::R4_3) rows.push_back({PBezel, "4:3 BEZEL"});
     rows.push_back({PSettings, "SETTINGS"});
+    if (reportPossible()) rows.push_back({PReport, "REPORT A PROBLEM"});
     rows.push_back({PMenu, "RETURN TO MAIN MENU"});
     rows.push_back({PQuit, "QUIT GAME"});
     const int n = int(rows.size());
@@ -608,7 +610,7 @@ bool drawPause(settings::Settings& s, float t) {
     }
 
     // the panel: as tall as its rows (the hint never meets the last one), centred; it rises 10 px as it opens
-    const float pitch = n > 11 ? 36.f : 40.f, h = 21.f;
+    const float pitch = n > 11 ? std::min(36.f, 500.f / float(n - 1)) : 40.f, h = 21.f;
     const float pw = 800.f, ph = std::min(680.f, 88.f + float(n - 1) * pitch + h + 7.f + 64.f);
     const float px = 240.f, py = (720.f - ph) * 0.5f + (1.f - ease) * 10.f;
     auto P = [&](float x, float y) { return ImVec2(o.x + x * k, o.y + y * k); };
@@ -762,7 +764,9 @@ bool drawPause(settings::Settings& s, float t) {
     }
     {
         const char* hint =
-            s_pauseConfirm >= 0 ? lang::t("UNSAVED PROGRESS IS LOST") : lang::t("A: OK   B: BACK   < >: ADJUST");
+            s_pauseConfirm >= 0 ? lang::t("UNSAVED PROGRESS IS LOST")
+            : rows[size_t(s_pauseSel)].id == PReport ? lang::t("A: SAVES THIS MOMENT AND OPENS THE REPORT (BETA)")
+                                                     : lang::t("A: OK   B: BACK   < >: ADJUST");
         const float hh = 16.f, hw = oldWidth(hh, hint), hf = hw > pw - 60.f ? (pw - 60.f) / hw : 1.f;
         dl->AddRectFilled(P(px + 30.f, py + ph - 46.f), P(px + pw - 30.f, py + ph - 45.f),
                           A(IM_COL32(120, 165, 165, 90), ease));
@@ -783,6 +787,9 @@ bool drawPause(settings::Settings& s, float t) {
     switch (id) {
     case PResume:
         if (press) return false;
+        break;
+    case PReport:  // (the game stays paused behind the report's window)
+        if (press) reportStart();
         break;
     case PCodec:
         if (press) {

@@ -1,6 +1,6 @@
 // MGSTT 2.1 - the game's problem report: the last sessions' logs and the settings in one .zip, and the GitHub form
 // filled in. Asked for from the launcher (FILES), from the game's menu (MGSTT.exe --report-bug) and, once, after a
-// session that did not close normally. Nothing is sent by itself: the player sees the form and attaches the file.
+// session that did not close normally; its window is ReportWizard.cs. Nothing is sent by itself: the player sees the form and attaches the file.
 // Left out of every file: folders, the Windows user and computer names, the RetroAchievements account and its token.
 using System;
 using System.Collections.Generic;
@@ -21,17 +21,33 @@ static class GameReport
 
     public sealed class Result
     {
-        public string Zip, Url, Summary;
+        public List<string> Files = new List<string>();  // one, or more when a save state takes it past GitHub's limit
+        public string Url, Summary;
+        public string Zip => Files[0];
     }
+
+    // what the player chose
+    public sealed class Choice
+    {
+        public PlaySession Session;  // null: the last one
+        public StateFile State;
+        public bool Cards;
+        public string Text = "", Where = "", Often = "";
+    }
+
+    // GitHub takes attachments of up to 25 MB (some room is left)
+    const int MaxFile = 24 * 1000 * 1000;
 
     // ---- what is left out ----------------------------------------------------------------------------------------
 
-    static readonly Regex Folder = new Regex(@"(?:\\\\[?.]\\)?(?<![A-Za-z0-9])[A-Za-z]:[\\/]+(?:[^\\/:*?""<>|\r\n]+[\\/]+)*",
-                                             RegexOptions.Compiled);
-    static readonly Regex Share = new Regex(@"\\\\[^\\/:*?""<>|\r\n\s]+\\(?:[^\\/:*?""<>|\r\n]+\\)*", RegexOptions.Compiled);
-    static readonly Regex Account = new Regex(@"(?i)\b(ra_account|ra_user|ra_token|username|token|password)(\s*[=:]\s*)[^\s,;]+",
-                                              RegexOptions.Compiled);
-    static readonly Regex Mail = new Regex(@"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+", RegexOptions.Compiled);
+    static readonly Regex Folder = new Regex(
+        @"(?:\\\\[?.]\\)?(?<![A-Za-z0-9])[A-Za-z]:[\\/]+(?:[^\\/:*?""<>|\r\n]+[\\/]+)*", RegexOptions.Compiled);
+    static readonly Regex Share =
+        new Regex(@"\\\\[^\\/:*?""<>|\r\n\s]+\\(?:[^\\/:*?""<>|\r\n]+\\)*", RegexOptions.Compiled);
+    static readonly Regex Account = new Regex(
+        @"(?i)\b(ra_account|ra_user|ra_token|username|token|password)(\s*[=:]\s*)[^\s,;]+", RegexOptions.Compiled);
+    static readonly Regex Mail =
+        new Regex(@"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+", RegexOptions.Compiled);
 
     // a name as it can be in a log: UTF-8 (the port's own lines) or the system's code page (Windows' ANSI calls)
     static IEnumerable<string> Forms(string name)
@@ -50,7 +66,9 @@ static class GameReport
                 string e = Regex.Escape(f);
                 // the last folder of a path ("C:\Users\Name") has no separator after it
                 text = Regex.Replace(text, @"(?i)([\\/]Users[\\/]+)" + e + @"(?![^\\/\s""':;,)])", "$1" + User);
-                if (n.Length >= 3) text = Regex.Replace(text, @"(?i)(?<![A-Za-z0-9\x80-\xFF])" + e + @"(?![A-Za-z0-9\x80-\xFF])", User);
+                if (n.Length >= 3)
+                    text =
+                        Regex.Replace(text, @"(?i)(?<![A-Za-z0-9\x80-\xFF])" + e + @"(?![A-Za-z0-9\x80-\xFF])", User);
             }
         text = Folder.Replace(text, "<folder>\\");
         text = Share.Replace(text, "<folder>\\");
@@ -62,14 +80,17 @@ static class GameReport
 
     public static string CleanSettings(string text, IEnumerable<string> names)
     {
-        var lines = text.Replace("\r\n", "\n").Split('\n').Where(l => !l.TrimStart().StartsWith("#")).Select(l =>
-        {
-            int i = l.IndexOf('=');
-            if (i <= 0) return l;
-            string key = l.Substring(0, i).Trim();
-            bool hide = PrivateKeys.Contains(key, StringComparer.OrdinalIgnoreCase);
-            return hide && l.Substring(i + 1).Trim().Length > 0 ? key + "=<removed>" : l;
-        });
+        var lines = text.Replace("\r\n", "\n")
+                        .Split('\n')
+                        .Where(l => !l.TrimStart().StartsWith("#"))
+                        .Select(l =>
+                                {
+                                    int i = l.IndexOf('=');
+                                    if (i <= 0) return l;
+                                    string key = l.Substring(0, i).Trim();
+                                    bool hide = PrivateKeys.Contains(key, StringComparer.OrdinalIgnoreCase);
+                                    return hide && l.Substring(i + 1).Trim().Length > 0 ? key + "=<removed>" : l;
+                                });
         return Clean(string.Join("\r\n", lines), names);
     }
 
@@ -90,15 +111,17 @@ static class GameReport
 
     // ---- the sessions' logs --------------------------------------------------------------------------------------
 
-    static List<string> LogsOf(string profile)
+    public static List<string> LogsOf(string profile)
     {
         string dir = Path.Combine(profile, "logs");
         if (!Directory.Exists(dir)) return new List<string>();
-        return Directory.GetFiles(dir, "MGSTT_*.log").OrderByDescending(Path.GetFileName, StringComparer.Ordinal).ToList();
+        return Directory.GetFiles(dir, "MGSTT_*.log")
+            .OrderByDescending(Path.GetFileName, StringComparer.Ordinal)
+            .ToList();
     }
 
     // (the game may still be writing it)
-    static string ReadShared(string path, int tail = 0)
+    public static string ReadShared(string path, int tail = 0)
     {
         using (var s = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
         {
@@ -117,23 +140,22 @@ static class GameReport
     public static int? ExitOf(string text)
     {
         var m = Exit.Matches(text);
-        return m.Count == 0 ? (int?)null : int.Parse(m[m.Count - 1].Groups[1].Value);
+        return m.Count == 0 ? (int ?) null: int.Parse(m[m.Count - 1].Groups[1].Value);
     }
 
-    static bool GameRunning(string root, Installed a)
+    public static bool GameRunning(string root, Installed a)
     {
         string exe = Path.GetFullPath(Core.Safe(root, a.exe));
-        foreach (var q in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe)))
-            using (q)
-                try
-                {
-                    if (string.Equals(Path.GetFullPath(q.MainModule.FileName), exe, StringComparison.OrdinalIgnoreCase))
-                        return true;
-                }
-                catch (Exception ignored)
-                {
-                    Err.Ignore(ignored);
-                }
+        foreach (var q in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe))) using (q)
+            try
+            {
+                if (string.Equals(Path.GetFullPath(q.MainModule.FileName), exe, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            catch (Exception ignored)
+            {
+                Err.Ignore(ignored);
+            }
         return false;
     }
 
@@ -177,15 +199,24 @@ static class GameReport
     {
         switch ((code ?? "").ToLowerInvariant())
         {
-        case "en": return "English";
-        case "fr": return "Français";
-        case "de": return "Deutsch";
-        case "it": return "Italiano";
-        case "es": return "Español";
-        case "pt-br": return "Português (Brasil)";
-        case "ja": return "日本語";
-        case "ko": return "한국어";
-        default: return "";
+        case "en":
+            return "English";
+        case "fr":
+            return "Français";
+        case "de":
+            return "Deutsch";
+        case "it":
+            return "Italiano";
+        case "es":
+            return "Español";
+        case "pt-br":
+            return "Português (Brasil)";
+        case "ja":
+            return "日本語";
+        case "ko":
+            return "한국어";
+        default:
+            return "";
         }
     }
 
@@ -194,11 +225,19 @@ static class GameReport
                                           : n == "3" ? "MIX"
                                                      : "CUSTOM (my own settings / minhas configurações)";
 
-    public static Result Build(string root, Installed a, bool withSave)
+    // the progress: what is being done, 0 to 1
+    public static Result Build(string root, Installed a, Choice pick, Action<double> progress = null)
     {
         string profile = Core.Safe(root, a.profile);
         var names = Names(profile);
-        var logs = LogsOf(profile).Take(Logs).Select(p => (name: Path.GetFileName(p), text: ReadShared(p))).ToList();
+        // the session chosen and the ones before it
+        var files = LogsOf(profile);
+        string first = pick.Session?.Name ?? (files.Count > 0 ? Path.GetFileName(files[0]) : "");
+        bool newest = files.Count > 0 && Path.GetFileName(files[0]) == first;
+        var logs = files.SkipWhile(p => Path.GetFileName(p) != first)
+                       .Take(Logs)
+                       .Select(p => (name: Path.GetFileName(p), text: ReadShared(p)))
+                       .ToList();
         string ini = Path.Combine(profile, "settings.ini");
         var set = Core.ReadIni(ini);
         string last = logs.Count > 0 ? logs[0].text : "";
@@ -222,7 +261,7 @@ static class GameReport
         }
         string pc = string.Join(" · ", new[] { cpu, gpu, ram, Report.WindowsName(), screen }.Where(x => x.Length > 0));
         int? exit = ExitOf(last);
-        bool open = GameRunning(root, a);
+        bool open = newest && GameRunning(root, a);
         string ended = logs.Count == 0 ? "no session log"
                        : exit == 0     ? "closed normally"
                        : exit != null  ? "closed with error " + exit
@@ -233,9 +272,17 @@ static class GameReport
         sb.AppendLine("MGSTT game report");
         sb.AppendLine("launcher " + Updater.CurrentVersion + " | game " + (game.Length > 0 ? game : "?") + " | " +
                       (Edition(id).Length > 0 ? Edition(id) : "?"));
-        sb.AppendLine("last session: " + ended);
-        sb.AppendLine("graphics: " + api + " | resolution=" + get("resolution") + " msaa=" + get("msaa") + " anisotropy=" +
-                      get("anisotropy") + " fullscreen=" + get("fullscreen") + " preset=" + get("preset"));
+        sb.AppendLine("session: " +
+                      (pick.Session != null ? Stamp(pick.Session.Start) + " to " + Stamp(pick.Session.End) + ", " +
+                                                  Areas.English(pick.Session.Last) + ", "
+                                            : "") +
+                      ended);
+        if (pick.State != null)
+            sb.AppendLine("save state: " + pick.State.Number + ", " + Stamp(pick.State.Saved) + ", " +
+                          Areas.English(pick.State.Stage));
+        sb.AppendLine("graphics: " + api + " | resolution=" + get("resolution") + " msaa=" + get("msaa") +
+                      " anisotropy=" + get("anisotropy") + " fullscreen=" + get("fullscreen") +
+                      " preset=" + get("preset"));
         sb.AppendLine("codec_live=" + get("codec_live") + " language=" + get("language"));
         // why it closed: the fatal lines, or the last lines of a session that just stopped
         var lines = last.Replace("\r", "").Split('\n').Where(l => l.Trim().Length > 0).ToList();
@@ -244,148 +291,113 @@ static class GameReport
         foreach (string l in why) sb.AppendLine("> " + (l.Length > 220 ? l.Substring(0, 220) + "..." : l));
         string summary = Clean(sb.ToString(), names);
 
+        progress?.Invoke(.35);
         string dir = Path.Combine(profile, "reports");
         Directory.CreateDirectory(dir);
-        string zip = Path.Combine(dir, "MGSTT-report_" + DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss") + ".zip");
-        string part = zip + ".part";
-        using (var fs = new FileStream(part, FileMode.Create)) using (var z = new ZipArchive(fs, ZipArchiveMode.Create))
+        string stem = Path.Combine(dir, "MGSTT-report_" + DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss"));
+        var made = new Result { Summary = summary };
+        List<byte[]> pieces = null;
+        string sealedName = "";
+        if (pick.State != null)
+        {
+            var box = SealedState.Seal(File.ReadAllBytes(pick.State.Path));
+            progress?.Invoke(.6);
+            sealedName = "states/" + Path.GetFileName(pick.State.Path) + ".sealed";
+            // the logs first: what they take is known only once they are packed
+            using (var m = new MemoryStream())
+            {
+                using (var z = new ZipArchive(m, ZipArchiveMode.Create, true)) Fill(z);
+                int room = Math.Max(1 << 20, MaxFile - (int)m.Length);
+                pieces = SealedState.Split(box, Math.Min(room, MaxFile), MaxFile);
+            }
+        }
+        Pack(stem + ".zip", z =>
+                            {
+                                Fill(z);
+                                if (pieces != null) Add(z, PieceName(0), pieces[0], false);
+                            });
+        for (int i = 1; pieces != null && i < pieces.Count; i++)
+        {
+            int n = i;
+            Pack(stem + "_part" + (i + 1) + ".zip", z => Add(z, PieceName(n), pieces[n], false));
+        }
+        progress?.Invoke(.95);
+        string newestStem = Path.GetFileName(stem);
+        foreach (var old in Directory.GetFiles(dir, "MGSTT-report_*.zip")
+                     .GroupBy(
+                         f => Path.GetFileName(f).Substring(0, Math.Min(newestStem.Length, Path.GetFileName(f).Length)))
+                     .OrderByDescending(g => g.Key, StringComparer.Ordinal)
+                     .Skip(KeepReports))
+            foreach (string f in old) File.Delete(f);
+
+        string PieceName(int i) => sealedName + (pieces.Count > 1 ? "." + (i + 1).ToString("000") : "");
+        void Pack(string zip, Action<ZipArchive> fill)
+        {
+            using (var fs = new FileStream(zip + ".part", FileMode.Create)) using (
+                var z = new ZipArchive(fs, ZipArchiveMode.Create)) fill(z);
+            File.Delete(zip);
+            File.Move(zip + ".part", zip);
+            made.Files.Add(zip);
+        }
+        void Fill(ZipArchive z)
         {
             Add(z, "report.txt", Encoding.UTF8.GetBytes(summary + "pc: " + Clean(pc, names) + "\r\n"));
             foreach (var l in logs) Add(z, l.name, Bytes.GetBytes(Clean(l.text, names)));
             if (File.Exists(ini)) Add(z, "settings.txt", Bytes.GetBytes(CleanSettings(ReadShared(ini), names)));
-            if (withSave)
+            if (pick.Cards)
                 foreach (string c in Directory.Exists(Path.Combine(profile, "saves"))
-                                         ? Directory.GetFiles(Path.Combine(profile, "saves"), "*.raw")
-                                         : new string[0])
+                             ? Directory.GetFiles(Path.Combine(profile, "saves"), "*.raw")
+                             : new string[0])
                     Add(z, "saves/" + Path.GetFileName(c), File.ReadAllBytes(c));
         }
-        File.Move(part, zip);
-        foreach (string old in Directory.GetFiles(dir, "MGSTT-report_*.zip")
-                     .OrderByDescending(Path.GetFileName, StringComparer.Ordinal)
-                     .Skip(KeepReports))
-            File.Delete(old);
 
         var q = new List<string[]> {
-            new[] { "version", game.Length > 0 ? game : Updater.CurrentVersion }, new[] { "edition", Edition(id) },
-            new[] { "language", LanguageName(get("language")) },                   new[] { "api", api },
-            new[] { "preset", PresetName(get("preset")) },                         new[] { "pc", Clean(pc, names) },
+            new[] { "version", game.Length > 0 ? game : Updater.CurrentVersion },
+            new[] { "edition", Edition(id) },
+            new[] { "language", LanguageName(get("language")) },
+            new[] { "api", api },
+            new[] { "preset", PresetName(get("preset")) },
+            new[] { "pc", Clean(pc, names) },
+            new[] { "area", pick.Where },
+            new[] { "frequency", pick.Often },
+            new[] { "what", pick.Text.Trim() },
+            new[] { "steps", Steps(pick, made.Files.Count) },
         };
-        string url = Report.Repo + "/issues/new?template=1-bug-report.yml" +
-                     string.Concat(q.Where(x => x[1].Length > 0).Select(x => "&" + x[0] + "=" + Uri.EscapeDataString(x[1])));
+        string url =
+            Report.Repo + "/issues/new?template=1-bug-report.yml" +
+            string.Concat(q.Where(x => x[1].Length > 0).Select(x => "&" + x[0] + "=" + Uri.EscapeDataString(x[1])));
         string shown = summary;
         while (shown.Length > 0 && url.Length + 5 + Uri.EscapeDataString(shown).Length > MaxUrl)
             shown = shown.Substring(0, shown.Length * 9 / 10);
         if (shown.Length > 0) url += "&log=" + Uri.EscapeDataString(shown);
-        return new Result { Zip = zip, Url = url, Summary = summary };
+        made.Url = url;
+        progress?.Invoke(1);
+        return made;
     }
 
-    static void Add(ZipArchive z, string name, byte[] data)
+    static string Stamp(DateTime t) => t.ToString("yyyy-MM-dd HH:mm:ss");
+
+    // where and when, for the form's "Steps to reproduce" (the player adds to it)
+    static string Steps(Choice pick, int files)
     {
-        using (var s = z.CreateEntry(name, CompressionLevel.Optimal).Open()) s.Write(data, 0, data.Length);
+        if (pick.Session == null && pick.State == null) return "";
+        var l = new List<string>();
+        if (pick.State != null)
+            l.Add("Load the attached save state (" + pick.State.Number + ", " + Stamp(pick.State.Saved) + "): " +
+                  Areas.English(pick.State.Stage) + (files > 1 ? ". The report is in " + files + " files." : ""));
+        if (pick.Session != null)
+            l.Add("Session of " + Stamp(pick.Session.Start) + ", last in " + Areas.English(pick.Session.Last));
+        return string.Join("\n", l) + "\n";
     }
 
-    // the form in the browser and the file selected in its folder, ready to be dragged into the form
-    public static void Open(Result r)
+    static void Add(ZipArchive z, string name, byte[] data, bool pack = true)
     {
-        Process.Start(new ProcessStartInfo(r.Url) { UseShellExecute = true });
-        Process.Start("explorer.exe", "/select,\"" + r.Zip + "\"");
-    }
-}
-
-// The window that says what goes into the report and makes it.
-sealed class GameReportForm : Form
-{
-    readonly CheckBox save = new CheckBox();
-    readonly Button ok = new Button(), no = new Button();
-    readonly Label text = new Label(), title = new Label();
-    readonly string root;
-    readonly Installed inst;
-    public GameReport.Result Made;
-
-    public GameReportForm(string root, Installed inst, bool afterCrash)
-    {
-        this.root = root;
-        this.inst = inst;
-        Text = "MGSTT 2.1";
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = MinimizeBox = false;
-        StartPosition = FormStartPosition.CenterScreen;
-        AutoScaleMode = AutoScaleMode.None;  // (laid out below from the measured text, at the screen's scale)
-        BackColor = Color.FromArgb(10, 22, 25);
-        ForeColor = Color.FromArgb(225, 238, 238);
-        Font = new Font("Segoe UI", 10f);
-        try
-        {
-            Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-        }
-        catch (Exception ignored)
-        {
-            Err.Ignore(ignored);
-        }
-        title.Font = new Font("Segoe UI", 14f, FontStyle.Bold);
-        title.Text = Lang.S(afterCrash ? "O jogo não fechou normalmente da última vez." : "Relatar um problema");
-        text.Text = Lang.S("O relatório junta num arquivo .zip os últimos logs do jogo e as configurações. Saem dele as pastas, o nome de usuário do Windows, o nome do PC e a conta do RetroAchievements. Os saves só entram se você marcar abaixo.") +
-                    "\r\n\r\n" +
-                    Lang.S("O GitHub abre com o formulário preenchido: conte o que aconteceu, arraste o .zip para ele e envie. Precisa de uma conta do GitHub. Nada é enviado sozinho.");
-        save.Text = Lang.S("Incluir meus saves do cartão de memória");
-        save.FlatStyle = FlatStyle.Standard;  // (flat, an empty box is drawn filled and reads as ticked)
-        Style(no, Lang.S(afterCrash ? "AGORA NÃO" : "CANCELAR"), false);
-        Style(ok, Lang.S("CRIAR RELATÓRIO"), true);
-        no.Click += (s, e) => Close();
-        ok.Click += (s, e) => Make();
-        AcceptButton = ok;
-        CancelButton = no;
-        Controls.AddRange(new Control[] { title, text, save, ok, no });
-        Arrange();
+        using (var s = z.CreateEntry(name, pack ? CompressionLevel.Optimal : CompressionLevel.NoCompression).Open())
+            s.Write(data, 0, data.Length);
     }
 
-    void Arrange()
-    {
-        float k;
-        using (var g = CreateGraphics()) k = g.DpiX / 96f;
-        int m = (int)(24 * k), w = (int)(560 * k), y = (int)(18 * k);
-        Func<Control, int> tall = c =>
-            TextRenderer.MeasureText(c.Text, c.Font, new Size(w - (int)(12 * k), int.MaxValue), TextFormatFlags.WordBreak).Height +
-            (int)(4 * k);
-        foreach (Control c in new Control[] { title, text, save })
-        {
-            int h = tall(c);
-            c.SetBounds(m, y, w, h);
-            y += h + (int)(12 * k);
-        }
-        int bw = (w - (int)(20 * k)) / 2, bh = (int)(38 * k);
-        no.SetBounds(m, y, bw, bh);
-        ok.SetBounds(m + w - bw, y, bw, bh);
-        ClientSize = new Size(w + 2 * m, y + bh + (int)(18 * k));
-    }
-
-    void Style(Button b, string t, bool primary)
-    {
-        b.Text = t;
-        b.FlatStyle = FlatStyle.Flat;
-        b.BackColor = primary ? Color.FromArgb(28, 108, 104) : Color.FromArgb(20, 40, 44);
-        b.FlatAppearance.BorderColor = Color.FromArgb(70, 140, 138);
-    }
-
-    void Make()
-    {
-        ok.Enabled = false;
-        UseWaitCursor = true;
-        try
-        {
-            Made = GameReport.Build(root, inst, save.Checked);
-            if (Environment.GetEnvironmentVariable("MGSTT_OFFSCREEN") != "1") GameReport.Open(Made);
-            Close();
-        }
-        catch (Exception e)
-        {
-            text.Text = Core.Friendly(e) + (Made != null ? "\r\n\r\n" + Made.Zip : "");
-            ok.Enabled = Made == null;
-            Arrange();
-        }
-        finally
-        {
-            UseWaitCursor = false;
-        }
-    }
+    // the form in the browser
+    public static void OpenForm(Result r) { Process.Start(new ProcessStartInfo(r.Url) { UseShellExecute = true }); }
+    // the files selected in their folder, ready to be dragged into the form
+    public static void ShowFiles(Result r) { Process.Start("explorer.exe", "/select,\"" + r.Zip + "\""); }
 }

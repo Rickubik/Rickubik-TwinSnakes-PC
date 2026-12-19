@@ -24,8 +24,8 @@ using System.Windows.Forms;
 [assembly:AssemblyProduct("MGSTT 2.1 - RICKUBIK")]
 [assembly:AssemblyCompany("RICKUBIK")]
 [assembly:AssemblyCopyright("RICKUBIK")]
-[assembly:AssemblyVersion("2.1.6.0")]
-[assembly:AssemblyFileVersion("2.1.6.0")]
+[assembly:AssemblyVersion("2.1.7.0")]
+[assembly:AssemblyFileVersion("2.1.7.0")]
 
 static class Program
 {
@@ -156,11 +156,30 @@ static class Program
                                       " " + sw.ElapsedMilliseconds + "ms");
                 return 0;
             }
-            // (tests) --game-report <installation> <with the saves 0|1>: the game report without its window
-            if (args.Length == 3 && args[0] == "--game-report")
+            // (tests) --game-report <installation> <with the saves 0|1> [state slot]: the game report without its window
+            if (args.Length >= 3 && args[0] == "--game-report")
             {
-                var made = GameReport.Build(args[1], Core.VerifyLayout(args[1]), args[2] == "1");
-                Console.Out.WriteLine(made.Zip + "\n" + made.Url + "\n" + made.Summary);
+                var at = Core.VerifyLayout(args[1]);
+                var all = ReportData.Load(Core.Safe(args[1], at.profile), GameReport.GameRunning(args[1], at));
+                foreach (var x in all.Sessions)
+                    Console.Out.WriteLine("session " + x.Start.ToString("s") + " " + x.End.ToString("s") + " exit " + x.Exit +
+                                          " " + x.Last);
+                foreach (var x in all.States)
+                    Console.Out.WriteLine("state " + x.Number + " " + x.Saved.ToString("s") + " " + x.Stage + " inside " +
+                                          x.StageInside());
+                var made = GameReport.Build(
+                    args[1], at,
+                    new GameReport.Choice { Session = all.Sessions.FirstOrDefault(), Cards = args[2] == "1",
+                                            State = args.Length < 4
+                                                        ? null
+                                                        : all.States.First(x => x.Slot == int.Parse(args[3])) });
+                Console.Out.WriteLine(string.Join("\n", made.Files) + "\n" + made.Url + "\n" + made.Summary);
+                return 0;
+            }
+            if (args.Length >= 4 && args[0] == "--report-shots")
+            {
+                Lang.Code = args[3];
+                ReportWizard.Shots(args[1], args[2], args.Length > 4 ? args[4] : "launcher");
                 return 0;
             }
             // the installer's report, written to the console: --report <disc> [disc...]
@@ -248,7 +267,8 @@ static class Program
             {
                 var inst = Core.VerifyLayout(Core.Root);
                 Lang.Code = Lang.Saved(Core.Safe(Core.Root, inst.profile)) ?? "pt-br";
-                Application.Run(new GameReportForm(Core.Root, inst, false));
+                Application.Run(new ReportWizard(Core.Root, inst, ReportWizard.From.Game,
+                                                 LauncherVisual.StillIn(Core.Safe(Core.Root, inst.profile))));
                 return 0;
             }
             // --uninstall (Installed apps, the launcher's button): the copy in the temp folder does it, so the folder can go;

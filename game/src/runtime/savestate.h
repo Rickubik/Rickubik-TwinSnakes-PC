@@ -92,6 +92,10 @@ void service(Ctx& c);            // safepoint: carry out the request
 constexpr int kSlots = 8;
 // (roadmap 10) the autosave's own slots, after the player's: never one of the player's states
 constexpr int kAutoSlots = 3, kAutoFirst = kSlots + 1;
+// the problem report's own: the moment the player reported (menu > GAME), for the launcher to attach
+constexpr int kReportSlots = 3, kReportFirst = kAutoFirst + kAutoSlots;
+constexpr int kAllSlots = kSlots + kAutoSlots + kReportSlots;
+void saveForReport();  // into the oldest of them
 void autosaveTick();  // once per retrace: a new area in play, quiet for 3 s -> a state into the oldest autosave slot
 int autosaveLatest();  // the newest autosave slot, 0 when there is none
 std::string slotPath(int slot);

@@ -88,6 +88,7 @@ partial class LauncherVisual
         Lang.SetIni(profDir, "ui_language", codes[j]);
         UiSound.Play(UiSound.Kind.Choose);
         RefreshSection();
+        ShowReportNotice();
     }
     void ApplyUpdate()
     {

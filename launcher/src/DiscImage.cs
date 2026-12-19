@@ -749,11 +749,16 @@ static class Zstd
         public int[] Rep = { 1, 4, 8 };
     }
 
-    public static byte[] Decode(byte[] src, int outLen)
+    public static byte[] Decode(byte[] src, int outLen) => Decode(src, outLen, outLen);
+
+    // the first bytes alone, of a stream that may be much longer (a block has at most 128 KB)
+    public static byte[] DecodeStart(byte[] src, int want) => Decode(src, want + (1 << 17), want);
+
+    static byte[] Decode(byte[] src, int outLen, int want)
     {
         var o = new byte[outLen];
         int op = 0, ip = 0;
-        while (ip + 4 <= src.Length && op < outLen)
+        while (ip + 4 <= src.Length && op < want)
         {
             uint magic = BitConverter.ToUInt32(src, ip);
             if ((magic & 0xFFFFFFF0) == 0x184D2A50)
@@ -798,6 +803,7 @@ static class Zstd
                 }
                 else
                     throw Bad();
+                if (want < outLen && op >= want) return o;
                 if (last) break;
             }
             if (check) ip += 4;

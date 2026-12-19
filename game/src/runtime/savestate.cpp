@@ -244,8 +244,8 @@ std::string slotInfo(int slot) {
         bool exists = false;
         std::string text;
     };
-    static Cache cache[kSlots + kAutoSlots + 1];
-    if (slot < 1 || slot > kSlots + kAutoSlots) return {};
+    static Cache cache[kAllSlots + 1];
+    if (slot < 1 || slot > kAllSlots) return {};
     std::error_code ec;
     const std::string path = slotPath(slot);
     const bool exists = std::filesystem::exists(path, ec);
@@ -276,7 +276,7 @@ std::string slotInfo(int slot) {
 }
 
 void request(Op op, int slot) {
-    if (slot < 1 || slot > kSlots + kAutoSlots) return;
+    if (slot < 1 || slot > kAllSlots) return;
     s_op = op;
     s_slot = slot;
     g_pending = true;
@@ -313,7 +313,8 @@ void service(Ctx&) {
     if (s_done == Done::Saved) {
         startWrite(s_doneSlot);
         logf("state", "slot %d saved", s_doneSlot);
-        if (s_doneSlot >= kAutoFirst) gfx::toast("AUTOSAVED");
+        if (s_doneSlot >= kReportFirst) gfx::toast("MOMENT SAVED FOR THE REPORT");
+        else if (s_doneSlot >= kAutoFirst) gfx::toast("AUTOSAVED");
         else message("STATE %d SAVED", s_doneSlot);
     } else if (s_done == Done::Loaded) {
         s_loadPayload.clear();
@@ -340,7 +341,25 @@ std::filesystem::path autoPath(int slot) {
     const std::string p = slotPath(slot);
     return std::filesystem::path(std::u8string(p.begin(), p.end()));
 }
+// of a group of slots: an empty one, or the oldest
+int oldestOf(int first, int count) {
+    int slot = first;
+    std::filesystem::file_time_type oldest = std::filesystem::file_time_type::max();
+    std::error_code ec;
+    for (int s = first; s < first + count; ++s) {
+        const auto t = std::filesystem::last_write_time(autoPath(s), ec);
+        if (ec) return s;
+        if (t < oldest) oldest = t, slot = s;
+    }
+    return slot;
+}
 }  // namespace
+
+void saveForReport() {
+    const int slot = oldestOf(kReportFirst, kReportSlots);
+    logf("state", "the moment of the report: %s, slot %d", currentStage().c_str(), slot);
+    request(Op::Save, slot);
+}
 
 int autosaveLatest() {
     int best = 0;
@@ -376,17 +395,7 @@ void autosaveTick() {
         return;
     }
     done = true;
-    int slot = kAutoFirst;  // the oldest, or an empty one
-    std::filesystem::file_time_type oldest = std::filesystem::file_time_type::max();
-    std::error_code ec;
-    for (int s = kAutoFirst; s < kAutoFirst + kAutoSlots; ++s) {
-        const auto t = std::filesystem::last_write_time(autoPath(s), ec);
-        if (ec) {
-            slot = s;
-            break;
-        }
-        if (t < oldest) oldest = t, slot = s;
-    }
+    const int slot = oldestOf(kAutoFirst, kAutoSlots);
     logf("state", "autosave: %s, slot %d", stage.c_str(), slot);
     request(Op::Save, slot);
 }

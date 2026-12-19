@@ -754,7 +754,7 @@ partial class LauncherVisual : Form
                             }
                             Invalidate();
                         });
-        reportBtn = Btn("RELATAR PROBLEMA", 292, 349, 354, 48, () => AskReport(false));
+        reportBtn = Btn("RELATAR PROBLEMA", 292, 349, 354, 48, () => AskReport(ReportWizard.From.Launcher));
         uninstallBtn = Btn("DESINSTALAR", 292, 461, 354, 48,
                            () =>
                            {
@@ -866,6 +866,7 @@ partial class LauncherVisual : Form
                            snakeFrames = new[] { LoadArt("snake-0"), LoadArt("snake-1"), LoadArt("snake-2") };
                            StartUpdateCheck();
                            AskReportAfterCrash();
+                           ShowReportNotice();
                            {
                                reel = SnakeReel.FromResources("snake-motion-", 24, Color.FromArgb(108, 7, 16, 19));
                                if (reel != null)
@@ -1043,7 +1044,9 @@ partial class LauncherVisual : Form
         hints.SetToolTip(
             directBtn,
             Lang.S("Cria na Área de Trabalho um atalho que abre o jogo sem o launcher, com as escolhas daqui."));
-        hints.SetToolTip(reportBtn, Lang.S("Junta os logs num .zip e abre o formulário do GitHub já preenchido."));
+        hints.SetToolTip(
+            reportBtn,
+            Lang.S("Junta os logs e, se quiser, um save state, e abre o formulário do GitHub já preenchido."));
         hints.SetToolTip(uninstallBtn, Lang.S("Remove o jogo deste computador (os saves podem ser guardados)."));
         hints.SetToolTip(play, Lang.S("Jogar"));
         hints.SetToolTip(soundButton, Lang.S("Ativar ou silenciar som do launcher"));
@@ -1133,10 +1136,24 @@ partial class LauncherVisual : Form
     }
     // the problem report (GameReport.cs): asked for in FILES, and offered once after a session that did not close
     // normally (not while the first-start language picker is up)
-    void AskReport(bool afterCrash)
+    // the player's reduced motion (launcher.ini), for the windows that open without the launcher
+    public static bool StillIn(string profileDir)
+    {
+        try
+        {
+            string p = Path.Combine(profileDir, "launcher.ini");
+            return File.Exists(p) && File.ReadAllLines(p).Contains("ui_motion=0");
+        }
+        catch (IOException ignored)
+        {
+            Err.Ignore(ignored);
+            return false;
+        }
+    }
+    void AskReport(ReportWizard.From how)
     {
         if (preview || installation == null) return;
-        using (var f = new GameReportForm(Core.Root, installation, afterCrash))
+        using (var f = new ReportWizard(Core.Root, installation, how, reduceMotion, k))
         {
             f.ShowDialog(this);
             if (f.Made == null) return;
@@ -1145,10 +1162,34 @@ partial class LauncherVisual : Form
             Invalidate();
         }
     }
+    // once per installation, and never over the language picker or a running game (tests: MGSTT_REPORT_NOTICE=1 shows it)
+    ReportNotice notice;
+    void ShowReportNotice()
+    {
+        bool asked = Environment.GetEnvironmentVariable("MGSTT_REPORT_NOTICE") == "1";
+        if (preview || installation == null || askLang || running || notice != null || offscreen && !asked) return;
+        try
+        {
+            string p = Path.Combine(profDir, "launcher.ini");
+            if (!asked && File.Exists(p) && File.ReadAllLines(p).Contains("report_notice=1")) return;
+        }
+        catch (IOException ignored)
+        {
+            Err.Ignore(ignored);
+            return;
+        }
+        Lang.SetIni(profDir, "report_notice", "1");
+        notice = new ReportNotice(new Rectangle((int)(ox + 716 * k), (int)(oy + 62 * k), (int)(ReportNotice.W * k),
+                                                (int)(ReportNotice.H * k)),
+                                  k, reduceMotion, () => BeginInvoke(new Action(() => AskReport(ReportWizard.From.Tour))));
+        notice.Disposed += (s, e) => notice = null;
+        Controls.Add(notice);
+        notice.BringToFront();
+    }
     void AskReportAfterCrash()
     {
         if (preview || installation == null || askLang || running || offscreen) return;
-        if (GameReport.AskAboutLast(Core.Root, installation)) AskReport(true);
+        if (GameReport.AskAboutLast(Core.Root, installation)) AskReport(ReportWizard.From.Crash);
     }
     void StartGame()
     {
