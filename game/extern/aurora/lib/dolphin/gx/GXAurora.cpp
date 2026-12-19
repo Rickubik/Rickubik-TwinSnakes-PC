@@ -107,6 +107,18 @@ void AuroraSetNoLetterbox(bool on) {
   g_gxState.noLetterbox = on;
 }
 
+void AuroraSetCenterCinematics(bool on) {
+  if (on == g_gxState.centerCinematics) {
+    return;
+  }
+  aurora::gx::fifo::drain();
+  g_gxState.centerCinematics = on;
+}
+
+bool AuroraCinematicsCentered(void) { return aurora::gx::fifo::cinematics_centered(); }
+
+float AuroraCinematicsBarHeight(void) { return aurora::gx::fifo::cinematics_bar_height(); }
+
 void AuroraSetWidenedAspects(const float* aspects, u32 count) {
   aurora::gx::fifo::drain();
   count = std::min<u32>(count, static_cast<u32>(g_gxState.widenedAspects.size()));

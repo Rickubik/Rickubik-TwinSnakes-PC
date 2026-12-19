@@ -28,6 +28,7 @@
 #include <dolphin/gx/GXCommandList.h>
 
 #include <algorithm>
+#include <array>
 #include <bitset>
 #include <cmath>
 #include <cstdio>
@@ -296,9 +297,14 @@ bool preIntroFogBackdrop(const u8* p, u32 len);
 bool samplesCodecSnapshot();
 void codecLayerStart();
 bool drawExtent(const u8* p, u32 len, float& minX, float& maxX, float* minY, float* maxY, bool ownMatrix);
+bool gameSaveGlassOn();  // gx_menus.cpp: the save list in play in the codec's green glass
+void gameSaveBackdrop(float x0, float x1, float y0, float y1, float alpha);
 void codecFaceNote();
 void codecLayerLog(const u8* p, u32 len);
+bool codecLayerHidden();  // (the live call frozen by a chase: its pieces left out this frame)
 bool codecLayerClip(const u8* p, u32 len);
+void codecNativeNote();  // the game's Codec screen drew its frozen picture this frame
+bool codecCenterClip(const u8* p, u32 len);  // (setting codec_center: the panel in the middle, no text box)
 void screenSpace2D();
 // Cutscene movies are quads in the 3D scene that cover the game's own view with some margin. A
 // wider screen (or, for a letterboxed cinematic, a narrower one) showed the scene past their

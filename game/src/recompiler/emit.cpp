@@ -459,12 +459,24 @@ bool Emitter::insn(const Function& f, u32 pc, u32 w, std::string& o, bool& usesJ
         return true;
     }
     // --- FP loads/stores ---
-    case 48: line(fmt("%s = %s = s2d(rd32(%s));", F(D).c_str(), P(D).c_str(), eaD(w).c_str())); return true;
+    case 48:
+        if (auto it = cfg_.constants.find(pc); it != cfg_.constants.end()) {  // (timing.txt)
+            line(fmt("%s = %s = %s;", F(D).c_str(), P(D).c_str(), fmt("%a", it->second).c_str()));
+            return true;
+        }
+        line(fmt("%s = %s = s2d(rd32(%s));", F(D).c_str(), P(D).c_str(), eaD(w).c_str()));
+        return true;
     case 49:
         line(fmt("{ u32 ea = %s + %s; %s = %s = s2d(rd32(ea)); %s = ea; }", R(A).c_str(), hex(u32(simm(w))).c_str(),
                  F(D).c_str(), P(D).c_str(), R(A).c_str()));
         return true;
-    case 50: line(fmt("%s = bdbl(rd64(%s));", F(D).c_str(), eaD(w).c_str())); return true;
+    case 50:
+        if (auto it = cfg_.constants.find(pc); it != cfg_.constants.end()) {  // (timing.txt)
+            line(fmt("%s = %s;", F(D).c_str(), fmt("%a", it->second).c_str()));
+            return true;
+        }
+        line(fmt("%s = bdbl(rd64(%s));", F(D).c_str(), eaD(w).c_str()));
+        return true;
     case 51:
         line(fmt("{ u32 ea = %s + %s; %s = bdbl(rd64(ea)); %s = ea; }", R(A).c_str(), hex(u32(simm(w))).c_str(),
                  F(D).c_str(), R(A).c_str()));
@@ -1008,14 +1020,15 @@ bool Emitter::write(const std::string& outDir, int files) {
         t += fmt("u8 g_fnFlags[%zu] = {};\n", list.size());
         // each function's code as this build translated it: the words from its first to its last
         // instruction (FNV-1a 64 of their bytes, big-endian), in table order. The runtime compares
-        // the code the game loads, and what mods write into it, with this.
+        // the code the game loads, and what mods write into it, with this (so: the disc's words,
+        // before timing.txt).
         t += "const FuncRange g_funcRange[] = {\n";
         for (auto* f : list) {
             u32 lo = f->entry, hi = f->entry + 4;
             for (u32 pc : f->insns) lo = std::min(lo, pc), hi = std::max(hi, pc + 4);
             unsigned long long h = 0xCBF29CE484222325ull;
             for (u32 a = lo; a < hi; a += 4) {
-                const u32 w = img_.word(a);
+                const u32 w = img_.original(a);
                 for (int k = 3; k >= 0; k--) h = (h ^ ((w >> (8 * k)) & 0xFF)) * 0x100000001B3ull;
             }
             t += fmt("    {%s, %s, 0x%016llXull},\n", hex(lo).c_str(), hex(hi).c_str(), h);
@@ -1038,6 +1051,11 @@ bool Emitter::write(const std::string& outDir, int files) {
                      h);
         }
         t += "    {0, 0, nullptr, 0},\n};\n";
+        // words of the modules' data the runtime changes once they are linked (timing.txt data lines)
+        t += "const DataPatch g_dataPatches[] = {\n";
+        for (const auto& d : cfg_.dataPatches)
+            t += fmt("    {%s, %s, %s},\n", hex(d.addr).c_str(), hex(d.from).c_str(), hex(d.to).c_str());
+        t += "    {0, 0, 0},\n};\n";
         // the main.dol this build was made from (FNV-1a 64; the runtime compares the disc's)
         t += fmt("const u64 g_dolHash = 0x%016llXull;\n", (unsigned long long)img_.dolHash);
         t += "}  // namespace rt\n";

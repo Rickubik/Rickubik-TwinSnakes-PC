@@ -101,6 +101,7 @@
 # game flag 16 or 128 is set, else the phase - into the radar + 0xA4, and 7F2ED0DC (called only from it)
 # reads the phase too.
 7F2ED5A8 RadarUpdate             # (the radar object r3, every frame in play)
+805724C0 AlertManager            # (bss) the alert manager: +0x20 the alert level (s32)
 
 # The Options screen (the title menu's OPTIONS): its update, help line and the
 # message getter it reads the line with; row 9 (SCREEN ADJUSTMENT) is PC SETTINGS (hle_game.cpp).

@@ -116,6 +116,8 @@ void set(const std::string& key, const std::string& value) {
     else if (key == "full_cpu_speed") s.fullCpuSpeed = parseBool(value);
     else if (key == "hud_edges") s.hudEdges = parseBool(value);
     else if (key == "no_letterbox") s.noLetterbox = value == "2" || value == "fill" || parseBool(value);
+    else if (key == "center_cutscenes") s.centerCutscenes = parseBool(value);
+    else if (key == "codec_center") s.codecCenter = std::clamp(n, 0, 2);
     else if (key == "crawl_shade") s.crawlShade = parseBool(value);
     else if (key == "dark_sky") s.darkSky = parseBool(value);
     else if (key == "shadows") s.shadows = std::clamp(n, 0, 2);
@@ -125,6 +127,7 @@ void set(const std::string& key, const std::string& value) {
     else if (key == "icon")
         s.icon = (n == 2 || n == 5) ? 1 : std::clamp(n, 1, 64);  // (helix and radar gone -> PC Port)
     else if (key == "face_pliskin") s.pliskinFace = parseBool(value);
+    else if (key == "codec_faces") s.codecFaces = std::clamp(n, 0, 1);
     else if (key == "snake_1998") s.skin1998 = parseBool(value);
     // the live Codec is IN DEVELOPMENT: a saved codec_hud=1 no longer switches it on (MGSTT_CODEC_HUD_DEV=1: development)
     else if (key == "codec_hud")
@@ -247,6 +250,8 @@ void set(const std::string& key, const std::string& value) {
         s.gyroSpeedX = std::clamp(n, kGyroSpeedMin, kGyroSpeedMax);
     else if (key == "gyro_speed_y") s.gyroSpeedY = std::clamp(n, kGyroSpeedMin, kGyroSpeedMax);
     else if (key == "gyro_invert_y") s.gyroInvertY = parseBool(value);
+    else if (key == "lightbar") s.lightbar = parseBool(value);
+    else if (key == "autosave") s.autosave = parseBool(value);
     else if (key == "touch_controls") s.touchControls = parseBool(value);
     else if (key == "touch_size") s.touchSize = std::clamp(n, 60, 160);
     else if (key == "touch_opacity") s.touchOpacity = std::clamp(n, 20, 100);
@@ -435,6 +440,10 @@ bool saveTo(const std::string& path) {
         f,
         "# cutscenes' black bars: 0 kept, 1 left out (the whole picture), 2 fill the widescreen (zoomed, the sides opened up)\n");
     fprintf(f, "no_letterbox=%d\n", s.noLetterbox);
+    fprintf(f, "# cutscenes centered between bars of equal height (their subtitles hidden); 0: the game's framing\n");
+    fprintf(f, "center_cutscenes=%d\n", s.centerCutscenes);
+    fprintf(f, "# the Codec's screen: 0 the game's, 1 its panel centered without the text box, 2 the same larger\n");
+    fprintf(f, "codec_center=%d\n", s.codecCenter);
     fprintf(f, "# the dark ring of the crawl view (first person in a duct or under a wall); 0: left out\n");
     fprintf(f, "crawl_shade=%d\n", s.crawlShade);
     fprintf(f, "dark_sky=%d\n", s.darkSky);
@@ -446,6 +455,8 @@ bool saveTo(const std::string& path) {
     fprintf(f, "bezel=%d\n", s.bezel);
     fprintf(f, "icon=%d\n", s.icon);
     fprintf(f, "face_pliskin=%d\n", s.pliskinFace);
+    fprintf(f, "# the Codec's faces: 0 the game's, 1 CODEC 4K (the originals upscaled)\n");
+    fprintf(f, "codec_faces=%d\n", s.codecFaces);
     fprintf(f,
             "# Snake's 1998 suit (our edit of the 1998 Homage texture pack: the suit only, his hair and face kept)\n");
     fprintf(f, "snake_1998=%d\n", s.skin1998);
@@ -603,6 +614,11 @@ bool saveTo(const std::string& path) {
     fprintf(f, "gyro_speed_x=%d\n", s.gyroSpeedX);
     fprintf(f, "gyro_speed_y=%d\n", s.gyroSpeedY);
     fprintf(f, "gyro_invert_y=%d\n", s.gyroInvertY);
+    fprintf(f,
+            "# a DualShock 4 / DualSense light bar in the colour of the game's state (alert red...); 0: plain blue\n");
+    fprintf(f, "lightbar=%d\n", s.lightbar);
+    fprintf(f, "# a save state on entering each area (quiet, 3 s in), into the autosave slots 9-11\n");
+    fprintf(f, "autosave=%d\n", s.autosave);
     fprintf(
         f,
         "# on-screen touch controls (phones, tablets): shown after a touch; size percent (60-160), opacity percent (20-100)\n");

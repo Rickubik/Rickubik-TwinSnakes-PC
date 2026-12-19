@@ -90,8 +90,11 @@ void iconRow(settings::Settings& s) {
 }
 
 void pageSubtitles(settings::Settings& s) {
-    if (toggleRow(lang::t("Show subtitles"), s.subtitlesVisible,
-                  lang::t("Show the game's subtitles in the active language.")))
+    if (toggleRow(
+            lang::t("Show subtitles"), s.subtitlesVisible,
+            lang::t(
+                "Show the game's subtitles in the active language: cutscenes, Codec calls and the live Codec. Off: no "
+                "subtitles anywhere.")))
         s_changed = true;
     if (percentRow(lang::t("Subtitle size"), s.subtitleScale, lang::t("Adjust the size of the subtitle text."), 75, 150,
                    25))
@@ -123,6 +126,21 @@ void pageSubtitles(settings::Settings& s) {
         const int next = choiceStep(cur, 2, selector(text, kSubs[cur], cur > 0, cur < 1, sel), sel);
         if (next != cur) {
             s.subtitles = next;
+            s_changed = true;
+        }
+    }
+    {
+        static const char* const kCodec[] = {"ORIGINAL", "CENTERED", "CENTERED, LARGER"};
+        const char* text = lang::t("Codec screen");
+        const bool sel = rowBegin(
+            text,
+            lang::t(
+                "Centered: the Codec's faces and frequency sit in the middle of the screen, the subtitles under them. "
+                "Larger: the same, a little bigger. A choice the call asks for shows the whole original screen."));
+        const int cur = std::clamp(s.codecCenter, 0, 2);
+        const int next = choiceStep(cur, 3, selector(text, lang::t(kCodec[cur]), cur > 0, cur < 2, sel), sel);
+        if (next != cur) {
+            s.codecCenter = next;
             s_changed = true;
         }
     }
@@ -274,6 +292,12 @@ void pageDisplay(settings::Settings& s) {
             lang::t("Cutscenes and the game's event cameras fill the screen: the black bars above and below are left "
                     "out and the whole picture shows (the game draws it all behind them). Subtitles then sit over the "
                     "picture.")))
+        s_changed = true;
+    if (toggleRow(
+            lang::t("Center cutscenes"), s.centerCutscenes,
+            lang::t(
+                "Cutscenes sit in the middle of the screen, between black bars of the same height, their subtitles in "
+                "the lower bar. Off: the game's own framing, the picture high with the subtitles below it.")))
         s_changed = true;
     if (toggleRow(lang::t("HUD at screen edges"), s.hudEdges,
                   lang::t("Widescreen: the radar and other HUD pieces sit at the edges of the screen.")))

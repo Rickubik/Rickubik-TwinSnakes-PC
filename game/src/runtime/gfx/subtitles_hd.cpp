@@ -15,6 +15,7 @@
 // Our own filter (MIT, like the rest), not xBRZ (GPL).
 #include <dolphin/gx/GXEnum.h>
 #include <dolphin/gx/GXStruct.h>
+#include <dolphin/gx/GXAurora.h>
 #include <aurora/texture.hpp>
 #include <aurora/imgui.h>
 #include <xxhash.h>
@@ -824,6 +825,7 @@ void subtitlesNoteTexture(u32 fmt, u32 w, u32 h, const u8* data, u32 bytes) {
 
 bool subtitlesSubmit(const u8* data, float x, float y, float w, float h, u8 fade) {
     const auto& settings = settings::get();
+    // (centered cutscenes: subtitlesDraw fits them in the lower bar)
     if (!settings.subtitlesVisible) {
         s_caption.pending = false;
         return true;
@@ -902,7 +904,16 @@ void subtitlesDraw() {
     const float sx = width / 512.f, sy = height / 448.f;
     const auto px = [&](float x) { return (window.x - width) * 0.5f + x * sx; };
     const auto py = [&](float y) { return (window.y - height) * 0.5f + y * sy; };
-    const auto& p = s_caption.layout;
+    auto p = s_caption.layout;
+    if (settings.centerCutscenes && AuroraCinematicsCentered()) {
+        // the picture centered between equal bars: the caption fitted in the lower one, its box inside it
+        const float bar = std::clamp(AuroraCinematicsBarHeight(), 0.f, 0.3f) * 448.f;
+        if (bar > 12.f && p.h > 0.f) {
+            const float k = std::clamp((bar - 22.f) / p.h, 0.45f, 1.f), cx = p.x + p.w * 0.5f;
+            p.w *= k, p.h *= k;
+            p.x = cx - p.w * 0.5f, p.y = 448.f - bar * 0.5f - p.h * 0.5f;
+        }
+    }
     const ImVec2 start{px(p.x), py(p.y)}, end{px(p.x + p.w), py(p.y + p.h)};
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
     const float x[] = {px(p.x - 12.f), px(p.x - 7.f), px(p.x + p.w + 7.f), px(p.x + p.w + 12.f)};

@@ -244,8 +244,8 @@ std::string slotInfo(int slot) {
         bool exists = false;
         std::string text;
     };
-    static Cache cache[kSlots + 1];
-    if (slot < 1 || slot > kSlots) return {};
+    static Cache cache[kSlots + kAutoSlots + 1];
+    if (slot < 1 || slot > kSlots + kAutoSlots) return {};
     std::error_code ec;
     const std::string path = slotPath(slot);
     const bool exists = std::filesystem::exists(path, ec);
@@ -276,7 +276,7 @@ std::string slotInfo(int slot) {
 }
 
 void request(Op op, int slot) {
-    if (slot < 1 || slot > kSlots) return;
+    if (slot < 1 || slot > kSlots + kAutoSlots) return;
     s_op = op;
     s_slot = slot;
     g_pending = true;
@@ -313,7 +313,8 @@ void service(Ctx&) {
     if (s_done == Done::Saved) {
         startWrite(s_doneSlot);
         logf("state", "slot %d saved", s_doneSlot);
-        message("STATE %d SAVED", s_doneSlot);
+        if (s_doneSlot >= kAutoFirst) gfx::toast("AUTOSAVED");
+        else message("STATE %d SAVED", s_doneSlot);
     } else if (s_done == Done::Loaded) {
         s_loadPayload.clear();
         s_loadPayload.shrink_to_fit();
@@ -324,9 +325,70 @@ void service(Ctx&) {
         ra::afterLoad();
         g_irqPending = 1;
         logf("state", "slot %d loaded", s_doneSlot);
-        message("STATE %d LOADED", s_doneSlot);
+        if (s_doneSlot >= kAutoFirst) gfx::toast("AUTOSAVE LOADED");
+        else message("STATE %d LOADED", s_doneSlot);
     }
     s_done = Done::None;
+}
+
+// (roadmap 10, autosave) Setting autosave: on entering an area in play, once the game has been quiet there for 3 s
+// - sneaking (no alert, evasion or caution), Snake alive, no codec, pause or menu, no state request waiting - a save
+// state goes into the oldest of the autosave slots (9-11, after the player's 8). The game's own saves through the
+// Codec are left as they are. Loaded from GAME > Load the last autosave. MGSTT_AUTOSAVE_LOG=1: why one waits.
+namespace {
+std::filesystem::path autoPath(int slot) {
+    const std::string p = slotPath(slot);
+    return std::filesystem::path(std::u8string(p.begin(), p.end()));
+}
+}  // namespace
+
+int autosaveLatest() {
+    int best = 0;
+    std::filesystem::file_time_type bestTime{};
+    std::error_code ec;
+    for (int s = kAutoFirst; s < kAutoFirst + kAutoSlots; ++s) {
+        const auto t = std::filesystem::last_write_time(autoPath(s), ec);
+        if (!ec && (!best || t > bestTime)) best = s, bestTime = t;
+    }
+    return best;
+}
+
+void autosaveTick() {
+    if (!settings::get().autosave) return;
+    static std::string lastStage;
+    static u32 enteredAt = 0;
+    static bool done = true;
+    const std::string stage = currentStage();
+    if (stage != lastStage) {
+        lastStage = stage;
+        enteredAt = viRetraceCount();
+        done = false;
+    }
+    if (done || stage.compare(0, 4, "area") != 0 || !gameInPlay()) return;
+    if (viRetraceCount() - enteredAt < 180) return;
+    const bool busy = gameAlertPhase() != 0 || snakeLifeNow() <= 0 || codecShown() || gamePaused() || gfx::menuOpen() ||
+                      g_pending || cinematicSkip();
+    if (busy) {
+        static const bool log = envFlag("MGSTT_AUTOSAVE_LOG");
+        if (log && (viRetraceCount() - enteredAt) % 300 == 0)
+            logf("state", "autosave in %s waits (alert %d, life %d, codec %d, pause %d, menu %d)", stage.c_str(),
+                 gameAlertPhase(), snakeLifeNow(), int(codecShown()), int(gamePaused()), int(gfx::menuOpen()));
+        return;
+    }
+    done = true;
+    int slot = kAutoFirst;  // the oldest, or an empty one
+    std::filesystem::file_time_type oldest = std::filesystem::file_time_type::max();
+    std::error_code ec;
+    for (int s = kAutoFirst; s < kAutoFirst + kAutoSlots; ++s) {
+        const auto t = std::filesystem::last_write_time(autoPath(s), ec);
+        if (ec) {
+            slot = s;
+            break;
+        }
+        if (t < oldest) oldest = t, slot = s;
+    }
+    logf("state", "autosave: %s, slot %d", stage.c_str(), slot);
+    request(Op::Save, slot);
 }
 
 // MGSTT_STATE_SCRIPT="<seconds>:save|load:<slot>,...": saves and loads at those times (tests)

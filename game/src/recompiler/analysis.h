@@ -49,7 +49,22 @@ struct Config {
         uint32_t addr, bss;
     };
     std::vector<Rel> rels;
+    // timing.txt (optional): values the translation gives in place of the disc's, at one instruction each
+    struct Timing {
+        enum Kind { Imm, Word, F32, F64 } kind;
+        uint32_t addr;
+        int32_t from, to;  // Imm: the immediate operand on the disc, and as translated
+        uint32_t word;     // Word: the instruction
+        double was, value; // F32 / F64: the constant the lfs / lfd loads on the disc, and as translated
+    };
+    std::vector<Timing> timing;
+    std::map<uint32_t, double> constants;  // the F32 / F64 lines, by address
+    struct DataPatch {
+        uint32_t addr, from, to;
+    };
+    std::vector<DataPatch> dataPatches;  // "data" lines: the runtime writes them once the module is linked
     bool load(const std::string& dir);
+    bool applyTiming(Image& img) const;  // the Imm and Word lines into the image; every line checked against it
 };
 
 class Analysis {

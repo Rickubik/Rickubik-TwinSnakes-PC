@@ -1,5 +1,6 @@
 // The settings menu: the game's menu letters.
 #include "menu_internal.h"
+#include "art_pack.h"
 
 // --- the game's menu letters ---------------------------------------------------
 // The menu font: the capitals of the game's own Options
@@ -414,7 +415,20 @@ void menuEvent(const void* p) {
                 logf("menu", "controller Back + Start: %s", s_open ? "close" : "open");
                 s_usingPad = true;
                 if (!s_open) s_padDevice = aurora::pad::port_controller(0) != 0;
-                if ((!s_open && pauseMayOpen()) || (s_open && settingsMayLeave(true))) setOpen(!s_open);
+                if ((!s_open && pauseMayOpen()) || (s_open && settingsMayLeave(true))) {
+                    setOpen(!s_open);
+                    // (issue #7) the optional art missing: opened on its row, to download it
+                    // (past the pause menu, as its SETTINGS row goes: B steps back to it)
+                    if (s_open && (!artCoversHere() || !artBoxHere())) {
+                        s_section = Game;
+                        s_artFocus = true;
+                        if (s_pause) {
+                            s_pause = false;
+                            s_fromPause = true;
+                            s_scrollToSel = true;
+                        }
+                    }
+                }
             }
         }
     } else if (e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION && s_backDown && e.gaxis.value > 16000 &&
@@ -604,7 +618,8 @@ void screenTransitionDraw() {
     static bool codecWas = false;
     static double at = -100.0;
     const bool codec = codecShown();
-    if (codec && !codecWas) at = ImGui::GetTime();
+    // (a call that opens in the game has no codec screen to open: no transition)
+    if (codec && !codecWas && !realtimeCodecHudActive()) at = ImGui::GetTime();
     codecWas = codec;
     if (s_mapTransitionAt > at) at = s_mapTransitionAt;
     const float e = float(ImGui::GetTime() - at) / 0.38f;
@@ -813,8 +828,9 @@ void menuDraw() {
     bezelDraw(s, io.DisplaySize);  // (before the menu, which dims it)
     // the HUD only while the call is live (before its first voice the original screen: the tuner,
     // the ring); MGSTT_CODEC_HUD_PREVIEW=1 with the live Codec off: the old preview over the paused call
-    if (!s_open && codecHudPreviewVisible() &&
-        (realtimeCodecHudLayout() || (!realtimeCodecEnabled() && codecHudPreviewEnabled())))
+    if (!s_open && (codecCenteredWordsShown() ||
+                    (codecHudPreviewVisible() &&
+                     (realtimeCodecHudLayout() || (!realtimeCodecEnabled() && codecHudPreviewEnabled())))))
         codecHudDraw(s.subtitles == 1);
     ImDrawList* fg = ImGui::GetForegroundDrawList();
     drawTitleExit(fg, io.DisplaySize, s.aspect);
@@ -1541,6 +1557,18 @@ void bezelPaintSides(ImDrawList* dl, ImVec2 lo, ImVec2 hi) {
 bool titleExitQuad(int labelAlpha, const std::vector<unsigned char>*& pixels, int& w, int& h, float quad[4],
                    float uv[4], float& alpha) {
     return titleExitQuadImpl(labelAlpha, pixels, w, h, quad, uv, alpha);
+}
+
+// the FOX HOUND mark as a white mask (its luminance as alpha), for the GX bridge's own draws: the in-game save list's
+// background, drawn into the game's picture under the rows (the same picture as the settings' watermark)
+bool foxhoundMask(std::vector<unsigned char>& rgba, int& w, int& h) {
+    if (!readPng(uiReferenceDir() / "foxhound.png", rgba, w, h)) return false;
+    for (size_t i = 0; i + 3 < rgba.size(); i += 4) {
+        const unsigned luminance = (54u * rgba[i] + 183u * rgba[i + 1] + 19u * rgba[i + 2]) / 256u;
+        rgba[i + 3] = static_cast<unsigned char>(rgba[i + 3] * luminance / 255u);
+        rgba[i] = rgba[i + 1] = rgba[i + 2] = 255;
+    }
+    return w > 0 && h > 0;
 }
 
 }  // namespace rt::gfx

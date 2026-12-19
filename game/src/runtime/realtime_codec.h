@@ -12,11 +12,17 @@ bool realtimeCodecToggleView();
 u32 realtimeCodecSchedulerMask(u32 pauseMask);
 // the actors run under the call (the scheduler released after the call's first voice read)
 bool realtimeCodecLive();
+// a call that has been live, in the original view now: its background stays the last picture of the game
+bool realtimeCodecBackgroundKept();
+// a call bound for the game before its lines run: the controllers held back (no skipping its first line)
+bool realtimeCodecHoldsInput();
 // the call's pieces laid out as a HUD (gx_bridge codecLayerClip): live, or a mission call before its first voice
 bool realtimeCodecHudLayout();
 // cpu.cpp fnEntry, the actor scheduler: true = its levels' radio bit is off for this pass (End puts it back)
 bool realtimeCodecSchedulerBegin(u32 address);
-void realtimeCodecSchedulerGroup(int group);  // before each of the four passes (0..3)
+constexpr int kCodecSchedulerGroups = 5;  // level 0, level 1 (the game's actors), level 1 (the call's), 2-10, 11
+void realtimeCodecSchedulerGroup(int group);  // before each pass (0..kCodecSchedulerGroups - 1)
+void realtimeCodecPlayLevel1();  // (a frame of play, no codec: level 1's actors noted)
 void realtimeCodecSchedulerEnd();
 // gx_bridge: the incoming call's CALL prompt texture loaded; input.cpp: the game's pad (START + A down)
 void realtimeCodecIncomingPrompt();

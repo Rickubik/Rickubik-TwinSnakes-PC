@@ -256,6 +256,22 @@ void loadTexMods() {
              g.registrations.size());
         s_texMods.push_back(std::move(g));
     }
+    // the Codec's faces (texmods/codec-4k: the game's pictures upscaled), with the HD textures on;
+    // over our own 4x enlargement of them (subtitles_hd.cpp, priority -10)
+    if (st.codecFaces > 0 && st.customTextures) {
+        std::error_code ec;
+        const char* folder = "codec-4k";
+        const fs::path dir = texmods / folder / "hd";
+        if (fs::is_directory(dir, ec)) {
+            aurora::texture::ReplacementOptions o;
+            o.priority = 100;
+            auto g = aurora::texture::load_replacement_directory(dir, o);
+            logf("mods", "texture mod %s: %zu textures", folder, g.registrations.size());
+            s_texMods.push_back(std::move(g));
+        } else {
+            logf("mods", "texture mod %s: %s not found", folder, str(dir).c_str());
+        }
+    }
     // both on: the sheet they share (body and head in one texture) as one - the 1998 suit
     // with the Pliskin head block (texmods/snake-1998/hd-pliskin, native-pliskin), over both
     if (st.skin1998 && st.pliskinFace) {

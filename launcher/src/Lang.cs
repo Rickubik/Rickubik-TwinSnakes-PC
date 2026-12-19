@@ -505,6 +505,13 @@ static class Lang
             new[] { "Create a Desktop shortcut", "Créer un raccourci sur le Bureau", "Desktop-Verknüpfung erstellen",
                     "Crear acceso directo en el Escritorio", "Crea collegamento sul Desktop",
                     "デスクトップにショートカットを作成", "바탕 화면에 바로 가기 만들기" },
+        ["Capas, caixa 3D e artes laterais — opcional (recomendado)"] =
+            new[] { "Box covers, 3D box and side art — optional (recommended)",
+                    "Jaquettes, boîte 3D et décors latéraux — facultatif (recommandé)",
+                    "Cover, 3D-Hülle und Seitenbilder — optional (empfohlen)",
+                    "Portadas, caja 3D y arte lateral — opcional (recomendado)",
+                    "Copertine, custodia 3D e decorazioni laterali — facoltativo (consigliato)",
+                    "ジャケット・3Dケース・サイドアート（任意・推奨）", "표지, 3D 케이스, 측면 아트 — 선택 (권장)" },
         ["DESTINO (pasta nova)"] =
             new[] { "DESTINATION (new folder)", "DESTINATION (nouveau dossier)", "ZIEL (neuer Ordner)",
                     "DESTINO (carpeta nueva)", "DESTINAZIONE (nuova cartella)", "インストール先（新しいフォルダー）",

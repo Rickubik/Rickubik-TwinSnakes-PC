@@ -1,5 +1,6 @@
 // The settings menu: the GAME page and updates.
 #include "menu_internal.h"
+#include "art_pack.h"
 
 // ---------------------------------------------------------------------------------------
 // pages
@@ -143,6 +144,40 @@ void updatePoll() {
     if (autoRestart && !done && update::status().phase == update::Phase::Ready) {
         done = true;
         restartIntoUpdate();
+    }
+}
+
+bool s_artFocus = false;
+
+// (issue #7) the optional art - the box covers, the 3D box and its manual, the side art: the game's published art,
+// not part of the installer. Downloaded here (art_pack.cpp); Back + Start opens the menu on this row while it is
+// missing.
+void artRow() {
+    if (s_artFocus) {
+        s_rowSel[s_section] = s_row;
+        s_scrollToSel = true;
+        s_artFocus = false;
+    }
+    const char* label = lang::t("Box covers, 3D box and side art");
+    const char* help = lang::t(
+        "The game's box covers, the 3D case with its manual and the side art are not part of the installer: they are "
+        "an optional download (about 0.9 GB). Select + Start opens this row.");
+    const ArtProgress pr = artProgress();
+    char buf[64];
+    if (pr.state == ArtState::Index || pr.state == ArtState::Download || pr.state == ArtState::Unpack) {
+        if (pr.state == ArtState::Unpack) snprintf(buf, sizeof buf, "%s", lang::t("INSTALLING..."));
+        else
+            snprintf(buf, sizeof buf, "%s %d%%", lang::t("DOWNLOADING"),
+                     pr.total ? int(double(pr.got) * 100.0 / double(pr.total)) : 0);
+        infoRow(label, buf, help, kAmber);
+    } else if (artCoversHere() && artBoxHere()) {
+        infoRow(label, lang::t("INSTALLED"), help, kText);
+    } else if (buttonRow(label, pr.state == ArtState::Failed ? lang::t("TRY AGAIN") : lang::t("DOWNLOAD"),
+                         pr.state == ArtState::Failed ? lang::t("The download failed. Check the connection and try "
+                                                                "again.")
+                                                      : help,
+                         kAmber)) {
+        artDownloadStart();
     }
 }
 
@@ -298,6 +333,20 @@ void pageGame(settings::Settings& s) {
         }
     }
     heading(lang::t("GAMEPLAY"));
+    // (roadmap 10) the autosave: a save state on entering each area (savestate.cpp autosaveTick)
+    if (toggleRow(lang::t("Autosave (BETA)"), s.autosave,
+                  lang::t("On entering each area, once the game is quiet there (no alert, no Codec, no pause), the "
+                          "game is saved as it is into one of three autosave slots. The game's own saves through the "
+                          "Codec stay as they are.")))
+        s_changed = true;
+    if (!s_launcher && state::autosaveLatest()) {
+        const std::string when = state::slotInfo(state::autosaveLatest());
+        if (buttonRow(lang::t("Load the last autosave"), when.c_str(),
+                      lang::t("Puts the game back the way it was at the last autosave."))) {
+            state::request(state::Op::Load, state::autosaveLatest());
+            s_resumeAsked = true;
+        }
+    }
     // Pause in this menu and Fast loading: MODS > GAMEPLAY
     // the
     // Vent silhouette is in the secret menu now (pageSecret, GAMEPLAY)
@@ -368,11 +417,19 @@ void pageGame(settings::Settings& s) {
                 "Meryl's codec frequency, printed on the back of the game's case: when the game asks you to contact "
                 "her, tune the codec to 140.15 and call."),
             kText);
-    } else if (buttonRow(
-                   lang::t("The game case"), lang::t("PREVIEW"),
-                   lang::t("Some of what this game asks of you was never on the disc. The answer is in your hands: "
-                           "take a good look at the case."))) {
-        caseViewerOpen();
+    } else {
+        artRow();
+        // (issue #7) without the optional art there is no case to show: the row says so and points to the art's
+        const bool caseHere = artBoxHere() || !artDir("caixa").empty();
+        if (buttonRow(lang::t("The game case"), caseHere ? lang::t("PREVIEW") : lang::t("NOT DOWNLOADED"),
+                      caseHere ? lang::t("Some of what this game asks of you was never on the disc. The answer is in "
+                                         "your hands: take a good look at the case.")
+                               : lang::t("The case's covers were not downloaded. Download the optional art on the "
+                                         "row above (Select + Start opens it)."),
+                      caseHere ? kText : kAmber)) {
+            if (caseHere) caseViewerOpen();
+            else s_artFocus = true;
+        }
     }
     heading(lang::t("CINEMATICS"));
     if (toggleRow(
@@ -436,13 +493,8 @@ void secretTests(settings::Settings& s) {
             lang::t(
                 "The Codec calls happen while the game keeps running: the caller's card at the side, the lines at the bottom in your language, and they cannot be skipped. The mission's calls are answered in the game; the Codec you open yourself starts as the original (F8 or L3+R3: live). Off by default.")))
         s_changed = true;
-    // the mission's calls (and the
-    // ones answered at CALL) in the original window instead of the game; off: in the game (realtime_codec.cpp)
-    if (toggleRow(
-            lang::t("Mission calls in the original Codec"), s.codecMissionNative,
-            lang::t(
-                "With the live Codec on, the calls the mission makes itself, and the ones you answer, play in the game without the Codec screen. On: they open the original Codec window instead. The Codec you open yourself always starts as the original (F8 or L3+R3: live).")))
-        s_changed = true;
+    // (the "Mission calls in the original Codec" switch is gone: with the live Codec on, the mission's calls and the
+    // ones answered always play in the game - realtime_codec.cpp)
     betaVoiceRows(s);
     heading(lang::t("GAMEPLAY"));
     if (toggleRow(

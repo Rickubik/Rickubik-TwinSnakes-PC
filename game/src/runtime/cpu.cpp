@@ -308,6 +308,14 @@ bool fnEntry(Ctx& c, u32 addr, u32 index) {
     }
     if ((f & 16) && addr == kGlassDraw && cardGlassProbe() && cardTitleLoadActive()) {
         const u32 actor = c.r[3];
+        // Leaving the translucent LOAD with B, the title runs its state 8: its scene faded back in from 0 over 8
+        // pictures, the snakes going dark and coming back. The return holds the title at full: its fade starts at 1 and
+        // ends at once (state 5, as after the ramp). MGSTT_CARD_RETURN_FULL=0: as before (counter-proof).
+        static const bool returnFull =
+            !rt::envGet("MGSTT_CARD_RETURN_FULL") || atoi(rt::envGet("MGSTT_CARD_RETURN_FULL")) != 0;
+        if (returnFull && cardGlassReturning() && isMem1(actor + 0x490) && rd32(actor + 0x280) == 8 &&
+            rd32(actor + 0x2FC) != 0x3F800000u)
+            wr32(actor + 0x2FC, 0x3F800000u);
         if (isMem1(actor) && isMem1(actor + 0x490) && rd32(actor + 0x34) &&
             (rd32(actor + 0x280) == 7 || (envFlag("MGSTT_SAVE_MENU_SCENE") && rd32(actor + 0x280) == 6) ||
              cardGlassReturning())) {
@@ -336,7 +344,7 @@ bool fnEntry(Ctx& c, u32 addr, u32 index) {
         // radio's pause bit, in four passes in the levels' order (realtime_codec.cpp)
         if (realtimeCodecSchedulerBegin(addr)) {
             g_fnFlags[index] &= u8(~kFnCodecProbe);
-            for (int group = 0; group < 4; ++group) {  // (levels 0, 1 the codec, 2-10 the game, 11)
+            for (int group = 0; group < kCodecSchedulerGroups; ++group) {  // (realtime_codec.cpp)
                 realtimeCodecSchedulerGroup(group);
                 g_funcTable[index].fn(c);
             }

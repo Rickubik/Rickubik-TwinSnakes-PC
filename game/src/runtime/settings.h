@@ -189,6 +189,13 @@ struct Settings {
     // picture behind them shows), 2 fill - in widescreen the band between them zoomed to the screen's
     // height, the sides opening up (what the bars hid stays hidden); at 4:3 the bars stay
     bool noLetterbox = false;  // the black bars of cutscenes and event cameras left out (the whole 4:3 picture)
+    // Cutscenes centered (setting center_cutscenes): the picture between the bars moved down to the screen's
+    // middle, both bars the same height; their subtitles are not shown (the lower bar that held them is smaller).
+    // Off: the game's framing, the picture high and the subtitles below it
+    bool centerCutscenes = false;
+    // The game's Codec screen (setting codec_center): 0 as the game draws it, 1 its panel (faces and frequency) in
+    // the screen's middle without the text box, 2 the same a quarter larger (gfx/gx_stream.cpp codecCenterClip)
+    int codecCenter = 0;
     // The crawl view's dark ring (first person in a duct or a gap under a wall; hle_ShadeRingDraw):
     // shown as the game draws it (a soft gradient toward the screen's edges), or left out
     bool crawlShade = true;
@@ -203,7 +210,9 @@ struct Settings {
     bool codecMissionNative = false;  // with codec_live: the mission's calls in the original window
     bool skin1998 = false;  // Snake's 1998 suit: our edit of the 1998 Homage pack (the suit only)
     bool pliskinFace = false;  // the Solid Pliskin face texture mod over every pack (mods.cpp loadTexMods)
+    int codecFaces = 0;  // the Codec's faces: 0 the game's, 1 CODEC 4K (upscaled)
     bool devSaves = false;  // exclusive read-only DEV fixtures in title Load Game
+    bool autosave = false;  // (roadmap 10) a save state on entering each area, quiet, into slots 9-11
     bool saveStates = false;  // save states on (the secret menu): their rows in the pause menu, their hotkeys
     bool debugMode = false;  // the debug overlay (the secret menu): frame times, the stage, the renderer
     int backend = 0;  // the graphics API: 0 automatic, 1 Direct3D 12, 2 Vulkan (next start)
@@ -313,6 +322,10 @@ struct Settings {
     std::string gyroButton = "misc3";
     int gyroSpeedX = 100, gyroSpeedY = 100;
     bool gyroInvertY = false;
+    // The light bar of a DualShock 4 / DualSense (any controller with an RGB light, input.cpp applyLightbar): the
+    // colour of the game's state - sneaking teal, caution yellow, evasion orange, alert a red pulse, a Codec call
+    // green, Snake down a dim red; off: a plain blue
+    bool lightbar = true;
     // on-screen touch controls (gfx/touch.cpp; phones and tablets): shown after a touch; size and
     // opacity in percent; the arranged layout ("" = the default): "<control>=<x>,<y>,<scale>[,hidden]"
     // for each control the player moved, ';' between - x / y as fractions of the screen's width / height

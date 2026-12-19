@@ -148,6 +148,34 @@ void idleWait(Ctx& c, u32 pc) {
         const u64 t0 = tbNow();
         waitGuest(4);
         g_idleTb += tbNow() - t0;  // (the session log's "game thread busy")
+        // (diagnosis) MGSTT_IDLE_LOG=<ms>: the game idle for that long without a break of more than 20 ms of work -
+        // where it idles and the events it waits for (their ids, due in ms from now)
+        static const u32 idleLogMs = [] {
+            const char* e = rt::envGet("MGSTT_IDLE_LOG");
+            return e && *e ? u32(atoi(e)) : 0u;
+        }();
+        if (idleLogMs) {
+            static u64 spanStart = 0, lastIdle = 0;
+            static bool told = false;
+            const u64 now = tbNow(), ms = kTbClock / 1000;
+            if (!spanStart || now - lastIdle > 20 * ms) spanStart = t0, told = false;
+            lastIdle = now;
+            if (!told && now - spanStart > u64(idleLogMs) * ms) {
+                told = true;
+                std::string due;
+                {
+                    std::lock_guard lk(s_mu);
+                    for (int i = 0; i < EV_COUNT; i++)
+                        if (s_due[i]) {
+                            char b[40];
+                            snprintf(b, sizeof b, " ev%d:%+.1f", i, (double(s64(s_due[i] - now))) / double(ms));
+                            due += b;
+                        }
+                }
+                logf("idle", "the game idle %llu ms at pc %08X lr %08X; events due:%s",
+                     (unsigned long long)((now - spanStart) / ms), pc, c.lr, due.c_str());
+            }
+        }
     }
     poll(c, pc);
 }

@@ -34,6 +34,13 @@ void hle_OSLink(Ctx& c) {
     // a bss elsewhere than the build linked it for (the heap differs, or a patched disc's module
     // is another size): the code that uses it runs in the interpreter (layout.txt has the address)
     codepatch::moduleLinked(module, bss);
+    u32 patched = 0, kept = 0;
+    for (const DataPatch* d = g_dataPatches; linked && d->addr; d++) {
+        const bool same = rd32(d->addr) == d->from;  // (another value: a patched disc's own)
+        if (same) wr32(d->addr, d->to);
+        (same ? patched : kept)++;
+    }
+    if (patched || kept) logf("boot", "60 Hz timing: %u data words set, %u left as the disc has them", patched, kept);
     hudWordsLinked(module);
 }
 

@@ -182,10 +182,12 @@ bool gameInPlay();  // hle_game.cpp: a stage the player plays (area*), not a men
 int gameAlertPhase();  // hle_game.cpp: 0 sneaking, 1 alert, 2 evasion, 3 caution
 int snakeLifeNow();  // hle_game.cpp: Snake's life in the record (1 out of play)
 bool realtimeCodecVoicePaused();
+bool realtimeCodecHidden();  // realtime_codec.cpp: the live call frozen by an alert or an evasion, off the screen
 u32 realtimeCodecToggleCount();  // realtime_codec.cpp: the views switched so far (F8 / L3+R3)              // realtime_codec.cpp: the live call waits (an alert)
 std::string currentStage();  // hle_game.cpp: the stage now ("area02a"; "" before the first)
 bool nightArea();  // hle_game.cpp: the heliport in Snake's story (its night)
 bool cardTitleLoadActive();
+bool cardGameSaveActive();  // hle_memory_card.cpp: the card screen in play (Mei Ling's save), modes 1/2
 bool titleEndHeld(u32 actor);  // the title's end held while the save's diary is open
 void titleHeldTick(const Ctx& c, u32 obj);  // its scene animated while held (from its draw)
 u32 titleDrawnVI();  // cpu.cpp: the retrace of the title scene's last draw

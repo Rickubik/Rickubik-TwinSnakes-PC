@@ -188,6 +188,7 @@ namespace hle {
 CardListState s_cardList;
 std::atomic<unsigned> s_devRowMask{0};
 std::atomic<bool> s_titleLoadActor{false};
+std::atomic<bool> s_gameSaveActor{false};  // the card screen in play (modes 1/2: Mei Ling's save)
 std::atomic<u64> s_titleLoadIntentUntil{0};
 std::atomic<float> s_devX[10]{}, s_devY[10]{};
 std::atomic<unsigned> s_devSelected{~0u};
@@ -959,6 +960,7 @@ void cardListBefore(const Ctx& c) {
     // MGSTT_CARD_NOFILE_SCENE=0: as before.
     static const bool noFileScene = !rt::envGet("MGSTT_CARD_NOFILE_SCENE") || atoi(rt::envGet("MGSTT_CARD_NOFILE_SCENE")) != 0;
     s_titleLoadActor.store(mode == 0 && (rd32(a + 0x8C) <= 10 || (noFileScene && rd32(a + 0x8C) == 12)));
+    s_gameSaveActor.store(mode == 1 || mode == 2);
     u32 st = rd32(a + 0x8C);
     if (D != a + 0x340 || st > 0x15) {
         if (s.said++ < 2) logf("card", "memory card screen: unexpected actor (data %08X, state %u): left alone", D, st);
@@ -1381,6 +1383,9 @@ bool cardTitleLoadActive() {
     if (cardGlassReturning()) return true;
     return (s_titleLoadActor.load() && now - s_cardSeenAt.load() < seenMs) ||
            (scene && now < s_titleLoadIntentUntil.load());
+}
+bool cardGameSaveActive() {
+    return s_gameSaveActor.load() && !gameInTitle() && SDL_GetTicks() - s_cardSeenAt.load() < 250;
 }
 float cardDevRowX(unsigned row) { return row < 10 ? s_devX[row].load() : 0.f; }
 float cardDevRowY(unsigned row) { return row < 10 ? s_devY[row].load() : 0.f; }

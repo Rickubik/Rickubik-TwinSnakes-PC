@@ -652,6 +652,9 @@ sealed partial class MainForm : Form
             case "shortcut":
                 shortcut = !shortcut;
                 break;
+            case "optionalart":
+                DataPacks.WithOptional = !DataPacks.WithOptional;
+                break;
             case "keepsaves":
                 keepSaves = !keepSaves;
                 break;

@@ -276,6 +276,19 @@ void codecLiveText(const u8* i4, u32 width, u32 height) {
     }
 }
 
+struct CenteredBand {
+    u64 seenAt = 0;
+    float halfWidth = 0.f, top = 0.f, bottom = 0.f;
+} s_centeredBand;
+void codecCenteredWords(float halfWidth43, float top, float bottom) {
+    std::lock_guard lock(s_liveMutex);
+    s_centeredBand = {SDL_GetTicks(), halfWidth43, top, bottom};
+}
+bool codecCenteredWordsShown() {
+    std::lock_guard lock(s_liveMutex);
+    return SDL_GetTicks() - s_centeredBand.seenAt < 150;
+}
+
 void codecLiveCard(int side, float x0, float y0, float x1, float y1, float stripY, float aspect) {
     std::lock_guard lock(s_liveMutex);
     s_liveCard = {SDL_GetTicks(), side, x0, y0, x1, y1, stripY, aspect};
@@ -319,7 +332,8 @@ void liveDraw() {
         const float sy = fy + c.stripY * fh;
         draw->AddLine({a.x + pad, sy}, {b.x - pad, sy}, line, t);
     }
-    // the words
+    // the words (Show subtitles off: none)
+    if (!settings.subtitlesVisible) return;
     static Texture tex;
     static u32 texW = 0, texH = 0;
     auto& w = s_liveWords;
@@ -344,8 +358,13 @@ void liveDraw() {
         const auto& c = s_liveCard;
         const bool card = c.x1 > c.x0;
         const float inner = !card ? 0.17f : c.side ? 1.f - c.x0 : c.x1;  // (the card's inner edge, on the left)
-        const float rx0 = fx + (inner + 0.012f) * fw, rx1 = fx + (1.f - inner - 0.012f) * fw;
-        const float ry0 = fy + ((card ? c.y1 : 0.68f) + 0.012f) * fh, ry1 = fy + 0.945f * fh;
+        float rx0 = fx + (inner + 0.012f) * fw, rx1 = fx + (1.f - inner - 0.012f) * fw;
+        float ry0 = fy + ((card ? c.y1 : 0.68f) + 0.012f) * fh, ry1 = fy + 0.945f * fh;
+        if (const auto& cb = s_centeredBand; now - cb.seenAt < 150) {  // (the centered Codec: under its panel)
+            const float w43 = std::min(fw, fh * 4.f / 3.f), cx = fx + fw * 0.5f;
+            rx0 = cx - cb.halfWidth * w43 * 0.5f, rx1 = cx + cb.halfWidth * w43 * 0.5f;
+            ry0 = fy + cb.top * fh, ry1 = fy + cb.bottom * fh;
+        }
         if (rx1 - rx0 > fw * 0.2f && ry1 - ry0 > fh * 0.08f) {
             const float mx = (ry1 - ry0) * 0.10f, my = (ry1 - ry0) * 0.10f;
             const float W = rx1 - rx0 - 2.f * mx, H = ry1 - ry0 - 2.f * my;
@@ -480,7 +499,9 @@ void codecHudNoteTexture(u32 address, u32 format, u32 width, u32 height, const u
 }
 
 void codecHudDraw(bool hdSubtitles) {
-    if (realtimeCodecHudLayout()) {  // (the live call's card and words; the native screen is laid out by gx_bridge)
+    if (realtimeCodecHidden()) return;  // (a chase froze the live call: off the screen until it ends)
+    if (realtimeCodecHudLayout() ||
+        codecCenteredWordsShown()) {  // (the live call's card and words; the native screen is laid out by gx_bridge)
         liveDraw();
         return;
     }

@@ -9,6 +9,7 @@
 // (later) the web case collection replaces it where it can run (case_web.cpp, at menu.cpp's end):
 // this one stays for no Edge / no Data\caixa3d, and as MGSTT_CASE_WEB=0.
 #include "menu_internal.h"
+#include "art_pack.h"
 
 namespace rt::gfx {
 namespace menu_impl {
@@ -61,8 +62,8 @@ u64 s_openedTick = 0;  // (MGSTT_CASE_AT's demo: its clock)
 
 // the box for the language (PT-BR the PAL UK box, Korean the Japanese one)
 std::string boxFor(const std::string& lang) {
-    const char* base = SDL_GetBasePath();
-    const std::filesystem::path dir = u8path(std::string(base ? base : "") + "caixa");
+    const std::filesystem::path dir = artDir("caixa");  // (next to the program, or the optional art in Data/arte)
+    if (dir.empty()) return {};
     auto have = [&](const char* b) { return std::filesystem::exists(dir / b / "caixa.bin"); };
     const char* want = lang == "fr"                   ? "fr"
                        : lang == "de"                 ? "de"
@@ -127,8 +128,7 @@ void refine(Prim& p, float most) {
 
 bool load(const std::string& box) {
     s_model = Model{};
-    const char* base = SDL_GetBasePath();
-    const std::filesystem::path dir = u8path(std::string(base ? base : "") + "caixa/" + box);
+    const std::filesystem::path dir = artDir("caixa") / u8path(box);
     std::vector<unsigned char> b;
     if (FILE* f = fopen((dir / "caixa.bin").string().c_str(), "rb")) {
         fseek(f, 0, SEEK_END);

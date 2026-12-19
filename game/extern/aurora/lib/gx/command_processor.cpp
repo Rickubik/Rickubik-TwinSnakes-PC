@@ -1085,6 +1085,75 @@ bool letterbox_bars(GXVtxFmt fmt, const u8* verts, u32 vtxCount, u32 vtxSize, GX
   return across(a) && across(b) && ((top(a) && bottom(b)) || (top(b) && bottom(a)));
 }
 
+// Centered cinematics (AuroraSetCenterCinematics): The Twin Snakes' bars are 32 lines on top and 96
+// below (room for its subtitles), so the picture between them sits 32 lines above the middle. The
+// bars a frame draws give the shift, half their heights' difference in NDC; the next frames' draws to
+// the screen (the bars too) move down by it: the top bar then reaches as far down as the bottom one
+// starts up, and the bottom bar loses that much below the edge. Above the moved top bar the picture
+// showed what the original bar hid (the picture is drawn taller than the space between the bars): the
+// bars' draw first paints black from the frame's top to the moved bar (cover_above_cinematic_bar).
+// Kept while bars were seen in the last 3 display copies (two copies a picture), so the shift
+// follows them sliding in and out and stops with them.
+float sCineShift = 0.f;            // NDC, down
+u32 sCineCopy = 0;                 // the display copy the bars were last seen in
+bool sCineSeen = false;
+float sCineApplied = 0.f;          // the shift in the projection's yAdd now
+float sCineTopEdge = 1.f;          // the top bar's upper edge, NDC (before the shift)
+std::atomic<int64_t> sCineSeenMs{INT64_MIN / 2};  // (when: for AuroraCinematicsCentered, any thread)
+std::atomic<float> sCineBarHeight{0.f};          // each bar's height once centered, NDC (any thread)
+
+int64_t steady_ms() noexcept {
+  return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
+      .count();
+}
+
+bool note_cinematic_bars(GXVtxFmt fmt, const u8* verts, u32 vtxCount, u32 vtxSize, GXPrimitive prim) noexcept {
+  if (!letterbox_bars(fmt, verts, vtxCount, vtxSize, prim)) {
+    return false;
+  }
+  float a[4], b[4];
+  if (!ortho_extent(fmt, verts, 0, 4, vtxSize, a) || !ortho_extent(fmt, verts, 4, 4, vtxSize, b)) {
+    return false;
+  }
+  const float* topBar = a[3] >= 0.98f ? a : b;
+  const float* bottomBar = topBar == a ? b : a;
+  const float topHeight = 1.f - topBar[2], bottomHeight = bottomBar[3] + 1.f;
+  sCineShift = std::clamp((bottomHeight - topHeight) * 0.5f, 0.f, 0.5f);
+  sCineTopEdge = topBar[3];
+  sCineBarHeight.store((topHeight + bottomHeight) * 0.5f, std::memory_order_relaxed);
+  sCineCopy = g_gxState.dispCopyCount;
+  sCineSeen = true;
+  sCineSeenMs.store(steady_ms(), std::memory_order_relaxed);
+  return true;
+}
+
+// The bars' draw, moved down: black from the frame's top to the moved top bar's upper edge (where the
+// projection now puts it), in the pass the bars are drawn in, before them.
+void cover_above_cinematic_bar() noexcept {
+  const auto& s = g_gxState;
+  const auto& rv = s.renderViewport;
+  const auto target = gfx::get_render_target_size();
+  const float edge = rv.top + (1.f - (sCineTopEdge * s.projYScale + s.projYAdd)) * 0.5f * rv.height;
+  const auto top = std::clamp(static_cast<int32_t>(std::floor(rv.top)), 0, static_cast<int32_t>(target.y));
+  const auto bottom = std::clamp(static_cast<int32_t>(std::ceil(edge)) + 1, top, static_cast<int32_t>(target.y));
+  if (bottom <= top) {
+    return;
+  }
+  gfx::clear_rect({0, top, static_cast<int32_t>(target.x), bottom - top}, true, efb_has_alpha(s.pixelFmt), false,
+                  {0.f, 0.f, 0.f, 1.f}, 0.f);
+}
+
+bool render_to_texture_viewport() noexcept;
+
+float cinematic_shift() noexcept {
+  const auto& s = g_gxState;
+  if (!s.centerCinematics || s.noLetterbox || !sCineSeen || s.dispCopyCount - sCineCopy > 3 || gfx::is_offscreen() ||
+      render_to_texture_viewport()) {
+    return 0.f;
+  }
+  return sCineShift;
+}
+
 // MGSTT_2D_LOG=<seconds>: every orthographic draw of one frame after that many seconds (counted from
 // the first draw), with its extent in NDC of the 4:3 frame, primitive, vertex count, blend and first
 // texture: how a 2D screen is laid out, for the widescreen layout rules here.
@@ -1703,6 +1772,14 @@ void update_zfreeze_plane() noexcept {
 }
 } // namespace
 
+// (our fork) AuroraCinematicsCentered: bars were seen and centered in the last fifth of a second
+bool cinematics_centered() noexcept {
+  return g_gxState.centerCinematics && !g_gxState.noLetterbox &&
+         steady_ms() - sCineSeenMs.load(std::memory_order_relaxed) < 200;
+}
+
+float cinematics_bar_height() noexcept { return sCineBarHeight.load(std::memory_order_relaxed) * 0.5f; }
+
 static void handle_draw(u8 cmd, ByteReader& reader) noexcept;
 static void handle_aurora(ByteReader& reader) noexcept;
 
@@ -2159,6 +2236,9 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, ByteReader& 
     reader.take(totalVtxBytes);
     return;
   }
+  const bool cineBars = g_gxState.centerCinematics && !g_gxState.noLetterbox &&
+                        note_cinematic_bars(fmt, verts, vtxCount, vtxSize, static_cast<GXPrimitive>(prim));
+  const float cineShift = cinematic_shift();
   // A draw with nothing changed since the previous one (glyphs of a text, pieces of an element)
   // keeps its widescreen scales: no per-draw work, and an element moves as one.
   // (Screen-position sprites each have their own center, draws filling the screen their own
@@ -2170,13 +2250,16 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, ByteReader& 
   // stayed in the middle.
   const bool unchanged = g_gxState.dirty == 0 && fmt == sDrawCache.lastDrawFmt && !g_gxState.fillScreen &&
                          !g_gxState.scissorChanged && !is_screen_sprite(static_cast<GXPrimitive>(prim), vtxCount) &&
-                         !(g_gxState.hudAnchoring && g_gxState.projType == GX_ORTHOGRAPHIC);
+                         !(g_gxState.hudAnchoring && g_gxState.projType == GX_ORTHOGRAPHIC) &&
+                         cineShift == sCineApplied;
   if (!unchanged) {
     g_gxState.scissorChanged = false;
     auto ps = widescreen_scale(fmt, verts, vtxCount, vtxSize, static_cast<GXPrimitive>(prim));
     if (g_gxState.fillScreen) {
       ps = fill_screen_scale(ps, fmt, verts, vtxCount, vtxSize);
     }
+    ps.yAdd -= cineShift;  // (centered cinematics: the whole frame down)
+    sCineApplied = cineShift;
     apply_hud_scissor(ps, widescreen_factor());
     if (ps.x != g_gxState.projXScale || ps.y != g_gxState.projYScale || ps.xOffset != g_gxState.projXOffsetScale ||
         ps.xAdd != g_gxState.projXAdd || ps.yAdd != g_gxState.projYAdd) {
@@ -2187,6 +2270,9 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, ByteReader& 
       g_gxState.projYAdd = ps.yAdd;
       g_gxState.dirty |= DirtyUniform;
     }
+  }
+  if (cineBars && cineShift > 0.f) {
+    cover_above_cinematic_bar();
   }
 
   const bool triangles =

@@ -53,6 +53,7 @@ void onCommand(const u8* p, u32 len) {
         // identify only the title-load scene's small solid-fill textures.
         // Trace geometry, vertex colors and blend. No global texture removal.
         std::vector<u8> cardGlassPatched;
+        std::vector<u8> titleGridPatched;  // (below: the title scene's grid down to the screen's edge)
         static const bool glassOn = cardGlassProbe();
         static const bool glassTrace = envFlag("MGSTT_CARD_GLASS_TRACE");
         static const bool glassAlpha = envFlag("MGSTT_SAVE_MENU_GLASS_ALPHA");
@@ -189,6 +190,72 @@ void onCommand(const u8* p, u32 len) {
                      (im & 0x3FF) + 1, ((im >> 10) & 0x3FF) + 1, (im >> 20) & 15, !!(order & 0x40),
                      s_bp[0x40] & 0xFFFFFF, s_bp[0x41] & 0xFFFFFF, len, be16(p + 1));
         }
+        // (see gameSaveGlassOn) the save list in play: its window in the codec's green glass, FOXHOUND under it
+        std::vector<u8> gameSavePatched;
+        if (len >= 3 && be16(p + 1) == 8 && s_xfProj[6] != 0 && s_bp[0x40] == 0x0F && s_bp[0x41] == 0x4AD &&
+            s_vcdLo == 0x2200 && projectionKnown() && gameSaveGlassOn()) {
+            const u32 order = s_bp[0x28], im = (order & 0x40) ? s_bp[texRegBase(order & 7) + 8] : 0;
+            const u32 A = s_vatA[p[0] & 7], count = 8, vs = (len - 3) / count;
+            const u32 off = unsigned(__builtin_popcount(s_vcdLo & 0x1FFu)) +
+                            (((s_vcdLo >> 9) & 3) == 1 ? ((A & 1) ? 3u : 2u) * compSize((A >> 1) & 7) : 0);
+            float x0 = 0, x1 = 0, y0 = 0, y1 = 0;
+            if ((im & 0xFFFFFF) == (7u | (7u << 10) | (6u << 20)) && (len - 3) % count == 0 && ((A >> 14) & 7) == 5 &&
+                off + 4 <= vs && drawExtent(p, len, x0, x1, &y0, &y1, true) && x0 > -1.1f && x1 < 1.1f && y0 > -1.1f &&
+                y1 < 1.1f) {
+                const u32 va = drawVertexAlpha(p, len);
+                // the mark and the glass first (under the window's frame and its rows), faded with the frame (an
+                // outline only: the line the window opens from is one too, kept without glass)
+                if (x1 - x0 > .3f && y1 - y0 > .05f) gameSaveBackdrop(x0, x1, y0, y1, std::min(1.f, float(va) / 128.f));
+                gameSavePatched.assign(p, p + len);
+                for (u32 i = 0; i < count; i++) {
+                    u8* col = gameSavePatched.data() + 3 + i * vs + off;
+                    const u32 a = col[3];
+                    col[0] = 70, col[1] = 210, col[2] = 150, col[3] = u8(std::min(255u, a * 3u / 2u));
+                }
+                p = gameSavePatched.data();
+            }
+        }
+        // The title scene's 196-vertex picture grid (the 512x448 scene copy, opaque) stops at y -0.96: the bottom 9 of
+        // 448 lines keep the zoomed echo layers drawn under it, a darker band with the snakes offset. The game's black
+        // cover hides it; the memory card LOAD glass shows the scene, and at high resolutions the band reads as a
+        // horizontal line across the screen. The grid's lowest row is stretched to the screen's edge.
+        // MGSTT_TITLE_GRID_FILL=0: as it was (counter-proof).
+        if (static const bool gridFill =
+                !rt::envGet("MGSTT_TITLE_GRID_FILL") || atoi(rt::envGet("MGSTT_TITLE_GRID_FILL")) != 0;
+            gridFill && len >= 3 && be16(p + 1) == 196 && s_xfProj[6] != 0 && (s_bp[0x41] & 0xFFFFFF) == 0x300E &&
+            (s_bp[0x40] & 0xFFFFFF) == 0x17 && !(s_vcdLo & 1) && ((s_vcdLo >> 9) & 3) == 1 && gameInTitle() &&
+            projectionKnown()) {
+            const u32 order = s_bp[0x28], im = (order & 0x40) ? s_bp[texRegBase(order & 7) + 8] : 0;
+            const u32 count = 196, vs = (len - 3) / count, A = s_vatA[p[0] & 7];
+            const u32 off = u32(__builtin_popcount((s_vcdLo >> 1) & 0xFF));
+            const float* m = &s_xfMtx[(s_cpMtxA & 0x3F) * 4];
+            float x0 = 0, x1 = 0, y0 = 0, y1 = 0;
+            if ((im & 0xFFFFFF) == (511u | (447u << 10) | (6u << 20)) && ((A >> 1) & 7) == 3 && vs >= off + 4 &&
+                std::abs(m[4]) < 1e-5f && std::abs(m[6]) < 1e-5f && drawExtent(p, len, x0, x1, &y0, &y1) &&
+                x0 < -.98f && x1 > .98f && y0 > -.975f && y0 < -.94f && y1 > .98f) {
+                const float frac = float(1u << ((A >> 4) & 0x1F));
+                const float sy = asFloat(s_xfProj[2]) * m[5] / frac;
+                const float oy = asFloat(s_xfProj[2]) * m[7] + asFloat(s_xfProj[3]);
+                if (std::abs(sy) > 1e-9f) {
+                    titleGridPatched.assign(p, p + len);
+                    bool moved = false;
+                    for (u32 i = 0; i < count; i++) {
+                        u8* d = titleGridPatched.data() + 3 + i * vs + off + 2;  // (the position's y)
+                        if (sy * float(s16(be16(d))) + oy > y0 + .005f) continue;  // (the lowest row only)
+                        const long q = std::lround((-1.002f - oy) / sy);
+                        if (q < -32768 || q > 32767) {
+                            moved = false;
+                            break;
+                        }
+                        d[0] = u8(u16(q) >> 8);
+                        d[1] = u8(q);
+                        moved = true;
+                    }
+                    if (moved) p = titleGridPatched.data();
+                }
+            }
+        }
+        if (samplesCodecSnapshot()) codecNativeNote();  // (the Codec's screen this frame: codecCenterClip)
         if (realtimeCodecOwnsCall() && samplesCodecSnapshot()) {  // (the live Codec - the game's picture behind it)
             codecLayerStart();
             // (with the draw trigger let go the world is drawn and the codec's background texture is
@@ -236,7 +303,8 @@ void onCommand(const u8* p, u32 len) {
                                 openingCardProjection(p, len, titleAdjustment) || optionsHiddenDraw(titleAdjustment) ||
                                 optionsRowProjection(p, len, titleAdjustment);
         if (titleLabel) sendProjection(0.f, false, 0.f, &titleAdjustment);
-        const bool codecClip = !titleLabel && codecLayerClip(p, len);
+        if (!titleLabel && codecLayerHidden()) return;  // (the live call frozen by a chase: its pieces not drawn)
+        const bool codecClip = !titleLabel && (codecLayerClip(p, len) || codecCenterClip(p, len));
         if (ring == 3 || ring == 5) {
             u8 q[3 + 4 * 12];
             memcpy(q, p, sizeof q);
@@ -499,6 +567,21 @@ void onCommand(const u8* p, u32 len) {
                             "gfx",
                             "pictures copied into an XFB the VI does not show (%08X, no flip since the last one): not presented",
                             dest);
+                    // The game renders on like this for up to a second (a cutscene's end, the Dock's arrival before
+                    // its first call: dozens of pictures of ~1700 draws): in one Aurora frame they filled its vertex buffer
+                    // (10 MB) and ~1900 draws were dropped - the first picture shown after them came out with
+                    // pieces missing. Every second hidden picture (or 2000 draws) goes to the GPU as a packet of
+                    // its own, not presented, the EFB kept (the save list's split, below). MGSTT_HIDDEN_SPLIT=0: off.
+                    static const bool hiddenSplit =
+                        !(rt::envGet("MGSTT_HIDDEN_SPLIT") && rt::envGet("MGSTT_HIDDEN_SPLIT")[0] == '0');
+                    splitCardPacket =
+                        hiddenSplit && s_xfb && (s_hiddenRun % 2 == 0 || s_frameDraws >= 2000);
+                    if (splitCardPacket) {
+                        static unsigned told = 0;
+                        if (told++ < 6)
+                            logf("gfx", "hidden pictures: %u draws sent unpresented after %u of them",
+                                 s_frameDraws, s_hiddenRun);
+                    }
                     completes = false;
                 } else if (greyFirst) {
                     s_greyHeld = true;

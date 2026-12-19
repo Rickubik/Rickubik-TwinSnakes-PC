@@ -36,6 +36,8 @@ class Pack
     public List<PackPart> parts { get; set; }
     public List<PackFile> files { get; set; }
     public long unpacked { get; set; }
+    public bool optional { get; set; }  // the player chooses it (the art: issue #7)
+    public string label { get; set; }
 }
 class PatchFrom
 {
@@ -150,9 +152,14 @@ static class DataPacks
         return m;
     }
 
-    public static IEnumerable<Pack> For(DataManifest m,
-                                        string region) => m.packs.Where(p => string.IsNullOrEmpty(p.region) ||
-                                                                             p.region == region);
+    // (issue #7) the box covers, the 3D box and the side art are no longer in the installer: optional packs,
+    // downloaded only when the player keeps them ticked (on by default). "caixa3d" and "arte" count as optional even
+    // in a manifest written before the flag.
+    public static bool WithOptional = true;
+    public static bool IsOptional(Pack p) => p.optional || p.name == "caixa3d" || p.name == "arte";
+    public static IEnumerable<Pack> For(DataManifest m, string region) =>
+        m.packs.Where((Pack p) =>
+                          (string.IsNullOrEmpty(p.region) || p.region == region) && (WithOptional || !IsOptional(p)));
     public static long DownloadBytes(DataManifest m,
                                      string region) => For(m, region).Sum(p => p.parts.Sum(x => x.bytes));
     public static long UnpackedBytes(DataManifest m, string region) =>
@@ -280,6 +287,13 @@ static class DataPacks
     static void Unpack(Pack pack, List<string> parts, string stage, string patchDir, Progress pr, CancellationToken ct)
     {
         var want = pack.files.ToDictionary(f => f.path, f => f, StringComparer.Ordinal);
+        // codec "none": the parts are the RKPK1 stream itself (the art pack: PNG, compressed already)
+        if (pack.codec == "none")
+        {
+            using var whole = new PartsStream(parts);
+            ReadEntries(pack, new BufferedStream(whole, 1 << 20), want, stage, patchDir, pr, ct);
+            return;
+        }
         using var z = pack.codec == "xz" ? Tool("xzdec.exe", "-q") : Tool("zstd.exe", "-d -q -c --long=31");
         var feeder = new Thread(() =>
                                 {
@@ -310,7 +324,58 @@ static class DataPacks
                                     }
                                 }) { IsBackground = true };
         feeder.Start();
-        var outp = new BufferedStream(z.StandardOutput.BaseStream, 1 << 20);
+        ReadEntries(pack, new BufferedStream(z.StandardOutput.BaseStream, 1 << 20), want, stage, patchDir, pr, ct);
+        z.WaitForExit();
+        if (z.ExitCode != 0)
+            throw Err.E(205, "Falha ao descompactar " + pack.name + ": " + z.StandardError.ReadToEnd().Trim());
+    }
+
+    // the parts read one after another as one stream
+    sealed class PartsStream : Stream
+    {
+        readonly List<string> paths;
+        int next;
+        FileStream cur;
+        public PartsStream(List<string> parts) { paths = parts; }
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            for (;;)
+            {
+                if (cur == null)
+                {
+                    if (next >= paths.Count) return 0;
+                    cur = File.OpenRead(paths[next++]);
+                }
+                int n = cur.Read(buffer, offset, count);
+                if (n > 0) return n;
+                cur.Dispose();
+                cur = null;
+            }
+        }
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) cur?.Dispose();
+            base.Dispose(disposing);
+        }
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    // an RKPK1 stream: each entry to its place (Data paths into the install's store), checked
+    static void ReadEntries(Pack pack, Stream outp, Dictionary<string, PackFile> want, string stage, string patchDir,
+                            Progress pr, CancellationToken ct)
+    {
         if (ReadLine(outp) != "RKPK1") throw Err.E(205, "Pacote inválido: " + pack.name);
         int seen = 0;
         var received = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -349,9 +414,6 @@ static class DataPacks
                 }
             }
         }
-        z.WaitForExit();
-        if (z.ExitCode != 0)
-            throw Err.E(205, "Falha ao descompactar " + pack.name + ": " + z.StandardError.ReadToEnd().Trim());
         if (seen != want.Count) throw Err.E(205, "Pacote incompleto: " + pack.name);
     }
 

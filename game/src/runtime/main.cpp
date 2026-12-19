@@ -974,6 +974,7 @@ void viFrameHook() {
     if (noGfx) input::poll();  // otherwise the renderer polls (Aurora pads)
     else gfx::vblank();
     state::scriptTick();  // MGSTT_STATE_SCRIPT (tests)
+    state::autosaveTick();  // (setting autosave)
     if (s_frames % 120 == 0) vmAramReport();
     // MGSTT_WATCH_PTR=<addr>[,<offset>,<len>[,<from seconds>]] (hex): MGSTT_WATCH on what the pointer at addr points to,
     // offset -0x20 len 0x20 by default (the game's heap block header: who corrupts it?)

@@ -200,6 +200,7 @@ set(MGSTT_RUNTIME_SOURCES
     src/runtime/gfx/menu_page_game.cpp
     src/runtime/gfx/menu_presets.cpp
     src/runtime/gfx/case_viewer.cpp
+    src/runtime/gfx/art_pack.cpp
     src/runtime/gfx/menu_pages.cpp
     src/runtime/gfx/menu_achievements.cpp
     src/runtime/gfx/menu_mods.cpp
@@ -234,7 +235,7 @@ set_target_properties(mgstt_runtime PROPERTIES OUTPUT_NAME "mgstt_${MGSTT_CONFIG
 target_compile_definitions(mgstt_runtime PRIVATE MGSTT_UNIFIED_MODULE=1)
 target_include_directories(mgstt_runtime PRIVATE src/runtime/hw src/runtime/gfx)
 if(MGSTT_CONFIG_NAME STREQUAL "GGSPA4")
-    target_sources(mgstt_runtime PRIVATE src/runtime/cut60_route.cpp)
+    target_sources(mgstt_runtime PRIVATE src/runtime/cut60_route.cpp src/runtime/pal_timing.cpp)
 endif()
 if(MGSTT_CONFIG_NAME STREQUAL "GGSEA4")
     add_executable(mgstt_host WIN32 src/unified/host.cpp src/common/disc_image.cpp res/mgstt.manifest)

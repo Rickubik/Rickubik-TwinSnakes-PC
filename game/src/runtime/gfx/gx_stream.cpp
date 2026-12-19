@@ -515,6 +515,8 @@ int codecRegionOf(float cx, float cy, float w, float h) {
     }
     return -1;
 }
+// the codec's pieces this frame while the live call is frozen by a chase (realtimeCodecHidden): left out
+bool codecLayerHidden() { return s_codecLayerFrame == s_frames && realtimeCodecHidden(); }
 bool codecLayerClip(const u8* p, u32 len) {
     static const bool clip = !(rt::envGet("MGSTT_CODEC_LIVE_CLIP") && rt::envGet("MGSTT_CODEC_LIVE_CLIP")[0] == '0');
     static const bool hudWords =
@@ -766,6 +768,71 @@ bool codecLayerClip(const u8* p, u32 len) {
     const auto fy = [](float ndc) { return (1.f - ndc) * 0.5f; };
     if (faceHere)
         codecLiveCard(side, fx(left), fy(top), fx(left + cardW), fy(bottom), fy(stripY1 + padY * 0.5f), aspect);
+    sendProjection(0.f, false, 0.f, &a);
+    return true;
+}
+
+// Codec centered (setting codec_center: 1 centered, 2 centered and larger): on the game's own Codec screen the
+// text box goes and the panel - the two faces in their frames, the frequency strip between them, MEM. and TUNE -
+// moves down from the upper half to the middle of the screen (its measured span y 0.066..0.830, centre 0.45),
+// larger by 15% with 2 (the frame's sides, x +-0.855, still on the screen); whole-screen pieces (the frozen
+// picture, the veil, the scan lines) stay. The box
+// (CodecLayout T) loses its words (the 512x120 picture) and its 8x8 frame pieces; anything else drawn in it is a
+// choice the call asks for (Mei Ling's save prompt, the memory list): that frame and the next 30 keep the game's
+// whole screen, so a choice is never hidden. Not with the live Codec (it lays the pieces out itself).
+// MGSTT_CODEC_CENTER=<0-2> overrides the setting.
+u64 s_codecNativeFrame = ~0ull;  // the last frame the game's Codec screen drew its frozen picture
+u64 s_codecChoiceUntil = 0;  // the game's whole screen up to this frame (a choice in the box)
+void codecNativeNote() { s_codecNativeFrame = s_frames; }
+bool codecCenterClip(const u8* p, u32 len) {
+    static const char* env = rt::envGet("MGSTT_CODEC_CENTER");
+    const int mode = env && *env ? std::clamp(atoi(env), 0, 2) : std::clamp(settings::get().codecCenter, 0, 2);
+    // (Show subtitles off: the words left out of the box, centered or not; its choices stay)
+    const bool noWords = !settings::get().subtitlesVisible;
+    if ((!mode && !noWords) || s_codecNativeFrame != s_frames || realtimeCodecOwnsCall() || !projectionKnown() ||
+        s_xfProj[6] == 0 || samplesCodecSnapshot())
+        return false;
+    float x0 = 0.f, x1 = 0.f, y0 = 0.f, y1 = 0.f;
+    // (x1 == x0: a vertical line - the frame's sides - moves with the panel too)
+    if (!drawExtent(p, len, x0, x1, &y0, &y1, true) || x1 < x0) return false;
+    if (x1 - x0 > 1.9f && y1 - y0 > 1.3f) return false;  // (the whole screen)
+    u32 tw = 0, th = 0, tf = 0, ta = 0;
+    if (const u32 order = s_bp[0x28]; order & 0x40) {
+        const u32 base = texRegBase(order & 7);
+        const u32 image = s_bp[base + 0x08];
+        tw = (image & 0x3FF) + 1, th = ((image >> 10) & 0x3FF) + 1, tf = (image >> 20) & 0xF;
+        ta = (s_bp[base + 0x14] & 0x1FFFFF) << 5;
+    }
+    const float s = mode == 2 ? 1.15f : 1.f;
+    const auto& box = codecLayout().src[3];
+    const float cx = (x0 + x1) * 0.5f, cy = (y0 + y1) * 0.5f;
+    OrthoAdjustment a;
+    if (cx >= box.x0 && cx <= box.x1 && cy >= box.y0 && cy <= box.y1) {
+        const bool words = tf == 0 && tw == 512 && th == 120;
+        const bool frame = tf == 6 && tw == 8 && th == 8;
+        if (!words && !frame) {
+            if (s_frames > s_codecChoiceUntil)
+                logf("codec", "centered: a choice in the box (tex %ux%u fmt %u), the whole screen kept", tw, th, tf);
+            s_codecChoiceUntil = s_frames + 30;
+        }
+        if (s_frames <= s_codecChoiceUntil && (mode || !words)) return false;
+        if (words && mode && !noWords) {
+            // the words go under the centered panel (its lower edge at -0.45 s), reflowed by the HUD as the live call's
+            if (const u8* d = physPtr(ta, 512 * 120 / 2)) {
+                codecLiveText(d, tw, th);
+                codecCenteredWords(0.84f * s, (1.f + 0.45f * s) * 0.5f + 0.015f, 0.975f);
+            }
+        } else if (!words && !mode) {
+            return false;  // (not centered: only the words leave)
+        }
+        a.scaleX = a.scaleY = 0.f;  // (left out: off the screen)
+        a.shiftX = a.shiftY = 4.f;
+    } else {
+        if (!mode || s_frames <= s_codecChoiceUntil) return false;
+        constexpr float kPanelCentre = 0.45f;
+        a.scaleX = a.scaleY = s;
+        a.shiftY = -kPanelCentre * s;
+    }
     sendProjection(0.f, false, 0.f, &a);
     return true;
 }

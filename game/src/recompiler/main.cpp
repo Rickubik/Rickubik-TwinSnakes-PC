@@ -65,6 +65,9 @@ int main(int argc, char** argv) {
             return 1;
         }
     }
+    if (!cfg.applyTiming(img)) return 1;
+    if (!cfg.timing.empty())
+        printf("  timing.txt: %zu instructions and %zu data words\n", cfg.timing.size(), cfg.dataPatches.size());
     for (auto& s : img.sections)
         printf("  %-4s %08X-%08X %s\n", s.name.c_str(), s.addr, s.end(), s.text ? "text" : "data");
     Analysis an(img, cfg);

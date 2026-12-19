@@ -354,6 +354,8 @@ void measure();
 namespace rt::gfx::menu_impl {
 void caseViewerOpen();
 bool caseViewerActive();
+// (menu_page_game.cpp) the next draw of GAME selects the optional art row (Back + Start with the art missing)
+extern bool s_artFocus;
 void caseViewerDraw();
 // the FOX HOUND mark as a white mask (its luminance as alpha), loaded once: the settings' watermark and the pause menu's
 ImTextureID foxhoundTexture(int& w, int& h);

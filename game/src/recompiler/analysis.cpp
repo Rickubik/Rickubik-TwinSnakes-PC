@@ -93,6 +93,66 @@ bool Config::load(const std::string& dir) {
             }
         }
     }
+    lines.clear();
+    if (readLines(dir + "/timing.txt", lines)) {
+        for (auto& l : lines) {
+            try {
+                const std::string& kind = l.at(0);
+                const uint32_t a = uint32_t(std::stoul(l.at(1), nullptr, 16));
+                if (kind == "imm") {
+                    timing.push_back({Timing::Imm, a, std::stoi(l.at(2)), std::stoi(l.at(3)), 0, 0, 0});
+                } else if (kind == "word") {
+                    timing.push_back({Timing::Word, a, 0, 0, uint32_t(std::stoul(l.at(2), nullptr, 16)), 0, 0});
+                } else if (kind == "f32" || kind == "f64") {
+                    const bool one = kind == "f32";
+                    const double was = one ? std::stof(l.at(2)) : std::stod(l.at(2));
+                    const double value = one ? std::stof(l.at(3)) : std::stod(l.at(3));
+                    timing.push_back({one ? Timing::F32 : Timing::F64, a, 0, 0, 0, was, value});
+                    constants[a] = value;
+                } else if (kind == "data") {
+                    dataPatches.push_back(
+                        {a, uint32_t(std::stoul(l.at(2), nullptr, 16)), uint32_t(std::stoul(l.at(3), nullptr, 16))});
+                } else {
+                    throw std::invalid_argument(kind);
+                }
+            } catch (const std::exception&) {
+                fprintf(stderr, "timing.txt: bad line (%s %s)\n", l[0].c_str(), l.size() > 1 ? l[1].c_str() : "");
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+bool Config::applyTiming(Image& img) const {
+    std::set<uint32_t> seen;
+    for (const auto& t : timing) {
+        const uint32_t w = img.original(t.addr), op = w >> 26;
+        bool ok = img.isText(t.addr) && seen.insert(t.addr).second;
+        switch (t.kind) {
+        case Timing::Imm:  // (cmplwi and the logical immediates are unsigned)
+            if (op == 10 || (op >= 24 && op <= 29))
+                ok = ok && int32_t(w & 0xFFFF) == t.from && t.to >= 0 && t.to <= 0xFFFF;
+            else ok = ok && int16_t(w & 0xFFFF) == t.from && t.to >= -0x8000 && t.to <= 0x7FFF;
+            if (ok) img.patched[t.addr] = (w & 0xFFFF0000u) | (uint32_t(t.to) & 0xFFFF);
+            break;
+        case Timing::Word:
+            if (ok) img.patched[t.addr] = t.word;
+            break;
+        case Timing::F32: ok = ok && op == 48; break;
+        case Timing::F64: ok = ok && op == 50; break;
+        }
+        if (!ok) {
+            fprintf(stderr, "timing.txt: the line for %08X does not match the disc (%08X there)\n", t.addr, w);
+            return false;
+        }
+    }
+    for (const auto& d : dataPatches)
+        if (img.original(d.addr) != d.from && !img.isText(d.addr)) {
+            fprintf(stderr, "timing.txt: data at %08X is %08X on the disc, not %08X\n", d.addr, img.original(d.addr),
+                    d.from);
+            return false;
+        }
     return true;
 }
 
@@ -338,7 +398,7 @@ void Analysis::scanConstants(std::set<uint32_t>& cands) const {
         uint32_t hiAt[32] = {};
         for (uint32_t a = s.addr; a < s.end(); a += 4) {
             if (!inCode(a)) break;
-            const uint32_t w = img_.word(a);
+            const uint32_t w = img_.original(a);  // (timing.txt changes no address)
             if (op(w) == 15 && rA(w) == 0) {
                 hiVal[rD(w)] = uimm(w) << 16;
                 hiAt[rD(w)] = a;

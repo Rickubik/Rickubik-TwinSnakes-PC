@@ -107,6 +107,11 @@ bool in_display_list();
 // Ensure all buffered commands have been processed.
 void drain();
 
+// (our fork) Letterboxed pictures being centered now (AuroraSetCenterCinematics; command_processor.cpp).
+bool cinematics_centered() noexcept;
+// (our fork) each bar's height once centered, in picture heights
+float cinematics_bar_height() noexcept;
+
 // Internal buffer inspection
 const uint8_t* get_buffer_data();
 uint32_t get_buffer_size();

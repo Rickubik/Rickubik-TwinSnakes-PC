@@ -431,6 +431,91 @@ void titleExitInPicture(int labelAlpha) {
     aurora::gfx::push_custom_draw(s_exitType, &ep, sizeof ep);
 }
 
+// The save list in play (Mei Ling's save, card modes 1/2) in the mod's look: it stood on plain black, the window only an
+// outline (an 8-vertex 8x8 solid, grey at 50%). The outline is tinted the codec's green, a green glass with scan lines
+// fills it and the FOXHOUND mark is under the glass, faint - in the game's own picture, under the rows. All follow the
+// outline: they grow and go with its opening and closing. MGSTT_CARD_GAMESAVE_GLASS=0: as before (counter-proof);
+// MGSTT_CARD_GAMESAVE_FOX=<percent>: the mark's opacity (20).
+bool gameSaveGlassOn() {
+    static const bool on =
+        !rt::envGet("MGSTT_CARD_GAMESAVE_GLASS") || atoi(rt::envGet("MGSTT_CARD_GAMESAVE_GLASS")) != 0;
+    return on && nextGenSaveMenu() && cardGameSaveActive();
+}
+// an RGBA picture (cut by uv) at a rectangle given in fractions of the game's picture (x 0..1 left to right, y 0..1 top
+// to bottom), through the viewport as sent (as titleExitInPicture), at an alpha
+void pictureArtCut(ExitPayload ep, const float q[4], std::array<float, 4> uv, float alpha) {
+    if (aurora::gfx::is_offscreen() || alpha <= 0.004f || !ep.pixels || ep.pixels->empty() || ep.w <= 0 || ep.h <= 0)
+        return;
+    memcpy(ep.quad, q, sizeof ep.quad);
+    memcpy(ep.uv, uv.data(), sizeof ep.uv);
+    ep.alpha = alpha;
+    if (s_vpSent[4] > 0.f && s_vpSent[5] > 0.f && s_vpSent[2] != 0.f && s_vpSent[3] != 0.f)
+        for (int k = 0; k < 4; k += 2) {
+            const float nx = 2.f * ep.quad[k] - 1.f + s_projShiftX, ny = 1.f - 2.f * ep.quad[k + 1] + s_projShiftY;
+            ep.quad[k] = (s_vpSent[0] + nx * s_vpSent[2]) / s_vpSent[4];
+            ep.quad[k + 1] = (s_vpSent[1] + ny * s_vpSent[3]) / s_vpSent[5];
+        }
+    if (s_exitType == aurora::gfx::InvalidDrawType)
+        s_exitType = aurora::gfx::register_draw_type({.label = "title exit", .draw = exitDraw});
+    aurora::gfx::push_custom_draw(s_exitType, &ep, sizeof ep);
+}
+void pictureArtInPicture(const std::vector<unsigned char>* pixels, int w, int h, const float q[4], float alpha) {
+    ExitPayload ep{};
+    ep.pixels = pixels;
+    ep.w = w;
+    ep.h = h;
+    pictureArtCut(ep, q, {0.f, 0.f, 1.f, 1.f}, alpha);
+}
+// the window's glass and the mark under it; x0..y1: the native window's extent in the picture's NDC (y up)
+void gameSaveBackdrop(float x0, float x1, float y0, float y1, float alpha) {
+    static std::vector<unsigned char> fox, glass;
+    static int fw = 0, fh = 0;
+    static bool made = false;
+    constexpr int gw = 8, gh = 512;
+    if (!made) {
+        made = true;
+        if (foxhoundMask(fox, fw, fh))
+            for (size_t i = 0; i + 3 < fox.size(); i += 4) fox[i] = 92, fox[i + 1] = 230, fox[i + 2] = 160;
+        else fox.clear(), fw = fh = 0;
+        // the codec's green glass: a translucent fill, a little lighter at the top, with fine dark scan lines
+        glass.resize(size_t(gw) * gh * 4);
+        for (int y = 0; y < gh; y++) {
+            const float t = float(y) / float(gh - 1);
+            const bool line = (y % 4) == 3;
+            const float a = (line ? .50f : .40f) + (1.f - t) * .10f;
+            const u8 r = u8(line ? 8 : 14), g = u8(line ? 60 : 92 + int((1.f - t) * 24.f)), bl = u8(line ? 40 : 62);
+            for (int x = 0; x < gw; x++) {
+                unsigned char* d = &glass[(size_t(y) * gw + x) * 4];
+                d[0] = r, d[1] = g, d[2] = bl, d[3] = u8(a * 255.f);
+            }
+        }
+    }
+    // the window now, in picture fractions (it grows with the window's opening)
+    const float g[4] = {(1.f + x0) * .5f, (1.f - y1) * .5f, (1.f + x1) * .5f, (1.f - y0) * .5f};
+    // the mark: centred in the window, 85% of its height, cut to it (the uv follow the cut); only in the list's wide
+    // window (the answer boxes stand inside it: one mark, not two)
+    if (!fox.empty() && x1 - x0 > 1.3f) {
+        const float pictureAspect =
+            (s_vpSent[2] != 0.f && s_vpSent[3] != 0.f) ? std::abs(s_vpSent[2] / s_vpSent[3]) : 4.f / 3.f;
+        const float height = (g[3] - g[1]) * .85f, width = height * float(fw) / float(fh) / pictureAspect;
+        const float cx = (g[0] + g[2]) * .5f, cy = (g[1] + g[3]) * .5f;
+        const float f[4] = {cx - width * .5f, cy - height * .5f, cx + width * .5f, cy + height * .5f};
+        const float q[4] = {std::max(f[0], g[0]), std::max(f[1], g[1]), std::min(f[2], g[2]), std::min(f[3], g[3])};
+        static const float foxAlpha =
+            rt::envGet("MGSTT_CARD_GAMESAVE_FOX") ? float(atoi(rt::envGet("MGSTT_CARD_GAMESAVE_FOX"))) / 100.f : .20f;
+        if (q[2] > q[0] && q[3] > q[1] && width > 0.f && height > 0.f) {
+            ExitPayload ep{};
+            ep.pixels = &fox;
+            ep.w = fw;
+            ep.h = fh;
+            pictureArtCut(
+                ep, q, {(q[0] - f[0]) / width, (q[1] - f[1]) / height, (q[2] - f[0]) / width, (q[3] - f[1]) / height},
+                foxAlpha * alpha);
+        }
+    }
+    pictureArtInPicture(&glass, gw, gh, g, alpha);
+}
+
 // (two draws a picture - a glow at alpha 0 first, the label at 128 unselected, 220 highlighted; the list
 // fades 128 -> 0 in ~8 pictures) returns the draw to send: with EXIT highlighted (or SPECIAL muted after it) the
 // row is shown unselected - only one button lit. MGSTT_TITLE_EXTRAS_MUTE=0: not muted.

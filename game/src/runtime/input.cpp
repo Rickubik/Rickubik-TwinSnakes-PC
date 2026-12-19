@@ -319,6 +319,45 @@ void rumbleFreeControllers(u32 cmd) {  // JoystickAccess held
     SDL_free(ids);
 }
 
+// (roadmap 05, the DualShock 4 / DualSense light bar) the controller's light follows the game: sneaking the
+// FOXHOUND teal, caution yellow, evasion orange, alert a red pulse, a Codec call green, Snake down a dim red, and the
+// same teal outside play. Every controller with an RGB light (SDL's RGB LED capability) gets it, sent when the colour
+// changes (the pulse 20 times a second at most). Setting lightbar=0: a plain blue, once. MGSTT_LIGHTBAR_LOG=1: each
+// colour sent.
+void applyLightbar() {  // JoystickAccess held
+    static u64 lastAt = 0;
+    static u32 sent = 0xFFFFFFFFu;
+    const bool on = settings::get().lightbar;
+    const u64 now = SDL_GetTicks();
+    if (now - lastAt < 50) return;
+    lastAt = now;
+    u32 rgb = 0x000060;  // (off: a plain blue)
+    if (on) {
+        const int phase = gameInPlay() ? gameAlertPhase() : 0;
+        const float pulse = 0.55f + 0.45f * std::sin(float(now) * 0.0105f);  // (about 1.7 a second)
+        if (gameInPlay() && snakeLifeNow() <= 0) rgb = 0x400000;
+        else if (realtimeCodecOwnsCall() || codecShown()) rgb = 0x00C83C;
+        else if (phase == 1) rgb = u32(255.f * pulse) << 16;
+        else if (phase == 2) rgb = 0xFF5A00;
+        else if (phase == 3) rgb = 0xFFAA00;
+        else rgb = 0x008C8C;
+    }
+    if (rgb == sent) return;
+    sent = rgb;
+    int n = 0;
+    SDL_JoystickID* ids = SDL_GetGamepads(&n);
+    if (!ids) return;
+    static const bool log = envFlag("MGSTT_LIGHTBAR_LOG");
+    for (int i = 0; i < n; i++) {
+        SDL_Gamepad* g = SDL_GetGamepadFromID(ids[i]);
+        if (!g || !SDL_GetBooleanProperty(SDL_GetGamepadProperties(g), SDL_PROP_GAMEPAD_CAP_RGB_LED_BOOLEAN, false))
+            continue;
+        const bool ok = SDL_SetGamepadLED(g, Uint8(rgb >> 16), Uint8(rgb >> 8), Uint8(rgb));
+        if (log) logf("input", "light bar %06X on '%s': %s", rgb, SDL_GetGamepadName(g), ok ? "sent" : SDL_GetError());
+    }
+    SDL_free(ids);
+}
+
 void applyRumble() {  // JoystickAccess held
     for (u32 i = 0; i < PAD_CHANMAX; i++)
         if (s_rumbleWant[i] != s_rumbleSent[i]) {
@@ -2057,6 +2096,7 @@ static void sampleControllers(PADStatus (&pads)[PAD_CHANMAX], bool flipY) {
     }
     memcpy(s_lastPads, pads, sizeof pads);
     applyRumble();
+    applyLightbar();
     shapePadSample(pads, flipY);
     stickTest(pads[0]);
     gyro::apply(pads[0], true);
@@ -2323,6 +2363,11 @@ void poll() {
         held &= st[0].button;  // (a button let go is the game's again)
         if (held && codecShown()) st[0].button &= u16(~held);
         else if (!codecShown()) held = 0;
+    }
+    // a call bound for the game, before its lines run: no button reaches the codec (realtimeCodecHoldsInput)
+    if (realtimeCodecHoldsInput() && st[0].err == PAD_ERR_NONE) {
+        st[0].button = 0;
+        st[0].triggerLeft = st[0].triggerRight = 0;
     }
     // The memory card list's pages (hle_game.cpp: LB / RB
     // on the controller, Page Up / Page Down, the game's L / Z in test scripts - as presses, taken by cardPageTake

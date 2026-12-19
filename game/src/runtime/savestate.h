@@ -90,6 +90,10 @@ extern volatile bool g_pending;  // a request waits (checked by safepoint)
 void service(Ctx& c);            // safepoint: carry out the request
 
 constexpr int kSlots = 8;
+// (roadmap 10) the autosave's own slots, after the player's: never one of the player's states
+constexpr int kAutoSlots = 3, kAutoFirst = kSlots + 1;
+void autosaveTick();  // once per retrace: a new area in play, quiet for 3 s -> a state into the oldest autosave slot
+int autosaveLatest();  // the newest autosave slot, 0 when there is none
 std::string slotPath(int slot);
 // "11-09 14:32" when the slot holds a state, "" when empty
 std::string slotInfo(int slot);

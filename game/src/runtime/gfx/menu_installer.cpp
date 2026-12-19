@@ -679,6 +679,21 @@ void pageMods(settings::Settings& s) {
         s_changed = true;
         mods::reloadTexMods();
     }
+    {
+        // the Codec's faces: the game's, or its pictures upscaled to 4K
+        static const char* const kFaces[] = {"ORIGINAL", "CODEC 4K"};
+        const char* text = lang::t("Codec faces");
+        const bool sel = rowBegin(
+            text, lang::t("The faces in the Codec, every frame of their animation. CODEC 4K: the game's own pictures "
+                          "upscaled to 4K. With the HD textures on. Takes effect at once."));
+        const int cur = std::clamp(s.codecFaces, 0, 1);
+        const int next = choiceStep(cur, 2, selector(text, lang::t(kFaces[cur]), cur > 0, cur < 1, sel), sel);
+        if (next != cur) {
+            s.codecFaces = next;
+            s_changed = true;
+            mods::reloadTexMods();
+        }
+    }
     // the 1998 Homage pack as we edited it, the suit only
     if (toggleRow(
             lang::t("Snake's 1998 suit"), s.skin1998,
@@ -1086,6 +1101,11 @@ void pageControls() {
         s_changed = true;
     if (toggleRow(lang::t("Invert gyro pitch"), settings::get().gyroInvertY,
                   lang::t("Off: tilting the top of the controller toward you looks up. On: it looks down.")))
+        s_changed = true;
+    // (roadmap 05) the DualShock 4 / DualSense light bar (input.cpp applyLightbar)
+    if (toggleRow(lang::t("Light bar follows the game"), settings::get().lightbar,
+                  lang::t("DualShock 4 and DualSense: the light bar shows the game's state - teal sneaking, yellow "
+                          "caution, orange evasion, pulsing red alert, green during a Codec call. Off: plain blue.")))
         s_changed = true;
     heading(lang::t("SAVE STATES"));
     {

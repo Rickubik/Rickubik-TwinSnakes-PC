@@ -11,6 +11,7 @@
 #include "texture_convert.hpp"
 
 #include <aurora/texture.hpp>
+#include <cstdlib>
 #include <fmt/format.h>
 #include <tracy/Tracy.hpp>
 
@@ -639,6 +640,61 @@ struct VirtualTextureSource {
   std::optional<gfx::ConvertedTexture> load_mip() { return decode(); }
 };
 
+// A full mip chain for an uncompressed replacement that brings none (PNG packs: Dolphin's HD packs ship no _mipN files).
+// Without it a large texture seen at a grazing angle - the snow of the canyon in its cutscenes, the floors of long
+// corridors - shimmered in fine stripes. A 2x2 box filter in linear light would be finer; this keeps the pack's own
+// colours (sRGB averaged as stored, as Dolphin's own generated mips). MGSTT_TEX_GEN_MIPS=0: none (as before).
+bool generate_mip_chain(gfx::ConvertedTexture& t) noexcept {
+  static const bool on = [] {
+    const char* e = std::getenv("MGSTT_TEX_GEN_MIPS");
+    return !(e && e[0] == '0');
+  }();
+  if (!on || t.mips != 1 || t.format != wgpu::TextureFormat::RGBA8Unorm || t.width < 2 || t.height < 2) {
+    return false;
+  }
+  uint32_t levels = 1;
+  for (uint32_t w = t.width, h = t.height; w > 1 || h > 1; w = std::max(w >> 1, 1u), h = std::max(h >> 1, 1u)) {
+    ++levels;
+  }
+  const uint64_t n = gfx::calc_texture_size(t.format, t.width, t.height, levels);
+  const uint64_t top = gfx::calc_texture_size(t.format, t.width, t.height, 1);
+  if (n == 0 || top == 0 || top > t.data.size()) {
+    return false;
+  }
+  ByteBuffer blob{n};
+  std::memcpy(blob.data(), t.data.data(), top);
+  const uint8_t* src = blob.data();
+  uint8_t* dst = blob.data() + top;
+  uint32_t w = t.width, h = t.height;
+  for (uint32_t l = 1; l < levels; ++l) {
+    const uint32_t nw = std::max(w >> 1, 1u), nh = std::max(h >> 1, 1u);
+    for (uint32_t y = 0; y < nh; ++y) {
+      const uint32_t y0 = std::min(y * 2, h - 1), y1 = std::min(y * 2 + 1, h - 1);
+      for (uint32_t x = 0; x < nw; ++x) {
+        const uint32_t x0 = std::min(x * 2, w - 1), x1 = std::min(x * 2 + 1, w - 1);
+        const uint8_t* a = src + (uint64_t(y0) * w + x0) * 4;
+        const uint8_t* b = src + (uint64_t(y0) * w + x1) * 4;
+        const uint8_t* c = src + (uint64_t(y1) * w + x0) * 4;
+        const uint8_t* d = src + (uint64_t(y1) * w + x1) * 4;
+        uint8_t* o = dst + (uint64_t(y) * nw + x) * 4;
+        // (colour weighted by alpha, so cut-out edges do not darken; alpha averaged)
+        const uint32_t aw = a[3] + b[3] + c[3] + d[3];
+        for (int k = 0; k < 3; ++k) {
+          o[k] = aw ? uint8_t((a[k] * a[3] + b[k] * b[3] + c[k] * c[3] + d[k] * d[3] + aw / 2) / aw)
+                    : uint8_t((a[k] + b[k] + c[k] + d[k] + 2) / 4);
+        }
+        o[3] = uint8_t((aw + 2) / 4);
+      }
+    }
+    src = dst;
+    dst += uint64_t(nw) * nh * 4;
+    w = nw, h = nh;
+  }
+  t.mips = levels;
+  t.data = std::move(blob);
+  return true;
+}
+
 template <typename Source>
 std::optional<gfx::ConvertedTexture> load_encoded_replacement(Source&& src) noexcept {
   auto base = src.load_base();
@@ -688,6 +744,7 @@ std::optional<gfx::ConvertedTexture> load_encoded_replacement(Source&& src) noex
   }
 
   if (more.empty()) {
+    generate_mip_chain(*base);
     return base;
   }
 

@@ -601,6 +601,46 @@ void codecStamp(disc::Image& img, const Replaced& r, u64 at, u8* d, u32 n) {
         if (!memcmp(d + p, mod, 4)) memcpy(d + p, disc, 4);
 }
 
+// Mei Ling's save prompt in PT-BR read "GUARDAR / NO GUARDAR": the
+// codec.dat's choice tables hold one pair per European language (SAVE, SAUVEGARDER, SPEICHERN, SALVA, GUARDAR), the
+// PT-BR translation was made over the Spanish slot and left that pair in Spanish. Reads of the lang-pt-br codec.dat
+// get "Salvar / Agora não" in its place, the same 19 bytes (ã: 0x1F 0x0C, as in every line of the translation), so
+// nothing after it moves. The second choice is read from where NO GUARDAR starts (+9 past the pair's 0), not after
+// the first's end: "Salvar" keeps a spare 0 so the second starts there, which leaves it 10 bytes - "Não salvar" takes
+// 11 (lab 18/12: it lost its first letter). The places are found once in the mod's file, then patched in every read that covers any part of them
+// (a read may cut a pair). MGSTT_PTBR_SAVE_PROMPT=0: as the mod has it.
+void ptbrSavePrompt(const Replaced& r, u64 at, u8* d, u32 n) {
+    static const bool off = rt::envGet("MGSTT_PTBR_SAVE_PROMPT") && !strcmp(rt::envGet("MGSTT_PTBR_SAVE_PROMPT"), "0");
+    static const char kEs[] = "\0GUARDAR\0NO GUARDAR\0";  // (the leading 0 ends the Italian pair)
+    static const char kPt[] = "\0Salvar\0\0Agora n\x1F\x0Co\0";
+    static_assert(sizeof(kEs) == sizeof(kPt), "the pair must keep its length");
+    constexpr size_t kLen = sizeof(kEs) - 1;
+    static std::mutex mu;
+    static std::map<fs::path, std::vector<u64>> places;  // per file (disc 1's and disc 2's)
+    if (off || lower(r.path) != "shared/codec.dat") return;
+    std::string where = lower(r.file.generic_string());
+    if (where.find("lang-pt-br") == std::string::npos) return;
+    const std::vector<u64>* at0;
+    {
+        std::lock_guard<std::mutex> lk(mu);
+        auto it = places.find(r.file);
+        if (it == places.end()) {
+            std::vector<u64> found;
+            std::ifstream in(r.file, std::ios::binary);
+            std::vector<char> all((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            for (auto p = all.begin(); (p = std::search(p, all.end(), kEs, kEs + kLen)) != all.end(); ++p)
+                found.push_back(u64(p - all.begin()));
+            logf("mods", "codec.dat (PT-BR): %zu save prompts in Spanish, read as Salvar / Agora nao", found.size());
+            it = places.emplace(r.file, std::move(found)).first;
+        }
+        at0 = &it->second;
+    }
+    for (const u64 p : *at0) {
+        const u64 lo = std::max<u64>(p, at), hi = std::min<u64>(p + kLen, at + n);
+        if (lo < hi) memcpy(d + (lo - at), kPt + (lo - p), size_t(hi - lo));
+    }
+}
+
 // the audio files' places on the
 // disc as the game sees it (the FST it reads: a mod's file past the disc's end), for lastReadAudioKind. Music and
 // speech are both ADPCM streams in audio/stream and shared/audio/stream (NNNNL/R): 0001-0184 are the soundtrack (the
@@ -822,6 +862,7 @@ bool read(disc::Image& img, int number, u64 off, void* dst, u32 len) {
                 n = u32(std::min<u64>(end, r->voff + r->size) - off);
                 const u64 at = codecRemap(img, *r, off - r->voff, n);  // (stale call places of a replaced codec.dat)
                 ok &= readReplaced(*r, at, d, n);
+                ptbrSavePrompt(*r, at, d, n);  // (Mei Ling's save prompt: the Spanish pair in Portuguese)
                 // a codec.dat's call blocks each start with the file's stamp (its first word, on
                 // 16-byte places), and a block's stamp is what the saves carry (USA 0x7F3C7898 keeps it; a save with
                 // another is "corrupted"): the PT-BR codec (Europe's stamp) made a save from one language unreadable in

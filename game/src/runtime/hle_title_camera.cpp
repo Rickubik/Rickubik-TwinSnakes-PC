@@ -569,10 +569,21 @@ void titleEndCheck(Ctx& c, u32 obj) {  // (after TitleUpdate: the title ends its
     titleEndNow(c, obj);
 }
 
+// Entering the translucent LOAD, the title runs its state 7 (the fade to LOAD, the red scene) and, in the update that
+// creates the card screen, one update in state 6 before 7 again: one picture of the root menu (the blue-green snakes)
+// between the red ones, behind the glass, on every entry. The game's own logic keeps its state 6; only that picture is
+// drawn as 7: the state goes back to 6 before the title's next update. MGSTT_CARD_ENTRY_STATE_HOLD=0: as before.
+u32 s_entryStateHeld = 0;  // (the title actor drawn as state 7 over its own 6)
+
 void hle_TitleUpdate(Ctx& c) {
     static const GuestFn orig = lookupOrig(gameSym("TitleUpdate"));
     if (!orig) fatal("hle_TitleUpdate: TitleUpdate is not hooked at its symbols.txt address");
     const u32 obj = c.r[3];
+    if (s_entryStateHeld) {
+        const u32 held = s_entryStateHeld;
+        s_entryStateHeld = 0;
+        if (held == obj && isMem1(obj + 0x490) && rd32(obj + 0x280) == 7) wr32(obj + 0x280, 6);
+    }
     // the title itself checks the card before exposing LOAD GAME.
     // Keep the temporary card during the entire title lifetime, including its child Load actor.
     if (settings::get().devSaves && !envFlag("MGSTT_DEV_SAVES_OFF")) {
@@ -598,6 +609,7 @@ void hle_TitleUpdate(Ctx& c) {
         if (const u32 title = gameSym("TitleUpdate")) cardGuestCall(c, title - 0xE88u, {obj});
         wr32(obj + 0x280, 7);
     }
+    const u32 stateBefore = isMem1(obj + 0x490) ? rd32(obj + 0x280) : ~0u;
     orig(c);
     unsigned titleExit = 0;
     if (isMem1(obj) && isMem1(obj + 0x490)) {
@@ -638,6 +650,15 @@ void hle_TitleUpdate(Ctx& c) {
         s_titleAlive.store(initialized != 0);
     }
     s_titleExitObservation.store(titleExit);
+    static const bool entryHold =
+        !rt::envGet("MGSTT_CARD_ENTRY_STATE_HOLD") || atoi(rt::envGet("MGSTT_CARD_ENTRY_STATE_HOLD")) != 0;
+    if (entryHold && stateBefore == 7 && cardGlassProbe() && isMem1(obj + 0x490) && rd32(obj + 0x34) &&
+        rd32(obj + 0x280) == 6 && cardTitleLoadActive()) {
+        wr32(obj + 0x280, 7);
+        s_entryStateHeld = obj;
+        if (envFlag("MGSTT_CARD_GLASS_TRACE"))
+            logf("card", "entry: the title's one update in state 6 drawn as 7 (VI=%u)", viRetraceCount());
+    }
     titleEndCheck(c, obj);  // (last, the actor may be gone after it)
 }
 

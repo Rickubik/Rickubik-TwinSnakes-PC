@@ -122,3 +122,59 @@ inject  before 7F251E08 { const u32 was = c.r[30]; const u64 hold = cut60HoldFra
 inject  after  7F251EEC cut60Event(kCut60Attach, c.r[4], c.r[0]);
 inject  before 7F251F9C cut60Event(kCut60End, c.r[3], 0);
 inject  after  7F2539B4 cut60Event(kCut60Stop, c.r[3], 0);
+
+# The 60 Hz timing that is more than a value (timing.txt, src/runtime/pal_timing.h). The readers of the demo
+# stream's packet count, in 60ths of a second:
+include pal_timing.h
+inject  before 7F251D2C demoTickNext(c.r[27]);
+inject  after  7F00BF28 c.r[5] = demoCount60(c.r[5]);
+inject  after  7F142F78 c.r[3] = demoCount60(c.r[3]);
+inject  after  7F143034 c.r[3] = demoCount60(c.r[3]);
+inject  after  7F1473D0 c.r[3] = demoCount60(c.r[3]);
+inject  after  7F1495B4 c.r[6] = demoCount60(c.r[6]);
+inject  after  7F14D89C c.r[3] = demoCount60(c.r[3]);
+inject  after  7F2341C8 c.r[0] = demoCount60(c.r[0]);
+inject  after  7F23430C c.r[0] = demoCount60(c.r[0]);
+inject  after  7F25C064 c.r[3] = demoCount60(c.r[3]);
+inject  after  7F261588 c.r[3] = demoCount60(c.r[3]);
+inject  after  7F261608 c.r[0] = demoCount60(c.r[0]);
+inject  after  7F26161C c.r[3] = demoCount60(c.r[3]);
+inject  after  7F261634 c.r[3] = demoCount60(c.r[3]);
+inject  after  7F262F00 c.r[4] = demoCount60(c.r[4]);
+inject  after  7F26340C c.r[3] = demoCount60(c.r[3]);
+inject  after  7F266D0C c.r[3] = demoCount60(c.r[3]);
+inject  after  7F266D48 c.r[5] = demoCount60(c.r[5]);
+inject  after  7F26D6F8 c.r[6] = demoCount60(c.r[6]);
+inject  after  7F26DEE0 c.r[3] = demoCount60(c.r[3]);
+inject  after  7F26E29C c.r[3] = demoCount60(c.r[3]);
+inject  after  7F26EB1C c.r[3] = demoCount60(c.r[3]);
+inject  after  7F26EBB8 c.r[3] = demoCount60(c.r[3]);
+inject  after  7F26FA24 c.r[6] = demoCount60(c.r[6]);
+inject  after  7F27C970 c.r[3] = demoCount60(c.r[3]);
+inject  after  7F2C74DC c.r[0] = demoCount60(c.r[0]);
+inject  after  7F2C7BC4 c.r[0] = demoCount60(c.r[0]);
+inject  after  7F2C8000 c.r[3] = demoCount60(c.r[3]);
+inject  after  7F2EB340 c.r[0] = demoCount60(c.r[0]);
+inject  after  7F3290C4 c.r[5] = demoCount60(c.r[5]);
+inject  after  7F329124 c.r[5] = demoCount60(c.r[5]);
+inject  after  7F329838 c.r[4] = demoCount60(c.r[4]);
+inject  after  7F33E220 c.r[3] = demoCount60(c.r[3]);
+inject  after  7F33EAD8 c.r[3] = demoCount60(c.r[3]);
+inject  after  7F340C4C c.r[3] = demoCount60(c.r[3]);
+inject  after  7F340D10 c.r[3] = demoCount60(c.r[3]);
+inject  after  7F341338 c.r[4] = demoCount60(c.r[4]);
+inject  after  7F341378 c.r[4] = demoCount60(c.r[4]);
+inject  after  7F341BA8 c.r[4] = demoCount60(c.r[4]);
+inject  after  7F3423FC c.r[4] = demoCount60(c.r[4]);
+inject  after  7F41D028 c.r[3] = demoCount60(c.r[3]);
+# ... and for the actors' lives, in the disc's packets:
+inject  after  7F2539F0 c.r[5] = demoCountDisc(c.r[5]);
+inject  after  7F253A1C c.r[4] = demoCountDisc(c.r[4]);
+# Scenes played by frame number:
+inject  before 7F423104 c.r[0] = palSceneFrameA(c.r[0]);
+inject  before 7F428580 c.r[0] = palSceneFrameB(c.r[0]);
+inject  before 7F429130 c.r[0] = palSceneFrameC(c.r[0]);
+# Values this edition keeps in a register with others:
+inject  before 7F03FB70 c.r[4] = 8u;
+inject  after  7F416300 wr32(c.r[3] + 552u, 0x42F00000u);
+inject  after  7F4163F8 wr32(c.r[3] + 728u, 0x42700000u);

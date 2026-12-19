@@ -172,8 +172,8 @@ void settingsSaveNow(settings::Settings& s) {
 // NO: what was there when the page opened (or was last saved)
 void settingsRevert(settings::Settings& s) {
     const bool tex = s.customTextures != s_snap.customTextures || s.pliskinFace != s_snap.pliskinFace ||
-                     s.skin1998 != s_snap.skin1998 || s.texturesFolder != s_snap.texturesFolder ||
-                     s.language != s_snap.language;
+                     s.codecFaces != s_snap.codecFaces || s.skin1998 != s_snap.skin1998 ||
+                     s.texturesFolder != s_snap.texturesFolder || s.language != s_snap.language;
     const bool icon = s.icon != s_snap.icon;
     s = s_snap;
     s_unsaved = false;

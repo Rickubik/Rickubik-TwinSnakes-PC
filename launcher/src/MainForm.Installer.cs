@@ -105,6 +105,10 @@ sealed partial class MainForm : Form
                 Button(g, "report", new RectangleF(box.Right - 190, box.Y + 8, 180, 34), rl, false, reportJob == null,
                        Color.FromArgb(255, 110, 110));
             }
+            // the box covers, the 3D box and the side art: downloaded only when ticked (issue #7: the installer
+            // carries none of them; DataPacks.IsOptional)
+            Toggle(g, "optionalart", Lang.S("Capas, caixa 3D e artes laterais — opcional (recomendado)"),
+                   DataPacks.WithOptional, x, r.Bottom - 104);
             Toggle(g, "shortcut", Lang.S("Criar atalho na Área de Trabalho"), shortcut, x, r.Bottom - 74);
             bool ready = disc1 != null && disc2 != null && !string.IsNullOrWhiteSpace(dest);
             Button(g, "install", new RectangleF(r.Right - 28 - 170, r.Bottom - 84, 170, 48), Lang.S("INSTALAR  ›"),

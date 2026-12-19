@@ -401,6 +401,8 @@ struct GXState {
   bool hudAimView = false;
   // Letterbox bars left out (AuroraSetNoLetterbox).
   bool noLetterbox = false;
+  // Letterboxed pictures moved to the frame's middle (AuroraSetCenterCinematics).
+  bool centerCinematics = false;
   u32 dispCopyCount = 0;           // display copies so far: frame boundaries for the HUD's bookkeeping
   bool scissorChanged = false;     // the game set a scissor since the last draw's widescreen scales
   bool hudScissorAdjusted = false; // the render scissor follows a 2D draw kept at its 4:3 shape

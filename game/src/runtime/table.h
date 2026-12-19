@@ -31,6 +31,12 @@ struct RelModule {
     u64 hash;  // FNV-1a 64 of the module file the build was made from
 };
 extern const RelModule g_relModules[];
+// Words of the modules' data the build changes once the game has linked them (config/<id>/timing.txt),
+// {0, 0, 0}-terminated
+struct DataPatch {
+    u32 addr, from, to;
+};
+extern const DataPatch g_dataPatches[];
 extern const u64 g_dolHash;  // FNV-1a 64 of the main.dol the build was made from
 
 }  // namespace rt

@@ -1,5 +1,6 @@
 // The settings menu: presets, the 4:3 side art and the game case.
 #include "menu_internal.h"
+#include "art_pack.h"
 
 // --- presets ---------------------------------------------------------------------
 namespace rt::gfx {
@@ -120,6 +121,7 @@ void vanillaHdSet(settings::Settings& s) {
     s.bezel = 0;
     s.crawlShade = true;
     s.pliskinFace = s.skin1998 = false;
+    s.codecFaces = 0;
     s.fps = 60;
     s.codecHud = false;
     s.devSaves = false;
@@ -135,9 +137,9 @@ bool vanillaHdIs(const settings::Settings& s) {
            s.darkSky == t.darkSky && s.customTextures == t.customTextures && s.gameDither == t.gameDither &&
            s.crtGamma == t.crtGamma && s.fastDisc == t.fastDisc && s.hudEdges == t.hudEdges &&
            s.tileMenus == t.tileMenus && s.bezel == t.bezel && s.pliskinFace == t.pliskinFace &&
-           s.skin1998 == t.skin1998 && s.fps == t.fps && s.codecHud == t.codecHud && s.devSaves == t.devSaves &&
-           s.infiniteO2 == t.infiniteO2 && s.infiniteGrip == t.infiniteGrip && s.invincible == t.invincible &&
-           s.infiniteAmmo == t.infiniteAmmo;
+           s.codecFaces == t.codecFaces && s.skin1998 == t.skin1998 && s.fps == t.fps && s.codecHud == t.codecHud &&
+           s.devSaves == t.devSaves && s.infiniteO2 == t.infiniteO2 && s.infiniteGrip == t.infiniteGrip &&
+           s.invincible == t.invincible && s.infiniteAmmo == t.infiniteAmmo;
 }
 
 bool presetMatches(const settings::Settings& s, int p) {
@@ -169,7 +171,7 @@ bool presetMatches(const settings::Settings& s, int p) {
         if (s.resolution != Resolution::X1 || s.msaa != 1 || s.anisotropy != 1 || s.aspect != Aspect::R4_3 ||
             s.noLetterbox || s.subtitles != 0 || s.shadows != 0 || s.darkSky || s.customTextures || !s.gameDither ||
             s.crtGamma != 0 || s.fastDisc || s.hudEdges || s.tileMenus || s.bezel != 0 || !s.crawlShade ||
-            s.pliskinFace || s.skin1998 || !vanillaRestMatches(s))
+            s.pliskinFace || s.skin1998 || s.codecFaces || !vanillaRestMatches(s))
             return false;
     } else if (next) {
         if (s.resolution != Resolution::X4K || s.msaa != 4 || s.anisotropy != 16 || s.aspect != Aspect::R16_9 ||
@@ -233,6 +235,7 @@ void applyPreset(settings::Settings& s, int p, bool early) {
         s.bezel = 0;  // (the GameCube's black sides)
         s.crawlShade = true;  // (the game's own vent ring)
         s.pliskinFace = s.skin1998 = false;
+        s.codecFaces = 0;
         // the rest of the original game: its own frame rate,
         // its own Codec (not the HUD one), its logos, and no cheat or helper (the secret menu's)
         vanillaRest(s);
@@ -573,7 +576,10 @@ void drawTitleExit(ImDrawList* draw, ImVec2 window, settings::Aspect aspect) {
 std::filesystem::path numberedArt(const char* dirName, int n) {
     const char* base = SDL_GetBasePath();
     std::error_code ec;
-    const std::filesystem::path dir = u8path(std::string(base ? base : "") + dirName);
+    // (the side art is optional art: next to the program in older installs, else Data/arte/bezels)
+    const std::filesystem::path dir =
+        !strcmp(dirName, "bezels") ? artDir("bezels") : u8path(std::string(base ? base : "") + dirName);
+    if (dir.empty()) return {};
     const std::string prefix = std::to_string(n) + "-";
     for (const auto& e : std::filesystem::directory_iterator(dir, ec)) {
         const std::u8string f8 = e.path().filename().u8string();
@@ -587,6 +593,12 @@ std::filesystem::path numberedArt(const char* dirName, int n) {
 
 bool bezelLoad(int n) {
     BezelTex& b = s_bezel[n];
+    static uint32_t artGen = artGeneration();
+    if (artGen != artGeneration()) {  // (the optional art just came: the side art missing before is looked for again)
+        artGen = artGeneration();
+        for (BezelTex& t : s_bezel)
+            if (!t.id) t.tried = false;
+    }
     if (b.tried) return b.id != 0;
     b.tried = true;
     const std::filesystem::path file = numberedArt("bezels", n);

@@ -289,6 +289,20 @@ void AuroraSetHudAimView(bool aiming);
 void AuroraSetNoLetterbox(bool on);
 
 /**
+ * (our fork) Letterboxed pictures centered: when the bars (as AuroraSetNoLetterbox finds them) are
+ * of unequal height, every draw of the frame to the screen moves down by half the difference, so the
+ * picture sits in the middle between two bars of the same height. The game's lower bar, kept for its
+ * subtitles, loses that much at the bottom edge. Follows the bars as they slide in and out.
+ */
+void AuroraSetCenterCinematics(bool on);
+
+/** (our fork) Whether pictures are being centered now (bars seen in the last fifth of a second). */
+bool AuroraCinematicsCentered(void);
+
+/** (our fork) Each bar's height once centered, in picture heights (the last bars seen). */
+float AuroraCinematicsBarHeight(void);
+
+/**
  * (our fork) A night for the world: percent 1-63 (0 off). Draws of the world's lit base - the
  * baked-lightmap program (stage 0 clamp(texture 0 + rasterized colour), then the light and the
  * surface textures in maps 1 and 2; 3 or 5 stages), depth tested and written, alpha blended, in a

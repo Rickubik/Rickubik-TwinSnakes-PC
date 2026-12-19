@@ -178,14 +178,34 @@ const HudPool kHudPools[] = {{0x1808, 0x1874, "SOCOM"},
                              {0x1D9F4, 0x1DA1C, "No KMS<%d> in data.cnf!! : NewFortLight"},
                              {0x1DA7C, 0x1DAA0, "No Memory for Volume : NewFortLight"}};
 u32 s_hudSec5 = 0;
+// The American, Japanese and Korean modules hold the same words at other places: the names' block moved as a whole
+// (+0x40 American, +0x48 Japanese and Korean), the lines, the font's widths and the spare rooms each to their own place
+// (found by their text in each disc's module). Offsets below are the European module's; hudAt gives this module's.
+struct HudMove {
+    u32 pal, here, len;
+};
+const HudMove kHudNtsc[] = {{0x9EF0, 0x9F30, 96},  {0x9870, 0x98B0, 16},   {0x26140, 0x17A40, 16}, {0x9C64, 0x9CA4, 12},
+                            {0x9C70, 0x9CB0, 12},  {0x260F8, 0x179F8, 12}, {0x26104, 0x17A04, 12}, {0x26148, 0x17A48, 12},
+                            {0x1DBCC, 0x105DC, 64}, {0x28FF0, 0x28148, 0x70}, {0x1D6B4, 0x230CC, 0x34},
+                            {0x1D9F4, 0x2340C, 0x28}, {0x1DA7C, 0x23494, 0x24}};
+u32 s_hudDelta = 0;
+bool s_hudNtsc = false;
+u32 hudAt(u32 o) {
+    if (o >= 0x17F8 && o < 0x1AD0) return o + s_hudDelta;
+    if (s_hudNtsc)
+        for (const HudMove& m : kHudNtsc)
+            if (o >= m.pal && o < m.pal + m.len) return m.here + (o - m.pal);
+    return o;
+}
 std::string s_hudLang = "?";
 bool s_hudAccentApplied = false;
 std::vector<u8> s_hudOrig;  // section 5 0x1800-0x1AD0 and each line's room, as the module had them
 u32 hudSlot(u32 off) {  // a line's room: up to the next text (its zeros, 4-aligned)
-    u32 n = off;
+    const u32 at = hudAt(off);
+    u32 n = at;
     while (rd8(s_hudSec5 + n)) n++;
-    while (n < off + 64 && !rd8(s_hudSec5 + n)) n++;
-    return n - off;
+    while (n < at + 64 && !rd8(s_hudSec5 + n)) n++;
+    return n - at;
 }
 // the HUD font's advance widths: section 5 +0x9EF0, one byte per character from 0x20 (96;
 // max 10 = the 320x42 atlas' 10-pixel cells; found by its shape in shared/mgso_pal.rel). The accented letters of the
@@ -205,7 +225,7 @@ void hudAccentWidths(const std::string& lang) {
     const bool was = s_hudAccentWidths;
     s_hudAccentWidths = false;
     if (!s_hudSec5) return;
-    const u32 tab = s_hudSec5 + kHudWidthTab;
+    const u32 tab = s_hudSec5 + hudAt(kHudWidthTab);
     if (was)
         for (const char* c = kSlots; *c; c++) wr8(tab + u32(*c - 0x20), kHudWidthOrig[*c - 0x20]);
     for (u32 i = 0; i < 96; i++)
@@ -229,11 +249,11 @@ void hudWordsApply(const std::string& lang) {
             rooms.push_back({kHudPools[i].from, kHudPools[i].to - kHudPools[i].from});
         for (const HudLine& l : kHudLines) rooms.push_back({l.off, hudSlot(l.off)});
         for (auto& [o, n] : rooms)
-            for (u32 i = 0; i < n; i++) s_hudOrig.push_back(u8(rd8(s_hudSec5 + o + i)));
+            for (u32 i = 0; i < n; i++) s_hudOrig.push_back(u8(rd8(s_hudSec5 + hudAt(o) + i)));
     }
     size_t k = 0;  // the original bytes back
     for (auto& [o, n] : rooms)
-        for (u32 i = 0; i < n; i++) wr8(s_hudSec5 + o + i, s_hudOrig[k++]);
+        for (u32 i = 0; i < n; i++) wr8(s_hudSec5 + hudAt(o) + i, s_hudOrig[k++]);
     static const char* const kLangs[] = {"fr", "de", "it", "es", "pt-br"};
     int li = -1;
     for (int i = 0; i < 5; i++)
@@ -251,7 +271,7 @@ void hudWordsApply(const std::string& lang) {
     std::vector<std::pair<u32, u32>> pools;  // (the pools whose text is what it should be)
     for (const HudPool& h : kHudPools) {
         std::string t;
-        for (u32 i = 0; i < 64 && rd8(s_hudSec5 + h.from + i); i++) t += char(rd8(s_hudSec5 + h.from + i));
+        for (u32 i = 0; i < 64 && rd8(s_hudSec5 + hudAt(h.from) + i); i++) t += char(rd8(s_hudSec5 + hudAt(h.from) + i));
         if (t == h.was) pools.push_back({h.from, h.to});
     }
     if (pools.size() < 2) return;
@@ -260,7 +280,7 @@ void hudWordsApply(const std::string& lang) {
         u32 need = 0;
         for (const auto [tab, n] : {std::pair{kHudWeapTab, kHudWeapN}, std::pair{kHudItemTab, kHudItemN}})
             for (u32 i = 0; i < n; i++) {
-                const u32 o = rd32(s_hudSec5 + tab + 4 * i) - s_hudSec5;
+                const u32 o = rd32(s_hudSec5 + hudAt(tab) + 4 * i) - s_hudSec5 - s_hudDelta;
                 if (!((li == 4 && o == 0x17F8 && origAt(o) == "None") || (o >= 0x1808 && o < 0x1874) ||
                       (o >= 0x1924 && o < 0x1A20)))
                     continue;
@@ -284,9 +304,9 @@ void hudWordsApply(const std::string& lang) {
     int translated = 0, kept = 0, full = 0;
     for (const auto [tab, n] : {std::pair{kHudWeapTab, kHudWeapN}, std::pair{kHudItemTab, kHudItemN}})
         for (u32 i = 0; i < n && !pools.empty(); i++) {
-            const u32 p = rd32(s_hudSec5 + tab + 4 * i);
-            if (p < s_hudSec5) continue;
-            const u32 o = p - s_hudSec5;
+            const u32 p = rd32(s_hudSec5 + hudAt(tab) + 4 * i);
+            if (p < s_hudSec5 + s_hudDelta) continue;
+            const u32 o = p - s_hudSec5 - s_hudDelta;
             const bool inPool = (li == 4 && o == 0x17F8 && origAt(o) == "None") || (o >= 0x1808 && o < 0x1874) ||
                                 (o >= 0x1924 && o < 0x1A20);
             if (!inPool) continue;  // ("None", "", "M9" left as they are)
@@ -305,22 +325,22 @@ void hudWordsApply(const std::string& lang) {
                     full++;
                     continue;
                 }
-                for (u32 j = 0; j < need; j++) wr8(s_hudSec5 + cur + j, j < text.size() ? u8(text[j]) : 0);
+                for (u32 j = 0; j < need; j++) wr8(s_hudSec5 + hudAt(cur) + j, j < text.size() ? u8(text[j]) : 0);
                 now = cur;
                 cur += need;
                 done.push_back({o, now});
                 (text == en ? kept : translated)++;
             }
-            wr32(s_hudSec5 + tab + 4 * i, s_hudSec5 + now);
+            wr32(s_hudSec5 + hudAt(tab) + 4 * i, s_hudSec5 + hudAt(now));
         }
     int lines = 0;
     for (const HudLine& l : kHudLines) {
         const std::string text = hudPlain(l.tr[li]);  // pickup/maximum text font not yet independently proven
         if (text.size() + 1 > hudSlot(l.off)) continue;
         std::string was;
-        for (u32 i = 0; rd8(s_hudSec5 + l.off + i); i++) was += char(rd8(s_hudSec5 + l.off + i));
+        for (u32 i = 0; rd8(s_hudSec5 + hudAt(l.off) + i); i++) was += char(rd8(s_hudSec5 + hudAt(l.off) + i));
         if (was != l.en) continue;  // (not the module this was measured on)
-        for (u32 j = 0; j <= text.size(); j++) wr8(s_hudSec5 + l.off + j, j < text.size() ? u8(text[j]) : 0);
+        for (u32 j = 0; j <= text.size(); j++) wr8(s_hudSec5 + hudAt(l.off) + j, j < text.size() ? u8(text[j]) : 0);
         lines++;
     }
     logf("hud", "HUD words in %s: %d names translated, %d kept, %d without room; %d of %zu lines", lang.c_str(),
@@ -331,11 +351,17 @@ void hudWordsLinked(u32 module) {
     const u32 tab = rd32(module + 0x10);
     if (!tab || rd32(module + 0xC) <= 5) return;
     const u32 sec5 = rd32(tab + 5 * 8) & ~1u;
-    if (!sec5 || rd32(sec5 + 0x1924) != 0x52415449u ||
-        rd32(sec5 + 0x1A20) != sec5 + 0x17F8) {  // ("RATI", the item table's None)
-        logf("hud", "HUD words: module %u is not the European one these were read from: left as it is", rd32(module));
+    // ("RATI" where the European, the American or the Japanese and Korean module has its item names; the item
+    // table's first entry, None, pointing where it should)
+    u32 delta = ~0u;
+    for (const u32 d : {0x00u, 0x40u, 0x48u})
+        if (sec5 && rd32(sec5 + 0x1924 + d) == 0x52415449u && rd32(sec5 + 0x1A20 + d) == sec5 + 0x17F8 + d) delta = d;
+    if (delta == ~0u) {
+        logf("hud", "HUD words: module %u is none of the ones these were read from: left as it is", rd32(module));
         return;
     }
+    s_hudDelta = delta;
+    s_hudNtsc = delta != 0;
     s_hudSec5 = sec5;
     s_hudOrig.clear();
     s_hudLang = "?";

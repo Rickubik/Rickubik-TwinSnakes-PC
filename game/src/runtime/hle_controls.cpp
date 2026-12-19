@@ -590,6 +590,34 @@ void gameStateTick() {
         s_inPlay = !strcmp(kind, "in play");
         s_inScene = !strcmp(kind, "cutscene");
         s_inTitle = !strcmp(kind, "title and menus");
+        // The stealth camouflage is taken off when a cutscene comes: the scenes were never staged with
+        // Snake see-through, and he goes back to play without it. The record keeps the item in hand at
+        // +0x12A as the item's number + 1 (0: none; Snake's actor tests 9, the camouflage's slot 8).
+        // MGSTT_SCENE_STEALTH_OFF=0: left on.
+        {
+            static const bool keep = rt::envGet("MGSTT_SCENE_STEALTH_OFF") && atoi(rt::envGet("MGSTT_SCENE_STEALTH_OFF")) == 0;
+            constexpr u32 kItemInHand = 0x12A;
+            constexpr u16 kStealthInHand = 9;
+            if (!keep && (s_inScene || !strncmp(cur.c_str(), "demo", 4))) {
+                const u32 rec = statusRecord();
+                if (rec && rd16(rec + kItemInHand) == kStealthInHand) {
+                    wr16(rec + kItemInHand, 0);
+                    logf("state", "stealth camouflage taken off for the cutscene (%s)", cur.c_str());
+                }
+            }
+        }
+        // (tests) MGSTT_TEST_ALERT=<s>: from <s> seconds into play the alert level is held at 2048 - the
+        // guards' alert, with every soldier the area sends, for frame-time measurements (AlertManager: an
+        // edition that names it).
+        if (static const char* alertAt = rt::envGet("MGSTT_TEST_ALERT"); alertAt && *alertAt) {
+            static const u32 mgr = gameSym("AlertManager");
+            static int playTicks = 0;
+            playTicks = s_inPlay ? playTicks + 1 : 0;
+            if (mgr && playTicks >= 4 * atoi(alertAt) && s32(rd32(mgr + 0x20)) < 1024) {
+                wr32(mgr + 0x20, 2048);
+                logf("state", "test alert raised (%s)", cur.c_str());
+            }
+        }
         gfx::setHudAnchoring(settings::get().hudEdges && (s_inPlay || !strcmp(kind, "cutscene")));
         // (the briefing's PLAY bars with holes) on the briefing stage the test pattern's
         // columns stretch with the wide screen, as the frame does. MGSTT_BRIEF_COLUMNS=0: as before
@@ -682,6 +710,16 @@ void hle_XfbToTexture(Ctx& c) {
     const u32 w = rmode ? rd16(rmode + 4) : 0, xfbHeight = rmode ? rd16(rmode + 8) : 0;
     const bool black = rd32(gameSym("XfbToTextureBlack")) != 0;
     const u32 dest = c.r[4], textureHeight = rmode ? rd16(rmode + 6) : 0;
+    // (the codec went black, and froze, back in the original view after a live call) live, the codec copies its
+    // background from the picture every frame - the running game; back in its own view the world is no longer drawn
+    // and each copy took the codec's own screen, darker every frame. A call that has been live keeps the last picture
+    // of the game as its background. MGSTT_CODEC_KEEP_BACKGROUND=0: copied as before
+    static const bool keepBg =
+        !rt::envGet("MGSTT_CODEC_KEEP_BACKGROUND") || atoi(rt::envGet("MGSTT_CODEC_KEEP_BACKGROUND")) != 0;
+    if (keepBg && s_codec && realtimeCodecBackgroundKept()) {
+        s_codecAt = viRetraceCount();
+        return;
+    }
     if (!black) gfx::readXfbToRam(c.r[3], w, xfbHeight);
     orig(c);  // Convert YUYV to tiled RGB565 in guest RAM.
     gfx::codecSnapshotWritten(dest, w, textureHeight, black);

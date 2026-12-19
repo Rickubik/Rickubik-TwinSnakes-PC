@@ -329,6 +329,8 @@ void hudFrameEnd(bool world) {
     static int lastBars = -1;
     const int bars = settings::get().noLetterbox ? 1 : 0;
     if (bars != lastBars) AuroraSetNoLetterbox((lastBars = bars) != 0);
+    // Cutscenes centered (the setting): the picture between the bars moved to the middle (Aurora)
+    AuroraSetCenterCinematics(settings::get().centerCutscenes);
     // The heliport's night with the night sky (its package's 15%): the world's lit
     // base and the fog at that share (Aurora patch 0061; MGSTT_NIGHT_BASE=<0-63> tries another)
     static const int nightPct = [] {

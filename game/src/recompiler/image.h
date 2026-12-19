@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "../common/disc_image.h"
@@ -189,7 +190,13 @@ struct Image {
         auto* s = find(a);
         return s && s->text;
     }
+    // an instruction as translated: the disc's, or config/<id>/timing.txt's in its place
     uint32_t word(uint32_t a) const {
+        if (auto it = patched.find(a); it != patched.end()) return it->second;
+        return original(a);
+    }
+    std::unordered_map<uint32_t, uint32_t> patched;
+    uint32_t original(uint32_t a) const {
         auto* s = find(a);
         if (!s || a + 4 > s->end()) return 0;
         const uint8_t* p = &file[s->fileOff + (a - s->addr)];
