@@ -138,6 +138,7 @@ void updateSection() {
 
 // MGSTT_UPDATE_TEST=install (tests): restart into the update as soon as it is in place
 void updatePoll() {
+    artPoll();
     static const bool autoRestart =
         rt::envGet("MGSTT_UPDATE_TEST") && !strcmp(rt::envGet("MGSTT_UPDATE_TEST"), "install");
     static bool done = false;
@@ -178,6 +179,23 @@ void artRow() {
                                                       : help,
                          kAmber)) {
         artDownloadStart();
+    }
+}
+
+// The problem report: the launcher next to the game makes it (MGSTT.exe --report-bug: the logs and settings in a .zip
+// and the GitHub form filled in). Only in an installation, where that launcher is.
+void reportRow() {
+    static const std::filesystem::path launcher = [] {
+        const std::filesystem::path p = artInstallRoot() / "MGSTT.exe";
+        std::error_code ec;
+        return std::filesystem::exists(p, ec) ? p : std::filesystem::path();
+    }();
+    if (launcher.empty()) return;
+    if (buttonRow(lang::t("Report a problem"), lang::t("CREATE REPORT"),
+                  lang::t("Puts the last logs and your settings in a .zip, without folders or names, and opens the "
+                          "GitHub form filled in. Nothing is sent by itself."))) {
+        logf("menu", "problem report asked for");
+        installStart(launcher.wstring(), launcher.parent_path().wstring(), L"--report-bug");
     }
 }
 
@@ -419,6 +437,7 @@ void pageGame(settings::Settings& s) {
             kText);
     } else {
         artRow();
+        reportRow();
         // (issue #7) without the optional art there is no case to show: the row says so and points to the art's
         const bool caseHere = artBoxHere() || !artDir("caixa").empty();
         if (buttonRow(lang::t("The game case"), caseHere ? lang::t("PREVIEW") : lang::t("NOT DOWNLOADED"),

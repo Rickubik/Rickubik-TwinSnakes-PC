@@ -31,8 +31,8 @@ std::wstring installSystemDir() {
 }
 
 // a program started on its own (the installed game)
-void installStart(const std::wstring& exe, const std::wstring& dir) {
-    ShellExecuteW(nullptr, L"open", exe.c_str(), nullptr, dir.c_str(), SW_SHOWNORMAL);
+void installStart(const std::wstring& exe, const std::wstring& dir, const wchar_t* args) {
+    ShellExecuteW(nullptr, L"open", exe.c_str(), args, dir.c_str(), SW_SHOWNORMAL);
 }
 
 }  // namespace rt::gfx

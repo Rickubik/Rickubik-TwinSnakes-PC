@@ -229,7 +229,7 @@ partial class LauncherVisual
             T(g,
               Lang.S(installation == null ? "Dispon\u00edvel ap\u00f3s instala\u00e7\u00e3o validada."
                                           : "Pasta independente da instala\u00e7\u00e3o."),
-              292, 359, 14, muted);
+              292, 324, 14, muted);
         }
         else if (section == 3)
         {

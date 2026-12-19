@@ -37,6 +37,25 @@ class SecurityTest
             string report =
                 Report.Build(new string[0], "C:\\Users\\PrivateName\\secret.iso", 205, null, CancellationToken.None);
             if (report.Contains("PrivateName") || report.Contains("secret.iso")) return 3;
+            // the game's report: no folders, names, accounts or tokens, in UTF-8 or in the system's code page
+            string log = "exe C:\\Users\\Joao Silva\\My Games\\MGSTT\\bin\\MGSTT.exe (file) --data D:\\Priv ate\\Profile\\ " +
+                         "\"E:/Secret Place/Disc 1.iso\" \\\\SERVER\\share\\x.iso cwd C:\\Users\\Joao Silva; on JOAO-PC " +
+                         "mail joao@example.com ra_token=abcDEF123 driver 32.0.16 hash 9dfcc5\n" +
+                         "[00:00:01.000] [    1.000 session] exit 3 after 0:00:01";
+            string clean = GameReport.Clean(log, new[] { "Joao Silva", "JOAO-PC" });
+            foreach (string secret in new[] { "Joao", "JOAO", "My Games", "Priv ate", "Secret Place", "SERVER", "share",
+                                              "example.com", "abcDEF123", "C:\\", "D:\\", "E:/" })
+                if (clean.Contains(secret)) throw new Exception("left in the report: " + secret + " | " + clean);
+            foreach (string kept in new[] { "MGSTT.exe", "Disc 1.iso", "x.iso", "driver 32.0.16", "hash 9dfcc5" })
+                if (!clean.Contains(kept)) throw new Exception("lost from the report: " + kept + " | " + clean);
+            var one = System.Text.Encoding.GetEncoding(28591);
+            foreach (var enc in new[] { System.Text.Encoding.UTF8, System.Text.Encoding.Default })
+                if (GameReport.Clean(one.GetString(enc.GetBytes("user Jos\u00e9 here")), new[] { "Jos\u00e9" }) != "user <user> here")
+                    return 7;
+            string ini = GameReport.CleanSettings("# C:\\x\ndisc_path=C:\\a\\b.iso\nra_user=someone\nra_token=t0ken\nmsaa=4\nra_x=\n",
+                                                  new string[0]);
+            if (ini.Contains("someone") || ini.Contains("t0ken") || ini.Contains("b.iso") || !ini.Contains("msaa=4")) return 8;
+            if (GameReport.ExitOf(log) != 3 || GameReport.ExitOf("[x] [ 1.0 gfx ] FATAL") != null) return 9;
             // the version the updater compares against is the one the program is built as
             Version built = typeof(Updater).Assembly.GetName().Version;
             if (Updater.CurrentVersion != built.Major + "." + built.Minor + "." + built.Build) return 4;
@@ -45,7 +64,7 @@ class SecurityTest
             File.WriteAllText(marker, "test");
             if (Updater.Apply(root, null, null, null) == null || !File.Exists(marker)) return 5;
             Console.WriteLine("PASS: " + count +
-                              " rejection cases, valid paths, report privacy, version, recovery guard");
+                              " rejection cases, valid paths, report privacy (install and game), version, recovery guard");
             return 0;
         }
         finally

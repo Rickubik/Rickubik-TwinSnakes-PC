@@ -94,7 +94,7 @@ void setCameraButton(int button, int key);
 namespace rt::gfx {
 void setDiscMedia(int m);
 std::wstring installSystemDir();
-void installStart(const std::wstring& exe, const std::wstring& dir);
+void installStart(const std::wstring& exe, const std::wstring& dir, const wchar_t* args = nullptr);
 }  // namespace rt::gfx
 
 namespace rt::gfx::menu_impl {

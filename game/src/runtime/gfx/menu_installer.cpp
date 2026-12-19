@@ -1,4 +1,5 @@
 // The settings menu: the installer.
+#include "art_pack.h"
 #include "menu_internal.h"
 
 // --- The installer (--install: "Instalar MGS Twin Snakes.exe") ----------------------
@@ -685,13 +686,23 @@ void pageMods(settings::Settings& s) {
         const char* text = lang::t("Codec faces");
         const bool sel = rowBegin(
             text, lang::t("The faces in the Codec, every frame of their animation. CODEC 4K: the game's own pictures "
-                          "upscaled to 4K. With the HD textures on. Takes effect at once."));
+                          "upscaled to 4K. With the HD textures on. Takes effect at once. The first time, they are "
+                          "downloaded (45 MB)."));
         const int cur = std::clamp(s.codecFaces, 0, 1);
-        const int next = choiceStep(cur, 2, selector(text, lang::t(kFaces[cur]), cur > 0, cur < 1, sel), sel);
+        // the pictures are a download of their own: chosen while they are not here, they come and go in at once
+        std::string caption = lang::t(kFaces[cur]);
+        if (cur == 1) {
+            const ArtProgress pr = artProgress();
+            if (pr.state == ArtState::Index || pr.state == ArtState::Download || pr.state == ArtState::Unpack)
+                caption += "  " + std::to_string(pr.total ? int(double(pr.got) * 100.0 / double(pr.total)) : 0) + "%";
+            else if (pr.state == ArtState::Failed && !artFacesHere()) caption = lang::t("DOWNLOAD FAILED");
+        }
+        const int next = choiceStep(cur, 2, selector(text, caption.c_str(), cur > 0, cur < 1, sel), sel);
         if (next != cur) {
             s.codecFaces = next;
             s_changed = true;
             mods::reloadTexMods();
+            if (next == 1 && !artFacesHere()) artDownloadStart("codec-hd");
         }
     }
     // the 1998 Homage pack as we edited it, the suit only

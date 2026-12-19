@@ -143,7 +143,7 @@ static class Report
     };
 
     // "Windows 11 Pro 24H2 (build 26100) x64" (Environment.OSVersion stops at 6.2 without a manifest)
-    static string WindowsName()
+    public static string WindowsName()
     {
         try
         {

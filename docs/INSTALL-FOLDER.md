@@ -36,7 +36,7 @@ To uninstall, delete the install folder and, if you made one, the desktop shortc
 
 ### Network
 
-- **Launcher**: only GitHub (`github.com`, `api.github.com` and GitHub's download hosts). At most every 6 hours it checks this repository's latest release; an update is applied only when you accept it, and every file is checked by size and SHA-256 before anything is replaced. SEND REPORT opens a GitHub issue form in your browser, filled in for you to read before sending.
+- **Launcher**: only GitHub (`github.com`, `api.github.com` and GitHub's download hosts). At most every 6 hours it checks this repository's latest release; an update is applied only when you accept it, and every file is checked by size and SHA-256 before anything is replaced. SEND REPORT and REPORT A PROBLEM open a GitHub issue form in your browser, filled in for you to read before sending; the .zip with the logs stays in `Profile\reports` (the newest three) until you attach it yourself.
 - **Game**: nothing by default. RetroAchievements connects only if you log in to it in the game's menu.
 - No telemetry, no analytics, no accounts.
 
@@ -76,7 +76,7 @@ Para desinstalar, apague a pasta de instalação e, se criou, o atalho da Área 
 
 ### Rede
 
-- **Launcher**: só o GitHub (`github.com`, `api.github.com` e os servidores de download do GitHub). No máximo a cada 6 horas ele confere o release mais novo deste repositório; uma atualização só é aplicada quando você aceita, e cada arquivo é conferido por tamanho e SHA-256 antes de qualquer troca. ENVIAR RELATÓRIO abre no navegador um formulário de issue do GitHub, já preenchido, para você ler antes de enviar.
+- **Launcher**: só o GitHub (`github.com`, `api.github.com` e os servidores de download do GitHub). No máximo a cada 6 horas ele confere o release mais novo deste repositório; uma atualização só é aplicada quando você aceita, e cada arquivo é conferido por tamanho e SHA-256 antes de qualquer troca. ENVIAR RELATÓRIO e RELATAR PROBLEMA abrem no navegador um formulário de issue do GitHub, já preenchido, para você ler antes de enviar; o .zip com os logs fica em `Profile\reports` (os três mais novos) até você mesmo anexar.
 - **Jogo**: nada, por padrão. O RetroAchievements só se conecta se você fizer login nele pelo menu do jogo.
 - Sem telemetria, sem estatísticas de uso, sem contas.
 

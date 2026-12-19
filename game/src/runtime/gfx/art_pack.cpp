@@ -10,7 +10,8 @@
 // Each part is downloaded and checked, then read as one RKPK1 stream ("RKPK1\n", then per file a JSON line
 // {"p": path, "n": bytes} and its bytes; zstd-compressed for "zstd"), and each file written beside its place and moved
 // there once its SHA-256 checks out. "data" files go under <install>/Data (arte/caixa/..., arte/bezels/...);
-// "store" ones (caixa3d/...) where the launcher keeps the 3D box (MGSTT_CASE3D_DIR, else <install>/rt/case3d).
+// "store" ones (caixa3d/...) where the launcher keeps the 3D box (MGSTT_CASE3D_DIR, else <install>/rt/case3d);
+// "texmods" ones (texmods/codec-4k/...) with the other texture mods (MGSTT_TEXMODS_DIR, else the user folder's texmods).
 // MGSTT_ART_URL=<https url> another server.
 #include "art_pack.h"
 
@@ -34,7 +35,9 @@
 #include <vector>
 
 #include "../http.h"
+#include "../mods.h"
 #include "../runtime.h"
+#include "../settings.h"
 
 namespace rt::gfx {
 namespace {
@@ -288,6 +291,11 @@ fs::path storeDir() {
     return installRoot() / "rt" / "case3d";
 }
 
+fs::path texmodsDir() {
+    if (const char* e = rt::envGet("MGSTT_TEXMODS_DIR"); e && *e) return u8p(e);
+    return u8p(mods::userDir()) / "texmods";  // (as mods.cpp looks for them)
+}
+
 // one pack's files into place
 bool unpack(const ArtPack& pack, const std::vector<fs::path>& parts, std::string& why) {
     PackReader r;
@@ -318,6 +326,9 @@ bool unpack(const ArtPack& pack, const std::vector<fs::path>& parts, std::string
         if (pack.where == "store") {
             const std::string prefix = "caixa3d/";
             dst = storeDir() / u8p(rel.compare(0, prefix.size(), prefix) == 0 ? rel.substr(prefix.size()) : rel);
+        } else if (pack.where == "texmods") {
+            const std::string prefix = "texmods/";
+            dst = texmodsDir() / u8p(rel.compare(0, prefix.size(), prefix) == 0 ? rel.substr(prefix.size()) : rel);
         } else {
             dst = installRoot() / "Data" / u8p(rel);
         }
@@ -422,7 +433,16 @@ bool fetchPart(const std::string& url, const fs::path& dst, const Entry& e, std:
     return false;
 }
 
-void worker() {
+// every picture in (a download that stopped halfway does not count)
+bool facesComplete() {
+    std::error_code ec;
+    size_t n = 0;
+    for (const auto& e : fs::directory_iterator(texmodsDir() / "codec-4k" / "hd", ec))
+        if (e.path().extension() == ".png") n++;
+    return n >= 241;
+}
+
+void worker(const std::string only) {
     const char* env = rt::envGet("MGSTT_ART_URL");
     const std::string url = env && *env ? std::string(env) : std::string(kArtUrl);
     std::string why;
@@ -436,7 +456,16 @@ void worker() {
     }
     std::vector<ArtPack> need;
     for (auto& p : parseIndex(text))
-        if ((p.name == "arte" && !artCoversHere()) || (p.name == "caixa3d" && !artBoxHere())) need.push_back(p);
+        if ((only.empty() || p.name == only) &&
+            ((p.name == "arte" && !artCoversHere()) || (p.name == "caixa3d" && !artBoxHere()) ||
+             (p.name == "codec-hd" && !facesComplete())))
+            need.push_back(p);
+    if (need.empty() && !only.empty() && !(only == "codec-hd" && facesComplete())) {
+        setState(ArtState::Failed, "the server does not list " + only);
+        logf("art", "failed: the server does not list %s", only.c_str());
+        s_running = false;
+        return;
+    }
     uint64_t total = 0;
     for (const auto& p : need)
         for (const auto& x : p.parts) total += x.bytes;
@@ -476,6 +505,7 @@ void worker() {
         }
         for (const auto& x : parts) fs::remove(x, ec);
         logf("art", "pack %s placed: %zu files", p.name.c_str(), p.files.size());
+        s_generation++;  // (each pack shows as soon as it is in)
         if (p.where == "store" && !rt::envGet("MGSTT_CASE3D_DIR")) {  // (the 3D box finds it from now on)
             const std::string d = storeDir().string();
 #if defined(_WIN32)
@@ -485,7 +515,6 @@ void worker() {
         }
     }
     fs::remove_all(tmp, ec);
-    s_generation++;
     setState(ArtState::Done);
     logf("art", "the optional art is in place");
     s_running = false;
@@ -499,6 +528,8 @@ fs::path artDir(const char* name) {
         if (fs::is_directory(d, ec) && !fs::is_empty(d, ec)) return d;
     return {};
 }
+
+fs::path artInstallRoot() { return installRoot(); }
 
 bool artCoversHere() { return !artDir("caixa").empty() && !artDir("bezels").empty(); }
 
@@ -516,14 +547,49 @@ ArtProgress artProgress() {
     return s_progress;
 }
 
-void artDownloadStart() {
+// (the menu asks every frame: the folder is looked at again once a second, or when a pack came)
+bool artFacesHere() {
+    static bool here = false;
+    static uint32_t gen = 0;
+    static Uint64 next = 0;
+    const Uint64 now = SDL_GetTicks();
+    if (now >= next || gen != artGeneration()) {
+        gen = artGeneration();
+        next = now + 1000;
+        here = facesComplete();
+    }
+    return here;
+}
+
+void artPoll() {
+    static uint32_t seen = 0;
+    static bool faces = facesComplete();
+    // MGSTT_ART_TEST=<pack> (tests): that pack's download starts by itself
+    static bool asked = false;
+    if (!asked) {
+        asked = true;
+        if (const char* t = rt::envGet("MGSTT_ART_TEST"); t && *t) artDownloadStart(t);
+        // (chosen before, and the download never finished: it goes on)
+        else if (settings::get().codecFaces > 0 && !faces) artDownloadStart("codec-hd");
+    }
+    const uint32_t now = artGeneration();
+    if (now == seen) return;
+    seen = now;
+    if (!faces && facesComplete()) {
+        faces = true;
+        mods::reloadTexMods();
+        logf("art", "the Codec's faces are in use from now on");
+    }
+}
+
+void artDownloadStart(const std::string& only) {
     if (s_running.exchange(true)) return;
     {
         std::lock_guard lock(s_mutex);
         s_progress = ArtProgress{};
         s_progress.state = ArtState::Index;
     }
-    std::thread(worker).detach();
+    std::thread(worker, only).detach();
 }
 
 uint32_t artGeneration() { return s_generation.load(); }

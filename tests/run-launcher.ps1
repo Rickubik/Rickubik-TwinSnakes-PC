@@ -9,9 +9,14 @@ $csc = Join-Path $vs 'MSBuild\Current\Bin\Roslyn\csc.exe'
 if (-not (Test-Path $csc)) { throw 'Roslyn compiler not found.' }
 
 $fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
-$refs = 'mscorlib', 'System', 'System.Core', 'System.Drawing', 'System.Windows.Forms', 'System.Web.Extensions' |
+$refs = 'mscorlib', 'System', 'System.Core', 'System.Drawing', 'System.Windows.Forms', 'System.Web.Extensions', 'System.IO.Compression' |
     ForEach-Object { "/reference:$fw\$_.dll" }
 $refs += ('PresentationCore', 'WindowsBase' | ForEach-Object { "/reference:$fw\WPF\$_.dll" }) + "/reference:$fw\System.Xaml.dll"
+
+# the game's version and the launcher's are one release
+$game = (Get-Content (Join-Path $PSScriptRoot '..\game\VERSION') -Raw).Trim()
+$updater = Get-Content (Join-Path $PSScriptRoot '..\launcher\src\Updater.cs') -Raw
+if ($updater -notmatch ('CurrentVersion = "' + [regex]::Escape($game) + '"')) { throw "game/VERSION ($game) and Updater.CurrentVersion differ" }
 
 $launcher = @(Get-ChildItem (Join-Path $PSScriptRoot '..\launcher\src') -Filter *.cs | ForEach-Object FullName)
 $out = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())

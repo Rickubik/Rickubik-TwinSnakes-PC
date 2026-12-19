@@ -25,7 +25,7 @@ Reports are welcome and read. They are how this port gets better on PCs we do no
 
 - Steps that make it happen again, starting from the title screen or a save.
 - A short video or screenshots. Video shows flicker and stutter that screenshots miss.
-- For a crash: the text of the error window (copy it, or take a screenshot).
+- For a crash, and for anything else if you can: **the report**. In the launcher, FILES → **REPORT A PROBLEM**; in the game, menu → GAME → Report a problem. It puts the last three logs and your settings in a .zip and opens the bug form filled in: drag the .zip into it. After a session that did not close normally, the launcher offers it by itself. Folders, your Windows user name, the PC's name and the RetroAchievements account are left out; saves go in only if you tick the box. By hand: the newest file in `Profile\logs`.
 - Your CPU, GPU with driver version, RAM, Windows version, resolution and refresh rate.
 
 ### Never upload
@@ -59,7 +59,7 @@ Relatórios são bem-vindos e lidos. É por eles que o port melhora em PCs que n
 
 - Passos que fazem acontecer de novo, a partir do título ou de um save.
 - Um vídeo curto ou prints. Vídeo mostra piscadas e engasgos que o print não mostra.
-- Se fechou: o texto da janela de erro (copie ou tire print).
+- Se fechou, e em qualquer outro caso se puder: **o relatório**. No launcher, ARQUIVOS → **RELATAR PROBLEMA**; no jogo, menu → JOGO → Relatar um problema. Ele junta os três últimos logs e as suas configurações num .zip e abre o formulário de bug preenchido: arraste o .zip para ele. Depois de uma sessão que não fechou normalmente, o próprio launcher oferece. Ficam de fora as pastas, o nome de usuário do Windows, o nome do PC e a conta do RetroAchievements; os saves só entram se você marcar. À mão: o arquivo mais novo de `Profile\logs`.
 - Processador, placa com versão do driver, RAM, versão do Windows, resolução e Hz.
 
 ### Nunca envie

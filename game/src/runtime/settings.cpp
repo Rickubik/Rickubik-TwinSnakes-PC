@@ -385,7 +385,8 @@ std::string summary() {
     return std::string(b) + " cheat_items=" + (items.empty() ? "-" : items) +
            " cheat_weapons=" + (weapons.empty() ? "-" : weapons) + c +
            " mods_off=" + (s.modsOff.empty() ? "-" : s.modsOff) +
-           " language=" + (s.language.empty() ? "-" : s.language);
+           " language=" + (s.language.empty() ? "-" : s.language) + " backend=" + std::to_string(s.backend) +
+           " preset=" + std::to_string(s.preset) + " codec_live=" + std::to_string(int(s.codecHud));
 }
 
 bool save() {

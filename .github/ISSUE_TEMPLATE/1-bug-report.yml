@@ -18,7 +18,7 @@ body:
     attributes:
       label: Version / Versão
       description: Shown in the launcher and at the bottom of the in-game menu. / Aparece no launcher e no rodapé do menu do jogo.
-      placeholder: "2.1.4"
+      placeholder: "2.1.6"
     validations:
       required: true
   - type: dropdown
@@ -105,6 +105,13 @@ body:
       placeholder: "Ryzen 7 5700X3D · RTX 4060 8 GB (driver 572.xx) · 32 GB · Windows 11 24H2 · 2560x1440 165 Hz"
     validations:
       required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Report and log / Relatório e log
+      description: |
+        Easiest: in the launcher, **FILES > REPORT A PROBLEM** (or in the game, menu > GAME > Report a problem). It fills in this form and makes a .zip with the logs: **drag that .zip into the box below**. By hand: the newest file in `Profile\logs`.
+        Mais fácil: no launcher, **ARQUIVOS > RELATAR PROBLEMA** (ou no jogo, menu > JOGO > Relatar um problema). Ele preenche este formulário e cria um .zip com os logs: **arraste esse .zip para a caixa abaixo**. À mão: o arquivo mais novo de `Profile\logs`.
   - type: textarea
     id: media
     attributes:

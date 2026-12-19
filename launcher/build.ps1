@@ -19,7 +19,7 @@ $out = Join-Path $here 'bin'
 
 New-Item -ItemType Directory -Force $out | Out-Null
 
-$refs = 'mscorlib','System','System.Core','System.Drawing','System.Windows.Forms','System.Web.Extensions' | ForEach-Object { "/reference:$fw\$_.dll" }
+$refs = 'mscorlib','System','System.Core','System.Drawing','System.Windows.Forms','System.Web.Extensions','System.IO.Compression' | ForEach-Object { "/reference:$fw\$_.dll" }
 # WIC through WPF's imaging (the launcher's snake reel decodes and scales there)
 $refs += ('PresentationCore','WindowsBase' | ForEach-Object { "/reference:$fw\WPF\$_.dll" }) + "/reference:$fw\System.Xaml.dll"
 

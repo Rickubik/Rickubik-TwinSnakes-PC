@@ -24,8 +24,8 @@ using System.Windows.Forms;
 [assembly:AssemblyProduct("MGSTT 2.1 - RICKUBIK")]
 [assembly:AssemblyCompany("RICKUBIK")]
 [assembly:AssemblyCopyright("RICKUBIK")]
-[assembly:AssemblyVersion("2.1.5.0")]
-[assembly:AssemblyFileVersion("2.1.5.0")]
+[assembly:AssemblyVersion("2.1.6.0")]
+[assembly:AssemblyFileVersion("2.1.6.0")]
 
 static class Program
 {
@@ -156,6 +156,13 @@ static class Program
                                       " " + sw.ElapsedMilliseconds + "ms");
                 return 0;
             }
+            // (tests) --game-report <installation> <with the saves 0|1>: the game report without its window
+            if (args.Length == 3 && args[0] == "--game-report")
+            {
+                var made = GameReport.Build(args[1], Core.VerifyLayout(args[1]), args[2] == "1");
+                Console.Out.WriteLine(made.Zip + "\n" + made.Url + "\n" + made.Summary);
+                return 0;
+            }
             // the installer's report, written to the console: --report <disc> [disc...]
             if (args.Length >= 2 && args[0] == "--report")
             {
@@ -235,6 +242,14 @@ static class Program
                     MessageBox.Show(Core.Friendly(e), "MGSTT 2.1");
                     return 2;
                 }
+            }
+            // --report-bug (the game's menu): the problem report's window alone
+            if (args.Length == 1 && args[0] == "--report-bug")
+            {
+                var inst = Core.VerifyLayout(Core.Root);
+                Lang.Code = Lang.Saved(Core.Safe(Core.Root, inst.profile)) ?? "pt-br";
+                Application.Run(new GameReportForm(Core.Root, inst, false));
+                return 0;
             }
             // --uninstall (Installed apps, the launcher's button): the copy in the temp folder does it, so the folder can go;
             // --uninstall <folder>: that copy, the installer's window in its uninstall steps

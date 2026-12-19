@@ -401,7 +401,7 @@ partial class LauncherVisual : Form
     }
 
     TacticalButton[] nav = new TacticalButton[6];
-    TacticalButton dx, vk, play, open, directBtn, uninstallBtn, close, min;
+    TacticalButton dx, vk, play, open, directBtn, uninstallBtn, reportBtn, close, min;
 
     string[] names = { "01   IN\u00cdCIO", "02   CONFIGURA\u00c7\u00d5ES", "03   ARQUIVOS", "04   IDIOMA", "05   SOBRE",
                        "06   SAVES" };
@@ -754,6 +754,7 @@ partial class LauncherVisual : Form
                             }
                             Invalidate();
                         });
+        reportBtn = Btn("RELATAR PROBLEMA", 292, 349, 354, 48, () => AskReport(false));
         uninstallBtn = Btn("DESINSTALAR", 292, 461, 354, 48,
                            () =>
                            {
@@ -864,6 +865,7 @@ partial class LauncherVisual : Form
                            cover = LoadArt(art + "-front");
                            snakeFrames = new[] { LoadArt("snake-0"), LoadArt("snake-1"), LoadArt("snake-2") };
                            StartUpdateCheck();
+                           AskReportAfterCrash();
                            {
                                reel = SnakeReel.FromResources("snake-motion-", 24, Color.FromArgb(108, 7, 16, 19));
                                if (reel != null)
@@ -1034,11 +1036,14 @@ partial class LauncherVisual : Form
         open.Text = Lang.S("ABRIR PASTA");
         directBtn.Text = Lang.S("ATALHO: JOGAR DIRETO");
         uninstallBtn.Text = Lang.S("DESINSTALAR");
-        foreach (var b in new[] { exitNav, backNav, renderNav, audioNav, motionNav, open, directBtn, uninstallBtn })
+        reportBtn.Text = Lang.S("RELATAR PROBLEMA");
+        foreach (var b in new[] { exitNav, backNav, renderNav, audioNav, motionNav, open, directBtn, uninstallBtn,
+                                  reportBtn })
             b.AccessibleName = b.Text;
         hints.SetToolTip(
             directBtn,
             Lang.S("Cria na Área de Trabalho um atalho que abre o jogo sem o launcher, com as escolhas daqui."));
+        hints.SetToolTip(reportBtn, Lang.S("Junta os logs num .zip e abre o formulário do GitHub já preenchido."));
         hints.SetToolTip(uninstallBtn, Lang.S("Remove o jogo deste computador (os saves podem ser guardados)."));
         hints.SetToolTip(play, Lang.S("Jogar"));
         hints.SetToolTip(soundButton, Lang.S("Ativar ou silenciar som do launcher"));
@@ -1106,8 +1111,8 @@ partial class LauncherVisual : Form
         play.Enabled = !preview && installation != null && !running;
         open.Visible = section == 2;
         open.Enabled = installation != null;
-        directBtn.Visible = uninstallBtn.Visible = section == 2;
-        directBtn.Enabled = installation != null && !preview;
+        directBtn.Visible = uninstallBtn.Visible = reportBtn.Visible = section == 2;
+        directBtn.Enabled = reportBtn.Enabled = installation != null && !preview;
         uninstallBtn.Enabled = installation != null && !preview && !running;
         updateBtn.Visible = pendingUpdate != null && !preferences && section == 0 && !manual;
         updateBtn.Enabled = !updating && !running;
@@ -1125,6 +1130,25 @@ partial class LauncherVisual : Form
             foreach (Control c in Controls)
                 if (Array.IndexOf(firstLang, c) < 0 && c != close && c != min && c != maxButton) c.Visible = false;
         Invalidate();
+    }
+    // the problem report (GameReport.cs): asked for in FILES, and offered once after a session that did not close
+    // normally (not while the first-start language picker is up)
+    void AskReport(bool afterCrash)
+    {
+        if (preview || installation == null) return;
+        using (var f = new GameReportForm(Core.Root, installation, afterCrash))
+        {
+            f.ShowDialog(this);
+            if (f.Made == null) return;
+            message = "RELAT\u00d3RIO CRIADO";
+            UiSound.Play(UiSound.Kind.Choose);
+            Invalidate();
+        }
+    }
+    void AskReportAfterCrash()
+    {
+        if (preview || installation == null || askLang || running || offscreen) return;
+        if (GameReport.AskAboutLast(Core.Root, installation)) AskReport(true);
     }
     void StartGame()
     {
@@ -1154,6 +1178,7 @@ partial class LauncherVisual : Form
                                                    message = "JOGO ENCERRADO";
                                                    LoadGraphics();
                                                    RefreshSection();
+                                                   AskReportAfterCrash();
                                                }));
                 }
                 catch (InvalidOperationException ignored)
