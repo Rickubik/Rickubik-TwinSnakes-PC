@@ -17,7 +17,7 @@
 
 ### Passo 1: baixar e extrair
 
-1. Baixe o **MGSTT-2.1.7-Instalador.zip** na página de [Releases](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest).
+1. Baixe o **MGSTT-2.1.8-Instalador.zip** na página de [Releases](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest).
 2. Clique com o botão direito no zip e escolha **Extrair tudo...**. **Não** abra o instalador de dentro do zip.
 3. Na pasta extraída, abra o **Instalar-MGSTT.exe**.
 
@@ -86,7 +86,7 @@ Já tem saves do Dolphin ou do GameCube? Veja [como importar seus saves](TUTORIA
 
 ### Step 1: download and extract
 
-1. Download **MGSTT-2.1.7-Instalador.zip** from [Releases](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest).
+1. Download **MGSTT-2.1.8-Instalador.zip** from [Releases](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest).
 2. Right-click the zip and choose **Extract All...**. Do **not** run the installer from inside the zip.
 3. In the extracted folder, open **Instalar-MGSTT.exe**.
 

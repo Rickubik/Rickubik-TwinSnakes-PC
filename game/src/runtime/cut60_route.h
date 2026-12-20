@@ -35,5 +35,6 @@ void cut60Transfer(u64 pos, const u8* data, u32 len);
 // Every region (hle_game.cpp)
 bool cut60HoldLift(u32 owner);
 void cut60HoldStop(u32 catchUp);
+void cut60CamoSlide(u32 actor);  // the stealth camouflage coming on or going off: its slide, per call
 
 }  // namespace rt

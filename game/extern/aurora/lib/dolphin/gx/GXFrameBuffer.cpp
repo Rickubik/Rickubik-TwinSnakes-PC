@@ -92,6 +92,27 @@ aurora::gx::GXState::CopyTextureRef* enclosing_copy(const void* dest, u32 width,
   }
   return best;
 }
+
+// The pixels a copy to a texture takes. A scissor reaches out to every pixel its edge touches; the pixels drawn are
+// only those whose centre the viewport covers. At a scale where the copied lines end in less than half a pixel (448
+// lines at 728 / 480: 679.47) the copy took a row nothing had drawn: black, and whatever samples past the texture's
+// edge repeats it (The Twin Snakes' stealth camouflage: a body black from the neck down). Rounded, it ends at the last
+// row drawn, at the size the texture has (scale_copy_dst). A copy that clears keeps the whole of the touched rectangle.
+aurora::gfx::ClipRect copied_rect(const aurora::gfx::ClipRect& logical, bool clear) {
+  const auto touched = aurora::gx::map_logical_scissor(logical);
+  if (clear) {
+    return touched;
+  }
+  const auto vp = aurora::gx::map_logical_viewport({static_cast<float>(logical.x), static_cast<float>(logical.y),
+                                                    static_cast<float>(logical.width),
+                                                    static_cast<float>(logical.height), 0.f, 1.f});
+  const auto last = [](float edge, int32_t first, int32_t end) {
+    return std::clamp(static_cast<int32_t>(std::lround(edge)), std::min(first + 1, end), end);
+  };
+  const int32_t right = last(vp.left + vp.width, touched.x, touched.x + touched.width);
+  const int32_t bottom = last(vp.top + vp.height, touched.y, touched.y + touched.height);
+  return {touched.x, touched.y, right - touched.x, bottom - touched.y};
+}
 } // namespace
 
 namespace aurora::gx {
@@ -107,7 +128,7 @@ void copy_tex(const void* dest, GXBool clear) noexcept {
       rects[g_gxState.rttRectNext++ % rects.size()] = src;
     }
   }
-  const auto rect = map_logical_scissor(g_gxState.texCopySrc);
+  const auto rect = copied_rect(g_gxState.texCopySrc, clear);
   u32 firstRow = 0;
   if (auto* outer = enclosing_copy(dest, g_gxState.texCopyDstWidth, g_gxState.texCopyDstHeight,
                                    g_gxState.texCopyFmt, firstRow)) {

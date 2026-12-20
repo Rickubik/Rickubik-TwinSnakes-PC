@@ -66,6 +66,9 @@ namespace {
 constexpr u32 kGpr = 0x000, kCr = 0x080, kLr = 0x084, kCtr = 0x088, kXer = 0x08C, kFpscr = 0x194, kSrr0 = 0x198,
               kSrr1 = 0x19C, kState = 0x1A2, kGqr = 0x1A4;
 constexpr u16 kStateExc = 2;
+// the words an exception writes there: the registers to XER, SRR0 to the last GQR
+constexpr u32 kSavedLow = (kXer + 4) / 4, kSavedWords = kSavedLow + (kGqr + 32 - kSrr0) / 4;
+constexpr u32 savedWord(u32 i) { return i < kSavedLow ? i * 4 : kSrr0 + (i - kSavedLow) * 4; }
 constexpr u32 kMsrEE = 0x8000;
 
 struct IrqFrame {
@@ -436,6 +439,17 @@ void deliverExceptionTo(Ctx& c, u32 exc, u32 pc, u32 handlerFn, u32 arg) {
                  chain.c_str());
         }
     }
+    // A page fault inside an interrupt handler, on the context that holds the interrupted state: the port's own code
+    // does it (a retrace's work at a safepoint of the handler reading a module page that is not in memory; the game's
+    // handlers switch to a context of their own before anything that can fault). Both the record and the registers
+    // saved there belong to the interrupt: they are put back once the page is in, or the handler's OSLoadContext
+    // would find nothing to resume.
+    const auto outer = s_recs.find(ctx);
+    const bool nested = outer != s_recs.end() && outer->second.kind == Kind::Exc && outer->second.fiber == s_cur;
+    const Rec outerRec = nested ? outer->second : Rec{};
+    u32 outerRegs[kSavedWords];
+    if (nested)
+        for (u32 i = 0; i < kSavedWords; i++) outerRegs[i] = rd32(ctx + savedWord(i));
     for (int i = 0; i < 32; i++) wr32(ctx + kGpr + 4 * i, c.r[i]);
     wr32(ctx + kCr, c.getcr());
     wr32(ctx + kLr, c.lr);
@@ -478,7 +492,11 @@ void deliverExceptionTo(Ctx& c, u32 exc, u32 pc, u32 handlerFn, u32 arg) {
     cc = fr->snapshot;
     cc.pendingJmp = pend;
     auto it = s_recs.find(fr->ctxAddr);
-    if (it != s_recs.end() && it->second.frame == fr) it->second = Rec{me, Kind::Running, nullptr, nullptr};
+    if (it != s_recs.end() && it->second.frame == fr) {
+        it->second = nested ? outerRec : Rec{me, Kind::Running, nullptr, nullptr};
+        if (nested)
+            for (u32 i = 0; i < kSavedWords; i++) wr32(fr->ctxAddr + savedWord(i), outerRegs[i]);
+    }
     frameFree(fr);
 }
 

@@ -302,13 +302,15 @@ constexpr u32 kStreamLead = 5;
 #endif
 // set while gameStateTick has lifted the cutscene divisor (MGSTT_CUT60_LIFT)
 bool s_cut60Lifted = false;
+// set by gameStateTick while a European cutscene runs on every retrace by the game's own divisor (below)
+bool s_cut60EveryRetrace = false;
 u64 s_cut60Holds = 0, s_cut60Passes = 0;
 // The demo stream player at 60 a second (hooks.txt places the call at its decode loop's entry: USA 7F197958,
 // Japan/Korea 7F197AB0, Europe 7F251D2C): true = decode no packet this call, the shown one's time (owner +0x25E8 -> -8)
 // is still ahead of the clock (+0x25D8) less the game's own catch-up lead. Only while lifted: at 30 a second the game
 // decodes as it always did (and in Europe a 60-frame route has its own hold, cut60HoldFrame).
 bool cut60HoldLift(u32 owner) {
-    if (!s_cut60Lifted || !isMem1(owner) || !isMem1(owner + 0x2610)) return false;
+    if (!(s_cut60Lifted || s_cut60EveryRetrace) || !isMem1(owner) || !isMem1(owner + 0x2610)) return false;
     const u32 head = rd32(owner + 0x25E8u);
     if (!isMem1(head - 8)) return false;
     const s32 pts = s32(rd32(head - 8)), clock = s32(rd32(owner + 0x25D8u));
@@ -332,6 +334,22 @@ void cut60HoldStop(u32 catchUp) {
     if (!fix || !isMem1(catchUp)) return;
     wr32(catchUp, rd32(catchUp) - 1u);
     s_cut60Stops++;
+}
+// The stealth camouflage coming on or going off (USA 7F1B4724, Japan/Korea 7F1B487C, Europe 7F26EAF0): while the body
+// fades the game slides what is seen through it, 10 units down (or up) per call, and leaves it where it stands when the
+// fade ends. The fade follows the packets decoded, the slide only the calls: at 60 a second it took twice the steps and
+// stopped at -330 units in place of about -165, so Otacon standing close showed the last line of the picture from the
+// neck down. Lifted, a call moves it by half.
+void cut60CamoSlide(u32 actor) {
+    constexpr u32 kPos = 128, kUp = 132;
+    constexpr s32 kHalfStep = 5;
+    bool twice = s_cut60Lifted;
+#if defined(MGSTT_REGION_PAL)
+    twice = twice || cut60RouteActive();
+#endif
+    if (!twice) return;
+    const s32 pos = s32(rd32(actor + kPos));
+    wr32(actor + kPos, u32(rd32(actor + kUp) ? pos - kHalfStep : pos + kHalfStep));
 }
 // Maintain the game tick counters at the original logical rate when rendering at 60 FPS.
 // Two runs of the pre-intro, at 30 and lifted to 60, their MEM1 dumped at the same stream clocks (MGSTT_CLOCK_MEMDUMP):
@@ -547,6 +565,17 @@ void gameStateTick() {
                  (unsigned long long)s_cut60Holds, (unsigned long long)s_cut60Passes, (unsigned long long)s_cut60Stops);
             lifted = s_cut60Lifted = false;
         }
+#if defined(MGSTT_REGION_PAL)
+        // The scenes the game itself runs on every retrace (divisor 0 or 1: Otacon's, until the script sets 2) decode a
+        // packet a call, 50 a second on the disc's 50 Hz. At 60 Hz that is 60: the picture ran 1.2 times as fast as the
+        // voices, 8 s ahead after 40, then stood still until they caught up. They wait for the clock like the lifted ones.
+        const bool everyRetrace = s_inScene && playing && !overlayLease && !lifted && div <= 1 && viRate() > 55.0;
+        if (everyRetrace != s_cut60EveryRetrace) {
+            s_cut60EveryRetrace = everyRetrace;
+            logf("cadence", "cutscene on every retrace (divisor %u): its packets %s", div,
+                 everyRetrace ? "wait for the sound's clock" : "let go");
+        }
+#endif
         cut60TickHalf(lifted && currentStage() == "demo50a");
     }
     // Frame rate 30: in play the game's own

@@ -104,3 +104,5 @@ hle     GlyphAddr
 # clock; 80573508 is the player's catch-up count
 include cut60_route.h
 inject  before 7F197958 if (cut60HoldLift(c.r[27])) { c.r[30] = 0x00000001u; cut60HoldStop(0x80573508u); }
+# the stealth camouflage coming on or going off: what shows through it slides per call
+inject  before 7F1B4868 cut60CamoSlide(c.r[31]);

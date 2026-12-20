@@ -50,7 +50,7 @@ static class Updater
 {
     const string Repo = "Rickubik/Rickubik-TwinSnakes-PC";
     const string Asset = "mgstt-update.json";
-    public const string CurrentVersion = "2.1.7";  // (the version this launcher was built as; installed.json wins)
+    public const string CurrentVersion = "2.1.8";  // (the version this launcher was built as; installed.json wins)
 
     public static bool Enabled => Environment.GetEnvironmentVariable("MGSTT_UPDATE") != "0";
 

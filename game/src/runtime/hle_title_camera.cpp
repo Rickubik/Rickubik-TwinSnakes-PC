@@ -49,6 +49,9 @@ bool modCameraDriving() {
 }
 bool roofCandidate(u32 obj, u32 flags) {
     if (!(flags & 0x1000)) return false;
+    // 0x1000 and 0x2000 together: hidden from every camera, so not a ceiling. (A trap door of the armory found open on
+    // coming back keeps its shut lid that way: shown, it covered the pit, and Snake fell through a floor.)
+    if (flags & 0x2000) return false;
     if ((flags & 0x7F) != 0x19 && (flags & 0xF000) != 0xD000) return false;
     const u32 model = rd32(obj + 0x48);
     if (!isMem1(model) && !isVm(model)) return false;
