@@ -39,6 +39,8 @@ DirectX 12 · Vulkan · USA · PAL · JP · KO · 8 languages
 >
 > 👉 **[How to spot it and what to do if you ran it · Como reconhecer e o que fazer se você rodou](docs/SCAM-WARNING.md)**
 
+**[Release integrity & antivirus reports / Integridade e relatórios antivírus](docs/RELEASE-SECURITY.md)** — SHA-256 verification and current VirusTotal findings, including unresolved detections.
+
 ---
 
 ## English
