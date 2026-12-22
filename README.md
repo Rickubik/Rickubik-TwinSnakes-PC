@@ -141,14 +141,11 @@ Developer notes are in [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ### System requirements
 
-| | Minimum | Recommended |
-| --- | --- | --- |
-| **OS** | Windows 10 64-bit | Windows 11 64-bit |
-| **CPU** | 6-core x86-64, e.g. AMD Ryzen 5 5600 | 8-core, e.g. AMD Ryzen 7 5700X3D (the game logic runs on the CPU) |
-| **Memory** | 16 GB RAM | 32 GB RAM |
-| **Graphics** | Direct3D 12 or Vulkan GPU with 4 GB VRAM, e.g. Radeon RX 580 4 GB | 8 GB VRAM, e.g. GeForce RTX 4060, for 4K with 8x MSAA and HD textures |
-| **Storage** | About 15 GB free | SSD (faster loading and texture streaming) |
-| **Other** | Images of both discs of your own copy of the game | A controller (XInput or SDL-compatible) |
+| | |
+| --- | --- |
+| **OS** | Windows 10 or 11, 64-bit |
+| **Graphics** | Direct3D 12 or Vulkan |
+| **Needs** | Both discs of your own copy of the game |
 
 #### Tested setups
 
@@ -308,14 +305,11 @@ As notas de desenvolvimento estão em [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ### Requisitos do sistema
 
-| | Mínimo | Recomendado |
-| --- | --- | --- |
-| **Sistema** | Windows 10 64 bits | Windows 11 64 bits |
-| **Processador** | x86-64 de 6 núcleos, ex.: AMD Ryzen 5 5600 | 8 núcleos, ex.: AMD Ryzen 7 5700X3D (a lógica do jogo roda no processador) |
-| **Memória** | 16 GB de RAM | 32 GB de RAM |
-| **Vídeo** | Placa com Direct3D 12 ou Vulkan e 4 GB de VRAM, ex.: Radeon RX 580 4 GB | 8 GB de VRAM, ex.: GeForce RTX 4060, para 4K com MSAA 8x e texturas HD |
-| **Armazenamento** | Cerca de 15 GB livres | SSD (carregamento e texturas mais rápidos) |
-| **Outros** | Imagens dos dois discos da sua cópia do jogo | Controle (XInput ou compatível com SDL) |
+| | |
+| --- | --- |
+| **Sistema** | Windows 10 ou 11, 64 bits |
+| **Vídeo** | Direct3D 12 ou Vulkan |
+| **Precisa** | Os dois discos da sua cópia do jogo |
 
 #### Configurações testadas
 
