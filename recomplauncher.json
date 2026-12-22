@@ -1,0 +1,354 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "MGSTT PC",
+  "repo": "Rickubik/Rickubik-TwinSnakes-PC",
+  "inputs": [
+    {
+      "id": "disc1",
+      "label": "Disc 1",
+      "role": "disc",
+      "help": "Metal Gear Solid: The Twin Snakes, from the USA, Europe or Japan (or Japan's with the Korean patch).",
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "iso",
+            "gcm",
+            "rvz",
+            "wia",
+            "gcz"
+          ]
+        }
+      ],
+      "check": {
+        "ids": [
+          "GGSEA4",
+          "GGSPA4",
+          "GGSJA4"
+        ]
+      }
+    },
+    {
+      "id": "disc2",
+      "label": "Disc 2",
+      "role": "disc",
+      "help": "Disc 2 of the same release.",
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "iso",
+            "gcm",
+            "rvz",
+            "wia",
+            "gcz"
+          ]
+        }
+      ],
+      "check": {
+        "ids": [
+          "GGSEA4",
+          "GGSPA4",
+          "GGSJA4"
+        ]
+      }
+    }
+  ],
+  "prepare": {
+    "program": [
+      "bin/MGSTT.exe"
+    ],
+    "args": [
+      "--prepare",
+      "--data",
+      "{data}",
+      "--disc1={input:disc1}",
+      "--disc2={input:disc2}"
+    ],
+    "label": "Checking your discs"
+  },
+  "start": {
+    "program": [
+      "bin/MGSTT.exe"
+    ],
+    "args": [
+      "--play",
+      "--data",
+      "{data}",
+      "--disc1={input:disc1}",
+      "--disc2={input:disc2}"
+    ]
+  },
+  "config": [
+    {
+      "format": "ini",
+      "file": [
+        {
+          "path": "{data}/settings.ini"
+        }
+      ],
+      "always": {
+        "check_updates": "0"
+      }
+    }
+  ],
+  "saves": [
+    "{data}/saves",
+    "{data}/settings.ini"
+  ],
+  "groups": [
+    {
+      "id": "Advanced",
+      "advanced": true
+    }
+  ],
+  "settings": [
+    {
+      "id": "backend",
+      "label": "Graphics",
+      "group": "Picture",
+      "choices": [
+        {
+          "label": "Automatic",
+          "set": {
+            "backend": "0"
+          }
+        },
+        {
+          "label": "Direct3D 12",
+          "set": {
+            "backend": "1"
+          }
+        },
+        {
+          "label": "Vulkan",
+          "set": {
+            "backend": "2"
+          }
+        }
+      ],
+      "defaults": {
+        "backend": "0"
+      }
+    },
+    {
+      "id": "fullscreen",
+      "label": "Full screen",
+      "group": "Picture",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "fullscreen": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "fullscreen": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "fullscreen": "0"
+      }
+    },
+    {
+      "id": "resolution",
+      "label": "Internal resolution",
+      "group": "Picture",
+      "help": "What the game draws at. 480p is the GameCube's own.",
+      "choices": [
+        {
+          "label": "Window size",
+          "set": {
+            "resolution": "0"
+          }
+        },
+        {
+          "label": "480p",
+          "set": {
+            "resolution": "1"
+          }
+        },
+        {
+          "label": "960p",
+          "set": {
+            "resolution": "2"
+          }
+        },
+        {
+          "label": "1440p",
+          "set": {
+            "resolution": "3"
+          }
+        },
+        {
+          "label": "4K",
+          "set": {
+            "resolution": "4"
+          }
+        }
+      ],
+      "defaults": {
+        "resolution": "0"
+      },
+      "when": {
+        "upscaler": "0"
+      }
+    },
+    {
+      "id": "upscaler",
+      "label": "Upscaling",
+      "group": "Picture",
+      "help": "AMD FSR 1: the game drawn smaller and enlarged. Works on any card.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "upscaler": "0"
+          }
+        },
+        {
+          "label": "Ultra quality",
+          "set": {
+            "upscaler": "1"
+          }
+        },
+        {
+          "label": "Quality",
+          "set": {
+            "upscaler": "2"
+          }
+        },
+        {
+          "label": "Balanced",
+          "set": {
+            "upscaler": "3"
+          }
+        },
+        {
+          "label": "Performance",
+          "set": {
+            "upscaler": "4"
+          }
+        }
+      ],
+      "defaults": {
+        "upscaler": "0"
+      }
+    },
+    {
+      "id": "aspect",
+      "label": "Aspect ratio",
+      "group": "Picture",
+      "choices": [
+        {
+          "label": "4:3",
+          "set": {
+            "aspect": "0"
+          }
+        },
+        {
+          "label": "16:9",
+          "set": {
+            "aspect": "1"
+          }
+        },
+        {
+          "label": "16:10",
+          "set": {
+            "aspect": "2"
+          }
+        },
+        {
+          "label": "21:9",
+          "set": {
+            "aspect": "3"
+          }
+        },
+        {
+          "label": "32:9",
+          "set": {
+            "aspect": "4"
+          }
+        },
+        {
+          "label": "48:9",
+          "set": {
+            "aspect": "6"
+          }
+        },
+        {
+          "label": "The window's",
+          "set": {
+            "aspect": "5"
+          }
+        }
+      ],
+      "defaults": {
+        "aspect": "0"
+      }
+    },
+    {
+      "id": "fps",
+      "label": "Frame rate",
+      "group": "Picture",
+      "choices": [
+        {
+          "label": "30",
+          "set": {
+            "fps": "30"
+          }
+        },
+        {
+          "label": "60",
+          "set": {
+            "fps": "60"
+          }
+        }
+      ],
+      "defaults": {
+        "fps": "60"
+      }
+    },
+    {
+      "id": "vsync",
+      "label": "V-Sync",
+      "group": "Advanced",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "vsync": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "vsync": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "vsync": "0"
+      }
+    },
+    {
+      "id": "volume",
+      "label": "Volume",
+      "group": "Sound",
+      "slider": {
+        "key": "volume",
+        "min": 0,
+        "max": 100,
+        "step": 5,
+        "format": "%g"
+      },
+      "defaults": {
+        "volume": "100"
+      }
+    }
+  ]
+}
