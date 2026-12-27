@@ -24,8 +24,8 @@ using System.Windows.Forms;
 [assembly:AssemblyProduct("MGSTT 2.1 - RICKUBIK")]
 [assembly:AssemblyCompany("RICKUBIK")]
 [assembly:AssemblyCopyright("RICKUBIK")]
-[assembly:AssemblyVersion("2.1.8.0")]
-[assembly:AssemblyFileVersion("2.1.8.0")]
+[assembly:AssemblyVersion("2.1.11.0")]
+[assembly:AssemblyFileVersion("2.1.11.0")]
 
 static class Program
 {
@@ -223,6 +223,7 @@ static class Program
                     Console.Out.WriteLine(Core.Friendly(e.InnerExceptions.First()));
                     return 5;
                 }
+                foreach (string line in pr.Times) Console.Out.WriteLine(line);  // (how long each stage took)
                 Console.Out.WriteLine("ok " + t.Result.region);
                 return 0;
             }

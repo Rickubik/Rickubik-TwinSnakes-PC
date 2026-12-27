@@ -150,10 +150,19 @@ std::vector<BrowseEntry> browsePlaces() {
     add(lang::t("Home"), SDL_GetUserFolder(SDL_FOLDER_HOME));
     add(lang::t("Downloads"), SDL_GetUserFolder(SDL_FOLDER_DOWNLOADS));
     add(lang::t("Desktop"), SDL_GetUserFolder(SDL_FOLDER_DESKTOP));
+#if defined(_WIN32)
     for (char d = 'C'; d <= 'Z'; d++) {
         const char root[4] = {d, ':', '\\', 0};
         add(std::string(lang::t("Drive ")) + d + ":", root);
     }
+#else
+    add("/", "/");
+    for (const char* at : {"/run/media", "/media", "/mnt"}) {  // (memory cards and other drives)
+        std::error_code ec;
+        for (std::filesystem::directory_iterator it(at, ec), end; !ec && it != end; it.increment(ec))
+            add(it->path().filename().string(), it->path().c_str());
+    }
+#endif
     add(lang::t("MGSTT's folder"), mods::userDir().c_str());
     return out;
 }

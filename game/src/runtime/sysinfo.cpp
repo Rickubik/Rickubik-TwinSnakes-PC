@@ -14,6 +14,7 @@
 #include <string>
 #include <thread>
 
+#if defined(_WIN32)
 #include <wrl/client.h>
 
 #ifndef WIN32_LEAN_AND_MEAN
@@ -23,6 +24,10 @@
 #include <dxgi1_6.h>
 #include <intrin.h>
 #include <tlhelp32.h>
+#else
+#include <fstream>
+#include <unistd.h>
+#endif
 
 #include "build_info.h"
 #include "mods.h"
@@ -39,6 +44,43 @@
 namespace rt::sysinfo {
 namespace {
 
+#if !defined(_WIN32)
+bool hasAvx2() {
+#if defined(__x86_64__)
+    return __builtin_cpu_supports("avx2");
+#else
+    return false;
+#endif
+}
+
+std::string firstLine(const std::string& path) {
+    std::string line;
+    std::getline(std::ifstream(path) >> std::ws, line);
+    return line;
+}
+
+std::string parentName() { return firstLine("/proc/" + std::to_string(getppid()) + "/comm"); }
+
+// "MemTotal" or "MemAvailable" of /proc/meminfo, in MiB
+unsigned long long memoryMiB(const std::string& name) {
+    std::ifstream in("/proc/meminfo");
+    std::string key, unit;
+    for (unsigned long long kib = 0; in >> key >> kib; std::getline(in, unit))
+        if (key == name + ":") return kib >> 10;
+    return 0;
+}
+
+// (the renderer's log names the card and its driver; here, the cards the system has)
+std::string gpuLine() {
+    std::string cards;
+    for (int i = 0; i < 4; i++) {
+        const std::string device = "/sys/class/drm/card" + std::to_string(i) + "/device/";
+        const std::string vendor = firstLine(device + "vendor"), id = firstLine(device + "device");
+        if (!vendor.empty()) cards += (cards.empty() ? "" : "; ") + vendor + ":" + id;
+    }
+    return "GPU: " + (cards.empty() ? std::string("none listed by the system") : cards);
+}
+#else
 bool hasAvx2() {
     int r[4];
     __cpuidex(r, 7, 0);
@@ -68,6 +110,8 @@ std::string parentName() {
     CloseHandle(snap);
     return name;
 }
+
+#endif
 
 bool contains(const std::string& s, const char* w) {
     std::string a = s;
@@ -102,6 +146,7 @@ std::string startedBy() {
     return how;
 }
 
+#if defined(_WIN32)
 // The adapter Aurora asks Dawn for (high performance): its name, driver and video memory.
 std::string gpuLine() {
     Microsoft::WRL::ComPtr<IDXGIFactory1> factory;
@@ -138,6 +183,7 @@ std::string gpuLine() {
              (unsigned long long)(d.SharedSystemMemory >> 20));
     return b;
 }
+#endif
 
 }  // namespace
 
@@ -151,11 +197,16 @@ void logStart() {
          startedBy().c_str());
 
     const unsigned cores = std::thread::hardware_concurrency();
+#if defined(_WIN32)
     MEMORYSTATUSEX ms{};
     ms.dwLength = sizeof ms;
     GlobalMemoryStatusEx(&ms);
-    logf("pc", "%u hardware threads, AVX2 %s; RAM %llu MiB, %llu MiB free", cores, hasAvx2() ? "yes" : "no",
-         (unsigned long long)(ms.ullTotalPhys >> 20), (unsigned long long)(ms.ullAvailPhys >> 20));
+    const unsigned long long ram = ms.ullTotalPhys >> 20, freeRam = ms.ullAvailPhys >> 20;
+#else
+    const unsigned long long ram = memoryMiB("MemTotal"), freeRam = memoryMiB("MemAvailable");
+#endif
+    logf("pc", "%u hardware threads, AVX2 %s; RAM %llu MiB, %llu MiB free", cores, hasAvx2() ? "yes" : "no", ram,
+         freeRam);
     logf("pc", "%s", gpuLine().c_str());
     if (const char* deck = rt::envGet("SteamDeck"); deck && *deck == '1') logf("pc", "a Steam Deck");
 }

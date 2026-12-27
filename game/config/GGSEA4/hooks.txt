@@ -70,6 +70,9 @@ hle     TortureUpdate
 # Radar in alert mode: the radar's update sees the phase as sneaking during an alert (src/runtime/hle_game.cpp)
 hle     RadarUpdate
 
+# Enemy sight: how far and how fast a soldier sees Snake, as set (src/runtime/guards.cpp)
+hle     GuardSight
+
 # Run on diagonals: the main stick from the clamp's circle to a square, as a PS2 stick (src/runtime/hle_game.cpp)
 hle     PADClampCircle
 
@@ -106,3 +109,32 @@ include cut60_route.h
 inject  before 7F197958 if (cut60HoldLift(c.r[27])) { c.r[30] = 0x00000001u; cut60HoldStop(0x80573508u); }
 # the stealth camouflage coming on or going off: what shows through it slides per call
 inject  before 7F1B4868 cut60CamoSlide(c.r[31]);
+
+# the remake's over-the-top cutscene moments, cut (src/runtime/cut_trim.h): the demo stream player's pick, its
+# player taking it and its end (the European module's 7F13A200, 7F251EEC, 7F251F9C, 7F2539B4)
+include cut_trim.h
+inject  before 7F0FE7B4 { u32 sceneRemakePick(u32); cutTrimEvent(kTrimSelect, c.r[3], c.r[4]); c.r[4] = sceneRemakePick(c.r[4]); }
+inject  after  7F197B18 cutTrimEvent(kTrimAttach, c.r[4], c.r[0]);
+inject  before 7F197BC8 cutTrimEvent(kTrimEnd, c.r[3], 0);
+inject  after  7F1995E0 cutTrimEvent(kTrimStop, c.r[3], 0);
+# the stage's name going into the record (cut_trim.cpp: the lab's jumps; the scene library's marks)
+inject before 7F0121F0 c.r[4] = cutTrimStageRequest(c.r[4]);
+# a script's `load`, read whole (at r1 + 8): the scene library gives the DEMO THEATER another one (scene_library.h)
+inject  before 7F0194C0 sceneLibLoad(c.r[1] + 8u);
+# each pass of the game's actors, before the first: the scene library's way out of a part
+inject  before 7F3C7CC8 sceneLibFrame(c);
+# a cutscene's movie waits for the screen it plays on (cut_trim.h)
+inject  before 7F2DDE18 c.r[0] = movieWaitsForScreen(c.r[0], 0x80580EA4u);
+# a voiced Codec call: the script's next line for each caption of the voice, none missed in a long frame
+# (codec_lines.cpp; declared in place: an include would be every generated file's)
+inject  before 7F18F888 { u32 codecLineDue(u32, u32, u32); c.r[3] = codecLineDue(c.r[3], 0x80573088u, c.r[31]); }
+inject  before 7F18FF44 { u32 codecLineDue(u32, u32, u32); c.r[3] = codecLineDue(c.r[3], 0x80573088u, c.r[31]); }
+# a cutscene's caption goes with the voice that is heard (scene_sound.h): the captions' actor compares its start and its
+# end with the scene's time, and gives its text to be drawn
+inject  before 7F02474C { u32 sceneCaptionWhen(u32, u32, u32); c.r[3] = sceneCaptionWhen(c.r[31], c.r[3], 0u); }
+inject  before 7F0247B4 { u32 sceneCaptionWhen(u32, u32, u32); c.r[3] = sceneCaptionWhen(c.r[31], c.r[3], 1u); }
+inject  before 7F0247A4 { u32 sceneCaptionText(u32, u32); c.r[4] = sceneCaptionText(c.r[31], c.r[4]); }
+inject  before 7F0247A8 { void sceneCaptionShown(); sceneCaptionShown(); }
+# cover on a button with the camera mod's cameras (cover.cpp): each frame of Snake's work (r31), after the game's probe
+# of the wall the stick pushes him into and before his state's function
+inject  before 7F2B7E38 { void coverTick(Ctx&, u32); coverTick(c, c.r[31]); }

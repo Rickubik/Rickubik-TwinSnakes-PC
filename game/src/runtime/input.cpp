@@ -1,6 +1,8 @@
 // Controllers: Aurora reads gamepads (SDL3, GameCube adapters) and the keyboard; the result
 // feeds the SI model (hw/hw.cpp), which answers the game's own controller polling.
+#if defined(_WIN32)
 #include <windows.h>
+#endif
 
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_gamepad.h>
@@ -32,17 +34,29 @@ void set_keyboard_enabled(uint32_t port, bool enabled);  // (Aurora patch 0059: 
 #include <thread>
 #include <vector>
 #include <unordered_map>
+#include <utility>
 
+#include "camera.h"
+#include "camera_native.h"
 #include "ctx.h"
+#include "cover.h"
+#include "dpad_keys.h"
+#include "weapon_wheel.h"
 #include "file_mods.h"
 #include "mods.h"
 #include "gyro.h"
 #include "hw/gx_fifo.h"
 #include "hotkeys.h"
 #include "realtime_codec.h"
+#include "scene_library.h"
+#include "stick_clicks.h"
+#include "vr/vr.h"
 #include "runtime.h"
 #include "settings.h"
 
+namespace rt::gfx {
+u32 pausesEnded();  // gx_frames.cpp: the times the port's own pause (its menu, PAUSE) gave the game back
+}
 namespace rt::input {
 
 namespace {
@@ -240,14 +254,20 @@ void useAuroraKeyboard(int keyboardLayout) {
 std::mutex s_joyMutex;
 
 void joystickThread() {
+#if defined(_WIN32)
     HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
     if (!timer) timer = CreateWaitableTimerExW(nullptr, nullptr, 0, TIMER_ALL_ACCESS);
     LARGE_INTEGER due{};
     due.QuadPart = -20000;  // 2 ms (100 ns units), then every 2 ms: 500 Hz
     SetWaitableTimer(timer, &due, 2, nullptr, nullptr, FALSE);
+#endif
     u64 lastLog = 0;
     for (;;) {
+#if defined(_WIN32)
         WaitForSingleObject(timer, INFINITE);
+#else
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+#endif
         // A controller came or went: Aurora opens or closes it on the game thread (SDL calls that
         // wait for the joystick lock), so no new scan starts before it has.
         if (SDL_PeepEvents(nullptr, 0, SDL_PEEKEVENT, SDL_EVENT_GAMEPAD_ADDED, SDL_EVENT_GAMEPAD_REMAPPED) > 0)
@@ -309,7 +329,8 @@ void rumbleFreeControllers(u32 cmd) {  // JoystickAccess held
         for (u32 p = 1; p < 4; p++) otherPort |= src && aurora::pad::port_controller(p) == src;
         if (otherPort) continue;
         const Uint16 s = cmd == 1 ? 0xB000 : 0;  // (1 rumble; 0 stop, 2 hard stop)
-        const bool ok = SDL_RumbleGamepad(g, s, s, 0);
+        bool ok = false;
+        onSystemStack([&] { ok = SDL_RumbleGamepad(g, s, s, 0); });
         if (said < 12) {
             said++;
             logf("input", "rumble %s on '%s' (instance %u): %s", cmd == 1 ? "on" : "off", SDL_GetGamepadName(g),
@@ -333,9 +354,9 @@ void applyLightbar() {  // JoystickAccess held
     lastAt = now;
     u32 rgb = 0x000060;  // (off: a plain blue)
     if (on) {
-        const int phase = gameInPlay() ? gameAlertPhase() : 0;
+        const int phase = inHand() ? gameAlertPhase() : 0;
         const float pulse = 0.55f + 0.45f * std::sin(float(now) * 0.0105f);  // (about 1.7 a second)
-        if (gameInPlay() && snakeLifeNow() <= 0) rgb = 0x400000;
+        if (inHand() && snakeLifeNow() <= 0) rgb = 0x400000;
         else if (realtimeCodecOwnsCall() || codecShown()) rgb = 0x00C83C;
         else if (phase == 1) rgb = u32(255.f * pulse) << 16;
         else if (phase == 2) rgb = 0xFF5A00;
@@ -362,7 +383,7 @@ void applyRumble() {  // JoystickAccess held
     for (u32 i = 0; i < PAD_CHANMAX; i++)
         if (s_rumbleWant[i] != s_rumbleSent[i]) {
             s_rumbleSent[i] = s_rumbleWant[i];
-            PADControlMotor(i, s_rumbleWant[i]);
+            onSystemStack([&] { PADControlMotor(i, s_rumbleWant[i]); });
             if (i == 0) rumbleFreeControllers(s_rumbleWant[i]);
         }
 }
@@ -755,7 +776,7 @@ void init(bool pads) {
             // and stays hidden (it showed whenever the mouse moved); menus keep it
             .pointerMode =
                 [](void*) {
-                    const bool hide = kbmPromptsInUse() && gameInPlay() && !gfx::menuOpen();
+                    const bool hide = kbmPromptsInUse() && inHand() && !gfx::menuOpen();
                     static int was = -1;
                     if (int(hide) != was) {
                         was = int(hide);
@@ -803,6 +824,11 @@ void curvePort(PADStatus& e, int i) {
 }
 }  // namespace
 
+// A trigger as a button (the MGS2 layout's actions): pressed from half its travel, let go below 30%, so
+// one held near either point is one press, and one resting a little off its stop is none
+constexpr float kTriggerPress = 0.5f, kTriggerRelease = 0.3f;
+static bool triggerHasAction(int side);  // bound to an action other than the items / weapons
+
 int port1Triggers(TriggerView& v) {
     if (!s_ready || !s_pads) return 0;
     JoystickAccess joy;
@@ -827,6 +853,11 @@ int port1Triggers(TriggerView& v) {
         v.clickAt[i] = !prof || !prof->settings.emulateTriggers ? 0.f
                        : i                                      ? prof->settings.rightTriggerThreshold
                                                                 : prof->settings.leftTriggerThreshold;
+        if (triggerHasAction(i)) {  // (a button then: no pull for the game)
+            v.analog[i] = 0;
+            v.clickAt[i] = kTriggerPress;
+            v.click[i] = v.travel[i] >= kTriggerPress;
+        }
     }
     return 1;
 }
@@ -841,9 +872,9 @@ int port1Triggers(TriggerView& v) {
 // (menu.cpp: a tap of Back; Back + Start opens this menu); in menus - the title's, the codec (an
 // all-2D frame) - A confirms and B cancels. The buttons are read by position (south, east, west,
 // north), the same on Xbox, PlayStation and Nintendo controllers; the D-pad, sticks and triggers
-// stay as bound: LT / RT open the item / weapon windows (the triggers' pull and click), RB is Z;
-// LB / RB never open those windows. button_layout=gamecube: the GameCube buttons as bound (the
-// Controls page).
+// stay as bound: LT / RT open the item / weapon windows (the triggers' pull and click), RB is Z; any of
+// these can go on another button or trigger (the Controls page). button_layout=gamecube: the GameCube
+// buttons as bound there.
 namespace {
 // port 1's controller's buttons: a bit each, by SDL's button number (SDL_GAMEPAD_BUTTON_COUNT < 30)
 enum : u32 {
@@ -856,11 +887,19 @@ enum : u32 {
     kPhysRb = 1u << SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,
     kPhysLb = 1u << SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,
     kPhysL3 = 1u << SDL_GAMEPAD_BUTTON_LEFT_STICK,
-    kPhysR3 = 1u << SDL_GAMEPAD_BUTTON_RIGHT_STICK
+    kPhysR3 = 1u << SDL_GAMEPAD_BUTTON_RIGHT_STICK,
+    kPhysLt = 1u << kPadLeftTrigger,
+    kPhysRt = 1u << kPadRightTrigger,
+    kPhysTriggers = kPhysLt | kPhysRt
 };
-static_assert(SDL_GAMEPAD_BUTTON_COUNT < 30);
-u32 s_phys = 0;  // port 1's controller's buttons as last read (JoystickAccess held)
+static_assert(SDL_GAMEPAD_BUTTON_COUNT <= kPadLeftTrigger);
+float s_travel[2] = {};  // the triggers' travel as last read, 0..1 (left, right)
+u32 s_physRead = 0;  // port 1's controller's buttons as last read (JoystickAccess held)
 bool s_physValid = false;
+// the same with L3 and R3 as decided (stick_clicks.h), once a retrace (sticksDecide), and those that went down in it: a
+// click for whoever has the button. What everything here goes by
+u32 s_phys = 0, s_clicks = 0;
+bool s_callSticks = false;  // L3 and R3 are a codec call's just now
 // a combination sent for a moment: `first` from the start, `second` added after 3 retraces (the
 // game sees Start held, then A or B pressed)
 struct Pulse {
@@ -888,7 +927,7 @@ bool layoutTest() {
     if (t < 0) return false;
     s_physValid = true;
     const int step = int(t / 0.5);
-    s_phys = (step % 2 == 0 && step / 2 < 6) ? kLayoutTestBits[step / 2] : 0;
+    s_physRead = (step % 2 == 0 && step / 2 < 6) ? kLayoutTestBits[step / 2] : 0;
     static int logged = -1;
     const double into = t - step * 0.5;
     if (step % 2 == 0 && step / 2 < 6 && into > 0.25 && logged != step) {
@@ -922,7 +961,8 @@ bool padScript() {
             u32 bits;
         } names[] = {{"south", kPhysSouth}, {"east", kPhysEast}, {"west", kPhysWest}, {"north", kPhysNorth},
                      {"start", kPhysStart}, {"rb", kPhysRb},     {"lb", kPhysLb},     {"view", 0},
-                     {"pad", 1u << 30},     {"l3", kPhysL3},     {"r3", kPhysR3}};  // (pad: no button's bit)
+                     {"pad", 1u << 30},     {"l3", kPhysL3},     {"r3", kPhysR3},  // (pad: no button's bit)
+                     {"lt", kPhysLt},       {"rt", kPhysRt}};
         while (s && *s) {
             char* end;
             const double at = strtod(s, &end);
@@ -950,7 +990,7 @@ bool padScript() {
         })->at;
     if (t < from) return false;  // (no controller yet: a scripted MGSTT_INPUT route plays as bound)
     s_physValid = true;
-    s_phys = 0;
+    s_physRead = 0;
     for (auto& p : s_padScript) {
         if (t < p.at) continue;
         if (p.bits == 0) {
@@ -960,32 +1000,47 @@ bool padScript() {
                 codecPress();
             }
         } else if (t < p.at + p.len) {
-            s_phys |= p.bits;
+            s_physRead |= p.bits;
         }
     }
+    s_travel[0] = s_physRead & kPhysLt ? 1.f : 0.f;
+    s_travel[1] = s_physRead & kPhysRt ? 1.f : 0.f;
     return true;
 }
 
+SDL_Gamepad* port1Pad() {
+    const auto src = aurora::pad::port_controller(0);
+    return src ? SDL_GetGamepadFromID(aurora::input::gamepad_for_source(src)) : nullptr;
+}
 void readPhysical() {
     if (layoutTest()) return;
     if (padScript()) return;
     s_physValid = false;
-    const auto src = aurora::pad::port_controller(0);
-    SDL_Gamepad* g = src ? SDL_GetGamepadFromID(aurora::input::gamepad_for_source(src)) : nullptr;
+    SDL_Gamepad* g = port1Pad();
     if (!g) return;
     s_physValid = true;
-    s_phys = 0;
+    const u32 was = s_physRead;
+    s_physRead = 0;
     for (int b = 0; b < SDL_GAMEPAD_BUTTON_COUNT; b++)
-        if (SDL_GetGamepadButton(g, SDL_GamepadButton(b))) s_phys |= 1u << b;
+        if (SDL_GetGamepadButton(g, SDL_GamepadButton(b))) s_physRead |= 1u << b;
+    for (int i = 0; i < 2; i++) {
+        const u32 bit = i ? kPhysRt : kPhysLt;
+        s_travel[i] =
+            float(SDL_GetGamepadAxis(g, i ? SDL_GAMEPAD_AXIS_RIGHT_TRIGGER : SDL_GAMEPAD_AXIS_LEFT_TRIGGER)) / 32767.f;
+        if (s_travel[i] >= (was & bit ? kTriggerRelease : kTriggerPress)) s_physRead |= bit;
+    }
 }
 
 // --- the MGS2 layout's actions on the controller (settings pad_<name>) ----------------
 // Each action is played by the player's own buttons, the Master Collection's by default: weapon X,
-// punch B, crawl A, action Y, first person RB, move with the weapon up LB, pause Menu, codec View.
+// punch B, crawl A, action Y, first person RB, move with the weapon up LB, pause Menu, codec View, the
+// items and weapons on the triggers; aiming apart from the weapon button is on none. LB is cover too, with the camera
+// mod's cameras (cover.cpp): the one with the weapon raised, the other without - never both of one press.
 // A button bound to one action leaves the others (padBind). In menus the face buttons confirm and
-// cancel by position whatever is bound; the triggers stay the items and weapons.
+// cancel by position whatever is bound. The items and weapons have nothing of their own until the
+// player moves them: Aurora's L / R bindings play them, the pull included (padMap).
 constexpr const char* kPadDefaults[settings::kPadActionCount] = {
-    "x", "b", "a", "y", "rightshoulder", "leftshoulder", "start", "back"};
+    "x", "b", "a", "y", "rightshoulder", "leftshoulder", "start", "back", "none", "none", "none", "leftshoulder", "none"};
 u32 padMaskOf(const std::string& names) {
     u32 mask = 0;
     std::string_view rest(names);
@@ -998,7 +1053,9 @@ u32 padMaskOf(const std::string& names) {
             token = token.substr(0, token.find_last_not_of(' ') + 1);
             if (token != "none") {
                 const std::string name(token);
-                const int button = int(SDL_GetGamepadButtonFromString(name.c_str()));
+                const int button = name == padInputName(kPadLeftTrigger)    ? kPadLeftTrigger
+                                   : name == padInputName(kPadRightTrigger) ? kPadRightTrigger
+                                       : int(SDL_GetGamepadButtonFromString(name.c_str()));
                 if (button >= 0 && button < 32) mask |= 1u << button;
             }
         }
@@ -1033,9 +1090,65 @@ static const PadMasks& padMasks() {
     return cache.refresh(settings::get().padBinds);
 }
 
+// A binding's input as one of the layout's (a button or a trigger), else -1
+int padInputOf(const aurora::binding::PhysicalInput& in) {
+    using aurora::binding::PhysicalInput;
+    if (const auto* g = in.control.get_if<PhysicalInput::GamepadButton>())
+        return int(g->button) >= 0 && int(g->button) < SDL_GAMEPAD_BUTTON_COUNT ? int(g->button) : -1;
+    if (const auto* x = in.control.get_if<PhysicalInput::GamepadAxis>())
+        return x->axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER    ? kPadLeftTrigger
+               : x->axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER ? kPadRightTrigger
+                                                           : -1;
+    return -1;
+}
+
+// What opens the item (0) and weapon (1) windows with Aurora's bindings: the inputs of L / R's click and pull
+u32 auroraWindowMask(int side) {
+    static std::shared_ptr<const aurora::binding::BindingSet> seenSet;
+    static u32 masks[2] = {kPhysLt, kPhysRt};
+    const auto set = aurora::pad::binding_set(0);
+    if (set != seenSet) {
+        seenSet = set;
+        masks[0] = set ? 0 : kPhysLt, masks[1] = set ? 0 : kPhysRt;
+        if (set) {
+            const auto& c = aurora::pad::controls();
+            for (const auto& bd : set->bindings)
+                if (const int input = padInputOf(bd.input); input >= 0) {
+                    if (bd.target == c.l || bd.target == c.triggerL) masks[0] |= 1u << input;
+                    if (bd.target == c.r || bd.target == c.triggerR) masks[1] |= 1u << input;
+                }
+        }
+    }
+    return masks[side];
+}
+
+// The actions' inputs in use. windows: whether the item / weapon window is the layout's (the player bound
+// it, or gave another action a trigger Aurora has on it) or Aurora's, as bound there
+struct PadMap {
+    PadMasks masks;
+    std::array<bool, 2> windows;
+};
+PadMap padMap() {
+    PadMap m{padMasks(), {}};
+    const auto& binds = settings::get().padBinds;
+    u32 taken = 0;  // the triggers the player gave to something
+    for (int i = 0; i < settings::kPadActionCount; i++) taken |= m.masks[size_t(i)] & kPhysTriggers;
+    for (int side = 0; side < 2; side++) {
+        const size_t action = side ? settings::PadWeapons : settings::PadItems;
+        if (!binds[action].empty()) {
+            m.windows[size_t(side)] = true;
+            continue;
+        }
+        const u32 has = auroraWindowMask(side);
+        m.masks[action] = has & ~taken;
+        m.windows[size_t(side)] = (has & taken) != 0;
+    }
+    return m;
+}
+
 u32 padMask(int action) {
     if (action < 0 || action >= settings::kPadActionCount) return 0;
-    return padMasks()[size_t(action)];
+    return padMap().masks[size_t(action)];
 }
 
 // The GameCube buttons Aurora's bindings make of these controller buttons (port 1): a button bound to
@@ -1048,7 +1161,6 @@ u16 auroraBitsOf(u32 phys) {
         seenSet = set;
         std::fill(std::begin(bits), std::end(bits), u16(0));
         if (set) {
-            using aurora::binding::PhysicalInput;
             const auto& c = aurora::pad::controls();
             const std::pair<aurora::binding::ControlId, u16> map[] = {
                 {c.a, PAD_BUTTON_A},       {c.b, PAD_BUTTON_B},       {c.x, PAD_BUTTON_X},
@@ -1056,10 +1168,9 @@ u16 auroraBitsOf(u32 phys) {
                 {c.l, PAD_TRIGGER_L},      {c.r, PAD_TRIGGER_R},      {c.up, PAD_BUTTON_UP},
                 {c.down, PAD_BUTTON_DOWN}, {c.left, PAD_BUTTON_LEFT}, {c.right, PAD_BUTTON_RIGHT}};
             for (const auto& bd : set->bindings)
-                if (const auto* g = bd.input.control.get_if<PhysicalInput::GamepadButton>();
-                    g && int(g->button) >= 0 && int(g->button) < 32)
+                if (const int input = padInputOf(bd.input); input >= 0)
                     for (const auto& [ctl, bit] : map)
-                        if (bd.target == ctl) bits[int(g->button)] |= bit;
+                        if (bd.target == ctl) bits[input] |= bit;
         }
     }
     u16 out = 0;
@@ -1076,6 +1187,108 @@ void startPulse(u16 first, u16 second, const char* what) {
     logf("input", "%s (the game's %s)", what, second == PAD_BUTTON_A ? "Start + A" : "Start + B");
 }
 
+bool s_lockEats = false;  // the action press that made the first person lock: kept from the game until let go
+// Lower weapon (the Master Collection's L3 and its keyboard's ready / unready key): the
+// game's own way - its manual: "To put the weapon down after drawing it, press the Y Button while
+// pressing the A Button" - Y pressed with the weapon held, then the weapon let go while Y is still
+// down (letting go of A first fires). A click while the weapon is up (A held, in play): 4 frames
+// A + Y, 6 frames Y alone, then A stays off until the weapon button is let go (still held then).
+bool s_kbmLower = false;  // the keyboard's lower key went down (kbmApply), or the aim button was let go (PadAimer)
+int s_lowerFrame = -1;
+
+// Aiming on a button of its own (pad_aim): held, the game's weapon button is held and the weapon stays
+// up; the Weapon button then fires as it is pressed - The Twin Snakes fires as its button is let go, so it
+// is let go for 4 retraces and held again. Only the M9 and the SOCOM work that way: the FAMAS and the rifles
+// fire, and the mines are laid, as the button goes down, so the aim button leaves every other weapon alone
+// (aimable) and the Weapon button is theirs as before. The aim button let go without a shot puts the weapon down
+// (lowerWeapon). A press of the Weapon button that fired is spent: held on after the aim button, it does
+// not raise the weapon again, whose letting go would be a second shot.
+// The FAMAS has no pose raised and waiting to hold (its button down fires): the game aims it in first person,
+// where the Weapon button fires and the stick (or the mouse) looks. So with the FAMAS in hand the aim button holds
+// the first person view (the game's Z) while it is held (firstPersonAim), and the Weapon button is the FAMAS's as
+// before. MGSTT_FAMAS_AIM=0: the aim button leaves the FAMAS alone, as before (the A/B of the lab).
+bool s_famasShoulder = false;  // this poll: the FAMAS aimed over the shoulder (pad or mouse; poll hands it on)
+class PadAimer {
+    static constexpr int kRaised = 8;  // retraces the weapon is up before a shot (both pressed at once)
+    static constexpr int kLetGo = 4, kLower = 4;
+    bool aimWas_ = false, weaponWas_ = false, spent_ = false, shot_ = false, wait_ = false;
+    int up_ = 0, fire_ = 0, lower_ = 0, slot_ = 0;
+
+public:
+    static bool aimable(int slot) { return slot == 1 || slot == 3; }  // (cheat_list.h's slots)
+    static bool firstPersonAim(int slot) {  // the FAMAS (slot 18): aimed in first person
+        static const bool on = !rt::envGet("MGSTT_FAMAS_AIM") || *rt::envGet("MGSTT_FAMAS_AIM") != '0';
+        return on && slot == 18;
+    }
+
+    void reset(bool weapon) {  // not in play, or the game's buttons are muted
+        aimWas_ = shot_ = wait_ = false;
+        up_ = fire_ = lower_ = 0;
+        spent_ = spent_ && weapon;
+        weaponWas_ = weapon;
+    }
+    // Whether the game's weapon button is down. lowering: lowerWeapon is at work
+    bool update(bool aim, bool weapon, bool lowering, int slot) {
+        if (slot != slot_) reset(weapon);  // (another weapon in hand: nothing of the last one's goes on)
+        slot_ = slot;
+        aim = aim && aimable(slot);
+        if (!weapon) spent_ = false;
+        bool down = false;
+        if (aim) {
+            lower_ = 0;
+            if (!aimWas_) wait_ = lowering;  // (pressed again while the weapon goes down: once it is)
+            wait_ = wait_ && lowering;
+            if (weapon && !weaponWas_) spent_ = shot_ = true;
+            if (fire_ > 0) {
+                fire_--;
+            } else if (shot_ && up_ >= kRaised && !lowering) {
+                shot_ = false;
+                fire_ = kLetGo - 1;
+                up_ = 0;
+                static int lines = 0;
+                if (lines++ < 40) logf("input", "aim button: fire (the weapon button let go %d retraces)", kLetGo);
+            } else if (!wait_) {
+                down = true;
+                up_++;
+            }
+        } else {
+            // (a shot still waiting for the weapon to come up: letting go fires it)
+            if (aimWas_ && up_ > 0 && !shot_ && !lowering && (!weapon || spent_)) {
+                s_kbmLower = true;
+                lower_ = kLower;
+            }
+            shot_ = wait_ = false;
+            up_ = fire_ = 0;
+            if (lower_ > 0) lower_--, down = true;
+            else down = weapon && !spent_;
+        }
+        aimWas_ = aim;
+        weaponWas_ = weapon;
+        return down;
+    }
+};
+PadAimer s_padAimer;
+
+// The item / weapon windows on the player's own inputs: a button is the full pull and the click, a
+// trigger its pull and, at the end of its travel, the click - as Aurora gives them
+void ownWindow(u16& buttons, u8& analog, u16 bit, u32 mask) {
+    buttons &= u16(~bit);
+    analog = 0;
+    if (s_phys & mask & ~kPhysTriggers) {
+        buttons |= bit;
+        analog = 200;
+        return;
+    }
+    for (int i = 0; i < 2; i++) {
+        if (!(mask & (i ? kPhysRt : kPhysLt))) continue;
+        const bool click = s_travel[i] >= 0.95f;
+        u8 v = u8(std::lround(std::clamp(s_travel[i], 0.f, 1.f) * 255.f));
+        curveTrigger(v, click);
+        analog = std::max(analog, v);
+        if (click) buttons |= bit;
+    }
+}
+
 // port 1's buttons in the MGS2 layout (st: after the hotkeys' mute; muted: leave it)
 void mgs2Layout(PADStatus& p, bool muted) {
     if ((s_layoutTestAt >= 0 || !s_padScript.empty()) && s_physValid &&
@@ -1083,37 +1296,67 @@ void mgs2Layout(PADStatus& p, bool muted) {
         p = PADStatus{};
         p.err = PAD_ERR_NONE;
     }
-    if (settings::get().buttonLayout != 0 || !s_physValid || p.err != PAD_ERR_NONE || muted) return;
-    const bool play = gameInPlay() && gfx::frameHadWorld();
+    if (settings::get().buttonLayout != 0 || !s_physValid || p.err != PAD_ERR_NONE || muted) {
+        s_padAimer.reset((s_phys & padMasks()[settings::PadWeapon]) != 0);
+        return;
+    }
+    // (a VR mission has no codec, and START is its own pause: vr_core.cpp)
+    const bool play = inHand() && gfx::frameHadWorld(), mission = vr::inPlay();
     // the codec (an all-2D screen in play) closes with Start + A: Menu does that there, so the
     // pause screen and the codec both close with Menu (their "PRESS START BUTTON TO EXIT",
     // gfx/prompt_text.cpp); a tap of View still does too
     const bool codec = !play && codecOpen();
-    const auto masks = padMasks();
-    u32 used = 0;  // every button bound to an action
-    for (const u32 mask : masks) used |= mask;
+    const PadMap map = padMap();
+    const PadMasks& masks = map.masks;
+    u32 used = 0;  // every button bound to an action (not the windows' while Aurora plays them)
+    for (int i = 0; i < settings::kPadActionCount; i++)
+        if ((i != settings::PadItems || map.windows[0]) && (i != settings::PadWeapons || map.windows[1]))
+            used |= masks[size_t(i)];
     u16 b =
         p.button & ~u16(PAD_BUTTON_A | PAD_BUTTON_B | PAD_BUTTON_X | PAD_BUTTON_Y | PAD_BUTTON_START | PAD_TRIGGER_Z);
-    b &= ~auroraBitsOf(used & s_phys);  // (a bound button plays its action only)
+    // (a bound button plays its action only; a trigger at any travel: Aurora's threshold is not ours)
+    b &= ~auroraBitsOf(used & (s_phys | kPhysTriggers));
     const auto held = [&](int action) { return (s_phys & masks[size_t(action)]) != 0; };
+    if (map.windows[0]) ownWindow(b, p.triggerLeft, PAD_TRIGGER_L, masks[settings::PadItems]);
+    if (map.windows[1]) ownWindow(b, p.triggerRight, PAD_TRIGGER_R, masks[settings::PadWeapons]);
+    if (!play) s_padAimer.reset(held(settings::PadWeapon));
+    const int slot = play ? weaponInHand() : 0;
+    // (the FAMAS: with the camera mod's camera over the shoulder - famas_shoulder_aim -, else the first person view)
+    const bool aimFamas = play && held(settings::PadAim) && PadAimer::firstPersonAim(slot);
+    const bool aimShoulder = aimFamas && cameraStyleFamasAimOk();
+    s_famasShoulder |= aimShoulder;
+    const bool aimFirst = aimFamas && !aimShoulder;
+    if (aimFirst) {
+        static bool said = false;
+        if (!said) said = true, logf("input", "aim button with the FAMAS: the first person view while held");
+    }
     if (play) {
-        if (held(settings::PadWeapon)) b |= PAD_BUTTON_A;
+        if (s_padAimer.update(held(settings::PadAim), held(settings::PadWeapon), s_lowerFrame >= 0, slot))
+            b |= PAD_BUTTON_A;
         if (held(settings::PadPunch)) b |= PAD_BUTTON_B;
         if (held(settings::PadCrawl)) b |= PAD_BUTTON_X;
-        if (held(settings::PadAction)) b |= PAD_BUTTON_Y;
+        if (held(settings::PadAction) && !s_lockEats) b |= PAD_BUTTON_Y;
     } else {  // menus, the title, the codec: confirm / cancel by position, whatever is bound
         if (s_phys & kPhysSouth) b |= PAD_BUTTON_A;
         if (s_phys & kPhysEast) b |= PAD_BUTTON_B;
         if (s_phys & kPhysWest) b |= PAD_BUTTON_X;
         if (s_phys & kPhysNorth) b |= PAD_BUTTON_Y;
     }
-    if (held(settings::PadFirst)) b |= PAD_TRIGGER_Z;  // (first person view)
+    if (held(settings::PadFirst) || aimFirst) b |= PAD_TRIGGER_Z;  // (first person view)
+    // the first person lock (RB held + Triangle, camera_style.cpp): the view's button held for the player, in play only;
+    // a codec call, a cutscene or a menu lets it go (the lock ends with them)
+    if (cameraFpLocked()) {
+        if (play) b |= PAD_TRIGGER_Z;
+        else if (!gameInPlay() || codec) cameraFpUnlock(codec ? "a codec call" : "out of play");
+    }
     // Move with the weapon up (LB): as L1 does in the Master Collection. The game's own
     // move is the weapon button with B held (measured in the hangar: the weapon held and the stick only
     // turns Snake; with B too he moves, the weapon still up, and fires when it is let go) - on a
     // GameCube pad two neighboring buttons, on Xbox and PlayStation pads both under the thumb. Alone it
     // does nothing (B alone punches).
     if (play && held(settings::PadAimMove) && (b & PAD_BUTTON_A)) b |= PAD_BUTTON_B;
+    // the FAMAS over the shoulder: firing he still walks (the same move with the weapon up)
+    if (aimShoulder && (b & PAD_BUTTON_A)) b |= PAD_BUTTON_B;
     // the codec on a button other than View (View's tap is gfx/menu.cpp's: Back is also its menu key)
     static bool codecWas = false;
     const bool codecBtn = (s_phys & masks[settings::PadCodec] & ~kPhysBack) != 0;
@@ -1121,7 +1364,7 @@ void mgs2Layout(PADStatus& p, bool muted) {
     codecWas = codecBtn;
     static bool startWas = false;
     const bool start = held(settings::PadPause);
-    if (play) {
+    if (play && !mission) {
         if (start && !startWas) startPulse(PAD_BUTTON_START, PAD_BUTTON_B, "Menu: pause");
     } else if (codec) {
         if (start && !startWas) startPulse(PAD_BUTTON_START, PAD_BUTTON_A, "Menu: close the codec");
@@ -1147,16 +1390,8 @@ void applyPulse(PADStatus& p) {
     if (++s_pulse.frame >= 12) s_pulse.frame = -1;
 }
 
-// Lower weapon (the Master Collection's L3 and its keyboard's ready / unready key): the
-// game's own way - its manual: "To put the weapon down after drawing it, press the Y Button while
-// pressing the A Button" - Y pressed with the weapon held, then the weapon let go while Y is still
-// down (letting go of A first fires). A click while the weapon is up (A held, in play): 4 frames
-// A + Y, 6 frames Y alone, then A stays off until the weapon button is let go (still held then).
-bool s_kbmLower = false;  // the keyboard's lower key went down (kbmApply)
-int s_lowerFrame = -1;
-// the camera mod (a mod's main.dol, file_mods.cpp): it switches between its camera and the
-// game's own on the D-pad's Up + Down together (a chord no D-pad makes); R3 - or V on the keyboard -
-// sends it, 4 frames. R3 is then the camera's, not the lower-weapon click.
+// the camera mod (a mod's main.dol, file_mods.cpp): R3 - or V on the keyboard - goes to the next of its cameras and the
+// game's own (camera.h). R3 is then the camera's, not the lower-weapon click.
 bool cameraModBooted() { return !filemods::bootDol().empty(); }
 // (development: the Controls page could not remap the camera's switch) which controller click and which
 // key send it: camera-button.ini next to settings.ini (button=r3|l3|lb|off, key=v|g|t|off; R3 and V as before).
@@ -1199,43 +1434,187 @@ SDL_Scancode camScancode() {
     static constexpr SDL_Scancode kKeys[] = {SDL_SCANCODE_V, SDL_SCANCODE_G, SDL_SCANCODE_T, SDL_SCANCODE_UNKNOWN};
     return kKeys[s_camKey];
 }
-// the pause menu's CAMERA row: the switch asked for as the menu closes (sent once port 1
-// is the game's again, within 3 s)
-std::atomic<u64> s_camAskedAt{0};
 bool scriptKeyHeld(int code);  // (below: MGSTT_KEY_SCRIPT's keys)
-void cameraToggle(PADStatus& p, bool muted) {
-    static u32 physWas = 0;
-    static bool keyWas = false;
-    static int frame = -1;
+// L3 and R3: a call's switch of view, or clicks of their own (stick_clicks.h). Before anything reads the buttons
+void sticksDecide(PADStatus& p, bool resumed) {
+    constexpr u32 kSticks = kPhysL3 | kPhysR3;
+    static StickClicks sticks(kPhysL3, kPhysR3);
+    static u32 was = 0;
+    const u32 down = s_physValid ? s_physRead : 0;
+    s_callSticks = realtimeCodecTakesKeys() && settings::get().codecSwitch == 0;
+    if (resumed) sticks.update(down & kSticks, s_callSticks, true), was = down;
+    const auto now = sticks.update(down & kSticks, s_callSticks, gfx::menuOpen());
+    if (const u32 kept = down & kSticks & ~now.held, late = now.held & ~down; (kept | late) && p.err == PAD_ERR_NONE)
+        p.button = u16((p.button & ~(auroraBitsOf(kept) & ~auroraBitsOf(down & ~kept))) | auroraBitsOf(late));  // (bound
+        // to a GameCube button)
+    s_phys = (s_physRead & ~kSticks) | now.held;
+    s_clicks = now.clicks | (down & ~was & ~kSticks);
+    was = down;
+    if (now.together) realtimeCodecToggleView();  // (as F8 on the keyboard)
+}
+// the game is seen, and played: no codec screen, map or menu over it, behind which a camera would change unseen
+bool gameOnScreen() { return gameInPlay() && !codecOpen() && !gamePaused() && !gfx::menuOpen(); }
+// The D-pad: the game's, the shortcuts' or a call's (dpad_keys.h). After the sticks, before anything reads the buttons
+constexpr u32 kPhysDpad[4] = {1u << SDL_GAMEPAD_BUTTON_DPAD_UP, 1u << SDL_GAMEPAD_BUTTON_DPAD_DOWN,
+                              1u << SDL_GAMEPAD_BUTTON_DPAD_LEFT, 1u << SDL_GAMEPAD_BUTTON_DPAD_RIGHT};
+static_assert(settings::kDpadDoesCount == int(DpadKeys::kDoesCount));
+static_assert(SDL_GAMEPAD_BUTTON_DPAD_RIGHT == SDL_GAMEPAD_BUTTON_DPAD_UP + 3 && SDL_GAMEPAD_BUTTON_DPAD_DOWN == SDL_GAMEPAD_BUTTON_DPAD_UP + 1);
+DpadKeys s_dpad;
+DpadKeys::Out s_dpadNow;  // this retrace's
+u32 dpadBound() {  // the directions the player has on something of his own
+    u32 bound = 0;
+    for (const u32 mask : padMasks()) bound |= mask;
+    for (int i = 0; i < 4; i++)
+        if (hotkeys::aloneOn(SDL_GAMEPAD_BUTTON_DPAD_UP + i)) bound |= kPhysDpad[i];
+    return bound & (kPhysDpad[0] | kPhysDpad[1] | kPhysDpad[2] | kPhysDpad[3]);
+}
+void dpadDecide(PADStatus& p, bool muted, bool resumed) {
+    const auto& set = settings::get();
     const u32 phys = s_physValid ? s_phys : 0;
+    const u32 bound = dpadBound();
+    DpadKeys::Where where;
+    where.play = inHand() && gfx::frameHadWorld() && !codecOpen() && !gamePaused() && !gfx::menuOpen();
+    where.window = where.play && hudWindowSide() != 0;
+    where.shoulder = cameraOverShoulder();
+    where.talk = realtimeCodecTalks();
+    where.muted = muted;
+    DpadKeys::How how;
+    how.on = set.dpad == 1 && set.buttonLayout == 0;
+    how.does[0] = DpadKeys::Does(set.dpadUp), how.does[1] = DpadKeys::Does(set.dpadDown);
+    how.does[2] = DpadKeys::Does(set.dpadLeft), how.does[3] = DpadKeys::Does(set.dpadRight);
+    how.upShoulder = DpadKeys::Does(set.dpadUpShoulder);
+    how.downSwitches = set.codecSwitch == 1;
+    how.wheel = wheel::wanted();
+    u32 down = 0;
+    for (int i = 0; i < 4; i++) {
+        if (phys & kPhysDpad[i]) down |= 1u << i;
+        if (bound & kPhysDpad[i]) how.ours &= ~(1u << i);
+    }
+    if (resumed) s_dpad.drop(down);
+    s_dpadNow = s_dpad.update(down, where, how);
+    u32 taken = 0;
+    for (int i = 0; i < 4; i++)
+        if ((down & ~s_dpadNow.native) >> i & 1) taken |= kPhysDpad[i] & ~bound;
+    if (taken && p.err == PAD_ERR_NONE) p.button &= u16(~(auroraBitsOf(taken) & ~auroraBitsOf(phys & ~taken)));
+    if (s_dpadNow.view) realtimeCodecToggleView();
+    if (static const bool log = envFlag("MGSTT_DPAD_LOG"); log) {
+        const auto& o = s_dpadNow;
+        const u32 now = down | o.native << 4 | u32(o.items) << 8 | u32(o.weapons) << 9 | u32(o.quick) << 10 |
+                        u32(o.wheel) << 11 | u32(o.codec) << 12 | u32(o.camera) << 13 | u32(o.shoulder) << 14 |
+                        u32(o.cover) << 15 | u32(o.map) << 16 | u32(o.view) << 17;
+        static u32 last = 0;
+        if (now != last)
+            logf("dpad", "vi=%llu down %X native %X%s%s%s%s%s%s%s%s%s%s (play %d window %d shoulder %d talk %d)",
+                 (unsigned long long)s_vblank, down, o.native, o.items ? " items" : "", o.weapons ? " weapons" : "",
+                 o.quick ? " quick" : "", o.wheel ? " wheel" : "", o.codec ? " codec" : "", o.camera ? " camera" : "",
+                 o.shoulder ? " shoulder" : "", o.cover ? " cover" : "", o.map ? " map" : "", o.view ? " view" : "",
+                 where.play, where.window, where.shoulder, where.talk);
+        last = now;
+    }
+}
+// what holds the weapon wheel up and points in it (wheelLook, below)
+struct WheelHand {
+    u32 bits = 0;                    // the controller's buttons
+    bool key = false, keyWas = false;  // its key, pressed for it; as it was at the last retrace
+    bool left = false;               // the left stick points too
+    bool sticks = false;             // they are not the game's yet
+    bool weapon = false, eats = false;
+    int step = 0;
+    u64 offAt = 0, freeAt = 0;
+    float x = 0, y = 0;              // the mouse's place: 1 is all the way out
+    void mouse(float dx, float dy) {
+        x += dx / 150.f, y -= dy / 150.f;
+        if (const float out = std::hypot(x, y); out > 1.f) x /= out, y /= out;
+    }
+};
+WheelHand s_wheelHand;
+// The game's buttons for the shortcuts, once the layout has made its own
+void dpadApply(PADStatus& p, bool muted) {
+    const auto& o = s_dpadNow;
+    if (muted || p.err != PAD_ERR_NONE) return;
+    if (o.items) p.button |= PAD_TRIGGER_L, p.triggerLeft = 200;
+    if (o.weapons) p.button |= PAD_TRIGGER_R, p.triggerRight = 200;
+    if (o.quick) p.triggerRight = std::max<u8>(p.triggerRight, 200);  // (the pull alone: a tap)
+    // the thumb that moves him is on the D-pad: the other one chooses in the window it holds open
+    if ((o.items || o.weapons) && hudWindowSide() != 0 && std::abs(int(p.stickX)) < kStickDead &&
+        std::abs(int(p.stickY)) < kStickDead) {
+        p.stickX = s8(std::clamp(int(p.substickX) * kStickMax / kSubMax, -kStickMax, kStickMax));
+        p.stickY = s8(std::clamp(int(p.substickY) * kStickMax / kSubMax, -kStickMax, kStickMax));
+        p.substickX = p.substickY = 0;
+    }
+    if (o.codec) codecPress();
+    if (o.map && s_pulse.frame < 0) startPulse(PAD_BUTTON_START, vr::inPlay() ? PAD_BUTTON_START : PAD_BUTTON_B, "D-pad: pause");
+}
+void cameraButtonPoll(bool muted) {
+    static bool keyWas = false;
     SDL_Window* win = aurora_get_window();
     const bool focus = win && SDL_GetKeyboardFocus() == win;
     const bool* ks = SDL_GetKeyboardState(nullptr);
     const SDL_Scancode sc = camScancode();
     const bool key =
         sc != SDL_SCANCODE_UNKNOWN && ((focus && ks && ks[sc]) || scriptKeyHeld(int(sc))) && !gfx::menuOpen();
-    const u64 asked = s_camAskedAt.load();
-    const bool menuAsk = asked && SDL_GetTicks() - asked < 3000 && !s_heldFromMenu0;
-    const bool click = ((phys & ~physWas) & camPhysBit()) || (key && !keyWas) || menuAsk;
-    physWas = phys;
+    const bool click = (s_clicks & camPhysBit()) || s_dpadNow.camera || (key && !keyWas);
     keyWas = key;
-    if (!cameraModBooted()) return;
-    if (frame < 0) {
-        if (!click || muted || !gameInPlay() || p.err != PAD_ERR_NONE) return;
-        if (ductCameraHeld()) {  // (the crawl view keeps the game's camera, hle_game.cpp)
-            static int said = 0;
-            if (said++ < 8)
-                logf("input", "camera mod: R3 refused in the crawl view (the duct keeps the game's camera)");
-            if (menuAsk) s_camAskedAt = 0;
-            return;
+    if (!click || muted || !gameOnScreen()) return;
+    if (!cameraModBooted()) {  // (told once, R3 is easily pressed by accident - and to one who presses it again at once)
+        static u64 pressed = 0, told = 0;
+        const u64 now = SDL_GetTicks(), was = std::exchange(pressed, now);
+        if (filemods::cameraModThere() && (!told || (now - was < 5000 && now - told > 2000))) {
+            told = now;
+            logf("input", "camera button: the camera mod is off");
+            gfx::toast("THE CAMERA MOD IS OFF (MODS > CAMERA)", 4.0);
         }
-        frame = 0;
-        if (menuAsk) s_camAskedAt = 0;
-        logf("input", "camera mod: its camera / the game's (D-pad Up + Down)%s",
-             menuAsk ? " - the pause menu's CAMERA" : "");
+        return;
     }
-    p.button |= PAD_BUTTON_UP | PAD_BUTTON_DOWN;
-    if (++frame >= 4) frame = -1;
+    if (ductCameraHeld()) {  // (the player's camera is kept for after it)
+        logf("input", "camera button: not on stairs or in a duct, the game's own camera is needed there");
+        if (cameraNativeWhy() & (CameraNative::kPassage | CameraNative::kStairs))
+            gfx::toast("ON STAIRS AND IN DUCTS THE GAME'S OWN CAMERA IS USED");
+        return;
+    }
+    cameraCycleStep();
+}
+// Cover with the camera mod's cameras (cover.cpp): the buttons that ask for it - the MGS2 layout's Cover action (LB / L1
+// unless moved), the same ones in the GameCube layout. One the camera mod's switch or another action has (the player's
+// own bindings; moving with the weapon up aside) stays that one's: the Controls page says so (coverTaken).
+u32 coverPadBits() {
+    const auto& masks = padMasks();
+    u32 mask = masks[size_t(settings::PadCover)] & ~(cameraModBooted() ? camPhysBit() : 0u);
+    if (settings::get().buttonLayout == 0) {
+        for (int i = 0; i < settings::kPadActionCount; i++)
+            if (i != settings::PadCover && i != settings::PadAimMove) mask &= ~masks[size_t(i)];
+    } else {
+        for (u32 left = mask; left; left &= left - 1)
+            if (const u32 bit = left & (~left + 1); auroraBitsOf(bit)) mask &= ~bit;
+    }
+    return mask;
+}
+bool coverHasKey(int code);  // (below: the keyboard's bindings)
+// the camera styles (camera_style.cpp): the weapon's button held, and the shoulder switch - L3 (unless it lowers the
+// weapon held or switches the camera) or X on the keyboard
+void cameraStyleKeys(const PADStatus& p, bool muted) {
+    static bool keyWas = false;
+    const u32 phys = s_physValid ? s_phys : 0;
+    const bool weapon = (p.button & PAD_BUTTON_A) && !muted;
+    const bool l3Taken = ((settings::get().lowerWeapon & 1) && weapon) || ((camPhysBit() | coverPadBits()) & kPhysL3);
+    const bool l3 = (s_clicks & kPhysL3) && !l3Taken;
+    SDL_Window* win = aurora_get_window();
+    const bool focus = win && SDL_GetKeyboardFocus() == win;
+    const bool* ks = SDL_GetKeyboardState(nullptr);
+    const bool key = ((focus && ks && ks[SDL_SCANCODE_X]) || scriptKeyHeld(int(SDL_SCANCODE_X))) && !gfx::menuOpen() &&
+                     !coverHasKey(int(SDL_SCANCODE_X));
+    const bool click = (l3 || s_dpadNow.shoulder || (key && !keyWas)) && !muted && gameOnScreen();
+    // the first person lock: the first person view's button held and the action button pressed (Triangle / Y, as
+    // set on the Controls page) - the action press is the lock's, not the game's (cameraLockEats)
+    const u32 firstMask = padMasks()[size_t(settings::PadFirst)], actionMask = padMasks()[size_t(settings::PadAction)];
+    if (firstMask && actionMask && (phys & firstMask) && (s_clicks & actionMask) && !muted && gameOnScreen() &&
+        cameraModBooted() && !ductCameraHeld()) {
+        s_lockEats = true;
+        cameraFpLockToggle();
+    }
+    if (!(phys & actionMask)) s_lockEats = false;
+    keyWas = key;
+    cameraStylePad(weapon, click);
 }
 }  // namespace
 // (the Controls page: 0..3 as kCamButtons / kCamKeys)
@@ -1259,17 +1638,14 @@ void setCameraButton(int button, int key) {
 }
 namespace {
 void lowerWeapon(PADStatus& p, bool muted) {
-    static u32 physWas = 0;
     const int which = settings::get().lowerWeapon;  // 0 off, 1 L3, 2 R3, 3 either
     const u32 clicks =
         ((which & 1 ? kPhysL3 : 0) | (which & 2 ? kPhysR3 : 0)) & ~(cameraModBooted() ? camPhysBit() : 0u);
-    const u32 phys = s_physValid ? s_phys : 0;
-    const bool click = ((phys & ~physWas) & clicks) || s_kbmLower;
-    physWas = phys;
+    const bool click = (s_clicks & clicks) || s_kbmLower;
     s_kbmLower = false;
     const bool weaponHeld = p.button & PAD_BUTTON_A;
     if (s_lowerFrame < 0) {
-        if (!click || !weaponHeld || muted || !gameInPlay() || p.err != PAD_ERR_NONE) return;
+        if (!click || !weaponHeld || muted || !inHand() || p.err != PAD_ERR_NONE) return;
         s_lowerFrame = 0;
         logf("input", "lower weapon (the game's Y with the weapon held, then the weapon let go)");
     }
@@ -1285,6 +1661,15 @@ void lowerWeapon(PADStatus& p, bool muted) {
 }
 
 }  // namespace
+
+static bool triggerHasAction(int side) {
+    if (settings::get().buttonLayout != 0) return false;
+    const auto masks = padMap().masks;
+    for (int i = 0; i < settings::kPadActionCount; i++)
+        if (i != settings::PadItems && i != settings::PadWeapons && (masks[size_t(i)] & (side ? kPhysRt : kPhysLt)))
+            return true;
+    return false;
+}
 
 // --- the keyboard and mouse (settings keyboard_layout) -----------------------------------------
 // Metal Gear Solid 2 in the Master Collection on PC (Konami's manual, its keyboard page: layouts A
@@ -1321,7 +1706,8 @@ constexpr Inputs kDefaultsB[kKbmActionCount] = {in(SDL_SCANCODE_W),      in(SDL_
                                                 in(SDL_SCANCODE_2),      in(SDL_SCANCODE_1, SDL_SCANCODE_TAB),
                                                 in(kMouseRight),         in(SDL_SCANCODE_I),
                                                 in(SDL_SCANCODE_K),      in(SDL_SCANCODE_J),
-                                                in(SDL_SCANCODE_L)};
+                                                in(SDL_SCANCODE_L),      in(SDL_SCANCODE_LCTRL),
+                                                in(SDL_SCANCODE_Z)};
 constexpr Inputs kDefaultsA[kKbmActionCount] = {in(SDL_SCANCODE_W),
                                                 in(SDL_SCANCODE_S),
                                                 in(SDL_SCANCODE_A),
@@ -1340,7 +1726,9 @@ constexpr Inputs kDefaultsA[kKbmActionCount] = {in(SDL_SCANCODE_W),
                                                 in(SDL_SCANCODE_I),
                                                 in(SDL_SCANCODE_K),
                                                 in(SDL_SCANCODE_J),
-                                                in(SDL_SCANCODE_L)};
+                                                in(SDL_SCANCODE_L),
+                                                in(SDL_SCANCODE_LCTRL),
+                                                in(SDL_SCANCODE_Z)};
 
 std::string inputName(int code) {
     switch (code) {
@@ -1484,6 +1872,17 @@ double keyScriptTime() {
     static const u64 t0 = tbNow();
     return double(tbNow() - t0) / double(kTbClock);
 }
+KeyPress scriptKey(const std::string& name) {
+    KeyPress k{0, 0, 0};
+    if (name == "lmb") k.code = -1;
+    else if (name == "rmb") k.code = -2;
+    else if (name == "mmb") k.code = -3;
+    else if (name.size() > 2 && name[0] == 'm' && (name[1] == 'x' || name[1] == 'y')) {
+        k.code = name[1] == 'x' ? -4 : -5;
+        k.amount = float(atof(name.c_str() + 2));
+    } else k.code = int(SDL_GetScancodeFromName(name.c_str()));
+    return k;
+}
 void parseKeyScript() {
     const char* s = rt::envGet("MGSTT_KEY_SCRIPT");
     while (s && *s) {
@@ -1495,14 +1894,8 @@ void parseKeyScript() {
         while (*s && *s != '*' && *s != ',') name += *s++;
         double len = 0.2;
         if (*s == '*') len = strtod(s + 1, const_cast<char**>(&s));
-        KeyPress k{at, len, 0};
-        if (name == "lmb") k.code = -1;
-        else if (name == "rmb") k.code = -2;
-        else if (name == "mmb") k.code = -3;
-        else if (name.size() > 2 && name[0] == 'm' && (name[1] == 'x' || name[1] == 'y')) {
-            k.code = name[1] == 'x' ? -4 : -5;
-            k.amount = float(atof(name.c_str() + 2));
-        } else k.code = int(SDL_GetScancodeFromName(name.c_str()));
+        KeyPress k = scriptKey(name);
+        k.at = at, k.len = len;
         if (k.code != int(SDL_SCANCODE_UNKNOWN)) s_keyScript.push_back(k);
         else logf("input", "MGSTT_KEY_SCRIPT: no key '%s'", name.c_str());
         while (*s == ',') s++;
@@ -1547,12 +1940,30 @@ int takeLook(float& acc) {
 // let go for 4 frames - The Twin Snakes fires on letting go - then held again while the right button
 // still is), the right button let go without a shot puts the weapon down (the lower step: Y with the
 // weapon held, lowerWeapon). The left button without the right one punches. Returns the game's buttons.
+// With the FAMAS (PadAimer::firstPersonAim) the right button holds the first person view and the left one is the
+// weapon button there (the FAMAS fires as it goes down, for as long as it is held).
 u16 aimWithMouse(bool rmb, bool lmb, bool active) {
     static bool rmbWas = false, lmbWas = false;
     static int fireFrames = 0;  // frames the weapon button is still let go after a shot
     u16 b = 0;
     const bool lmbPressed = lmb && !lmbWas;
     static int lines = 0;
+    if (PadAimer::firstPersonAim(weaponInHand())) {
+        // (with the camera mod's camera: over the shoulder, famas_shoulder_aim; firing he still walks)
+        const bool shoulder = cameraStyleFamasAimOk();
+        s_famasShoulder |= rmb && shoulder && gameInPlay();
+        if (rmb) {
+            b |= shoulder ? u16(0) : u16(PAD_TRIGGER_Z);
+            if (lmb) b |= shoulder ? u16(PAD_BUTTON_A | PAD_BUTTON_B) : u16(PAD_BUTTON_A);
+            if (rmb && !rmbWas && lines++ < 40) logf("input", "aim with the mouse, the FAMAS: the first person view");
+        } else if (lmb) {
+            b |= PAD_BUTTON_B;  // punch
+        }
+        fireFrames = 0;
+        rmbWas = rmb;
+        lmbWas = lmb;
+        return b;
+    }
     if (rmb) {
         if (lmbPressed && fireFrames == 0) {
             fireFrames = 4;
@@ -1632,6 +2043,7 @@ void kbmApply(PADStatus& p, bool muted, bool padActive) {
     } else if (!focus) {
         mdx = mdy = 0.f;
     }
+    s_wheelHand.mouse(mdx, mdy);
     const bool lmb = button(-1, SDL_BUTTON_LMASK), mmb = button(-3, SDL_BUTTON_MMASK),
                rmb = button(-2, SDL_BUTTON_RMASK);
     const bool x1 = button(kMouseX1, SDL_BUTTON_X1MASK), x2 = button(kMouseX2, SDL_BUTTON_X2MASK);
@@ -1663,10 +2075,11 @@ void kbmApply(PADStatus& p, bool muted, bool padActive) {
         }
     }
     const bool menu = gfx::menuOpen() || gfx::discChangeVideoActive();
-    const bool play = gameInPlay() && gfx::frameHadWorld();
+    const bool play = inHand() && gfx::frameHadWorld();
     const bool codec = !play && codecOpen();
-    const bool look = play && firstPersonAim() && !menu;
-    setRelative(look && focus && s_kbmActive);
+    const bool points = s_wheelHand.key && wheel::up();  // (the mouse in the weapon wheel)
+    const bool look = play && firstPersonAim() && !menu && !points;
+    setRelative((look || points) && focus && s_kbmActive);
     if (!look) s_lookX = s_lookY = 0.f;
     // the pause and codec keys act when pressed (not with Alt: Alt + Tab), and not for a press the
     // menu had (Esc closes it: still held after, it is no codec press)
@@ -1730,7 +2143,11 @@ void kbmApply(PADStatus& p, bool muted, bool padActive) {
             b |= PAD_TRIGGER_R;
             p.triggerRight = 200;
         }
-        if (pausePressed) startPulse(PAD_BUTTON_START, PAD_BUTTON_B, "pause key: pause");
+        if (vr::inPlay()) {
+            if (pause) b |= PAD_BUTTON_START;  // (a mission's own pause)
+        } else if (pausePressed) {
+            startPulse(PAD_BUTTON_START, PAD_BUTTON_B, "pause key: pause");
+        }
         if (codecPressed) codecPress();
     } else {
         const bool enter = key(SDL_SCANCODE_RETURN) || key(SDL_SCANCODE_KP_ENTER), title = gameInTitle();
@@ -1753,10 +2170,160 @@ void kbmApply(PADStatus& p, bool muted, bool padActive) {
     }
     p.button |= b;
 }
+
+// a key or mouse button something else has: the camera mod's switch, another action (the player's own bindings), a
+// GameCube button in the GameCube keys layout
+bool keyTaken(int code, int by) {
+    if (cameraModBooted() && code > 0 && code == int(camScancode())) return true;
+    if (settings::get().keyboardLayout != 2) {
+        if (settings::get().aimMouse && (code == kMouseLeft || code == kMouseRight)) return true;
+        for (int i = 0; i < kKbmActionCount; i++)
+            if (const Inputs has = bound(i); i != by && (has[0] == code || has[1] == code)) return true;
+        return false;
+    }
+    if (const auto set = aurora::pad::binding_set(0))
+        for (const auto& bd : set->bindings)
+            if (const auto* k = bd.input.control.get_if<aurora::binding::PhysicalInput::Key>(); k && int(k->scancode) == code)
+                return true;
+    return false;
+}
+bool coverKeyTaken(int code) { return keyTaken(code, KbmCover); }
+bool coverHasKey(int code) {
+    const Inputs keys = bound(settings::KbmCover);
+    return code && (keys[0] == code || keys[1] == code) && !coverKeyTaken(code);
+}
+
+// a key or a mouse button is down (a test's too)
+bool inputDown(int code) {
+    if (!code) return false;
+    if (scriptKeyHeld(code)) return true;
+    SDL_Window* win = aurora_get_window();
+    if (!win || SDL_GetKeyboardFocus() != win || automatedInput()) return false;
+    const bool* ks = SDL_GetKeyboardState(nullptr);
+    const SDL_MouseButtonFlags button = code == kMouseLeft     ? SDL_BUTTON_LMASK
+                                        : code == kMouseRight  ? SDL_BUTTON_RMASK
+                                        : code == kMouseMiddle ? SDL_BUTTON_MMASK
+                                        : code == kMouseX1     ? SDL_BUTTON_X1MASK
+                                        : code == kMouseX2     ? SDL_BUTTON_X2MASK
+                                                               : 0;
+    return code > 0 ? ks && ks[code] : (SDL_GetMouseState(nullptr, nullptr) & button) != 0;
+}
+
+// Every poll: the press of the Cover button or key, for the game's next frame. LB is "move with the weapon up" too: with
+// the weapon's button held the press is that one's.
+void coverKeys(const PADStatus& p, bool muted) {
+    static bool keyWas = false;
+    bool key = false;
+    for (const int code : bound(settings::KbmCover)) key |= code && !coverKeyTaken(code) && inputDown(code);
+    const bool pressed = ((s_clicks & coverPadBits()) && !(p.button & PAD_BUTTON_A)) || s_dpadNow.cover || (key && !keyWas);
+    keyWas = key;
+    if (pressed && !muted && gameOnScreen()) coverPress();
+}
+
+// The weapon wheel's hand (weapon_wheel.h), each retrace with the pad the game is about to get, and with each picture of the
+// wheel's own without (the retraces come slower behind it). What holds it up is the button as it was pressed, a shaky
+// contact's 25 ms aside. The right stick points, and the left one if it was at rest as the wheel came up (else he goes on
+// walking); with its key the mouse, or the corner view's keys one after the other. The weapon's button takes what is pointed at.
+void wheelLook(PADStatus* p, bool muted, bool resumed) {
+    WheelHand& w = s_wheelHand;
+    const auto& set = settings::get();
+    const u64 now = SDL_GetTicks();
+    const u32 phys = !s_physValid ? 0 : p ? s_phys : s_physRead;
+    const bool open = wheel::up();
+    if (p) {
+        const bool play = set.weaponWheel && !muted && gameOnScreen() && wheel::wanted();
+        u32 bits = 0;
+        if (s_dpadNow.wheel) {
+            const int does[4] = {set.dpadUp == 2 || set.dpadUpShoulder == 2 ? 2 : 0, set.dpadDown, set.dpadLeft, set.dpadRight};
+            for (int i = 0; i < 4; i++)
+                if (does[i] == 2) bits |= phys & kPhysDpad[i];
+        }
+        if (play && set.buttonLayout == 0) bits |= s_clicks & padMasks()[size_t(settings::PadWheel)];
+        if (bits) w.bits |= bits, w.offAt = 0;
+        bool key = false;
+        for (const int code : bound(settings::KbmWheel)) key |= code && !keyTaken(code, KbmWheel) && inputDown(code);
+        if (key && !w.keyWas && play && !w.bits) w.key = true, w.x = w.y = 0;
+        w.keyWas = key;
+    }
+    if (w.key) {
+        bool key = false;
+        for (const int code : bound(settings::KbmWheel)) key |= code && inputDown(code);
+        w.key = key;
+    }
+    wheel::Hand h;
+    h.gone = resumed || (w.bits && !s_physValid);
+    if (w.bits && !(phys & w.bits)) {
+        if (!w.offAt) w.offAt = now;
+        if (now - w.offAt >= 25 || h.gone) w.bits = 0;
+    } else {
+        w.offAt = 0;
+    }
+    h.held = w.bits || w.key;
+    // what points
+    const auto axis = [](SDL_Gamepad* g, SDL_GamepadAxis a) { return float(SDL_GetGamepadAxis(g, a)) / 32767.f; };
+    float rx = 0, ry = 0, lx = 0, ly = 0;
+    if (SDL_Gamepad* g = s_physValid ? port1Pad() : nullptr; g && (h.held || w.sticks)) {
+        rx = axis(g, SDL_GAMEPAD_AXIS_RIGHTX), ry = -axis(g, SDL_GAMEPAD_AXIS_RIGHTY);
+        lx = axis(g, SDL_GAMEPAD_AXIS_LEFTX), ly = -axis(g, SDL_GAMEPAD_AXIS_LEFTY);
+    }
+    const float right = std::hypot(rx, ry), left = std::hypot(lx, ly);
+    if (!open && !w.sticks) w.left = left < 0.25f;
+    const bool useLeft = w.left && left > right;
+    if (w.key && !w.bits) {
+        if (!p) {
+            float dx = 0, dy = 0;
+            SDL_GetRelativeMouseState(&dx, &dy);
+            w.mouse(dx, dy);
+        }
+        h.pointer = true, h.x = w.x, h.y = w.y;
+        const auto down = [](int action) { return inputDown(bound(action)[0]) || inputDown(bound(action)[1]); };
+        const int step = int(down(KbmCamRight)) - int(down(KbmCamLeft));
+        if (step != w.step) h.step = step;
+        w.step = step;
+    } else {
+        h.x = useLeft ? lx : rx, h.y = useLeft ? ly : ry;
+    }
+    const auto weaponDown = [&] { return (phys & padMasks()[size_t(settings::PadWeapon)]) || inputDown(bound(KbmWeapon)[0]) || inputDown(bound(KbmWeapon)[1]); };
+    if (p) {
+        const bool weapon = weaponDown();
+        if (open && weapon && !w.weapon) h.take = w.eats = true;
+        if (!weapon) w.eats = false;
+        w.weapon = weapon;
+    }
+    const bool sticks = wheel::hand(h);
+    // ours until it is at rest for the game too
+    if (sticks) w.sticks = true, w.freeAt = 0;
+    else if (w.sticks) {
+        if (!w.freeAt) w.freeAt = now;
+        if (std::max(right, w.left ? left : 0.f) < 0.12f || now - w.freeAt > 300) w.sticks = false;
+    }
+    if (!p || p->err != PAD_ERR_NONE) return;
+    if (w.sticks) {
+        p->substickX = p->substickY = 0;
+        if (w.left && left > 0) p->stickX = p->stickY = 0;
+    }
+    if (w.eats) p->button &= u16(~PAD_BUTTON_A);
+}
 }  // namespace
 
+// (gx_frames.cpp wheelPicture) between two retraces: the controller as it is by now
+void wheelNow() {
+    if (!s_pads) return;
+    if (JoystickAccess access; access) readPhysical();
+    wheelLook(nullptr, false, false);
+}
+
+// (the Controls page) every button or key bound to cover is the camera mod's, or in the GameCube layout another's
+bool coverTaken(bool pad) {
+    if (pad) return padMasks()[size_t(settings::PadCover)] && !coverPadBits();
+    const Inputs keys = bound(settings::KbmCover);
+    return (keys[0] || keys[1]) && !coverHasKey(keys[0]) && !coverHasKey(keys[1]);
+}
+
+bool dpadTaken(int direction) { return (dpadBound() & kPhysDpad[direction & 3]) != 0; }
+
 void codecPress() {
-    if (s_pulse.frame < 0) startPulse(PAD_BUTTON_START, PAD_BUTTON_A, "View: codec");
+    if (s_pulse.frame < 0 && !vr::inPlay()) startPulse(PAD_BUTTON_START, PAD_BUTTON_A, "View: codec");  // (no codec in the VR Missions)
 }
 
 void pausePress() {
@@ -1765,6 +2332,7 @@ void pausePress() {
 
 bool kbmPromptsInUse() { return settings::get().keyboardLayout != 2 && s_kbmActive; }
 bool padAvailable() { return s_physValid; }
+CallSticks callSticks() { return {s_callSticks, (s_phys & kPhysL3) != 0, (s_phys & kPhysR3) != 0}; }
 int kbmLayout() { return settings::get().keyboardLayout == 1 ? 1 : 0; }
 
 // --- the keyboard's bindings, for the menu and the prompts ---------------------------------------
@@ -1788,7 +2356,9 @@ const char* kbmActionLabel(int action) {
                                                          "Corner view up",
                                                          "Corner view down",
                                                          "Corner view left",
-                                                         "Corner view right"};
+                                                         "Corner view right",
+                                                         "Cover (with the mod's cameras)",
+                                                         "Weapon wheel (hold)"};
     return action >= 0 && action < kKbmActionCount ? kLabels[action] : "";
 }
 
@@ -1820,7 +2390,7 @@ std::string kbmInputLabel(int code) {
 void kbmBind(int action, int code) {
     if (action < 0 || action >= kKbmActionCount) return;
     auto& binds = settings::get().kbmBinds;
-    if (code)
+    if (code && settings::get().keyboardLayout != 2)  // (in the GameCube keys layout only cover is bound here)
         for (int i = 0; i < kKbmActionCount; i++) {
             if (i == action) continue;
             const Inputs had = bound(i);
@@ -1849,17 +2419,27 @@ bool kbmCustomized() {
 bool mgs2LayoutInUse() { return settings::get().buttonLayout == 0 && s_physValid; }
 
 // --- the controller's actions (MGS2 layout), for the menu and the hotkeys -----------------------
+const char* padInputName(int button) {
+    if (button == kPadLeftTrigger) return "lefttrigger";
+    if (button == kPadRightTrigger) return "righttrigger";
+    const bool known = button >= 0 && button < SDL_GAMEPAD_BUTTON_COUNT;
+    const char* name = known ? SDL_GetGamepadStringForButton(SDL_GamepadButton(button)) : nullptr;
+    return name ? name : "";
+}
+
 const char* padActionLabel(int action) {
     static const char* const kLabels[settings::kPadActionCount] = {
         "Weapon (hold to aim)",           "Punch", "Crawl", "Action", "First person view (hold)",
-        "Move with the weapon up (hold)", "Pause", "Codec"};
+        "Move with the weapon up (hold)", "Pause", "Codec", "Aim (hold)",
+        "Items (hold: window)",           "Weapons (hold: window)", "Cover (with the mod's cameras)",
+        "Weapon wheel (hold)"};
     return action >= 0 && action < settings::kPadActionCount ? kLabels[action] : "";
 }
 
 std::vector<int> padButtons(int action) {
     std::vector<int> v;
     const u32 m = padMask(action);
-    for (int b = 0; b < SDL_GAMEPAD_BUTTON_COUNT; b++)
+    for (int b = 0; b < kPadInputCount; b++)
         if (m & (1u << b)) v.push_back(b);
     return v;
 }
@@ -1869,33 +2449,61 @@ u32 padActionButtons() {
     u32 m = 0;
     // (View for the codec is a tap gfx/menu.cpp plays: it stays the hotkeys' modifier, Back + RB saving
     // without sending RB's action)
-    const auto& masks = padMasks();
+    const auto masks = padMap().masks;
     for (int i = 0; i < settings::kPadActionCount; ++i)
         m |= masks[size_t(i)] & (i == settings::PadCodec ? ~kPhysBack : ~0u);
     return m;
 }
 
+void heldInputs(HeldInputs& out) {
+    out = {};
+    if (!s_kbmActive && s_physValid) {
+        out.pad = true;
+        out.buttons = s_physRead;
+        std::copy(std::begin(s_travel), std::end(s_travel), out.travel);
+        const PADStatus& p = s_lastPads[0];
+        out.stick[0] = float(p.stickX) / 127.f, out.stick[1] = float(p.stickY) / 127.f;
+        out.stick[2] = float(p.substickX) / 127.f, out.stick[3] = float(p.substickY) / 127.f;
+        return;
+    }
+    if (!s_kbmActive) return;
+    const bool* keys = SDL_GetKeyboardState(nullptr);
+    const SDL_MouseButtonFlags mouse = SDL_GetMouseState(nullptr, nullptr);
+    std::vector<int> seen;
+    for (int a = 0; a < settings::kKbmActionCount; a++)
+        for (const int code : kbmInputs(a)) {
+            static constexpr std::pair<int, int> kMouse[] = {
+                {-1, SDL_BUTTON_LEFT}, {-2, SDL_BUTTON_RIGHT}, {-3, SDL_BUTTON_MIDDLE}, {-6, SDL_BUTTON_X1}, {-7, SDL_BUTTON_X2}};
+            bool down = code > 0 && keys && keys[code];
+            for (const auto& [id, button] : kMouse) down |= code == id && (mouse & SDL_BUTTON_MASK(button));
+            if (!down || std::find(seen.begin(), seen.end(), code) != seen.end()) continue;
+            seen.push_back(code);
+            out.keys.push_back(kbmInputLabel(code));
+        }
+}
+
 bool padCodecOnView() { return settings::get().buttonLayout == 0 && (padMask(settings::PadCodec) & kPhysBack); }
 
-// (a button bound here leaves the other actions that had it: one button, one action)
+// (a button bound here leaves the other actions that had it: one button, one action - but for the pair that goes by the
+// weapon raised or not: moving with it up, cover)
 void padBind(int action, int button) {
     if (action < 0 || action >= settings::kPadActionCount) return;
     auto& binds = settings::get().padBinds;
     const auto nameOf = [](u32 m) {
         std::string s;
-        for (int b = 0; b < SDL_GAMEPAD_BUTTON_COUNT; b++)
-            if (m & (1u << b))
-                s += (s.empty() ? "" : ",") + std::string(SDL_GetGamepadStringForButton(SDL_GamepadButton(b)));
+        for (int b = 0; b < kPadInputCount; b++)
+            if (m & (1u << b)) s += (s.empty() ? "" : ",") + std::string(padInputName(b));
         return s.empty() ? std::string("none") : s;
     };
-    const u32 bit = button >= 0 && button < SDL_GAMEPAD_BUTTON_COUNT ? 1u << button : 0;
-    const auto m = padMasks();
-    if (bit)
+    const u32 bit = *padInputName(button) ? 1u << button : 0;
+    const auto m = padMap().masks;
+    if (bit && settings::get().buttonLayout == 0)  // (in the GameCube layout only cover is bound here)
         for (int i = 0; i < settings::kPadActionCount; i++)
-            if (i != action && (m[size_t(i)] & bit)) {
+            if (i != action && (m[size_t(i)] & bit) &&
+                !((i == settings::PadCover && action == settings::PadAimMove) ||
+                  (i == settings::PadAimMove && action == settings::PadCover))) {
                 binds[size_t(i)] = nameOf(m[size_t(i)] & ~bit);
-                logf("input", "controller: %s no longer on %s", padActionLabel(i),
-                     SDL_GetGamepadStringForButton(SDL_GamepadButton(button)));
+                logf("input", "controller: %s no longer on %s", padActionLabel(i), padInputName(button));
             }
     binds[size_t(action)] = nameOf(bit);
     logf("input", "controller: %s -> %s", padActionLabel(action), binds[size_t(action)].c_str());
@@ -1931,12 +2539,11 @@ static bool udCapturing() {
 }
 int cardUdTake() { return s_udReq.exchange(0); }
 
-// the camera mod for the pause menu's CAMERA row: booted, its
-// camera showing (the mod's mode word 0x80004D8C: 0 its camera, anything else the game's), the switch asked for
 bool cameraModOn() { return cameraModBooted(); }
-bool cameraModActive() { return cameraModBooted() && rd32(0x80004D8C) == 0; }
-void cameraSwitchRequest() {
-    if (cameraModBooted()) s_camAskedAt = SDL_GetTicks();
+// one of the mod's cameras is on the screen (it drives in the story's stages alone, by their names: the VR Missions keep
+// their own cameras)
+bool cameraModActive() {
+    return cameraModBooted() && cameraPicked() != kCameraGame && !cameraModLent() && !vr::inPlay();
 }
 
 // Quick-change state only needs to distinguish a tap from a sustained press.
@@ -2129,6 +2736,7 @@ struct LiveCommand {
     enum Kind { Guest, Keyboard, Gamepad } kind = Guest;
     std::string name;
     double duration = 0;
+    u32 after = 0;  // (a controller's button: so many retraces from now)
 };
 
 static LiveCommand decodeLiveCommand(const std::string& text) {
@@ -2137,6 +2745,10 @@ static LiveCommand decodeLiveCommand(const std::string& text) {
         result.kind = text[0] == 'K' ? LiveCommand::Keyboard : LiveCommand::Gamepad;
         result.duration = result.kind == LiveCommand::Keyboard ? 0.2 : 8.0;
         result.name = text.substr(4);
+        if (const auto late = result.name.find('>'); late != std::string::npos) {
+            result.after = u32(std::clamp(atoi(result.name.c_str() + late + 1), 0, 100000));
+            result.name.resize(late);
+        }
         const auto star = result.name.find('*');
         if (star != std::string::npos) {
             result.duration = atof(result.name.c_str() + star + 1);
@@ -2194,27 +2806,51 @@ class LiveInputState {
     u64 checked_ = 0;
     LiveCommandReader reader_;
     VirtualPresses presses_;
+    struct Later {
+        u64 at, frames;
+        SDL_GamepadButton button;
+    };
+    std::vector<Later> later_;
     SDL_Joystick* pad_ = nullptr;
     bool tried_ = false;
 
+    // (MGSTT_VPAD=ps5: a DualSense's numbers in place of an Xbox controller's)
     void attach() {
         if (tried_ || !envFlag("MGSTT_VPAD")) return;
         tried_ = true;
+        const bool sony = !strcmp(rt::envGet("MGSTT_VPAD"), "ps5");
         SDL_VirtualJoystickDesc desc;
         SDL_INIT_INTERFACE(&desc);
         desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
-        desc.vendor_id = 0x045E;
-        desc.product_id = 0x0B12;
+        desc.vendor_id = sony ? 0x054C : 0x045E;
+        desc.product_id = sony ? 0x0CE6 : 0x0B12;
         desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
         desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
-        desc.name = "Test virtual Xbox controller";
+        desc.name = sony ? "Test virtual DualSense controller" : "Test virtual Xbox controller";
         const SDL_JoystickID id = SDL_AttachVirtualJoystick(&desc);
         pad_ = id ? SDL_OpenJoystick(id) : nullptr;
-        logf("input", "test virtual Xbox controller %u %s", unsigned(id), pad_ ? "attached" : SDL_GetError());
+        for (const auto axis : {SDL_GAMEPAD_AXIS_LEFT_TRIGGER, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER})
+            setAxis(axis, 0.);  // (an axis at 0 would be a trigger half pulled)
+        logf("input", "%s %u %s", desc.name, unsigned(id), pad_ ? "attached" : SDL_GetError());
+    }
+    void unplug() {
+        if (!pad_) return;
+        SDL_DetachVirtualJoystick(SDL_GetJoystickID(pad_));
+        SDL_CloseJoystick(pad_);
+        pad_ = nullptr;
+        logf("input", "test virtual controller unplugged");
     }
 
     void setButton(SDL_GamepadButton button, bool down) {
         if (pad_) SDL_SetJoystickVirtualButton(pad_, button, down);
+    }
+
+    // a trigger's travel, 0 to 100, or a stick's axis, -100 to 100
+    u64 axisUntil_[SDL_GAMEPAD_AXIS_COUNT] = {};
+    void setAxis(SDL_GamepadAxis axis, double percent) {
+        const bool trigger = axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER || axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER;
+        const double at = std::clamp(percent, trigger ? 0. : -100., 100.) / 100.;
+        if (pad_) SDL_SetJoystickVirtualAxis(pad_, axis, Sint16(std::lround(trigger ? at * 65535. - 32768. : at * 32767.)));
     }
 
     void dispatch(u64 now, size_t ordinal, const std::string& text) {
@@ -2222,20 +2858,38 @@ class LiveInputState {
         const auto cmd = decodeLiveCommand(text);
         switch (cmd.kind) {
         case LiveCommand::Keyboard: {
-            const int code = int(SDL_GetScancodeFromName(cmd.name.c_str()));
-            if (code == int(SDL_SCANCODE_UNKNOWN)) logf("input", "MGSTT_INPUT_FILE: no key '%s'", cmd.name.c_str());
-            else if (std::isfinite(cmd.duration) && cmd.duration >= 0)
-                s_keyScript.push_back({keyScriptTime() + 0.03, cmd.duration, code});
+            KeyPress key = scriptKey(cmd.name);
+            key.at = keyScriptTime() + 0.03, key.len = cmd.duration;
+            if (key.code == int(SDL_SCANCODE_UNKNOWN)) logf("input", "MGSTT_INPUT_FILE: no key '%s'", cmd.name.c_str());
+            else if (std::isfinite(cmd.duration) && cmd.duration >= 0) s_keyScript.push_back(key);
             else logf("input", "MGSTT_INPUT_FILE: invalid key duration");
             break;
         }
         case LiveCommand::Gamepad: {
-            const auto button = SDL_GetGamepadButtonFromString(cmd.name.c_str());
             u64 until = 0;
+            if (cmd.name == "unplug") {
+                unplug();
+                break;
+            }
+            if (cmd.name == "plug") {
+                if (!pad_) tried_ = false;  // (attached at the next poll)
+                break;
+            }
+            // (a trigger or a stick's axis: "lefttrigger", "rightx@-50" - percent of its travel -, back at rest after the duration)
+            const auto at = cmd.name.find('@');
+            if (const auto axis = SDL_GetGamepadAxisFromString(cmd.name.substr(0, at).c_str()); axis != SDL_GAMEPAD_AXIS_INVALID) {
+                if (virtualDeadline(now, cmd.duration, until)) {
+                    axisUntil_[axis] = until;
+                    setAxis(axis, at == std::string::npos ? 100. : atof(cmd.name.c_str() + at + 1));
+                }
+                break;
+            }
+            const auto button = SDL_GetGamepadButtonFromString(cmd.name.c_str());
             if (!pad_ || button == SDL_GAMEPAD_BUTTON_INVALID)
                 logf("input", "MGSTT_INPUT_FILE: no virtual controller button '%s'", cmd.name.c_str());
             else if (!virtualDeadline(now, cmd.duration, until))
                 logf("input", "MGSTT_INPUT_FILE: invalid virtual controller duration");
+            else if (cmd.after) later_.push_back({now + cmd.after, until - now, button});
             else presses_.press(button, until, [this](auto b, bool down) { setButton(b, down); });
             break;
         }
@@ -2247,6 +2901,13 @@ public:
     void poll(const char* path, u64 now) {
         attach();
         presses_.expire(now, [this](auto b, bool down) { setButton(b, down); });
+        std::erase_if(later_, [&](const Later& press) {
+            if (now < press.at) return false;
+            presses_.press(press.button, now + press.frames, [this](auto b, bool down) { setButton(b, down); });
+            return true;
+        });
+        for (int axis = 0; axis < SDL_GAMEPAD_AXIS_COUNT; axis++)
+            if (axisUntil_[axis] && now >= axisUntil_[axis]) axisUntil_[axis] = 0, setAxis(SDL_GamepadAxis(axis), 0.);
         if (now < checked_ + 6) return;
         checked_ = now;
         std::unique_ptr<FILE, decltype(&fclose)> file(fopen(path, "rb"), &fclose);
@@ -2267,10 +2928,14 @@ void poll() {
     // has its own Invert setting.
     const bool flipY = settings::get().invertY && firstPersonAim();
     sampleControllers(st, flipY);
+    static u32 pauses = 0;
+    const bool resumed = gfx::pausesEnded() != pauses;  // (no poll ran while the port held the game)
+    pauses = gfx::pausesEnded();
+    sticksDecide(st[0], resumed);
     // the controller in use this poll (its buttons, a stick or a trigger pushed well out): the
     // prompts and the mouse follow whichever was used last (kbmApply)
     const bool padActive = s_physValid && st[0].err == PAD_ERR_NONE &&
-                           (s_phys || (st[0].button & 0x1F7F) || std::abs(int(st[0].stickX)) > 50 ||
+                           (s_physRead || (st[0].button & 0x1F7F) || std::abs(int(st[0].stickX)) > 50 ||
                             std::abs(int(st[0].stickY)) > 50 || std::abs(int(st[0].substickX)) > 50 ||
                             std::abs(int(st[0].substickY)) > 50 || st[0].triggerLeft > 100 || st[0].triggerRight > 100);
     // a hotkey's modifier (Back) is down, or a hotkey just fired: its buttons are not the game's
@@ -2280,10 +2945,17 @@ void poll() {
             e.button = 0;
             e.triggerLeft = e.triggerRight = 0;
         }
+    if (s_pads) dpadDecide(st[0], muted, resumed);
     if (s_pads) mgs2Layout(st[0], muted);
+    if (s_pads) dpadApply(st[0], muted);
     if (s_pads) kbmApply(st[0], muted, padActive);
+    if (s_pads) wheelLook(&st[0], muted, resumed);
     if (s_pads) lowerWeapon(st[0], muted);
-    if (s_pads) cameraToggle(st[0], muted);
+    if (s_pads) cameraButtonPoll(muted);
+    if (s_pads) cameraStyleKeys(st[0], muted);
+    if (s_pads) coverKeys(st[0], muted);
+    cameraStyleFamasAim(s_famasShoulder && !muted);
+    s_famasShoulder = false;
     const bool pulsing = s_pulse.frame >= 3 && s_pulse.frame < 10;
     applyPulse(st[0]);
     if (s_layoutTestLog >= 0 || (s_layoutTestAt >= 0 && pulsing && s_pulse.frame == 6)) {
@@ -2306,7 +2978,9 @@ void poll() {
     // Also "KEY <scancode name>[*seconds]" (a key of the keyboard, as MGSTT_KEY_SCRIPT's) and, with MGSTT_VPAD=1, "PAD <SDL
     // gamepad button name>[*retraces]" (start, back, a, b, x, y, leftshoulder, dpup, ...) pressed on a virtual Xbox
     // controller attached at the start - the path a real controller takes (port 1's controller, the MGS2 layout, the
-    // prompts' icons and their keyboard / controller switch), with the test's real controllers off.
+    // prompts' icons and their keyboard / controller switch), with the test's real controllers off. "PAD rightx@-50*60": an
+    // axis (percent of its travel); "PAD a*4>12": a button twelve retraces from now; "PAD unplug" and "PAD plug": the
+    // controller gone and back.
     if (static const char* live = rt::envGet("MGSTT_INPUT_FILE"); live && *live) {
         static LiveInputState input;
         input.poll(live, t);
@@ -2328,10 +3002,10 @@ void poll() {
     // corner, and the game peeks on the click only, never on the pull (measured at the
     // dock's first wall: the click alone peeks, the full pull alone does not).
     static TriggerQuickState triggerQuick;
-    const bool quickEligible = settings::get().triggerQuick && st[0].err == PAD_ERR_NONE && gameInPlay();
+    const bool quickEligible = settings::get().triggerQuick && st[0].err == PAD_ERR_NONE && inHand();
     const bool quick = quickEligible && !codecOpen() && !gamePaused() && !snakeAgainstWall();
     const bool wallPeek =
-        !quick && settings::get().triggerQuick && st[0].err == PAD_ERR_NONE && gameInPlay() && snakeAgainstWall();
+        !quick && settings::get().triggerQuick && st[0].err == PAD_ERR_NONE && inHand() && snakeAgainstWall();
     triggerQuick.update(st[0], quick, wallPeek);
     if (s_holdStart) {
         if (st[0].err != PAD_ERR_NONE) {
@@ -2340,29 +3014,36 @@ void poll() {
         }
         st[0].button |= PAD_BUTTON_START;
     }
+    if (st[0].err == PAD_ERR_NONE)
+        cameraKeepWay(st[0].stickX, st[0].stickY,
+                      (st[0].button & (PAD_BUTTON_START | PAD_TRIGGER_L | PAD_TRIGGER_R | PAD_TRIGGER_Z)) || st[0].triggerLeft > 40 || st[0].triggerRight > 40);
     // START + A as the game gets it: the player's own codec (realtime_codec.cpp)
     realtimeCodecPad(st[0].err == PAD_ERR_NONE &&
                      (st[0].button & (PAD_BUTTON_START | PAD_BUTTON_A)) == (PAD_BUTTON_START | PAD_BUTTON_A));
-    {  // L3 + R3 together on
-        // the controller during a call: live <-> the original codec, as F8 on the keyboard
-        static bool both = false;
-        const bool now = s_physValid && (s_phys & (kPhysL3 | kPhysR3)) == (kPhysL3 | kPhysR3);
-        if (now && !both) realtimeCodecToggleView();
-        both = now;
-    }
-    {  // the game's buttons held when the call's view
-        // switches (F8, L3 + R3) are not the game's until let go: they do not skip the original codec's lines nor reach the
-        // game's actors as a press. MGSTT_CODEC_LIVE_HELD_GUARD=0: as before
+    {  // What is held when a call's view switches (F8, L3 + R3) was pressed for the view it leaves: nothing of it reaches
+        // the other until all is let go. (The same button is another of the game's in each: the one that holds the weapon
+        // up cut the line's voice.) Only the ones the game had when it went to the original codec are still the game's if
+        // they were never let go: the weapon stays up. MGSTT_CODEC_LIVE_HELD_GUARD=0: not kept back
         static const bool guard =
             !(rt::envGet("MGSTT_CODEC_LIVE_HELD_GUARD") && rt::envGet("MGSTT_CODEC_LIVE_HELD_GUARD")[0] == '0');
         static u32 seen = 0;
-        static u16 held = 0;
+        static u64 since = 0;
+        static bool hushed = false;
+        static u16 games = 0, last = 0;  // the buttons the game had, and gets again; the last retrace's
         const u32 n = realtimeCodecToggleCount();
-        if (guard && n != seen && st[0].err == PAD_ERR_NONE) held = st[0].button;
+        if (guard && n != seen) {
+            if (!realtimeCodecHudActive()) games = hushed ? 0 : last;
+            else if (!hushed) games = 0;
+            hushed = true, since = s_vblank;
+        }
         seen = n;
-        held &= st[0].button;  // (a button let go is the game's again)
-        if (held && codecShown()) st[0].button &= u16(~held);
-        else if (!codecShown()) held = 0;
+        if (hushed && st[0].err == PAD_ERR_NONE) {
+            if (!st[0].button && !(s_physValid && (s_physRead & ~(kPhysL3 | kPhysR3)))) hushed = false, games = 0;
+            else if (!realtimeCodecHudActive() && codecShown()) st[0].button = 0;
+            else if (s_vblank - since < 12) st[0].button = games;  // (until the buttons are the game's in play again)
+            else st[0].button &= games;
+        }
+        last = st[0].button;
     }
     // a call bound for the game, before its lines run: no button reaches the codec (realtimeCodecHoldsInput)
     if (realtimeCodecHoldsInput() && st[0].err == PAD_ERR_NONE) {
@@ -2427,6 +3108,10 @@ void poll() {
         prevUd = ud;
     }
     titleExitPad(st[0].button, st[0].stickY);
+    if (st[0].err == PAD_ERR_NONE || sceneLibState() != LibState::Off) {  // (the DEMO THEATER's cards)
+        if (sceneLibState() != LibState::Off) st[0].err = PAD_ERR_NONE;
+        sceneLibPad(st[0].button);
+    }
     // The controller port (settings controller_port, GAME > GAMEPLAY): the player's controller and
     // keyboard reach the game on that port and port 1 is left empty. Psycho Mantis reads the mind of
     // a player on port 1; the game's own hint is to plug the controller into port 2.
@@ -2441,6 +3126,16 @@ void poll() {
         st[port] = st[0];
         st[0] = PADStatus{};
         st[0].err = PAD_ERR_NO_CONTROLLER;
+    }
+    // MGSTT_PAD_CHANGES=1: what port 1 gets each time its buttons, or a trigger's pull past the game's rest, change
+    if (static const bool changes = envFlag("MGSTT_PAD_CHANGES"); changes) {
+        static u32 last = ~0u;
+        const u32 now =
+            st[0].button | (st[0].triggerLeft > 30 ? 0x10000u : 0u) | (st[0].triggerRight > 30 ? 0x20000u : 0u);
+        if (now != last)
+            logf("pad", "retrace %llu: buttons %04X triggers %u,%u (controller %08X)", (unsigned long long)s_vblank,
+                 unsigned(st[0].button), st[0].triggerLeft, st[0].triggerRight, s_physValid ? s_phys : 0u);
+        last = now;
     }
     static const bool padLog = envFlag("MGSTT_PAD_LOG");
     if (padLog && s_vblank % 30 == 0) {
@@ -2460,5 +3155,8 @@ void poll() {
         if (i == 0) s_heldFromMenu0 = idle;
     }
 }
+
+// a key an automated run holds (hotkeys.cpp: the save state keys)
+bool scriptedKey(int scancode) { return scriptKeyHeld(scancode); }
 
 }  // namespace rt::input

@@ -75,6 +75,8 @@ struct Popup {
     int kind = 4;           // 0 progress at the start, 1 unlock, 2 leaderboard, 3 set complete, 4 connection / login
 };
 std::vector<Popup>& popups();  // the overlay draws and expires them
+// one of somebody else's (achievements_vr.cpp), as the player has set them: kind as above
+void toast(const std::string& title, const std::string& text, const std::string& badge, int kind, uint32_t points = 0);
 
 // a badge or icon as an ImGui texture (ImTextureID), once downloaded; nullptr until then
 void* image(const std::string& url);

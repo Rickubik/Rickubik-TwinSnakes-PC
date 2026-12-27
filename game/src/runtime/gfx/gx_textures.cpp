@@ -266,9 +266,14 @@ void prepareTextures() {
             } else if ((fmt == 8 || fmt == 9) && h % 14 == 0 && h <= 84 &&
                        w <= 640) {  // menu labels (menu_labels.cpp; C8 too)
                 const auto it = s_tlutLoads.find(tlutReg & 0x3FF);
-                if (it != s_tlutLoads.end())
-                    menuLabelsNoteTexture(fmt, w, h, physPtr(addr, bytes0), bytes0, (tlutReg >> 10) & 3,
-                                          physPtr(it->second.addr, it->second.entries * 2), it->second.entries);
+                if (it != s_tlutLoads.end()) {
+                    const u8* tlutAt = physPtr(it->second.addr, it->second.entries * 2);
+                    if (fmt == 8 && w == 342 && h == 14)  // the call as a translation of the discs has it
+                        promptTextNoteTexture(fmt, w, h, physPtr(addr, bytes0), bytes0, (tlutReg >> 10) & 3, tlutAt,
+                                              it->second.entries);
+                    menuLabelsNoteTexture(fmt, w, h, physPtr(addr, bytes0), bytes0, (tlutReg >> 10) & 3, tlutAt,
+                                          it->second.entries);
+                }
             } else if (fmt == 14 && h % 14 == 0 && h <= 84 && w >= 8 &&
                        w <= 640) {  // the European disc's labels (menu_labels.cpp; all of them, for their translation)
                 menuLabelsNoteTexture(fmt, w, h, physPtr(addr, bytes0), bytes0, 0, nullptr, 0);

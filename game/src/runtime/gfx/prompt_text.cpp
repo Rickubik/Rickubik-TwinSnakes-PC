@@ -35,6 +35,7 @@
 #include "../runtime.h"
 #include "../settings.h"
 #include "../mods.h"
+#include "../realtime_codec.h"
 #include "png_file.h"
 #include "tex_dump.h"
 
@@ -68,6 +69,7 @@ struct Seg {
 };
 constexpr int kIcon = -1;
 constexpr u64 kPausePromptHash = 0x4b8d940e97a841a0ull;
+constexpr u64 kTranslatedCallHash = 0x3fe6904dbfe4ac35ull;  // (mods/lang-pt-br's own picture of the call)
 
 // the keys a prompt names (keyboard styles): the pause key, the codec key, the weapon key
 enum KeyRole { kRolePause, kRoleCodec, kRoleWeapon };
@@ -87,6 +89,7 @@ struct Prompt {
     int kbCount = 0;
     KeyRole kbRole = kRolePause;
     float glyphTop = 0.f, glyphH = 0.f;
+    float iconUp = 0.f;  // rows the icon goes up (letters set higher than the game's)
 };
 // word columns measured on the texture pack's 4x redraws (pause: PRESS 4-44, START 49-88, BUTTON
 // 119-168, TO EXIT 174-221; codec: 2-42, 47-87, 117-167, 172-220; call: PUSH 2-71, BUTTON 221-327)
@@ -138,6 +141,24 @@ constexpr Prompt kPrompts[] = {
      kRoleCodec,
      1.75f,
      10.5f},
+    // the same on the discs of the Brazilian Portuguese translation, whose stages carry a picture of their own with a
+    // palette: "APERTE START + BOTAO A" (letters a row and a half higher; menu_labels.cpp gives it its accent with the
+    // game's own prompts)
+    {kTranslatedCallHash,
+     342,
+     14,
+     8,
+     {{0, 111}, {kIcon, 18}},
+     2,
+     false,
+     "incoming call",
+     false,
+     {{0, 111}, {kIcon, 0}},
+     2,
+     kRoleCodec,
+     0.25f,
+     10.75f,
+     1.5f},
     // Ocelot's torture: the icons redrawn in place
     {0xb7b7856369c1f517ull, 170, 42, 14, {}, 0, false, "torture", true},
 };
@@ -237,7 +258,7 @@ Col column(const Layout& l, int x) {
 
 
 // White with coverage as alpha, so the game tints the button like the surrounding text.
-std::vector<u8> drawIcon(int style, u32 w, u32 h, u32 s, bool menu) {
+std::vector<u8> drawIcon(int style, u32 w, u32 h, u32 s, bool menu, float up = 0.f) {
     auto inside = [style, menu](float x, float y) {
         auto in = [&](float x0, float y0, float x1, float y1) { return x >= x0 && x < x1 && y >= y0 && y < y1; };
         if (menu) return in(4, 2.5f, 14, 4) || in(4, 5.25f, 14, 6.75f) || in(4, 8, 14, 9.5f);
@@ -255,7 +276,7 @@ std::vector<u8> drawIcon(int style, u32 w, u32 h, u32 s, bool menu) {
             for (int j = 0; j < ss; j++)
                 for (int i = 0; i < ss; i++)
                     n += inside((float(px) + (float(i) + 0.5f) / ss) / float(s),
-                                (float(py) + (float(j) + 0.5f) / ss) / float(s));
+                                (float(py) + (float(j) + 0.5f) / ss) / float(s) + up);
             u8* o = &out[(size_t(py) * w * s + px) * 4];
             o[0] = o[1] = o[2] = 255;
             o[3] = u8(n * 255 / (ss * ss));
@@ -306,6 +327,8 @@ std::string padCapLabel(int b) {
     static const char* const kPs[] = {"CROSS", "CIRCLE", "SQUARE", "TRIANGLE", "CREATE", "PS",   "OPTIONS",
                                       "L3",    "R3",     "L1",     "R1",       "UP",     "DOWN", "LEFT",
                                       "RIGHT", "MIC",    "P1",     "P3",       "P2",     "P4",   "PAD"};
+    if (b == input::kPadLeftTrigger) return ps ? "L2" : "LT";
+    if (b == input::kPadRightTrigger) return ps ? "R2" : "RT";
     if (b < 0 || b >= int(std::size(kXbox))) return "?";
     return ps ? kPs[b] : kXbox[b];
 }
@@ -683,7 +706,7 @@ Layout layoutFor(const Prompt& p, int style, u32 s, std::vector<u8>& icon, u32& 
             icon = drawKeyIcon(k, iconW, p.h, s, p.glyphTop, p.glyphH);
         } else {
             iconW = menu ? 18 : u32(segs[i].to);
-            icon = drawIcon(style, iconW, p.h, s, menu);
+            icon = drawIcon(style, iconW, p.h, s, menu, p.iconUp);
         }
         l.segs[i].to = int(iconW);
     }
@@ -830,7 +853,8 @@ void apply(Variant& v) {
                                                  .mipCount = 1,
                                                  .gxFormat = GX_TF_RGBA8_PC,
                                                  .label = v.pt ? "prompt (language)" : "MGS2 layout prompt"};
-        v.reg = aurora::texture::register_replacement(*key, r, {.priority = 1000});
+        // (above menu_labels.cpp's of the same picture)
+        v.reg = aurora::texture::register_replacement(*key, r, {.priority = p.hash == kTranslatedCallHash ? 1300 : 1000});
     }
 }
 
@@ -841,6 +865,7 @@ void promptTextNoteTexture(u32 fmt, u32 w, u32 h, const u8* data, u32 bytes, u32
     if (!data) return;
     for (const Prompt& p : kPrompts) {
         if (p.w != w || p.h != h || p.fmt != fmt || XXH64(data, bytes, 0) != p.hash) continue;
+        if (p.hash == kTranslatedCallHash) realtimeCodecIncomingPrompt();  // (it rings: it goes live)
         std::string name = texdump::name(fmt, w, h, false, data, tlut, tlutEntries) + ".dds";
         if (s_variants.count(name) || s_variants.size() >= 16) return;  // (palettes: a few at most)
         auto& v = s_variants[name];

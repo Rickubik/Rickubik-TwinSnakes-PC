@@ -3,12 +3,21 @@
 #pragma once
 #include <string>
 
+namespace rt::input {
+// input.cpp: L3 and R3 while they are a codec call's (decided: just now), held on their own or not
+struct CallSticks {
+    bool decided, left, right;
+};
+CallSticks callSticks();
+}  // namespace rt::input
+
 namespace rt::hotkeys {
 
 void tick();  // once per presented frame (guest thread): fire the actions whose buttons went down
 // The game sees no buttons or triggers now: a hotkey's modifier (a button in a combination that
 // plays no GameCube control, e.g. Back) is held, or a combination just fired and is still down.
 bool muteGame();
+bool aloneOn(int button);  // an action has this controller button for itself, with no other held
 
 void run(int action);  // an action now, as if its combination went down (the touch controls' SAVE / LOAD)
 

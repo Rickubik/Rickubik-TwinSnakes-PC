@@ -12,6 +12,7 @@
 // shows, 290 ticks in: after the game's own snakes and scan) is this port's. Drawn at 1920x1080, 16:9,
 // in the middle of the window, over the game and under this port's windows, with the blend modes its art needs
 // (premultiplied, additive, screen: aurora_imgui_blend_callback). Texts: PT-BR the pack's own, else English.
+#include "../os.h"
 #include "../file_mods.h"
 #include "../runtime.h"
 #include "../settings.h"
@@ -111,7 +112,7 @@ std::filesystem::path modDir() {
 }
 
 bool readFile(const std::filesystem::path& file, std::vector<u8>& out) {
-    FILE* fp = _wfopen(file.c_str(), L"rb");
+    FILE* fp = os::openFile(file, "rb");
     if (!fp) return false;
     fseek(fp, 0, SEEK_END);
     const long size = ftell(fp);

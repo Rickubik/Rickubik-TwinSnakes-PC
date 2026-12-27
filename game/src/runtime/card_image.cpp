@@ -9,8 +9,11 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#if defined(_WIN32)
 #include <windows.h>
-#include <io.h>
+#endif
+
+#include "os.h"
 
 namespace rt::card {
 namespace {
@@ -515,10 +518,10 @@ bool equalDisk(const fs::path& path, const std::vector<uint8_t>& expected) {
     return f.read(reinterpret_cast<char*>(bytes.data()), bytes.size()) && bytes == expected;
 }
 bool durableCardWrite(const fs::path& path, const std::vector<uint8_t>& bytes) {
-    FILE* f = _wfopen(path.c_str(), L"wb");
+    FILE* f = os::openFile(path, "wb");
     if (!f) return false;
     bool ok = fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size() && fflush(f) == 0;
-    if (ok) ok = _commit(_fileno(f)) == 0;
+    if (ok) ok = os::syncFile(f);
     return fclose(f) == 0 && ok;
 }
 }  // namespace
@@ -574,7 +577,13 @@ static bool persistCardChange(const std::string& path, const std::vector<uint8_t
         err = "card changed during confirmation; original retained";
         return false;
     }
-    if (!MoveFileExW(pending.c_str(), card.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+#if defined(_WIN32)
+    const bool replaced =
+        MoveFileExW(pending.c_str(), card.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+#else
+    const bool replaced = os::replaceFile(pending, card);
+#endif
+    if (!replaced) {
         err = "atomic card replacement failed; original retained";
         return false;
     }

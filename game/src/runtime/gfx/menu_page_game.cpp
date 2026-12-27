@@ -1,6 +1,9 @@
 // The settings menu: the GAME page and updates.
 #include "menu_internal.h"
 #include "art_pack.h"
+#include "../content/content.h"
+#include "../characters.h"
+#include "../scene_remake.h"
 
 // ---------------------------------------------------------------------------------------
 // pages
@@ -116,7 +119,7 @@ void updateSection() {
     case P::Failed: {
         ImGui::PushStyleColor(ImGuiCol_Text, vec(kAmber));
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x);
-        ImGui::TextUnformatted((lang::t("The update did not work. ") + u.error).c_str());
+        ImGui::TextUnformatted((std::string(lang::t("The update did not work. ")) + lang::t(u.error.c_str())).c_str());
         ImGui::PopTextWrapPos();
         ImGui::PopStyleColor();
         if (buttonRow(lang::t("Update"), lang::t("TRY AGAIN"), lang::t("Download and install the new version again."),
@@ -209,6 +212,195 @@ void reportRow() {
     }
 }
 
+// The memory card on several computers (save_sync.h): the switch asks for the folder the first time
+std::mutex s_syncFolderMutex;
+std::optional<std::string> s_syncFolderPicked;
+void saveSyncRows(settings::Settings& s) {
+    const auto choose = [&] {
+        SDL_ShowOpenFolderDialog(
+            [](void*, const char* const* files, int) {
+                std::lock_guard lock(s_syncFolderMutex);
+                s_syncFolderPicked = files && files[0] ? files[0] : "";
+            },
+            nullptr, aurora_get_window(), s.saveSyncFolder.empty() ? nullptr : s.saveSyncFolder.c_str(), false);
+    };
+    {
+        std::lock_guard lock(s_syncFolderMutex);
+        if (s_syncFolderPicked && !s_syncFolderPicked->empty()) {
+            s.saveSyncFolder = *s_syncFolderPicked;
+            s.saveSync = s_changed = true;
+        }
+        s_syncFolderPicked.reset();
+    }
+    bool on = s.saveSync && !s.saveSyncFolder.empty();
+    if (toggleRow(lang::t("Sync saves"), on,
+                  lang::t("Keeps the memory card the same on your computers through a folder you choose, one that "
+                          "OneDrive, Google Drive, Dropbox or a network already syncs. MGSTT itself sends nothing over "
+                          "the internet. Every card replaced is kept in the backups. From the next start."))) {
+        if (on && s.saveSyncFolder.empty()) choose();
+        else s.saveSync = on, s_changed = true;
+    }
+    if (!s.saveSync || s.saveSyncFolder.empty()) return;
+    if (buttonRow(lang::t("Sync folder"), s.saveSyncFolder.c_str(),
+                  lang::t("The folder the saves go through. Choose the same one on every computer.")))
+        choose();
+    if (const std::string status = cardSyncStatus(); !status.empty())
+        infoRow(lang::t("Last sync"), lang::t(status.c_str()),
+                lang::t("What the last sync did. With changes on two computers, the saves of both are joined and the "
+                        "newer one stays for each save."),
+                status == "UP TO DATE" ? kText : kAmber);
+}
+
+// SAVES AND STATES: the game kept as it is at any moment, by itself on entering an area or when asked (the save states), and
+// the memory card kept the same on several computers. The one place for all of them; the pause menu has SAVE STATE, LOAD
+// STATE and SLOT at hand while they are on, CONTROLS the hotkeys
+bool s_confirmState = false;
+void savesRows(settings::Settings& s) {
+    heading(lang::t("SAVES AND STATES"));
+    // (roadmap 10) the autosave: a save state on entering each area (savestate.cpp autosaveTick)
+    if (toggleRow(lang::t("Autosave (BETA)"), s.autosave,
+                  lang::t("On entering each area, once the game is quiet there (no alert, no Codec, no pause), the "
+                          "game is saved as it is into one of three autosave slots. The game's own saves through the "
+                          "Codec stay as they are.")))
+        s_changed = true;
+    if (!s_launcher && state::autosaveLatest()) {
+        const std::string when = state::slotInfo(state::autosaveLatest());
+        if (buttonRow(lang::t("Load the last autosave"), when.c_str(),
+                      lang::t("Puts the game back the way it was at the last autosave."))) {
+            state::request(state::Op::Load, state::autosaveLatest());
+            s_resumeAsked = true;
+        }
+    }
+    if (toggleRow(lang::t("Save states"), s.saveStates,
+                  lang::t("Save and load the game as it is at any moment, in 8 slots: here, in the pause menu and with the "
+                          "hotkeys (CONTROLS). A state opens only in the version that made it, with the same mods on.")))
+        s_changed = true;
+    if (s.saveStates && !s_launcher) {
+        const bool sel = rowBegin(lang::t("State slot"),
+                                  lang::t("The slot the save state hotkeys use (the next / previous slot hotkeys "
+                                          "change it too). States are kept in your MGSTT folder, states."));
+        const std::string info = state::slotInfo(s.stateSlot);
+        char buf[256];
+        snprintf(buf, sizeof buf, lang::t("SLOT %d   %s"), s.stateSlot, info.empty() ? lang::t("EMPTY") : info.c_str());
+        const int cur = s.stateSlot - 1;
+        const int next = choiceStep(cur, state::kSlots, selector("slot", buf, cur > 0, cur < state::kSlots - 1, sel), sel);
+        if (next != cur) {
+            s.stateSlot = next + 1;
+            s_changed = true;
+        }
+        const std::string saves = std::string(lang::t("Saves the game as it is right now into the slot.")) + "  " +
+                                  hotkeys::label(settings::HkSaveState, true) + "  /  " + hotkeys::label(settings::HkSaveState, false),
+                          loads = std::string(lang::t("Puts the game back the way it was saved in the slot.")) + "  " +
+                                  hotkeys::label(settings::HkLoadState, true) + "  /  " + hotkeys::label(settings::HkLoadState, false);
+        const bool taken = state::slotTaken(s.stateSlot);
+        if (taken ? confirmRow(lang::t("Save state now"), lang::t("SAVE"), lang::t("PRESS AGAIN: REPLACE"), s_confirmState, saves.c_str())
+                  : buttonRow(lang::t("Save state now"), lang::t("SAVE"), saves.c_str()))
+            state::request(state::Op::Save, s.stateSlot);
+        if (taken && buttonRow(lang::t("Load state now"), lang::t("LOAD"), loads.c_str())) {
+            state::request(state::Op::Load, s.stateSlot);
+            s_resumeAsked = true;
+        }
+    }
+    saveSyncRows(s);
+}
+
+// CINEMATICS: how the cutscenes play (scene_remake.h), all of them or each one as its own page says
+bool s_scenePage = false;
+int s_scenePageRow = 0;
+bool s_confirmScenes = false;
+const char* const kSceneModes[] = {"VANILLA", "REDUCED", "1998", "CUSTOM"};
+bool scenePageShown() { return s_scenePage; }
+void scenePageOpen(int row) {
+    s_scenePage = true;
+    s_scenePageRow = row;
+    s_rowSel[Game] = 0;
+    s_rowCount[Game] = 0;
+    s_confirmScenes = false;
+    s_scrollToSel = true;
+}
+void scenePageClose() {
+    if (!s_scenePage) return;
+    s_scenePage = false;
+    s_browseLeft = true;
+    s_rowSel[Game] = s_scenePageRow;
+    s_scrollToSel = true;
+}
+// a choice among the ways a scene can play here, one after the other
+int sceneModeRow(const char* id, const char* text, const char* help, int mode, bool reduced, bool ps1, bool custom) {
+    int ways[4], n = 0, cur = 0;
+    for (int k = 0; k < 4; k++)
+        if (k == kSceneVanilla || k == mode || (k == kSceneReduced && reduced) || (k == kScenePs1 && ps1) || (k == kSceneCustom && custom))
+            cur = k == mode ? n : cur, ways[n++] = k;
+    const bool sel = rowBegin(text, help);
+    return ways[choiceStep(cur, n, selector(id, lang::t(kSceneModes[ways[cur]]), cur > 0, cur < n - 1, sel), sel)];
+}
+void sceneRows(settings::Settings& s) {
+    bool reduced = false, ps1 = false;
+    for (int i = 0; i < kSceneChoices; i++) reduced |= sceneHas(i, kSceneReduced), ps1 |= sceneHas(i, kScenePs1);
+    if (!reduced && !ps1) return;  // (no pack of them here, and nothing to leave out)
+    const int row = s_row;
+    const std::string help =
+        std::string(lang::t("How the remake's cutscenes play. VANILLA: The Twin Snakes' own. REDUCED: without their most "
+                            "over-the-top seconds (the screen goes black while they pass). 1998: the scenes made again with the "
+                            "PlayStation game's direction. CUSTOM: each one as you choose below.")) +
+        (ps1 ? "" : lang::t(" The 1998 scenes are a pack of their own (scenes-1998 in the mods folder): it is not here."));
+    const int mode = std::clamp(s.exaggeratedScenes, 0, int(kSceneCustom)),
+              next = sceneModeRow("cutscenes", lang::t("Cutscenes"), help.c_str(), mode, reduced, ps1, true);
+    if (next != mode) s.exaggeratedScenes = next, s_changed = true;
+    if (s.exaggeratedScenes != kSceneCustom) return;
+    int own = 0;
+    for (int i = 0; i < kSceneChoices; i++) own += sceneModeOf(i) != kSceneVanilla;
+    char count[64];
+    snprintf(count, sizeof count, lang::t("%d OF %d CHANGED"), own, kSceneChoices);
+    if (buttonRow(lang::t("Choose the scenes"), count, lang::t("The list of the scenes, each with its own choice.")))
+        scenePageOpen(row + 1);
+}
+void pageScenes(settings::Settings& s) {
+    heading(lang::t("SCENE BY SCENE"));
+    if (buttonRow(lang::t("Back"), lang::t("DONE"), lang::t("Back to the rest of this page (B / Esc too)."))) {
+        scenePageClose();
+        return;
+    }
+    bool reduced = false, ps1 = false;
+    int same = -1;  // what all of them have, -2: not the same
+    for (int i = 0; i < kSceneChoices; i++) {
+        reduced |= sceneHas(i, kSceneReduced), ps1 |= sceneHas(i, kScenePs1);
+        same = same == -1 || same == s.sceneModes[i] ? s.sceneModes[i] : -2;
+    }
+    {  // all of them at once
+        const bool sel = rowBegin(lang::t("All the scenes"), lang::t("The same choice for every scene of the list at once (a scene without it stays as in the game)."));
+        int ways[3] = {kSceneVanilla}, n = 1, cur = -1;
+        if (reduced) ways[n++] = kSceneReduced;
+        if (ps1) ways[n++] = kScenePs1;
+        for (int k = 0; k < n; k++)
+            if (ways[k] == same) cur = k;
+        const int step = choiceStep(std::max(cur, 0), n, selector("allscenes", cur < 0 ? lang::t("MIXED") : lang::t(kSceneModes[ways[cur]]), cur != 0, cur < n - 1, sel), sel);
+        if (step != std::max(cur, 0) || (cur < 0 && sel && (s_in.accept || s_in.dxFirst))) {
+            for (int& mode : s.sceneModes) mode = ways[step];
+            s_changed = true;
+        }
+    }
+    for (int disc = 0; disc < 2; disc++) {
+        heading(lang::t(disc ? "DISC 2" : "DISC 1"));
+        for (int i = 0; i < kSceneChoices; i++) {
+            const SceneChoice& c = kSceneList[i];
+            if (c.disc != disc) continue;
+            const bool less = sceneHas(i, kSceneReduced), old = sceneHas(i, kScenePs1);
+            const std::string help = std::string(lang::t("VANILLA: The Twin Snakes' own.")) +
+                                     (less ? lang::t(" REDUCED: without its most over-the-top seconds.") : "") +
+                                     (old ? lang::t(" 1998: with the PlayStation game's direction.") : "") +
+                                     lang::t(" In the story and in the DEMO THEATER, from the next time it plays.");
+            const int next = sceneModeRow(c.key, lang::t(c.title), help.c_str(), s.sceneModes[i], less, old, false);
+            if (next != s.sceneModes[i]) s.sceneModes[i] = next, s_changed = true;
+        }
+    }
+    if (confirmRow(lang::t("Restore defaults"), lang::t("RESTORE"), lang::t("PRESS AGAIN: RESTORE"), s_confirmScenes,
+                   lang::t("Every scene of the list as in the game again."))) {
+        for (int& mode : s.sceneModes) mode = kSceneVanilla;
+        s_changed = true;
+    }
+}
+
 void pageGame(settings::Settings& s) {
     if (discBrowserShown()) {
         pageBrowse(s);
@@ -216,6 +408,14 @@ void pageGame(settings::Settings& s) {
     }
     if (discPageShown()) {
         pageDisc();
+        return;
+    }
+    if (contentPageShown()) {
+        pageContent();
+        return;
+    }
+    if (scenePageShown()) {
+        pageScenes(s);
         return;
     }
     updateSection();
@@ -242,13 +442,6 @@ void pageGame(settings::Settings& s) {
         if (buttonRow(lang::t("Return to the game"), lang::t("RESUME"),
                       lang::t("Close this menu and play on (B on the controller and Esc do the same)."), kAmber))
             s_resumeAsked = true;
-        if (false &&
-            buttonRow(lang::t("Save state now"), lang::t("SAVE"),
-                      lang::t("Saves the game as it is right now into the slot.")))  // (in CONTROLS > SAVE STATES only)
-            state::request(state::Op::Save, settings::get().stateSlot);
-        if (false && buttonRow(lang::t("Load state now"), lang::t("LOAD"),
-                               lang::t("Puts the game back the way it was saved in the slot.")))
-            state::request(state::Op::Load, settings::get().stateSlot);
         if (confirmRow(
                 lang::t("Reset game"), lang::t("RESET"), lang::t("PRESS AGAIN: RESET"), s_confirmReset,
                 lang::t(
@@ -278,6 +471,11 @@ void pageGame(settings::Settings& s) {
                           "from the next start, disc 2 at once)."),
                 discReady() && discSecondFound() ? kText : kAmber))
             discPageOpen();
+        if (content::here() &&
+            buttonRow(lang::t("Extra content"), content::anyInstalled() ? lang::t("CHANGE") : lang::t("CHOOSE"),
+                      lang::t("HD textures, translations, the PS1 extras and the art: downloaded from the project's "
+                              "server, as the Windows installer does.")))
+            contentPageOpen();
         {
             const bool found = discSecondFound();
             const bool sel = rowBegin(
@@ -294,34 +492,6 @@ void pageGame(settings::Settings& s) {
                 s_changed = true;
             }
         }
-        {
-            // the language (settings language; MGSTT port): the game's text and these menus
-            static const char* const kLanguageNames[] = {"DISC'S OWN",
-                                                         "ENGLISH",
-                                                         "FRAN\303\207AIS",
-                                                         "DEUTSCH",
-                                                         "ITALIANO",
-                                                         "ESPA\303\221OL",
-                                                         "PORTUGU\303\212S (BRASIL)",
-                                                         "\346\227\245\346\234\254\350\252\236",
-                                                         "\355\225\234\352\265\255\354\226\264"};
-            int cur = 0;
-            for (int i = 0; i < 8; i++)
-                if (s.language == settings::kLanguages[i]) cur = i + 1;
-            const bool sel =
-                rowBegin("Language",
-                         "The language of the game's text and of these menus. Europe's disc: English, French, German, "
-                         "Italian, Spanish and Brazilian Portuguese (with the lang-pt-br mod); the Japanese disc: "
-                         "Japanese; the Korean patch: Korean. The menus change at once, the game's text from the "
-                         "next start.");
-            const int next = choiceStep(cur, 9, selector("language", kLanguageNames[cur], cur > 0, cur < 8, sel), sel);
-            if (next != cur) {
-                s.language = next ? settings::kLanguages[next - 1] : "";
-                s_changed = true;
-                mods::reloadTexMods();  // (a language's texture mod: texmods/lang-<code>)
-                logf("menu", "language: %s", s.language.empty() ? "the disc's own" : s.language.c_str());
-            }
-        }
         if (toggleRow(
                 lang::t("Show launcher at start"), s.launcher,
                 s_launcher
@@ -329,9 +499,18 @@ void pageGame(settings::Settings& s) {
                               "with this switch in the in-game menu (F1 or the controller's Back).")
                     : lang::t("On: MGSTT opens the launcher before the game starts. Off: straight into the game.")))
             s_changed = true;
-        s.checkUpdates = false;
-        infoRow(lang::t("Updates"), "MGSTT 2.1 / LOCAL",
-                lang::t("Updates are installed manually from verified MGSTT packages."), kText);
+        if (update::releaseBuild()) {  // (a Linux AppImage: it updates itself from GitHub)
+            if (toggleRow(lang::t("Updates"), s.checkUpdates,
+                          lang::t("On: at each start MGSTT looks on GitHub for a newer version and offers it here. "
+                                  "Off: it never asks."))) {
+                s_changed = true;
+                if (s.checkUpdates) update::check();
+            }
+        } else {
+            s.checkUpdates = false;
+            infoRow(lang::t("Updates"), "MGSTT 2.1 / LOCAL",
+                    lang::t("Updates are installed manually from verified MGSTT packages."), kText);
+        }
         {
             const std::string help =
                 std::string(lang::t(
@@ -361,24 +540,38 @@ void pageGame(settings::Settings& s) {
         }
     }
     heading(lang::t("GAMEPLAY"));
-    // (roadmap 10) the autosave: a save state on entering each area (savestate.cpp autosaveTick)
-    if (toggleRow(lang::t("Autosave (BETA)"), s.autosave,
-                  lang::t("On entering each area, once the game is quiet there (no alert, no Codec, no pause), the "
-                          "game is saved as it is into one of three autosave slots. The game's own saves through the "
-                          "Codec stay as they are.")))
-        s_changed = true;
-    if (!s_launcher && state::autosaveLatest()) {
-        const std::string when = state::slotInfo(state::autosaveLatest());
-        if (buttonRow(lang::t("Load the last autosave"), when.c_str(),
-                      lang::t("Puts the game back the way it was at the last autosave."))) {
-            state::request(state::Op::Load, state::autosaveLatest());
-            s_resumeAsked = true;
+    {
+        const bool sel = rowBegin(
+            lang::t("Character"),
+            lang::t("Who you play as. The others are the game's own people, taken from your disc, with Snake's moves, "
+                    "equipment and saves; the cutscenes and the Codec keep Snake. From the next start of the game."));
+        const int cur = std::clamp(s.character, 0, characters::kCount - 1);
+        const int next = choiceStep(cur, characters::kCount,
+                                    selector("character", lang::t(characters::name(cur)), cur > 0,
+                                             cur < characters::kCount - 1, sel),
+                                    sel);
+        if (next != cur) {
+            s.character = next;
+            s_changed = true;
+            filemods::characterChanged();
         }
     }
-    // Pause in this menu and Fast loading: MODS > GAMEPLAY
-    // the
-    // Vent silhouette is in the secret menu now (pageSecret, GAMEPLAY)
-    // The Camera mod is in MODS > GAMEPLAY.
+    // (settings codec_live; realtime_codec.cpp, its pictures codec_hud.cpp) read as each call opens, and under one
+    {
+        const bool sel = rowBegin(
+            lang::t("Codec"),
+            lang::t("CLASSIC CODEC: the game's own Codec screen, and the game waits for the call. LIVE CODEC: calls happen "
+                    "while you play, the caller's card at the side and the lines at the bottom in your language; they "
+                    "cannot be skipped, and the Codec you open yourself starts as the classic one. During a call L3 + R3 "
+                    "(F8 on the keyboard) switch between the two; CONTROLS > D-PAD has another button for it."));
+        const int cur = s.codecHud ? 1 : 0;
+        const char* text = cur ? lang::t("LIVE CODEC") : lang::t("CLASSIC CODEC");
+        if (const int next = choiceStep(cur, 2, selector("codec", text, cur > 0, cur < 1, sel), sel); next != cur) {
+            s.codecHud = next == 1;
+            s_changed = true;
+        }
+    }
+    // Vent silhouette is in the secret menu now (pageSecret, GAMEPLAY); the Camera mod in MODS > CAMERA.
     // Psycho Mantis (hle_game.cpp hle_MantisReadCard; input.cpp: the port)
     {
         const bool sel =
@@ -447,7 +640,6 @@ void pageGame(settings::Settings& s) {
             kText);
     } else {
         artRow();
-        reportRow();
         // (issue #7) without the optional art there is no case to show: the row says so and points to the art's
         const bool caseHere = artBoxHere() || !artDir("caixa").empty();
         if (buttonRow(lang::t("The game case"), caseHere ? lang::t("PREVIEW") : lang::t("NOT DOWNLOADED"),
@@ -460,16 +652,20 @@ void pageGame(settings::Settings& s) {
             else s_artFocus = true;
         }
     }
+    playRows(s);
+    savesRows(s);
     heading(lang::t("CINEMATICS"));
+    sceneRows(s);
     if (toggleRow(
             lang::t("Skip intro logos"), s.skipLogos,
             lang::t("The game starts on the title screen: the logos and the intro movie are skipped. The memory card "
                     "check still asks if your card needs it. (Start skips cutscenes in the game itself.)")))
         s_changed = true;
-    // the Intro Remake, the PSX title and the disc change: MODS > CINEMATICS
+    cinemaModRows();
     if (!s_launcher) {
         heading(lang::t("SYSTEM"));
         systemRows();
+        reportRow();
     }
 }
 
@@ -513,18 +709,6 @@ void secretTests(settings::Settings& s) {
         lang::t("The Cyborg Ninja's katana for Snake (its own attacks, the blood): it is still being made and will be "
                 "switched on here."),
         kAlert);
-    // the live Codec was IN DEVELOPMENT, never switchable.
-    // now a switch, off by default until it is proven in play (settings codec_live; an old codec_hud=1 does not count): the
-    // call opens as the original and, from its first voice, the actors run under it (realtime_codec.cpp), the faces on
-    // the HUD and the game's own text box over the picture (codec_hud.cpp, gx_bridge codecLayerClip). In the game.
-    if (toggleRow(
-            lang::t("Live Codec in game (BETA)"), s.codecHud,
-            lang::t(
-                "The Codec calls happen while the game keeps running: the caller's card at the side, the lines at the bottom in your language, and they cannot be skipped. The mission's calls are answered in the game; the Codec you open yourself starts as the original (F8 or L3+R3: live). Off by default.")))
-        s_changed = true;
-    // (the "Mission calls in the original Codec" switch is gone: with the live Codec on, the mission's calls and the
-    // ones answered always play in the game - realtime_codec.cpp)
-    betaVoiceRows(s);
     heading(lang::t("GAMEPLAY"));
     if (toggleRow(
             lang::t("Vent silhouette"), s.crawlShade,
@@ -574,13 +758,6 @@ void secretSaves(settings::Settings& s) {
     if (toggleRow(lang::t("Dev saves"), s.devSaves,
                   lang::t("Shows only read-only DEV saves in Load Game. Personal saves are hidden, never erased.")))
         s_changed = true;
-    heading(lang::t("SAVE STATES"));
-    if (toggleRow(
-            lang::t("Save states"), s.saveStates,
-            lang::t(
-                "Save and load the game as it is at any moment (8 slots): the pause menu gets SAVE STATE, LOAD STATE "
-                "and SLOT, and the save state hotkeys (CONTROLS) work. Off: neither.")))
-        s_changed = true;
 }
 void pageSecret(settings::Settings& s) {
     if (s_secretPage == SecretPage::Main) {
@@ -592,7 +769,7 @@ void pageSecret(settings::Settings& s) {
         };
         static constexpr Link links[] = {
             {SecretPage::Account, "Achievements and account", "Manage the RetroAchievements account and sync."},
-            {SecretPage::Saves, "Dev saves / states", "Dev saves and save state shortcuts."},
+            {SecretPage::Saves, "Dev saves", "Shows only read-only DEV saves in Load Game. Personal saves are hidden, never erased."},
             {SecretPage::CheatsPage, "Cheats", "Open game cheats."},
             {SecretPage::Tests, "Tests and performance", "Experimental features and diagnostics."},
         };

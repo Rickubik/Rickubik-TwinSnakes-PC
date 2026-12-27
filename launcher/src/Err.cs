@@ -1,7 +1,7 @@
 // MGSTT 2.1 - error codes: every problem the player can meet has a short code (E105) beside the plain explanation,
 // the same code in every language, so a report or a screenshot tells us at once what happened.
 // The list is public in docs/ERRORS.md. 1xx the discs, 2xx the installation, 3xx the saves,
-// 4xx updates, 9xx Windows (permission, disk, network...).
+// 4xx updates, 5xx dubs, 9xx Windows (permission, disk, network...).
 using System;
 using System.Collections.Concurrent;
 using System.IO;
@@ -136,6 +136,26 @@ static class Err
             return "game open while importing saves";
         case 401:
             return "update address not trusted";
+        case 501:
+            return "not a full PlayStation disc image (.bin)";
+        case 502:
+            return "not disc 1 of the Spanish Metal Gear Solid (SLES-01734)";
+        case 503:
+            return "PlayStation disc image damaged";
+        case 504:
+            return "Spanish dub mod (voice-es) missing or changed";
+        case 505:
+            return "edition whose cutscenes do not use the Spanish dub";
+        case 506:
+            return "the Spanish lines could not be made";
+        case 507:
+            return "not a valid fan dub package";
+        case 508:
+            return "fan dub made for another edition";
+        case 509:
+            return "a line of the fan dub does not fit in its scene";
+        case 510:
+            return "a fan dub is already installed";
         case 901:
             return "no permission to write to that folder";
         case 902:

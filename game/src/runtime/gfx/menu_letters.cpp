@@ -1,6 +1,9 @@
 // The settings menu: the game's menu letters.
 #include "menu_internal.h"
+#include "../achievements_vr.h"
+#include "../weapon_wheel.h"
 #include "art_pack.h"
+#include "../vr/vr.h"
 
 // --- the game's menu letters ---------------------------------------------------
 // The menu font: the capitals of the game's own Options
@@ -224,7 +227,26 @@ void menuImGuiInit(const void*) {
     // share/MGSTT/font.ttf, a condensed DejaVu) or the system's DejaVu / Noto
     std::vector<std::string> fonts;
     if (const char* f = rt::envGet("MGSTT_FONT")) fonts.push_back(f);
+#if defined(_WIN32)
     fonts.push_back(lang::t("C:\\Windows\\Fonts\\bahnschrift.ttf"));
+    static constexpr const char* kCjkFonts[] = {"C:\\Windows\\Fonts\\YuGothM.ttc", "C:\\Windows\\Fonts\\msgothic.ttc",
+                                                "C:\\Windows\\Fonts\\malgun.ttf"};
+#else
+    if (const char* base = SDL_GetBasePath()) fonts.push_back(std::string(base) + "font.ttf");
+    for (const char* f : {"/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed.ttf",
+                          "/usr/share/fonts/TTF/DejaVuSansCondensed.ttf",
+                          "/usr/share/fonts/dejavu-sans-fonts/DejaVuSansCondensed.ttf",
+                          "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf",
+                          "/usr/share/fonts/noto/NotoSans-Regular.ttf",
+                          "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+                          "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+                          "/system/fonts/RobotoCondensed-Regular.ttf", "/system/fonts/Roboto-Regular.ttf"})  // (Android)
+        fonts.push_back(f);
+    static constexpr const char* kCjkFonts[] = {"/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+                                                "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+                                                "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc",
+                                                "/system/fonts/NotoSansCJK-Regular.ttc"};
+#endif
     for (const std::string& path : fonts) {
         FILE* f = fopen(path.c_str(), "rb");
         if (!f) continue;
@@ -236,11 +258,11 @@ void menuImGuiInit(const void*) {
         if (cjk.empty()) {
             ImFontGlyphRangesBuilder rb;
             lang::cjkGlyphs(rb);
+            vraw::letters([&](const char* t) { rb.AddText(t); });
             rb.BuildRanges(&cjk);
         }
         auto mergeCjk = [&](float px) {
-            for (const char* f : {"C:\\Windows\\Fonts\\YuGothM.ttc", "C:\\Windows\\Fonts\\msgothic.ttc",
-                                  "C:\\Windows\\Fonts\\malgun.ttf"}) {
+            for (const char* f : kCjkFonts) {
                 FILE* t = fopen(f, "rb");
                 if (!t) continue;
                 fclose(t);
@@ -519,6 +541,49 @@ void pausedCard() {
              sub, str);
 }
 
+// The display the window is on, as the system has it now: its peak in nits, 0 without HDR (1000 when it does not say)
+static float hdrDisplayPeak() {
+    SDL_Window* w = aurora_get_window();
+    const SDL_PropertiesID p = w ? SDL_GetWindowProperties(w) : 0;
+    if (!p || !SDL_GetBooleanProperty(p, SDL_PROP_WINDOW_HDR_ENABLED_BOOLEAN, false)) return 0.f;
+    const float peak = 80.f * SDL_GetFloatProperty(p, SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT, 1.f) *
+                       SDL_GetFloatProperty(p, SDL_PROP_WINDOW_HDR_HEADROOM_FLOAT, 1.f);
+    return peak > 300.f ? peak : 1000.f;
+}
+bool menu_impl::hdrDisplay() { return aurora_hdr_supported() && hdrDisplayPeak() > 0.f; }
+static void applyHdr() {
+    static bool was = false;
+    const settings::Settings& s = settings::get();
+    const float display = s.hdr && aurora_hdr_supported() ? hdrDisplayPeak() : 0.f;
+    const bool on = display > 0.f;
+    const float peak = on && s.hdrPeak ? float(s.hdrPeak) : display;
+    aurora_set_hdr(on, float(s.hdrPaperWhite), peak, float(s.hdrHighlights) / 100.f);
+    if (on != was) logf("display", "HDR %s (white %d nits, peak %.0f)", on ? "on" : "off", s.hdrPaperWhite, peak);
+    was = on;
+}
+
+// Frame generation (BETA): only where the generated picture gets a display refresh of its own - V-Sync on, and the
+// display at least 1.9x the game's rate (60 on 120 Hz, 144, 165...). Checked again with each display change.
+// MGSTT_FRAMEGEN=1 forces it on, 0 off (tests).
+static void applyFrameGeneration() {
+    const settings::Settings& s = settings::get();
+    float hz = 0.f;
+    if (SDL_Window* w = aurora_get_window())
+        if (const SDL_DisplayMode* m = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(w))) hz = m->refresh_rate;
+    const int fps = settings::appliedFps(s.fps);
+    bool on = s.frameGen && s.vsync && hz >= 1.9f * float(fps);
+    if (const char* e = std::getenv("MGSTT_FRAMEGEN"); e && *e) on = e[0] != '0';
+    static int was = -1;
+    if (int(on) != was) {
+        aurora_set_frame_generation(on);
+        logf("display", "frame generation %s (setting %d, V-Sync %d, display %.2f Hz, game %d fps)", on ? "on" : "off",
+             int(s.frameGen), int(s.vsync), double(hz), fps);
+        was = on;
+    }
+}
+
+static int s_upscaledHeight = 0;  // the window's height the upscaler's scale was worked out from; 0 without it
+
 void applyDisplaySettings() {
     const settings::Settings& s = settings::get();
     static int vsyncApplied = -1;  // (Aurora started with the setting: gx_bridge.cpp)
@@ -532,14 +597,21 @@ void applyDisplaySettings() {
         float scale = settings::resolutionScale(s.resolution);
         // 8x (BETA): the API has 1 or 4 samples only, so 4x MSAA on a picture with twice
         // the pixels (1.41x the lines), scaled down: 8 samples per screen pixel
-        if (s.msaa >= 8 || s.msaa == 2) {  // (2x = the same supersampling without MSAA)
-            int ww = 0, wh = 0;
-            if (SDL_Window* w = aurora_get_window()) SDL_GetWindowSizeInPixels(w, &ww, &wh);
+        int ww = 0, wh = 0;
+        if (SDL_Window* w = aurora_get_window()) SDL_GetWindowSizeInPixels(w, &ww, &wh);
+        s_upscaledHeight = s.upscaler ? wh : 0;
+        if (s.upscaler) {
+            scale = std::max((wh > 0 ? float(wh) : 1080.f) / 480.f / settings::upscalerRatio(s.upscaler), 1.f);
+        } else if (s.msaa >= 8 || s.msaa == 2) {  // (2x = the same supersampling without MSAA)
             const float base = scale > 0.f ? scale : (wh > 0 ? float(wh) / 480.f : 2.25f);
             scale = std::min(base * 1.41421356f, 9.f);
         }
         VISetFrameBufferScale(scale);
+        applyHdr();
+        aurora_set_resampler_sharpness(float(s.upscalerSharpness) / 100.f);
+        aurora_set_resampler(s.upscaler ? SAMPLER_FSR1 : SAMPLER_BILINEAR);
     }
+    applyFrameGeneration();
     applyDisplayAspect();
     AuroraSetUberShaders(uberShaderMode());
     AuroraSetForcedAnisotropy(u16(s.anisotropy));  // (Aurora patch 0030)
@@ -675,10 +747,11 @@ void drawBuildMark(float ui) {
 // still played. Right after filemods::init the preset's settings and mods go in; menuDraw still applies the whole
 // preset once (textures, colour) as before. MGSTT_APPLY_PRESET_EARLY=0: only at the menu.
 void launcherPresetEarly() {
+    presetMigrate(settings::get());
     const char* a = rt::envGet("MGSTT_APPLY_PRESET");
     const char* e = rt::envGet("MGSTT_APPLY_PRESET_EARLY");
-    if (settings::g_applyPresetOnce <= 0 || (a && *a == '0') || (e && *e == '0')) return;
-    applyPreset(settings::get(), settings::g_applyPresetOnce, true);
+    if (!settings::g_applyPresetOnce || (a && *a == '0') || (e && *e == '0')) return;
+    presetOnce(settings::get(), settings::g_applyPresetOnce, true);
     logf("menu", "launcher preset %d: its settings and mods before the boot", settings::g_applyPresetOnce);
 }
 
@@ -695,11 +768,11 @@ void menuDraw() {
             const char* e = rt::envGet("MGSTT_APPLY_PRESET");
             return !(e && *e == '0');
         }();
-        if (settings::g_applyPresetOnce > 0) {
+        if (settings::g_applyPresetOnce) {
             const int p = settings::g_applyPresetOnce;
             settings::g_applyPresetOnce = 0;
             if (allow) {
-                applyPreset(settings::get(), p);
+                presetOnce(settings::get(), p, false);
                 settings::save();
                 logf("menu", "launcher preset %d applied", p);
             }
@@ -717,6 +790,7 @@ void menuDraw() {
     settings::Settings& s = settings::get();
     modsPoll();
     updatePoll();
+    filemods::voicesWanted();  // (the PSX voices' switches, heard from the next call or line on)
     // button prompts follow the bindings (a controller connected, a rebind): checked twice a second
     {
         static u64 lastIconsTb = 0;
@@ -773,6 +847,9 @@ void menuDraw() {
     }
     intro4kDraw();  // (the 4K intro,
     psxTitleDraw();  //  the PSX title screen,
+    vrTitleDraw();   //  the VR Missions' own in HD,
+    vrPauseDraw();   //  and their pause,
+    wheelDraw();     //  the weapon wheel,
     psxGameOverDraw();  //  the PSX Game Over, under this port's windows)
     screenTransitionDraw();  // (the codec's and the map's opening)
     if (static const char* caseAt = rt::envGet("MGSTT_CASE_AT"); caseAt) {  // (test: the case viewer at that time)
@@ -1024,6 +1101,22 @@ void menuDraw() {
             oldText(fg, k, o, nx, 382, 24, no, !confirm ? IM_COL32(232, 248, 250, 255) : IM_COL32(95, 132, 137, 255));
         }
     }
+    drawInputOverlay(ui);
+    // (HDR turned on or off in the system, or the window moved to another display)
+    if (static u64 next = 0; settings::get().hdr && SDL_GetTicks() >= next) {
+        next = SDL_GetTicks() + 500;
+        applyHdr();
+    }
+    // (frame generation: the window on another display, or the display's rate changed)
+    if (static u64 next = 0; settings::get().frameGen && SDL_GetTicks() >= next) {
+        next = SDL_GetTicks() + 1000;
+        applyFrameGeneration();
+    }
+    if (s_upscaledHeight) {  // (the window has another size: the game's picture follows it)
+        int ww = 0, wh = 0;
+        if (SDL_Window* w = aurora_get_window()) SDL_GetWindowSizeInPixels(w, &ww, &wh);
+        if (wh > 0 && wh != s_upscaledHeight) applyDisplaySettings();
+    }
     float fpsBottom = 0.f;  // (the debug overlay goes under the counter when both are at the left)
     // the counter in the look of our panels (glass with
     // the red edge, menu.cpp's PC SETTINGS): the rate big, coloured by how close it is to 60 (green from 58, amber from
@@ -1160,7 +1253,12 @@ void menuDraw() {
             const float px = 24.f * ui;
             const float tw = textWidth(s_font, px, s_toast.c_str(), 3.f * ui);
             // (under the touch controls' top row while they show)
-            const float y = touchShown() ? 0.24f * std::min(io.DisplaySize.x, io.DisplaySize.y) : 64.f * ui;
+            float y = touchShown() ? 0.24f * std::min(io.DisplaySize.x, io.DisplaySize.y) : 64.f * ui;
+            // (under the achievement toasts while they take the top: "0 of 20 unlocked" came at the same second as the
+            // software renderer's notice and covered it; it stays there until this message ends, so it does not jump)
+            static double s_lowTb = 0;
+            if (s.raToastPos < 3 && !ra::popups().empty()) s_lowTb = double(s_toastTb);
+            if (s_lowTb == double(s_toastTb)) y = std::max(y, 0.42f * io.DisplaySize.y);
             const ImVec2 c(io.DisplaySize.x * 0.5f, y);
             const ImVec2 pa(c.x - tw * 0.5f - 22.f * ui, c.y - px * 0.5f - 12.f * ui),
                 pb(c.x + tw * 0.5f + 22.f * ui, c.y + px * 0.5f + 12.f * ui);
@@ -1274,7 +1372,12 @@ void menuDraw() {
                         const size_t sp = L.find(' ', p0);
                         const std::string word = L.substr(p0, sp == std::string::npos ? std::string::npos : sp - p0);
                         const std::string trial = cur.empty() ? word : cur + " " + word;
-                        if (!cur.empty() && textWidth(s_font, px, trial.c_str(), tr) > wrapW) {
+                        if (textWidth(s_font, px, word.c_str(), tr) > wrapW) {  // (Japanese has no spaces: between its letters)
+                            if (!cur.empty()) wrapped.push_back(cur);
+                            std::vector<std::string> part = wrapText(word, px, wrapW, tr);
+                            cur = part.empty() ? "" : part.back();
+                            if (!part.empty()) wrapped.insert(wrapped.end(), part.begin(), part.end() - 1);
+                        } else if (!cur.empty() && textWidth(s_font, px, trial.c_str(), tr) > wrapW) {
                             wrapped.push_back(cur);
                             cur = word;
                         } else {
@@ -1496,6 +1599,8 @@ void menuDraw() {
         }
     }
     menuNavScript();
+    theaterOverlay(t);
+    theaterPage(t);
     {  // MGSTT_EXIT_TEST=<seconds>: the exit dialog in automated runs (screenshots)
         static const char* e = rt::envGet("MGSTT_EXIT_TEST");
         if (e && SDL_GetTicks() >= u64(atof(e) * 1000.0)) {

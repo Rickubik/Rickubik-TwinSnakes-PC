@@ -7,14 +7,17 @@
 // a pack says its codec ("xz" or "zstd", none = zstd); "joins" rebuild a file from one already placed (its
 // first prefix_bytes) plus a tail shipped in a pack: the CG60 demo.dat = the PT-BR demo.dat + the 60-pose scenes.
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 
 class PackPart
 {
@@ -97,6 +100,12 @@ static class DataPacks
 
     internal static void RequireHttps(string url)
     {
+#if MGSTT_TESTS
+        // (tests only, as in Updater.cs: a server on this computer; a release build has no such way around HTTPS)
+        if (Uri.TryCreate(url, UriKind.Absolute, out var local) && local.Scheme == Uri.UriSchemeHttp && local.IsLoopback &&
+            Environment.GetEnvironmentVariable("MGSTT_UPDATE_ALLOW_FILE") == "1")
+            return;
+#endif
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
             !string.IsNullOrEmpty(uri.UserInfo))
             throw Err.E(205, "HTTPS required for remote data packs.");
@@ -167,16 +176,37 @@ static class DataPacks
         m.patches.Where(e => e.from.Any(f => f.region == region)).Sum(e => e.bytes) +
         (m.joins ?? new List<JoinEntry>()).Sum(j => j.prefix_bytes);
 
+    // where the packs of an install are downloaded, next to its destination; what one that did not finish left there
+    static string DownloadDir(string dest) => dest + ".baixando";
+    public static long Downloaded(string src, DataManifest m, string region, string dest)
+    {
+        string dl = DownloadDir(dest);
+        if (m == null || !IsUrl(src) || !Directory.Exists(dl)) return 0;
+        long Has(string file, long most)
+        {
+            var f = new FileInfo(SafePart(dl, file));
+            return f.Exists ? Math.Min(f.Length, most) : 0;
+        }
+        long n = 0;
+        foreach (var p in For(m, region).SelectMany(x => x.parts))
+            n += Math.Max(Has(p.file, p.bytes), Has(p.file + ".baixando", p.bytes));
+        return n;
+    }
+
     static string Hex(byte[] h) => BitConverter.ToString(h).Replace("-", "").ToLowerInvariant();
     static string ShaFile(string p)
     {
-        using var s = SHA256.Create();
-        using var f = File.OpenRead(p);
-        return Hex(s.ComputeHash(f));
+        using var s = Core.Sha();
+        using var f = new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, FileOptions.SequentialScan);
+        var b = new byte[1 << 20];
+        for (int n; (n = f.Read(b, 0, b.Length)) > 0;) s.TransformBlock(b, 0, n, null, 0);
+        s.TransformFinalBlock(b, 0, 0);
+        return Hex(s.Hash);
     }
 
+    internal static int RetryWait = 2000;  // ms, longer each time
     // a part on disk, checked: the local copy as it is, or downloaded (resuming a partial file) into dl
-    static string Fetch(string src, PackPart part, string dl, Progress pr, CancellationToken ct)
+    internal static string Fetch(string src, PackPart part, string dl, Progress pr, CancellationToken ct)
     {
         if (!IsUrl(src))
         {
@@ -193,6 +223,7 @@ static class DataPacks
             Interlocked.Add(ref pr.Done, part.bytes);
             return dst;
         }
+        File.Delete(dst);  // (kept from an install that ended badly, and not whole: a power cut)
         for (int attempt = 0;; attempt++)
         {
             ct.ThrowIfCancellationRequested();
@@ -201,6 +232,12 @@ static class DataPacks
             {
                 File.Delete(tmp);
                 have = 0;
+            }
+            long had = have, counted = 0;
+            void Count(long bytes)
+            {
+                counted += bytes;
+                Interlocked.Add(ref pr.Done, bytes);
             }
             try
             {
@@ -212,16 +249,31 @@ static class DataPacks
                     using var body = rs.GetResponseStream();
                     using var o = new FileStream(tmp, have > 0 ? FileMode.Append : FileMode.Create, FileAccess.Write,
                                                  FileShare.None, 1 << 20);
-                    Interlocked.Add(ref pr.Done, have);
+                    Count(have);
                     var buf = new byte[1 << 20];
-                    int n;
-                    while ((n = body.Read(buf, 0, buf.Length)) > 0)
+                    int Read()
+                    {
+                        try
+                        {
+                            return body.Read(buf, 0, buf.Length);
+                        }
+                        catch (IOException e)  // (the network, not the disk: the player is told so)
+                        {
+                            throw new WebException(e.Message, e, WebExceptionStatus.ReceiveFailure, null);
+                        }
+                    }
+                    for (int n; (n = Read()) > 0;)
                     {
                         ct.ThrowIfCancellationRequested();
                         o.Write(buf, 0, n);
-                        Interlocked.Add(ref pr.Done, n);
+                        Count(n);
                     }
                 }
+                else
+                    Count(have);
+                // a connection that drops ends the stream like a whole file does: what came stays, and is gone on from
+                if (new FileInfo(tmp).Length < part.bytes)
+                    throw new WebException("The download stopped early: " + part.file, WebExceptionStatus.ConnectionClosed);
                 if (new FileInfo(tmp).Length != part.bytes || ShaFile(tmp) != part.sha256)
                 {
                     File.Delete(tmp);
@@ -230,12 +282,43 @@ static class DataPacks
                 File.Move(tmp, dst);
                 return dst;
             }
-            catch (Exception e) when (!(e is OperationCanceledException) && attempt < 6)
+            catch (Exception e) when (!(e is OperationCanceledException) && (attempt < 6 || Grew()))
             {
-                Interlocked.Add(ref pr.Done, -(File.Exists(tmp) ? new FileInfo(tmp).Length : 0));
-                Thread.Sleep(2000 * (attempt + 1));  // (the network dropped: try again from where it stopped)
+                Count(-counted);
+                if (Grew()) attempt = 0;  // (a poor connection that still brings something is no reason to give up)
+                Thread.Sleep(RetryWait * (attempt + 1));  // (the network dropped: try again from where it stopped)
             }
+            bool Grew() => File.Exists(tmp) && new FileInfo(tmp).Length > had + (1 << 20);
         }
+    }
+
+    // The tools end when the installer does, however it ends. Left alone, xdelta went on filling the folder of an install
+    // that was gone, and the next install found it in use.
+    [StructLayout(LayoutKind.Sequential)]
+    struct JobLimits
+    {
+        public long ProcessTime, JobTime;
+        public uint Flags;
+        public UIntPtr MinSet, MaxSet;
+        public uint Processes;
+        public UIntPtr Affinity;
+        public uint Priority, Scheduling;
+        public ulong ReadOps, WriteOps, OtherOps, ReadBytes, WriteBytes, OtherBytes;
+        public UIntPtr ProcessMemory, JobMemory, PeakProcess, PeakJob;
+    }
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    static extern IntPtr CreateJobObjectW(IntPtr security, string name);
+    [DllImport("kernel32.dll")]
+    static extern bool SetInformationJobObject(IntPtr job, int kind, ref JobLimits limits, int size);
+    [DllImport("kernel32.dll")]
+    static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+    static readonly IntPtr s_tools = ToolJob();
+    static IntPtr ToolJob()
+    {
+        IntPtr job = CreateJobObjectW(IntPtr.Zero, null);
+        var limits = new JobLimits { Flags = 0x2000 };  // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE (its only handle is ours)
+        if (job != IntPtr.Zero) SetInformationJobObject(job, 9, ref limits, Marshal.SizeOf(limits));
+        return job;
     }
 
     static Process Tool(string exe, string args)
@@ -250,7 +333,9 @@ static class DataPacks
         var psi = new ProcessStartInfo(path, args) { UseShellExecute = false, CreateNoWindow = true,
                                                      RedirectStandardInput = true, RedirectStandardOutput = true,
                                                      RedirectStandardError = true };
-        return Process.Start(psi);
+        var p = Process.Start(psi);
+        if (s_tools != IntPtr.Zero) AssignProcessToJobObject(s_tools, p.Handle);
+        return p;
     }
 
     static byte[] ReadExact(Stream s, int n)
@@ -283,8 +368,36 @@ static class DataPacks
     static readonly bool OldPlacement = Environment.GetEnvironmentVariable("MGSTT_PACKS_OUTSIDE_DATA") == "1";
     static string DataPath(string rel) => (OldPlacement ? "" : "Data\\") + rel.Replace('/', '\\');
 
+#if MGSTT_TESTS
+    // (tests only: what is named here, a pack or "mods", comes out with one bit wrong, once)
+    static readonly HashSet<string> s_flipped = new HashSet<string>();
+    static bool Flip(string what)
+    {
+        if (!(Environment.GetEnvironmentVariable("MGSTT_TEST_FLIP") ?? "").Split(',').Contains(what)) return false;
+        lock (s_flipped) return s_flipped.Add(what);
+    }
+#endif
+
+    // What was right when it was checked can still come out wrong, once: one bit that flips on its way through the
+    // computer's memory is enough, and an install moves twenty gigabytes. So it is made once more before the player is told
+    // (what happened goes into the record of the times and the list of ignored errors).
+    static void Twice(string what, Progress pr, CancellationToken ct, Action<bool> make)
+    {
+        try
+        {
+            make(false);
+        }
+        catch (MgsError e) when (e.Code == 205 && !ct.IsCancellationRequested)
+        {
+            Err.Ignore(e);
+            pr.Note(what + ": came out wrong, made again (" + e.Message + ")", 0, 0);
+            make(true);
+        }
+    }
+
     // the parts in order through zstd: each file to its place (Data paths into the install's store), checked
-    static void Unpack(Pack pack, List<string> parts, string stage, string patchDir, Progress pr, CancellationToken ct)
+    static void Unpack(Pack pack, List<string> parts, string stage, string patchDir, Progress pr, CancellationToken ct,
+                       bool plain)
     {
         var want = pack.files.ToDictionary(f => f.path, f => f, StringComparer.Ordinal);
         // codec "none": the parts are the RKPK1 stream itself (the art pack: PNG, compressed already)
@@ -293,6 +406,22 @@ static class DataPacks
             using var whole = new PartsStream(parts);
             ReadEntries(pack, new BufferedStream(whole, 1 << 20), want, stage, patchDir, pr, ct);
             return;
+        }
+        if (pack.codec == "xz" && !plain)  // (its blocks side by side, one core each: XzStream.cs)
+        {
+            using var several = XzStream.Open(new PartsStream(parts), Path.Combine(Core.Root, "tools"));
+            if (several != null)
+            {
+                try
+                {
+                    ReadEntries(pack, new BufferedStream(several, 1 << 20), want, stage, patchDir, pr, ct);
+                }
+                catch (InvalidDataException e)
+                {
+                    throw Err.E(205, "Falha ao descompactar " + pack.name + ": " + e.Message);
+                }
+                return;
+            }
         }
         using var z = pack.codec == "xz" ? Tool("xzdec.exe", "-q") : Tool("zstd.exe", "-d -q -c --long=31");
         var feeder = new Thread(() =>
@@ -372,18 +501,34 @@ static class DataPacks
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
-    // an RKPK1 stream: each entry to its place (Data paths into the install's store), checked
     static void ReadEntries(Pack pack, Stream outp, Dictionary<string, PackFile> want, string stage, string patchDir,
                             Progress pr, CancellationToken ct)
+    {
+        long counted = 0;
+        try
+        {
+            Entries(pack, outp, want, stage, patchDir, pr, ct, ref counted);
+        }
+        catch
+        {
+            Interlocked.Add(ref pr.Done, -counted);  // (it may be opened again: the bar counts it once)
+            throw;
+        }
+    }
+
+    // an RKPK1 stream: each entry to its place (Data paths into the install's store), checked
+    static void Entries(Pack pack, Stream outp, Dictionary<string, PackFile> want, string stage, string patchDir,
+                        Progress pr, CancellationToken ct, ref long counted)
     {
         if (ReadLine(outp) != "RKPK1") throw Err.E(205, "Pacote inválido: " + pack.name);
         int seen = 0;
         var received = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var json = new System.Web.Script.Serialization.JavaScriptSerializer();  // (its own: packs open side by side)
         var copy = new byte[1 << 20];
         for (string line; (line = ReadLine(outp)) != null;)
         {
             ct.ThrowIfCancellationRequested();
-            var h = Core.Json.Deserialize<Dictionary<string, object>>(line);
+            var h = json.Deserialize<Dictionary<string, object>>(line);
             string rel = (string)h["p"];
             long n = Convert.ToInt64(h["n"]);
             bool isPatch = rel.StartsWith("patch/", StringComparison.Ordinal);
@@ -393,16 +538,20 @@ static class DataPacks
             string dst = isPatch ? Core.Safe(patchDir, rel.Substring(6).Replace('/', '\\'))
                                  : Core.Safe(stage, Core.StorePath(DataPath(rel)));
             Directory.CreateDirectory(Path.GetDirectoryName(dst));
-            using (var sha = SHA256.Create()) using (
+            using (var sha = Core.Sha()) using (
                 var o = new FileStream(dst, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20))
             {
                 for (long left = n; left > 0;)
                 {
                     int k = outp.Read(copy, 0, (int)Math.Min(copy.Length, left));
                     if (k <= 0) throw Err.E(205, "Pacote cortado: " + pack.name);
+#if MGSTT_TESTS
+                    if (!isPatch && Flip(pack.name)) copy[k / 2] ^= 4;
+#endif
                     sha.TransformBlock(copy, 0, k, null, 0);
                     o.Write(copy, 0, k);
                     left -= k;
+                    counted += k;
                     Interlocked.Add(ref pr.Done, k);
                 }
                 sha.TransformFinalBlock(copy, 0, 0);
@@ -418,7 +567,7 @@ static class DataPacks
     }
 
     // a file of a GameCube disc image, by its path in the disc's file table
-    static void ExtractFromDisc(string iso, string rel, string dst)
+    internal static void ExtractFromDisc(string iso, string rel, string dst)
     {
         using var f = new FileStream(iso, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20);
         uint U32(long at)
@@ -476,43 +625,92 @@ static class DataPacks
     }
 
     // the mods made from the player's own disc files
+    // (several at once on an SSD: each is one process on one core; the disc file they start from is taken out once)
     static List<FileEntry> ApplyPatches(DataManifest m, string region, string stage, string patchDir, Progress pr,
-                                        CancellationToken ct)
+                                        int lanes, CancellationTokenSource stop)
     {
-        var made = new List<FileEntry>();
+        var ct = stop.Token;
+        var made = new ConcurrentBag<FileEntry>();
         string work = Path.Combine(patchDir, "_base");
         Directory.CreateDirectory(work);
-        var bases = new Dictionary<string, string>();
-        foreach (var e in m.patches)
+        var bases = new ConcurrentDictionary<string, Lazy<string>>();
+        var todo = m.patches.Select(e => new { e, f = e.from.FirstOrDefault(x => x.region == region) })
+                       .Where(x => x.f != null)
+                       .OrderByDescending(x => lanes > 1 ? x.e.bytes : 0)  // (the longest first; one at a time, as listed)
+                       .ToList();
+        int next = 0;
+        void One(PatchEntry e, PatchFrom f)
         {
-            var f = e.from.FirstOrDefault(x => x.region == region);
-            if (f == null) continue;
             ct.ThrowIfCancellationRequested();
-            string key = f.disc + ":" + f.@base;
-            if (!bases.TryGetValue(key, out string basePath))
+            string basePath = bases.GetOrAdd(f.disc + ":" + f.@base, _ => new Lazy<string>(() =>
             {
-                basePath = Path.Combine(work, "b" + bases.Count);
-                ExtractFromDisc(Core.Safe(stage, "Discs\\Disc " + f.disc + ".iso"), f.@base, basePath);
-                if (ShaFile(basePath) != f.base_sha256)
+                string p = Path.Combine(work, "b" + Interlocked.Increment(ref next));
+                ExtractFromDisc(Core.Safe(stage, "Discs\\Disc " + f.disc + ".iso"), f.@base, p);
+                if (ShaFile(p) != f.base_sha256)
                     throw Err.E(114, Lang.F("O arquivo {0} do seu disco não é o esperado", f.@base));
-                bases[key] = basePath;
-            }
+                return p;
+            })).Value;
             string dst = Core.Safe(stage, Core.StorePath(DataPath(e.path)));
             Directory.CreateDirectory(Path.GetDirectoryName(dst));
             string patch = Core.Safe(patchDir, f.patch.Substring(6).Replace('/', '\\'));
-            using (var x = Tool("xdelta.exe", $"-d -f -s \"{basePath}\" \"{patch}\" \"{dst}\""))
+            var clock = Stopwatch.StartNew();
+            Twice("    " + e.path, pr, ct, again =>
             {
-                x.StandardInput.Close();
-                string err = x.StandardError.ReadToEnd();
-                x.WaitForExit();
-                if (x.ExitCode != 0) throw Err.E(205, "Falha ao montar " + e.path + ": " + err.Trim());
-            }
-            if (new FileInfo(dst).Length != e.bytes || ShaFile(dst) != e.sha256)
-                throw Err.E(205, "Montagem conferida falhou: " + e.path);
+                using (var x = Tool("xdelta.exe", $"-d -f -s \"{basePath}\" \"{patch}\" \"{dst}\""))
+                {
+                    x.StandardInput.Close();
+                    string err = x.StandardError.ReadToEnd();
+                    x.WaitForExit();
+                    if (x.ExitCode != 0) throw Err.E(205, "Falha ao montar " + e.path + ": " + err.Trim());
+                }
+#if MGSTT_TESTS
+                if (Flip("mods")) File.WriteAllText(dst, "");
+#endif
+                if (new FileInfo(dst).Length != e.bytes || ShaFile(dst) != e.sha256)
+                    throw Err.E(205, "Montagem conferida falhou: " + e.path);
+            });
+            pr.Note("    " + e.path, e.bytes, clock.Elapsed.TotalSeconds);
             Interlocked.Add(ref pr.Done, e.bytes);
             made.Add(new FileEntry { path = DataPath(e.path), sha256 = e.sha256, region = region, bytes = e.bytes });
         }
-        return made;
+        Lanes(lanes, todo.Select(x => (Action)(() => One(x.e, x.f))), stop);
+        return made.ToList();
+    }
+
+    // Jobs in their order, so many at once. One that fails stops the others (they look at the same stop as they go; all
+    // have ended, their files closed, before anybody deletes them), and its reason is the one that goes up.
+    static void Lanes(int count, IEnumerable<Action> jobs, CancellationTokenSource stop)
+    {
+        var queue = new ConcurrentQueue<Action>(jobs);
+        void Run()
+        {
+            while (!stop.IsCancellationRequested && queue.TryDequeue(out var job))
+                try
+                {
+                    job();
+                }
+                catch
+                {
+                    stop.Cancel();
+                    throw;
+                }
+        }
+        var lanes = Enumerable.Range(0, Math.Max(1, Math.Min(count, queue.Count)))
+                        .Select(_ => Task.Factory.StartNew(Run, CancellationToken.None, TaskCreationOptions.LongRunning,
+                                                           TaskScheduler.Default))
+                        .ToArray();
+        try
+        {
+            Task.WaitAll(lanes);
+        }
+        catch (AggregateException e)
+        {
+            var all = e.Flatten().InnerExceptions;
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo
+                .Capture(all.FirstOrDefault(x => !(x is OperationCanceledException)) ?? all[0])
+                .Throw();
+        }
+        stop.Token.ThrowIfCancellationRequested();
     }
 
     // files rebuilt from one already placed (its start) + a tail from a pack, checked; the tail goes away
@@ -528,7 +726,7 @@ static class DataPacks
             if (!File.Exists(pre) || new FileInfo(pre).Length < j.prefix_bytes)
                 throw Err.E(114, "Falta o arquivo base para montar " + j.path);
             Directory.CreateDirectory(Path.GetDirectoryName(dst));
-            using (var sha = SHA256.Create()) using (
+            using (var sha = Core.Sha()) using (
                 var o = new FileStream(dst, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20))
             {
                 var buf = new byte[1 << 20];
@@ -560,29 +758,63 @@ static class DataPacks
 
     // everything for one edition into the stage folder (its discs already there); the files it placed, for the record
     public static List<FileEntry> Install(string src, DataManifest m, string region, string stage, Progress pr,
-                                          CancellationToken ct)
+                                          CancellationToken cancel)
     {
-        // (downloads outside the stage folder: a cancelled or failed install keeps them, the next one resumes)
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        var ct = stop.Token;
+        // (downloads outside the stage folder, and all of them until the end: an install that is cancelled, fails or is ended
+        // from outside keeps them, and the next one downloads only the rest. The room for them was asked for at the start)
         int cut = stage.LastIndexOf(".stage-", StringComparison.Ordinal);
-        string dl = (cut > 0 ? stage.Substring(0, cut) : stage) + ".baixando",
+        string dl = DownloadDir(cut > 0 ? stage.Substring(0, cut) : stage),
                patchDir = Path.Combine(stage, "_patches");
         var placed = new List<FileEntry>();
-        try
+        // What can go on at the same time, and only on a disk that does not seek: the packs (each is one process that
+        // unpacks and this one that checks and writes), and the mods made from the discs as soon as their own pack is
+        // open. On a hard disk one thing after another, as always; a download may go on there while the pack before opens.
+        bool seeks = Core.Seeks(stage);
+        int lanes = seeks ? (IsUrl(src) ? 2 : 1) : Math.Max(1, Math.Min(3, Environment.ProcessorCount / 2));
+        bool early = !seeks && lanes > 1;  // (the mods from the discs while the other packs open)
+        bool Patches(Pack p) => p.name.StartsWith("patch-");
+        var packs = For(m, region).ToList();
+        // (the patch pack last when one at a time; else first, then the packs that take longest)
+        packs = !early ? packs.OrderBy(p => Patches(p) ? 1 : 0).ToList()
+                           : packs.OrderByDescending(p => Patches(p)).ThenByDescending(p => p.codec == "xz")
+                                 .ThenByDescending(p => p.unpacked).ToList();
+        void Mods()
         {
-            foreach (var pack in For(m, region).OrderBy(p => p.name.StartsWith("patch-") ? 1 : 0))
+            pr.Phase = "Montando os mods a partir dos seus discos";
+            var clock = Stopwatch.StartNew();
+            // (each is one process on one core: more of them than of the packs, which use several each)
+            var made = ApplyPatches(m, region, stage, patchDir, pr,
+                                    seeks || lanes == 1 ? 1 : Math.Max(lanes, Math.Min(6, Environment.ProcessorCount / 2)), stop);
+            lock (placed) placed.AddRange(made);
+            pr.Note("  mods made from the discs", made.Sum(f => f.bytes), clock.Elapsed.TotalSeconds);
+        }
+        void One(Pack pack)
+        {
+            pr.Phase = (IsUrl(src) ? "Baixando " : "Lendo ") + "o pacote " + pack.name;
+            var clock = Stopwatch.StartNew();
+            var parts = pack.parts.Select(p => Fetch(src, p, dl, pr, ct)).ToList();
+            pr.Note("  pack " + pack.name + (IsUrl(src) ? ": downloaded" : ": checked"), pack.parts.Sum(p => p.bytes), clock.Elapsed.TotalSeconds);
+            pr.Phase = "Descompactando " + pack.name;
+            clock.Restart();
+            Twice("  pack " + pack.name, pr, ct, again =>
             {
-                pr.Phase = (IsUrl(src) ? "Baixando " : "Lendo ") + "o pacote " + pack.name;
-                var parts = pack.parts.Select(p => Fetch(src, p, dl, pr, ct)).ToList();
-                pr.Phase = "Descompactando " + pack.name;
-                Unpack(pack, parts, stage, patchDir, pr, ct);
+                // (the second time its parts are checked again, and it is opened one block at a time)
+                if (again) parts = pack.parts.Select(p => Fetch(src, p, dl, new Progress(), ct)).ToList();
+                Unpack(pack, parts, stage, patchDir, pr, ct, again);
+            });
+            pr.Note("  pack " + pack.name + ": unpacked", pack.unpacked, clock.Elapsed.TotalSeconds);
+            lock (placed)
                 foreach (var f in pack.files)
                     placed.Add(new FileEntry { path = DataPath(f.path), sha256 = f.sha256, region = pack.region ?? "",
                                                bytes = f.bytes });
-                if (IsUrl(src))
-                    foreach (string p in parts) File.Delete(p);
-            }
-            pr.Phase = "Montando os mods a partir dos seus discos";
-            placed.AddRange(ApplyPatches(m, region, stage, patchDir, pr, ct));
+            if (early && Patches(pack)) Mods();
+        }
+        try
+        {
+            Lanes(lanes, packs.Select(p => (Action)(() => One(p))), stop);
+            if (!early || !packs.Any(Patches)) Mods();
             pr.Phase = "Montando as cenas a 60 quadros";
             ApplyJoins(m, stage, placed, pr, ct);
         }
@@ -605,6 +837,7 @@ static class DataPacks
         {
             Err.Ignore(ignored);
         }
+        placed.Sort((a, b) => string.CompareOrdinal(a.path, b.path));  // (the same record whatever finished first)
         return placed;
     }
 }

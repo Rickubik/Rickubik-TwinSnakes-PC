@@ -2,6 +2,7 @@
 // <directory>/<Dolphin replacement name>.png, once per name - the names a texture pack (or the
 // port's own replacements) must use, palette hash included as Aurora computes it
 // (texture_replacement.cpp: XXH64 of the palette range the texture's indices use).
+#include "../os.h"
 #include "tex_dump.h"
 
 #include "../runtime.h"
@@ -219,7 +220,7 @@ bool writePng(const std::filesystem::path& path, u32 w, u32 h, const std::vector
     chunk(f, "IDAT", z);
     chunk(f, "IEND", {});
     FILE* rawFile = nullptr;
-    if (_wfopen_s(&rawFile, path.wstring().c_str(), L"wb") != 0 || !rawFile) return false;
+    if (!(rawFile = rt::os::openFile(path, "wb"))) return false;
     std::unique_ptr<FILE, decltype(&fclose)> file(rawFile, fclose);
     const bool complete = fwrite(f.data(), 1, f.size(), file.get()) == f.size();
     const bool closed = fclose(file.release()) == 0;

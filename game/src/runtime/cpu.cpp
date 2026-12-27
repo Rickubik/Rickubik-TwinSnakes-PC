@@ -10,7 +10,9 @@
 #include "realtime_codec.h"
 #include "table.h"
 #include "code_patch.h"
+#include "file_mods.h"
 #include "hw/gx_fifo.h"
+#include "vr/vr.h"
 #include <string>
 
 namespace rt {
@@ -50,7 +52,7 @@ void tableInit() {
 GuestFn lookupFn(u32 addr) {
     for (auto& r : s_regions)
         if (addr >= r.base && addr < r.end && !(addr & 3)) return r.fns[(addr - r.base) / 4];
-    return nullptr;
+    return addr >= kPortArena && addr < kPortArena + kPortArenaSize ? vr::hostFn(addr) : nullptr;
 }
 
 GuestFn lookupOrig(u32 addr) {
@@ -179,6 +181,29 @@ void roofFlagsApply();
 static const u32 kGlassDraw = gameSym("TitleGlassDraw"), kGlassGradient = gameSym("TitleGlassGradient");
 static const u32 kGlassModel = gameSym("TitleGlassModel"), kGlassModelLR = gameSym("TitleGlassModelLR");
 static const u32 kActorDestroy = gameSym("ActorDestroy");
+// (playable characters) What the game keeps from one area to the next, Snake's pack above all, goes down from the top of
+// a room of 3.5 MiB it never checks the end of; his own pack leaves about 300 KiB. A person whose textures are bigger
+// ran over the game's variables. With one, that room starts at the top of the 8 MiB the port maps after the console's
+// 24 (runtime.h kMem1Ext), which the game is not told about. The routine that sets the room up, and where it keeps the top.
+#if defined(MGSTT_REGION_PAL)
+constexpr u32 kResidentInit = 0x7F0FE528, kResidentTop = 0x805718A4, kStrandTick = 0x7F19B114;
+#elif defined(MGSTT_REGION_JAPAN)
+constexpr u32 kResidentInit = 0x7F3CA6D0, kResidentTop = 0x805ACC14, kStrandTick = 0x7F301EA0;
+#else
+constexpr u32 kResidentInit = 0x7F3CA528, kResidentTop = 0x805ACC04, kStrandTick = 0x7F301D2C;
+#endif
+// The bandana's tails are actors of their own, tied to the player's body (+F8 whose, +158 shown): not for the others
+static const u32 kSnakeActor = gameSym("SnakeActorPtr");
+static void strandTick(u32 actor) {
+    if ((filemods::characterOn() || vr::otherPlayer()) && kSnakeActor && isMem1(actor) && rd32(actor + 0xF8) == rd32(kSnakeActor)) wr32(actor + 0x158, 0);
+}
+static void residentRoom() {
+    if (!filemods::characterOn()) return;
+    const u32 top = rd32(kResidentTop);
+    if (top < 0x80000000u || top > 0x80000000u + kMem1Size) return;
+    wr32(kResidentTop, 0x80000000u + kMem1Mapped);
+    logf("mods", "character: what stays between areas goes down from %08X (the game's own: %08X)", rd32(kResidentTop), top);
+}
 // the title's camera reset, its two callers and the native setup (identified on the European disc only)
 static const u32 kCameraReset = gameSym("TitleCameraReset"), kCameraResetLR = gameSym("TitleCameraResetLR");
 static const u32 kCameraResetNewLR = gameSym("TitleCameraResetNewLR"), kCameraSetup = gameSym("TitleCameraSetup");
@@ -204,6 +229,7 @@ bool fnEntry(Ctx& c, u32 addr, u32 index) {
 #if !defined(MGSTT_REGION_PAL)
     if ((f & 8) && roofFlagEntry(c, index)) return true;
 #endif
+    if ((f & vr::kFnVr) && vr::entry(c, addr, index)) return true;
     if (f & kFnChanged) return codepatch::runChanged(c, addr, index);
     if ((f & 16) && addr == kActorDestroy && !s_destroyNow && titleEndHeld(c.r[3])) return true;
     if ((f & 16) && addr == kGlassDraw) s_titleDrawVI.store(viRetraceCount());
@@ -340,16 +366,28 @@ bool fnEntry(Ctx& c, u32 addr, u32 index) {
         }
     }
     if (f & kFnCodecProbe) {
+        if (addr == kStrandTick) {
+            strandTick(c.r[3]);
+            return false;
+        }
+        if (addr == kResidentInit) residentRoom();
         // the actor scheduler's pass under a live call: its levels without the
         // radio's pause bit, in four passes in the levels' order (realtime_codec.cpp)
         if (realtimeCodecSchedulerBegin(addr)) {
             g_fnFlags[index] &= u8(~kFnCodecProbe);
             for (int group = 0; group < kCodecSchedulerGroups; ++group) {  // (realtime_codec.cpp)
                 realtimeCodecSchedulerGroup(group);
-                g_funcTable[index].fn(c);
+                if (!realtimeCodecSchedulerPass(c, group)) g_funcTable[index].fn(c);
             }
             g_fnFlags[index] |= kFnCodecProbe;
             realtimeCodecSchedulerEnd();
+            return true;
+        }
+        if (realtimeCodecMailBegin(addr)) {
+            g_fnFlags[index] &= u8(~kFnCodecProbe);
+            g_funcTable[index].fn(c);
+            g_fnFlags[index] |= kFnCodecProbe;
+            realtimeCodecMailEnd();
             return true;
         }
         if (realtimeCodecSkipsFunction(addr, c)) return true;
@@ -370,12 +408,19 @@ void traceFlagsApply() {
 #if !defined(MGSTT_REGION_PAL)
     roofFlagsApply();
 #endif
+    vr::flagsApply();
     if (g_trace)
         for (u32 i = 0; i < g_funcCount; i++) g_fnFlags[i] |= kFnTraced;
-    // always: the live Codec's switch is read in the game (the secret menu), a handful of functions
-    if (true)
-        for (u32 i = 0; i < g_funcCount; i++)
-            if (realtimeCodecTracksFunction(g_funcRange[i].lo)) g_fnFlags[i] |= kFnCodecProbe;
+    codecFlagsApply();
+}
+
+// Always: the live Codec's switch is read in the game (the secret menu), a handful of functions. Again after a state was
+// loaded: that leaves the scheduler's pass under a live call where it was, its flag off, and no call went live any more.
+void codecFlagsApply() {
+    for (u32 i = 0; i < g_funcCount; i++)
+        if (realtimeCodecTracksFunction(g_funcRange[i].lo) || g_funcRange[i].lo == kResidentInit ||
+            g_funcRange[i].lo == kStrandTick)
+            g_fnFlags[i] |= kFnCodecProbe;
 }
 
 void traceEnter(Ctx& c, u32 addr) {

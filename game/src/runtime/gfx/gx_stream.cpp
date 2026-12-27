@@ -504,6 +504,7 @@ struct CodecSpeaker {
     int side = -1;  // -1 not known yet (the caller's card), 0 the caller, 1 Snake
     u64 wordsAt = 0;  // the last frame the words (the 512x120 picture) went to the HUD
     u64 switchedAt = 0;  // the frame the card came to its side (it slides in from that edge)
+    float away = 0.f;  // (0..1) out over that edge again, the item or the weapon window being open there
 } s_codecSpeaker;
 int codecRegionOf(float cx, float cy, float w, float h) {
     const auto& l = codecLayout();
@@ -551,12 +552,15 @@ bool codecLayerClip(const u8* p, u32 len) {
         const int before = sp.side;
         if (sp.side < 0) sp.side = 0;
         const int other = 1 - sp.side;
-        if (talking(other) && !talking(sp.side) && s_frames - sp.changedAt[sp.side] >= 24) sp.side = other;
+        // (the caption on the screen says whose it is: the mouths only until the first one, or where it does not)
+        if (const int who = codecSpeaker(); who >= 0) sp.side = who;
+        else if (talking(other) && !talking(sp.side) && s_frames - sp.changedAt[sp.side] >= 24) sp.side = other;
         if (sp.side != before) {
             sp.switchedAt = s_frames;  // (the call's first card slides in too)
             logf("codec", "live: %s speaks (frame %llu)", sp.side ? "Snake" : "the caller",
                  (unsigned long long)s_frames);
         }
+        sp.away = std::clamp(sp.away + (hudWindowSide() == (sp.side ? 1 : -1) ? 0.125f : -0.125f), 0.f, 1.f);
         sp.frame = s_frames;
     }
     float x0, x1, y0, y1;
@@ -663,7 +667,8 @@ bool codecLayerClip(const u8* p, u32 len) {
     const float stripH = cardW * aspect * (fill ? 0.44f : 0.38f);
     // (the card slides in from its edge over 10 frames when it comes - the call's start, the other side speaking)
     const float slideT = std::min(1.f, float(s_frames - sp.switchedAt) / 10.f);
-    const float slide = 1.f - (1.f - (1.f - slideT) * (1.f - slideT) * (1.f - slideT));  // (1 .. 0, eased)
+    const float slide = std::max(1.f - (1.f - (1.f - slideT) * (1.f - slideT) * (1.f - slideT)),  // (1 .. 0, eased)
+                                 sp.away * sp.away * (3.f - 2.f * sp.away));
     const float out = cardW + 2.f * l.margin + 0.05f;  // (far enough to be off the frame)
     // the card centred over the
     // item box on its side (the weapon's on Snake's): measured at 16:9 with the HUD at the edges, the box is
@@ -767,7 +772,8 @@ bool codecLayerClip(const u8* p, u32 len) {
     const auto fx = [](float ndc) { return (ndc + 1.f) * 0.5f; };
     const auto fy = [](float ndc) { return (1.f - ndc) * 0.5f; };
     if (faceHere)
-        codecLiveCard(side, fx(left), fy(top), fx(left + cardW), fy(bottom), fy(stripY1 + padY * 0.5f), aspect);
+        codecLiveCard(side, fx(left), fy(top), fx(left + cardW), fy(bottom), fy(stripY1 + padY * 0.5f), aspect,
+                      fx(X(boxCentre) + cardW * 0.5f));
     sendProjection(0.f, false, 0.f, &a);
     return true;
 }

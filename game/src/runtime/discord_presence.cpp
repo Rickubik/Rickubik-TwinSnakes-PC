@@ -13,13 +13,21 @@
 #include <condition_variable>
 #include <cstdint>
 #include <cstdio>
+#include <cerrno>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <mutex>
 #include <string>
 #include <thread>
+#if defined(_WIN32)
 #include <windows.h>
+#else
+#include <fcntl.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
+#endif
 
 #include "runtime.h"
 #include "settings.h"
@@ -97,6 +105,53 @@ class Pipe {
 public:
     ~Pipe() { close(); }
 
+#if !defined(_WIN32)
+    // A socket in the session's folder; Discord from Flatpak or Snap has it a folder further in
+    bool open() {
+        const char* base = getenv("XDG_RUNTIME_DIR");
+        for (const char* other : {"TMPDIR", "TMP", "TEMP"})
+            if (!base || !*base) base = getenv(other);
+        const std::string folder = base && *base ? base : "/tmp";
+        for (const char* in : {"/", "/app/com.discordapp.Discord/", "/snap.discord/"})
+            for (int i = 0; i < 10 && !isOpen(); ++i) {
+                sockaddr_un at{};
+                at.sun_family = AF_UNIX;
+                const std::string path = folder + in + "discord-ipc-" + std::to_string(i);
+                if (path.size() >= sizeof at.sun_path) continue;
+                memcpy(at.sun_path, path.c_str(), path.size() + 1);
+                fd_ = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+                if (fd_ >= 0 && ::connect(fd_, reinterpret_cast<const sockaddr*>(&at), sizeof at) != 0) close();
+            }
+        return isOpen();
+    }
+
+    void close() {
+        if (fd_ >= 0) ::close(fd_);
+        fd_ = -1;
+        pending_.clear();
+    }
+
+    bool isOpen() const { return fd_ >= 0; }
+
+    bool writeAll(const std::string& frame) {
+        for (size_t done = 0; done < frame.size();) {
+            const ssize_t n = ::send(fd_, frame.data() + done, frame.size() - done, MSG_NOSIGNAL);
+            if (n <= 0) return false;
+            done += size_t(n);
+        }
+        return true;
+    }
+
+    // what has arrived, without waiting (false: the socket closed)
+    bool readReady() {
+        char buf[4096];
+        for (;;) {
+            const ssize_t n = ::recv(fd_, buf, sizeof buf, MSG_DONTWAIT);
+            if (n > 0) pending_.append(buf, size_t(n));
+            else return n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK);
+        }
+    }
+#else
     bool open() {
         for (int i = 0; i < 10 && h_ == INVALID_HANDLE_VALUE; ++i) {
             wchar_t name[40];
@@ -114,6 +169,25 @@ public:
 
     bool isOpen() const { return h_ != INVALID_HANDLE_VALUE; }
 
+    bool writeAll(const std::string& frame) {
+        DWORD done = 0;
+        return WriteFile(h_, frame.data(), DWORD(frame.size()), &done, nullptr) && done == frame.size();
+    }
+
+    // what has arrived, without waiting (false: the pipe closed)
+    bool readReady() {
+        DWORD ready = 0;
+        if (!PeekNamedPipe(h_, nullptr, 0, nullptr, &ready, nullptr)) return false;
+        if (!ready) return true;
+        const size_t had = pending_.size();
+        pending_.resize(had + ready);
+        DWORD got = 0;
+        if (!ReadFile(h_, pending_.data() + had, ready, &got, nullptr)) return false;
+        pending_.resize(had + got);
+        return true;
+    }
+#endif
+
     bool send(std::uint32_t op, const std::string& body) {
         if (!isOpen()) return false;
         std::string frame(8, '\0');
@@ -121,8 +195,7 @@ public:
         memcpy(frame.data(), &op, 4);
         memcpy(frame.data() + 4, &len, 4);
         frame += body;
-        DWORD done = 0;
-        if (!WriteFile(h_, frame.data(), DWORD(frame.size()), &done, nullptr) || done != frame.size()) {
+        if (!writeAll(frame)) {
             close();
             return false;
         }
@@ -132,20 +205,9 @@ public:
     // the next whole frame the app sent, without blocking (false: none yet, or the pipe closed)
     bool receive(std::uint32_t& op, std::string& body) {
         if (!isOpen()) return false;
-        DWORD ready = 0;
-        if (!PeekNamedPipe(h_, nullptr, 0, nullptr, &ready, nullptr)) {
+        if (!readReady()) {
             close();
             return false;
-        }
-        if (ready) {
-            const size_t had = pending_.size();
-            pending_.resize(had + ready);
-            DWORD got = 0;
-            if (!ReadFile(h_, pending_.data() + had, ready, &got, nullptr)) {
-                close();
-                return false;
-            }
-            pending_.resize(had + got);
         }
         if (pending_.size() < 8) return false;
         std::uint32_t len = 0;
@@ -162,7 +224,11 @@ public:
     }
 
 private:
+#if defined(_WIN32)
     HANDLE h_ = INVALID_HANDLE_VALUE;
+#else
+    int fd_ = -1;
+#endif
     std::string pending_;
 };
 
@@ -184,7 +250,7 @@ bool greet(Pipe& pipe) {
                 return false;
             }
         }
-        Sleep(50);
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
     pipe.close();
     return false;
@@ -223,8 +289,16 @@ std::string activityJson(const View& v) {
     return a + "}";
 }
 
+unsigned long processId() {
+#if defined(_WIN32)
+    return GetCurrentProcessId();
+#else
+    return (unsigned long)getpid();
+#endif
+}
+
 bool setActivity(Pipe& pipe, const std::string& activity, unsigned nonce) {
-    const std::string body = "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":" + std::to_string(GetCurrentProcessId()) +
+    const std::string body = "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":" + std::to_string(processId()) +
                              (activity.empty() ? std::string() : ",\"activity\":" + activity) + "},\"nonce\":\"" +
                              std::to_string(nonce) + "\"}";
     return pipe.send(kFrame, body);

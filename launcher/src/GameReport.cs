@@ -76,7 +76,7 @@ static class GameReport
         return Mail.Replace(text, "<e-mail>").Replace(User, "<user>");
     }
 
-    static readonly string[] PrivateKeys = { "disc_path", "disc2_path", "textures_folder", "ra_user", "ra_token" };
+    static readonly string[] PrivateKeys = { "disc_path", "disc2_path", "textures_folder", "save_sync_folder", "ra_user", "ra_token" };
 
     public static string CleanSettings(string text, IEnumerable<string> names)
     {

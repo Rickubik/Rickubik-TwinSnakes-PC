@@ -1,9 +1,13 @@
 #include "present_target.hpp"
 
+#include "present_picture.hpp"
+
 #include "efb.hpp"
 #include "frame.hpp"
 #include "render_worker.hpp"
 #include "../webgpu/gpu_prof.hpp"
+#include "../webgpu/framegen.hpp"
+#include "../webgpu/hdr.hpp"
 #include "../internal.hpp"
 #include "../window.hpp"
 
@@ -36,6 +40,7 @@ struct TargetState {
   wgpu::CompositeAlphaMode alphaMode = wgpu::CompositeAlphaMode::Auto;
   wgpu::TextureUsage usage = wgpu::TextureUsage::RenderAttachment;
   wgpu::SurfaceConfiguration applied{};
+  webgpu::TextureWithSampler hdrInterface; // the interface's own picture (render worker only)
   wgpu::Future lastSubmission{};
   std::atomic<uint64_t> generation = 1;
   std::atomic_bool retired = false;
@@ -316,7 +321,26 @@ TargetSnapshot snapshot(PresentTargetId id, bool primary) {
   };
 }
 
+static void submit_one(const Request& request);
+
+// Frame generation on: a picture half way from the last one is shown first (the full-screen interface pages, which
+// cover the game, skip it and start it over)
 void submit(const Request& request) {
+  if (request.primary && webgpu::framegen::enabled()) {
+    const bool covered = request.rmlBindGroup && !request.rmlOverlay;
+    auto between = webgpu::framegen::generate(covered ? webgpu::TextureWithSampler{} : request.source);
+    if (between.view) {
+      Request generated = request;
+      generated.source = std::move(between);
+      generated.primary = false;
+      generated.generated = true;
+      submit_one(generated);
+    }
+  }
+  submit_one(request);
+}
+
+static void submit_one(const Request& request) {
   const auto& snapshot = request.target;
   if (!snapshot.state || !request.source.view) {
     return;
@@ -338,12 +362,23 @@ void submit(const Request& request) {
   }
 
   AURORA_ASSERT(render_worker::is_worker_thread(), "Surface configuration must run on the render worker");
-  if (target.dirty || target.appliedRevision != snapshot.revision || target.applied.format != snapshot.format ||
+  const bool hdr = (request.primary || request.generated) && !request.rmlBindGroup && webgpu::hdr::enabled() &&
+                   supports(target, webgpu::hdr::SurfaceFormat);
+  const auto format = hdr ? webgpu::hdr::SurfaceFormat : snapshot.format;
+  // (static: the applied configuration keeps a pointer to it)
+  static wgpu::SurfaceColorManagement scRgb = [] {
+    wgpu::SurfaceColorManagement color;
+    color.colorSpace = wgpu::PredefinedColorSpace::SRGBLinear;
+    color.toneMappingMode = wgpu::ToneMappingMode::Extended;
+    return color;
+  }();
+  if (target.dirty || target.appliedRevision != snapshot.revision || target.applied.format != format ||
       target.applied.presentMode != snapshot.presentMode) {
     target.applied = {
+        .nextInChain = hdr ? &scRgb : nullptr,
         .device = webgpu::g_device,
-        .format = snapshot.format,
-        .usage = snapshot.usage,
+        .format = format,
+        .usage = picture_enabled() ? snapshot.usage | wgpu::TextureUsage::CopySrc : snapshot.usage,
         .width = width,
         .height = height,
         .alphaMode = snapshot.alphaMode,
@@ -390,55 +425,88 @@ void submit(const Request& request) {
       .label = encoderLabel.c_str(),
   };
   auto encoder = webgpu::g_device.CreateCommandEncoder(&encoderDesc);
-  const wgpu::RenderPassColorAttachment attachment{
-      .view = view,
-      .loadOp = wgpu::LoadOp::Clear,
-      .storeOp = wgpu::StoreOp::Store,
-  };
-  const wgpu::RenderPassDescriptor passDesc{
-      .label = "EFB copy render pass",
-      .colorAttachmentCount = 1,
-      .colorAttachments = &attachment,
-      .timestampWrites = webgpu::gpu_prof::pass_writes("Present blit"),
-  };
-  auto pass = encoder.BeginRenderPass(&passDesc);
-  const auto& viewport = request.viewport;
-  pass.SetViewport(viewport.left, viewport.top, viewport.width, viewport.height, 0.f, 1.f);
-  const auto x = scissor_coord(std::floor(viewport.left), width);
-  const auto y = scissor_coord(std::floor(viewport.top), height);
-  pass.SetScissorRect(x, y, scissor_coord(std::ceil(viewport.left + viewport.width), width) - x,
-                      scissor_coord(std::ceil(viewport.top + viewport.height), height) - y);
-
-  pass.SetPipeline(webgpu::copy_pipeline(snapshot.format));
-  pass.SetBindGroup(0, request.rmlBindGroup && !request.rmlOverlay ? request.rmlBindGroup
-                                                                   : webgpu::create_copy_bind_group(request.source));
-  pass.Draw(3);
-  if (request.rmlBindGroup && request.rmlOverlay) {
-    pass.SetPipeline(webgpu::copy_pipeline(snapshot.format, true));
-    pass.SetBindGroup(0, request.rmlBindGroup);
-    pass.Draw(3);
-  }
-  pass.End();
-
-  if (request.primary && request.imguiDrawData) {
-    const wgpu::RenderPassColorAttachment imguiAttachment{
-        .view = view,
-        .loadOp = wgpu::LoadOp::Load,
+  if (hdr) {
+    // the interface on its own, then both composed in the display's light
+    auto& ui = target.hdrInterface;
+    if (!ui.view || ui.size.width != width || ui.size.height != height) {
+      ui = webgpu::create_render_texture(width, height, false);
+    }
+    const wgpu::RenderPassColorAttachment uiAttachment{
+        .view = ui.view,
+        .loadOp = wgpu::LoadOp::Clear,
         .storeOp = wgpu::StoreOp::Store,
+        .clearValue = {0.0, 0.0, 0.0, 0.0},
     };
-    const wgpu::RenderPassDescriptor imguiPassDesc{
-        .label = "ImGui render pass",
+    const wgpu::RenderPassDescriptor uiPassDesc{
+        .label = "ImGui render pass (HDR)",
         .colorAttachmentCount = 1,
-        .colorAttachments = &imguiAttachment,
+        .colorAttachments = &uiAttachment,
         .timestampWrites = webgpu::gpu_prof::pass_writes("ImGui"),
     };
-    const auto imguiPass = encoder.BeginRenderPass(&imguiPassDesc);
-    imguiPass.SetViewport(0.f, 0.f, static_cast<float>(width), static_cast<float>(height), 0.f, 1.f);
-    imguiPass.SetScissorRect(0, 0, width, height);
-    imgui::render(imguiPass, request.imguiDrawData);
-    imguiPass.End();
+    const auto uiPass = encoder.BeginRenderPass(&uiPassDesc);
+    if (request.imguiDrawData) {
+      uiPass.SetViewport(0.f, 0.f, static_cast<float>(width), static_cast<float>(height), 0.f, 1.f);
+      uiPass.SetScissorRect(0, 0, width, height);
+      imgui::render(uiPass, request.imguiDrawData);
+    }
+    uiPass.End();
+    webgpu::hdr::encode(encoder, view, request.source, request.viewport, ui);
+  } else {
+    target.hdrInterface = {};
+    const wgpu::RenderPassColorAttachment attachment{
+        .view = view,
+        .loadOp = wgpu::LoadOp::Clear,
+        .storeOp = wgpu::StoreOp::Store,
+    };
+    const wgpu::RenderPassDescriptor passDesc{
+        .label = "EFB copy render pass",
+        .colorAttachmentCount = 1,
+        .colorAttachments = &attachment,
+        .timestampWrites = webgpu::gpu_prof::pass_writes("Present blit"),
+    };
+    auto pass = encoder.BeginRenderPass(&passDesc);
+    const auto& viewport = request.viewport;
+    pass.SetViewport(viewport.left, viewport.top, viewport.width, viewport.height, 0.f, 1.f);
+    const auto x = scissor_coord(std::floor(viewport.left), width);
+    const auto y = scissor_coord(std::floor(viewport.top), height);
+    pass.SetScissorRect(x, y, scissor_coord(std::ceil(viewport.left + viewport.width), width) - x,
+                        scissor_coord(std::ceil(viewport.top + viewport.height), height) - y);
+
+    pass.SetPipeline(webgpu::copy_pipeline(snapshot.format));
+    pass.SetBindGroup(0, request.rmlBindGroup && !request.rmlOverlay ? request.rmlBindGroup
+                                                                     : webgpu::create_copy_bind_group(request.source));
+    pass.Draw(3);
+    if (request.rmlBindGroup && request.rmlOverlay) {
+      pass.SetPipeline(webgpu::copy_pipeline(snapshot.format, true));
+      pass.SetBindGroup(0, request.rmlBindGroup);
+      pass.Draw(3);
+    }
+    pass.End();
+
+    if ((request.primary || request.generated) && request.imguiDrawData) {
+      const wgpu::RenderPassColorAttachment imguiAttachment{
+          .view = view,
+          .loadOp = wgpu::LoadOp::Load,
+          .storeOp = wgpu::StoreOp::Store,
+      };
+      const wgpu::RenderPassDescriptor imguiPassDesc{
+          .label = "ImGui render pass",
+          .colorAttachmentCount = 1,
+          .colorAttachments = &imguiAttachment,
+          .timestampWrites = webgpu::gpu_prof::pass_writes("ImGui"),
+      };
+      const auto imguiPass = encoder.BeginRenderPass(&imguiPassDesc);
+      imguiPass.SetViewport(0.f, 0.f, static_cast<float>(width), static_cast<float>(height), 0.f, 1.f);
+      imguiPass.SetScissorRect(0, 0, width, height);
+      imgui::render(imguiPass, request.imguiDrawData);
+      imguiPass.End();
+    }
   }
 
+  if (request.primary) {
+    picture_copy(encoder, surfaceTexture.texture);
+    thumb_copy(encoder, webgpu::create_copy_bind_group(request.source));
+  }
   const auto bufferLabel = target.label + " command buffer";
   const wgpu::CommandBufferDescriptor bufferDesc{
       .label = bufferLabel.c_str(),
@@ -448,6 +516,8 @@ void submit(const Request& request) {
     ZoneScopedN("Queue Submit");
     webgpu::g_queue.Submit(1, &buffer);
   }
+  picture_write();
+  thumb_write();
   wgpu::ConvertibleStatus status = wgpu::Status::Error;
   {
     ZoneScopedN("Present");

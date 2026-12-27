@@ -1,8 +1,26 @@
 // The GX bridge: the GX command handler.
 #include "gx_bridge_internal.h"
 
+namespace rt {
+int cinematicDrawOneIn();  // (hle_controls.cpp) while the scene library plays a part at x2 or x4: 1, 2 or 4; else 1
+}
+
 namespace rt::gfx {
 namespace gx_impl {
+
+// x2 and x4 (the scene library): the game makes its pictures twice or four times as fast, and only as many of
+// them are drawn as at x1, the others left out whole. With all of them drawn the game's thread had
+// no time left, and x4 came out at x2 (24/12). MGSTT_FF_DRAW_ALL=1: all, as before.
+static bool s_leftOut = false;     // the picture being made is left out,
+static bool s_leftOutTop = false;  // its upper half was copied already
+static void pictureCounted() {
+    static const bool all = envFlag("MGSTT_FF_DRAW_ALL");
+    static int n = 0;
+    const int k = all ? 1 : cinematicDrawOneIn();
+    n = k > 1 ? (n + 1) % k : 0;
+    s_leftOut = n != 0;
+    s_leftOutTop = false;
+}
 
 void onCommand(const u8* p, u32 len) {
     ensureFrame();
@@ -46,7 +64,7 @@ void onCommand(const u8* p, u32 len) {
     const u8 op = p[0];
     if (op >= 0x80 && op < 0xC0) {
         // skipping a cinematic (hle_game.cpp): the game runs flat out and nothing is drawn
-        if (cinematicSkip()) return;
+        if (cinematicSkip() || s_leftOut) return;
         if (skipDraw(op)) [[unlikely]]
             return;
         if (nativeOptionsLayer()) return;
@@ -282,6 +300,7 @@ void onCommand(const u8* p, u32 len) {
         if (s_ringDraw && s_dropWindow) return;  // (hle_OverlayDraw: the crawl view's ring left out)
         if (s_seamPending && !isTileDraw()) seamBlend();  // the background is complete
         aoBeforeDraw();  // (light and shadows, once the scene is complete)
+        pictureBeforeDraw();  // (a cutscene made again: the same moment, over them)
         snowBeforeDraw();  // (the heliport's snow, the same moment)
         screenSpace2D();
         fillScreen();
@@ -483,6 +502,15 @@ void onCommand(const u8* p, u32 len) {
             s_tlutLoads[v & 0x3FF] = {(s_bp[0x64] & 0x1FFFFF) << 5, ((v >> 10) & 0x7FF) * 16};
             return;
         } else if (reg == 0x52) {
+            if (s_leftOut) {  // (neither its draws nor its copies: the next one finds all as the last one drawn left it)
+                u32 line = 0, lines = 0;
+                const u32 h = ((s_bp[0x4A] >> 10) & 0x3FF) + 1;
+                if ((v & (1u << 14)) && viLocateCopy((s_bp[0x4B] & 0xFFFFFF) << 5, (s_bp[0x4D] & 0x3FF) * 32, line, lines)) {
+                    if (line + h >= lines || (line == 0 && s_leftOutTop)) pictureCounted();
+                    else if (line == 0) s_leftOutTop = true;
+                }
+                return;
+            }
             if (s_seamPending) seamBlend();  // before the copy takes the background
             const bool disp = v & (1u << 14);
             // A display copy makes a picture only if it lands in the frame buffer the VI scans
@@ -499,6 +527,9 @@ void onCommand(const u8* p, u32 len) {
             const bool repeated = shown && s_efbFresh && s_frameDraws == 0;
             if (shown && !repeated) aoAtCopy();  // (light and shadows, before the copy takes the pass)
             if (shown && !repeated) snowAtCopy();  // (the heliport's snow)
+            if (shown && !repeated)  // (a cutscene made again)
+                pictureAtCopy(s_bp[0x49] & 0x3FF, (s_bp[0x49] >> 10) & 0x3FF, (s_bp[0x4A] & 0x3FF) + 1, h, line, lines);
+            else if (!disp) pictureBeforeGrab((s_bp[0x4A] & 0x3FF) + 1, h);
             if (repeated) {
                 if (s_recopies++ == 0 || s_copyLog)
                     logf("gfx", "display copy to %08X of the picture just shown (nothing drawn since): not shown again",
@@ -596,6 +627,13 @@ void onCommand(const u8* p, u32 len) {
                     s_hiddenRun = 0;
                     s_greyHeld = false;
                 }
+            }
+            // An unseen run (cinematicSkip: a cut, a scene looked for) draws nothing, so no picture is ever complete and
+            // one Aurora frame stayed open for all of it, every command and texture load in it: 23 GB after minutes
+            // (23/12, 115 s without a frame). Every 30th copy closes it as a packet, not presented, the EFB kept.
+            if (disp && s_xfb && !splitCardPacket && cinematicSkip()) {
+                static u32 unseen = 0;
+                splitCardPacket = ++unseen % 30 == 0;
             }
             if (static const bool on = envFlag("MGSTT_SKY_FRAMES"); on && disp) {
                 char b[64];
@@ -703,6 +741,7 @@ void onCommand(const u8* p, u32 len) {
                     logf("card", "bounded hidden packet: %u draws, %u held pictures; no present", draws, s_hiddenRun);
             }
             if (completes && s_xfb) endFrame();  // the XFB is complete
+            if (completes) pictureCounted();
             return;
         }
         // Debugging: MGSTT_GX_OVERRIDE=nocull,zalways,aalways,nofog relaxes per-draw tests to find
@@ -760,6 +799,9 @@ void onCommand(const u8* p, u32 len) {
 }
 
 void sendToBack(void* hwnd) {
+#if !defined(_WIN32)
+    (void)hwnd;  // (a test run there hides its window through SDL or has a display of its own)
+#else
     constexpr unsigned SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOACTIVATE = 0x10;
     SetWindowPos(hwnd, reinterpret_cast<void*>(1) /* HWND_BOTTOM */, 0, 0, 0, 0,
                  SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE);
@@ -775,6 +817,7 @@ void sendToBack(void* hwnd) {
     SetWindowPos(hwnd, reinterpret_cast<void*>(1), GetSystemMetrics(SM_XVIRTUALSCREEN) - 8000, 0, 0, 0,
                  SWP_NOSIZE | SWP_NOACTIVATE);
     ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+#endif
 }
 
 }  // namespace gx_impl

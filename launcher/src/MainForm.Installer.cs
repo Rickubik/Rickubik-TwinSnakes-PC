@@ -73,7 +73,7 @@ sealed partial class MainForm : Form
                 try
                 {
                     long need =
-                        Core.Candidates(bundle, disc1, disc2).Max(c => Core.NeededBytes(bundle, c, disc1, disc2));
+                        Core.Candidates(bundle, disc1, disc2).Max(c => Core.RoomFor(bundle, c, disc1, disc2, dest));
                     var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(dest)));
                     Txt(g,
                         Lang.F("Espaço: precisa de {0:0.0} GB · livre {1:0.0} GB em {2}", need / (1024.0 * 1024 * 1024),
@@ -139,6 +139,18 @@ sealed partial class MainForm : Form
                 $"{f * 100:0}%   ·   {done / (1024.0 * 1024 * 1024):0.00} / {total / (1024.0 * 1024 * 1024):0.00} GB   ·   {speedMBs:0} MB/s" +
                     (eta > 0 ? Lang.F("   ·   faltam {0}", TimeSpan.FromSeconds(eta).ToString("m\\:ss")) : ""),
                 fMono, Color.FromArgb(200, Scene.Ink), x, y);
+            // the stage that runs: which one, how far and how long it still takes
+            if (progress != null && progress.Stages > 0 && progress.Stage > 0)
+            {
+                double left = progress.StageBytes * (1 - progress.StageFraction) / (1024.0 * 1024);
+                y += 22;
+                Txt(g,
+                    Lang.F("Etapa {0} de {1}   ·   {2:0}%", progress.Stage, progress.Stages, progress.StageFraction * 100) +
+                        (speedMBs > 1 && left > 0
+                             ? Lang.F("   ·   faltam {0}", TimeSpan.FromSeconds(left / speedMBs).ToString("m\\:ss"))
+                             : ""),
+                    fMono, Color.FromArgb(150, Scene.Ink), x, y);
+            }
             y += 40;
             TxtBox(
                 g,

@@ -1,5 +1,8 @@
 // The settings menu: RetroAchievements.
 #include "menu_internal.h"
+#include "../achievements_vr.h"
+#include "../vr/vr.h"
+#include "../vr/vr_awards_set.h"
 
 // --- achievements: RetroAchievements (achievements.cpp) ---------------------------------------
 // A text value: A / Enter starts typing (a keyboard; Steam Deck's on-screen keyboard comes up
@@ -82,6 +85,16 @@ int s_raDolphin = -1;  // Dolphin has a login: -1 not looked yet
 int s_achResetStep = 0;
 std::string s_achResetMessage;
 bool s_achList = false;  // the ACHIEVEMENTS page shows the list with the icons
+int s_achKind = 0;       // and which: 0 the campaign's, 1 the VR Missions', 2 RetroAchievements' own of those (achievements_vr.cpp)
+int s_vrResetStep = 0;
+std::string s_vrResetMessage;
+
+std::string vrSays(vraw::Say what) {
+    const std::string l = settings::languageNow();
+    for (int i = 0; i < 8; i++)
+        if (l == settings::kLanguages[i]) return vraw::kSays[what].t[i];
+    return vraw::kSays[what].t[0];
+}
 
 // every achievement of the loaded sets
 // on a card: its icon (the locked one in grey), its name, what it asks, its points; unlocked: in colour, a gold frame with
@@ -93,7 +106,15 @@ void achListPage(settings::Settings& s, const ra::Status& st) {
         s_achList = false;
         return;
     }
-    if (!st.enabled || !st.gameLoaded) {
+    const int kinds = vraw::here() ? 1 + vraw::lists() : 1;
+    s_achKind = std::clamp(s_achKind, 0, kinds - 1);
+    if (kinds > 1) {
+        const std::string which = vrSays(s_achKind ? s_achKind == 1 ? vraw::sMissions : vraw::sReference : vraw::sCampaign);
+        const bool sel = rowBegin(vrSays(vraw::sCategory).c_str(), vrSays(vraw::sCategoryHelp).c_str());
+        s_achKind = choiceStep(s_achKind, kinds, selector("##achkind", which.c_str(), s_achKind > 0, s_achKind < kinds - 1, sel), sel);
+    }
+    const bool ofVr = s_achKind > 0;
+    if (!st.enabled || (!ofVr && !st.gameLoaded)) {
         infoRow(lang::t("Achievements"),
                 !st.enabled ? lang::t("Off")
                 : st.busy   ? lang::t("Loading...")
@@ -102,10 +123,17 @@ void achListPage(settings::Settings& s, const ra::Status& st) {
         return;
     }
     char sum[96];
-    snprintf(sum, sizeof sum, "%u / %u  -  %u / %u", st.unlocked, st.total, st.points, st.pointsTotal);
-    infoRow(lang::t("Progress"), sum, st.game.c_str(), kAmber);
+    vraw::Count own{st.unlocked, st.total, st.points, st.pointsTotal};
+    std::vector<ra::Achievement> campaign;
+    if (!ofVr) campaign = ra::achievements();
+    const std::vector<ra::Achievement>& all = ofVr ? vraw::list(s_achKind - 1, own) : std::as_const(campaign);
+    snprintf(sum, sizeof sum, "%u / %u  -  %u / %u", own.had, own.total, own.points, own.pointsTotal);
+    static std::string about;
+    about = ofVr ? vrSays(s_achKind == 1 ? vraw::sWhoHelp : vraw::sReferenceHelp) : st.game;
+    infoRow(lang::t("Progress"), sum, about.c_str(), kAmber);
+    if (ofVr) infoRow(vrSays(vraw::sWho).c_str(), vraw::player(), about.c_str(), kText);
     const float t = float(SDL_GetTicks()) / 1000.f;
-    for (const ra::Achievement& a : ra::achievements()) {
+    for (const ra::Achievement& a : all) {
         static std::string help;
         {
             char hp[48];
@@ -169,11 +197,14 @@ void achListPage(settings::Settings& s, const ra::Status& st) {
         // the text (the points are in the help line)
         const float tx = ib.x + 16.f * s_ui, px = 21.f * s_ui, dpx = 16.f * s_ui;
         const float maxW = cb.x - tx - 18.f * s_ui;
-        auto fit = [&](const std::string& in, float fpx) {
-            if (textWidth(s_font, fpx, in.c_str(), 0.f) <= maxW) return in;
+        auto fit = [&](const std::string& in, float fpx, const std::string& tail = {}) {  // (the tail is never cut)
+            if (textWidth(s_font, fpx, (in + tail).c_str(), 0.f) <= maxW) return in + tail;
             std::string o = in;
-            while (!o.empty() && textWidth(s_font, fpx, (o + "...").c_str(), 0.f) > maxW) o.pop_back();
-            return o + "...";
+            while (!o.empty() && textWidth(s_font, fpx, (o + "..." + tail).c_str(), 0.f) > maxW) {
+                while (o.size() > 1 && (o.back() & 0xC0) == 0x80) o.pop_back();  // (a letter whole)
+                o.pop_back();
+            }
+            return o + "..." + tail;
         };
         const float ty0 = ca.y + (cb.y - ca.y - (px + 8.f * s_ui + dpx)) * 0.5f;
         drawText(dl, s_font, px, ImVec2(tx, ty0),
@@ -183,7 +214,7 @@ void achListPage(settings::Settings& s, const ra::Status& st) {
                  fit(a.title, px).c_str(), 0.f);
         drawText(dl, s_font, dpx, ImVec2(tx, ty0 + px + 8.f * s_ui),
                  a.unlocked ? IM_COL32(220, 210, 180, 255) : IM_COL32(120, 135, 140, 255),
-                 fit(a.description + (a.progress.empty() || a.unlocked ? "" : "  (" + a.progress + ")"), dpx).c_str(),
+                 fit(a.description, dpx, a.progress.empty() || a.unlocked ? "" : "  (" + a.progress + ")").c_str(),
                  0.f);
         ImGui::Dummy(ImVec2(1.f, cardH));
     }
@@ -264,8 +295,10 @@ void pageAchievements(settings::Settings& s) {
             lang::t("Achievement list"), lang::t("OPEN"),
             lang::t(
                 "Every achievement with its icon: in grey until you get it, in colour with a bright frame once you have it."),
-            kAmber))
+            kAmber)) {
         s_achList = true;
+        if (vr::inPlay()) s_achKind = 1;
+    }
     // the page is that one row; the player, notifications, Encore, status, the account and the
     // game's list are in the secret menu (pageSecret). MGSTT_RA_IN_ACHIEVEMENTS=1: everything here as before.
     if (raHere) {
@@ -289,6 +322,18 @@ void pageAchievements(settings::Settings& s) {
         ra::resetJourney(s_achResetMessage);
     }
     if (!s_achResetMessage.empty()) infoRow(lang::t("Status"), s_achResetMessage.c_str(), "", kDim);
+    if (!vraw::here()) return;
+    // the VR Missions' apart, in the same three steps
+    const bool inOne = playing || vr::inPlay();
+    if (s_rowSel[s_section] != s_row || inOne) s_vrResetStep = 0;
+    const char* const again[] = {lang::t("RESET"), lang::t("Confirm 1 of 2"), lang::t("Confirm 2 of 2")};
+    if (buttonRow(vrSays(vraw::sReset).c_str(), again[s_vrResetStep],
+                  inOne ? lang::t("Return to the title to reset local achievements.") : vrSays(vraw::sResetHelp).c_str(), kAmber) &&
+        !inOne && ++s_vrResetStep == 3) {
+        s_vrResetStep = 0;
+        vraw::reset(s_vrResetMessage);
+    }
+    if (!s_vrResetMessage.empty()) infoRow(lang::t("Status"), s_vrResetMessage.c_str(), "", kDim);
 }
 
 // the achievements' other rows: in the secret menu (or on the ACHIEVEMENTS page with MGSTT_RA_IN_ACHIEVEMENTS=1)

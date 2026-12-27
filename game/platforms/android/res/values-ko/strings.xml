@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="preparing">준비 중…</string>
+    <string name="no_room">게임 파일을 풀 여유 공간이 부족합니다.</string>
+    <string name="choose">선택</string>
+    <string name="play">플레이</string>
+    <string name="disc">디스크 %1$d: %2$s</string>
+    <string name="none">아직 선택하지 않음</string>
+    <string name="refused">이 파일은 사용할 수 없습니다 (%1$s)</string>
+    <string name="mixed">두 디스크의 판이 서로 다릅니다.</string>
+    <string name="folder">가지고 있는 디스크 이미지를 선택하거나 %1$s 에 복사하세요.</string>
+    <string name="usa">미국판</string>
+    <string name="europe">유럽판</string>
+    <string name="japan">일본판</string>
+    <string name="korea">한국어판</string>
+    <string name="download_both">둘 다 다운로드</string>
+    <string name="downloading">디스크 %1$d 다운로드 중: %2$d%% (파트 %3$s, %4$s)</string>
+    <string name="download_failed">다운로드가 멈췄습니다 (%1$s). 다시 누르면 멈춘 곳부터 이어서 받습니다.</string>
+    <string name="joining">디스크 %1$d 합치는 중…</string>
+    <string name="damaged">손상된 파트가 있어 모두 다시 받습니다</string>
+</resources>

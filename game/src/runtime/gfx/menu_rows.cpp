@@ -1,6 +1,9 @@
 // The settings menu: the rows every page is built from.
 #include "menu_internal.h"
 
+#include <cstring>
+#include <unordered_set>
+
 // ---------------------------------------------------------------------------------------
 // rows
 // ---------------------------------------------------------------------------------------
@@ -31,17 +34,23 @@ void bodyFont(float px) { ImGui::SetWindowFontScale(px / kFontPx); }
 
 // The room a row's label has before the value column (rows draw their labels 20 px in).
 float labelRoom() { return s_valueX - (ImGui::GetCursorPosX() + 20.f * s_ui) - 14.f * s_ui; }
+// A label longer than its column is drawn smaller, down to this much; what still does not fit is cut.
+constexpr float kSmallestLabel = 0.72f;
+float labelScale(const char* text) {
+    const float room = labelRoom(), w = ImGui::CalcTextSize(text).x;
+    return room > 0.f && w > room ? std::max(kSmallestLabel, room / w) : 1.f;
+}
 bool labelTooLong(const char* text) {
     const float room = labelRoom();
-    return room > 0.f && ImGui::CalcTextSize(lang::t(text)).x > room;
+    return room > 0.f && ImGui::CalcTextSize(lang::t(text)).x * kSmallestLabel > room;
 }
 
-// A label too long for its column ends in "..." at the column's edge instead of running under the
+// A label too long for its column even so ends in "..." at the column's edge instead of running under the
 // value (RetroAchievements' long names: "We're on an Express Elevator to Hell, Going Down!"). Whole
 // UTF-8 characters are dropped.
-const char* fitLabel(const char* text, std::string& buf) {
-    const float room = labelRoom();
-    if (room <= 0.f || ImGui::CalcTextSize(text).x <= room) return text;
+const char* fitLabel(const char* text, float scale, std::string& buf) {
+    const float room = labelRoom() / scale;
+    if (room <= 0.f || ImGui::CalcTextSize(text).x <= room + 0.5f) return text;
     buf = text;
     const float dots = ImGui::CalcTextSize("...").x;
     while (!buf.empty() && ImGui::CalcTextSize(buf.c_str()).x + dots > room) {
@@ -84,13 +93,27 @@ bool rowBegin(const char* text, const char* help) {
         }
     }
     static std::string fitted;
-    const char* label = fitLabel(lang::t(text), fitted);  // (measured from the row's start, before the move in)
+    const float scale = labelScale(lang::t(text));  // (both measured from the row's start, before the move in)
+    const char* label = fitLabel(lang::t(text), scale, fitted);
+    if (automatedRun()) {  // (the lab's list of the options: each row as it is chosen, and the names that do not fit)
+        static std::string told;
+        static std::unordered_set<std::string> cut;
+        const std::string now = std::string(kSectionNames[s_section]) + " " + std::to_string(idx) + " | " + text;
+        if (sel && told != now) logf("menu", "row: %s | %s", (told = now).c_str(), lang::t(text));
+        if (strcmp(label, lang::t(text)) && cut.insert(now).second) logf("menu", "row cut short: %s | %s", now.c_str(), label);
+    }
     ImGui::SetCursorScreenPos(ImVec2(p.x + 20.f * s_ui, p.y));
     ImGui::AlignTextToFramePadding();
     ImGui::PushStyleColor(ImGuiCol_Text, sel        ? vec(kSelText)
                                          : s_secret ? vec(IM_COL32(240, 196, 196, 255))
                                                     : vec(kText));
-    ImGui::TextUnformatted(label);
+    if (scale == 1.f) ImGui::TextUnformatted(label);
+    else {  // (smaller, in the middle of the row's height)
+        const float px = ImGui::GetFontSize() * scale;
+        dl->AddText(ImGui::GetFont(), px, ImVec2(p.x + 20.f * s_ui, p.y + (h - px) * 0.5f),
+                    ImGui::GetColorU32(ImGuiCol_Text), label);
+        ImGui::Dummy(ImVec2(1.f, ImGui::GetFontSize()));
+    }
     ImGui::PopStyleColor();
     ImGui::SameLine(s_valueX);
     return sel;
@@ -162,6 +185,17 @@ bool toggleRow(const char* text, bool& v, const char* help) {
         changed = true;
     }
     return changed;
+}
+
+// a value another setting holds: the row in grey, without arrows; it can be selected, and its description says why
+void lockedRow(const char* text, const char* value, const char* help) {
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * 0.45f);  // (the label; the frame is drawn as ever)
+    rowBegin(text, help);
+    ImGui::PopStyleVar();
+    const float w = valueWidth(), h = ImGui::GetFrameHeight();
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    ImGui::Dummy(ImVec2(w, h));
+    centredValue(ImGui::GetWindowDrawList(), p, w, h, lang::t(value), false, false, false, alpha(kDim, 130));
 }
 
 // a value with arrows either side: the mouse clicks one half, the controller presses left/right.
@@ -247,6 +281,14 @@ const char* stickCurveLabel(settings::StickCurve c) {
     }
 }
 
+// a drawing's text, smaller where the panel is too narrow for it (4:3)
+float textFitted(ImDrawList* dl, float x, float cy, float right, ImU32 col, const char* text) {
+    const float w = ImGui::CalcTextSize(text).x, room = right - x;
+    const float px = ImGui::GetFontSize() * (w > room && room > 0.f ? std::max(0.6f, room / w) : 1.f);
+    dl->AddText(ImGui::GetFont(), px, ImVec2(x, cy - px * 0.5f), col, text);
+    return x + w * px / ImGui::GetFontSize();
+}
+
 // port 1's control stick (the controller's left stick) or C-stick (its right one): where it is, the
 // deadzone, and what the game gets - the rate for the control stick, the
 // fraction of its range for the C-stick
@@ -317,7 +359,8 @@ void stickMeter(bool mainStick) {
         snprintf(buf, sizeof buf, lang::t("STICK %3.0f%%   TO THE GAME %3.0f%%"),
                  std::min(1.f, std::sqrt(rx * rx + ry * ry)) * 100.f,
                  std::min(1.f, std::sqrt(ox * ox + oy * oy)) * 100.f);
-    dl->AddText(ImVec2(c.x + r + 24.f * s_ui, c.y - ImGui::GetFontSize() * 0.5f), kDim, buf);
+    textFitted(dl, c.x + r + 24.f * s_ui, c.y, ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x - 10.f * s_ui, kDim,
+               buf);
     ImGui::Dummy(ImVec2(0.f, size));
 }
 
@@ -358,12 +401,19 @@ void triggerMeter() {
         ImGui::Dummy(ImVec2(0.f, ImGui::GetFrameHeight()));
         return;
     }
-    const float h = ImGui::GetFrameHeight(), w = 300.f * s_ui, gap = 6.f * s_ui;
+    const char* tag = lang::t("CLICK");
+    char widest[64];
+    snprintf(widest, sizeof widest, lang::t("%3.0f%%   GAME %3.0f%%"), 100.f, 100.f);
+    // (the bar gives way where the panel is narrow: its numbers and the click's box stay whole)
+    const float right = p0.x + ImGui::GetContentRegionAvail().x - 8.f * s_ui;
+    const float w = std::clamp(right - (p0.x + s_valueX) - ImGui::CalcTextSize(widest).x - ImGui::CalcTextSize(tag).x - 40.f * s_ui,
+                               90.f * s_ui, 300.f * s_ui);
+    const float h = ImGui::GetFrameHeight(), gap = 6.f * s_ui;
     static const char* const kNames[2] = {"L trigger (items)", "R trigger (weapons)"};
     for (int i = 0; i < 2; i++) {
         const ImVec2 p(p0.x, p0.y + float(i) * (h + gap));
         const float cy = p.y + h * 0.5f;
-        dl->AddText(ImVec2(p.x + 18.f * s_ui, cy - ImGui::GetFontSize() * 0.5f), kText, kNames[i]);
+        textFitted(dl, p.x + 18.f * s_ui, cy, p.x + s_valueX - 6.f * s_ui, kText, lang::t(kNames[i]));
         const float x0 = p.x + s_valueX + 14.f * s_ui, x1 = p.x + s_valueX + w - 14.f * s_ui;
         const float th = 12.f * s_ui, t = std::clamp(v.travel[i], 0.f, 1.f), fx = x0 + (x1 - x0) * t;
         dl->AddRectFilled(ImVec2(x0, cy - th * 0.5f), ImVec2(x1, cy + th * 0.5f), IM_COL32(40, 70, 75, 255), th * 0.3f);
@@ -383,7 +433,6 @@ void triggerMeter() {
         const float tx = p.x + s_valueX + w + 10.f * s_ui;
         dl->AddText(ImVec2(tx, cy - ImGui::GetFontSize() * 0.5f), kDim, buf);
         // the click (from the trigger, or LB / RB with the option)
-        const char* tag = lang::t("CLICK");
         const ImVec2 ts = ImGui::CalcTextSize(tag);
         const float bx = tx + ImGui::CalcTextSize(buf).x + 14.f * s_ui, pad2 = 6.f * s_ui;
         const ImVec2 b0(bx, cy - ts.y * 0.5f - 2.f * s_ui), b1(bx + ts.x + 2.f * pad2, cy + ts.y * 0.5f + 2.f * s_ui);

@@ -159,6 +159,29 @@ class UpdateTest
             e = Updater.Apply(root, inst, M("9.0.4", s, new string('0', 64)), null);
             Is(e != null && s.From.All(f => f == 0) && File.ReadAllText(game) == "old", "a different file is refused");
             Is(!File.Exists(staged), "and not kept");
+
+            // a processor without AVX2: its module is offered with the latest version installed, fetched by it alone, and
+            // once it is there nothing is offered; the others never see it
+            string module = Path.Combine(root, "bin", "mgstt_GGSEA4_base.dll"), list = Path.Combine(root, "manifest.json");
+            var m = M("9.0.3", s);
+            File.WriteAllBytes(game, data);
+            m.filesNoAvx2 = new List<UpdateFile> {
+                new UpdateFile { path = "bin/mgstt_GGSEA4_base.dll", bytes = data.Length, sha256 = Sha(data), url = s.Url, region = "USA" },
+                new UpdateFile { path = "bin/mgstt_GGSPA4_base.dll", bytes = data.Length, sha256 = Sha(data), url = s.Url, region = "PAL" }
+            };
+            File.WriteAllText(list, Core.Json.Serialize(m));
+            Environment.SetEnvironmentVariable("MGSTT_UPDATE_URL", new Uri(Path.GetFullPath(list)).AbsoluteUri);
+            s.Asked = 0;
+            if (!Updater.NoAvx2)
+                Is(Updater.CheckAsync(root, true).Result == null && Updater.Apply(root, inst, m, null) == null && s.Asked == 0 &&
+                       !File.Exists(module), "not for a processor with AVX2");
+            Environment.SetEnvironmentVariable("MGSTT_NO_AVX2", "1");
+            var offered = Updater.CheckAsync(root).Result;
+            Is(offered != null && Updater.InstalledVersion(root) == "9.0.3", "offered without waiting");
+            Is(Updater.Apply(root, inst, offered, null) == null && s.Asked == 1 && File.ReadAllBytes(module).SequenceEqual(data),
+               "this edition's module, and only it");
+            Is(!File.Exists(Path.Combine(root, "bin", "mgstt_GGSPA4_base.dll")), "not another edition's");
+            Is(Updater.CheckAsync(root, true).Result == null, "nothing more to offer");
         }
         Console.WriteLine("PASS: " + checks + " checks: cuts, no resume, no network, next try, different file");
         return 0;

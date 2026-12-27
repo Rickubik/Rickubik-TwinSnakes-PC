@@ -13,11 +13,13 @@
 // (WinHTTP on Windows, the system's libcurl on other platform, loaded at run time), badges are decoded
 // there (libpng) and become ImGui textures on the game's thread.
 #include "achievements.h"
+#include "achievements_vr.h"
 #include "http.h"
 
 #include "mods.h"
 #include "runtime.h"
 #include "savestate.h"
+#include "scene_library.h"
 #include "settings.h"
 #include "../common/disc_image.h"
 #include "gfx/lang.h"
@@ -45,8 +47,11 @@
 #include <mutex>
 #include <thread>
 
+#if defined(_WIN32)
 #include <windows.h>
-#include <winhttp.h>
+#endif
+
+#include "os.h"
 
 namespace rt::ra {
 namespace {
@@ -151,7 +156,7 @@ std::filesystem::path achDir() {
 
 std::string readFile(const std::filesystem::path& p) {
     std::string out;
-    FILE* f = _wfopen(p.c_str(), L"rb");
+    FILE* f = os::openFile(p, "rb");
     if (!f) return out;
     char buf[8192];
     for (size_t n; (n = fread(buf, 1, sizeof buf, f)) > 0;) out.append(buf, n);
@@ -162,12 +167,18 @@ std::string readFile(const std::filesystem::path& p) {
 bool writeFile(const std::filesystem::path& p, const std::string& text) {
     auto tmp = p;
     tmp += ".tmp";
-    FILE* f = _wfopen(tmp.c_str(), L"wb");
+    FILE* f = os::openFile(tmp, "wb");
     if (!f) return false;
     const bool written = fwrite(text.data(), 1, text.size(), f) == text.size();
     const bool closed = fclose(f) == 0;
     if (!written || !closed) return false;
+#if defined(_WIN32)
     return MoveFileExW(tmp.c_str(), p.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+#else
+    std::error_code ec;
+    std::filesystem::rename(tmp, p, ec);
+    return !ec;
+#endif
 }
 
 struct Unlock {
@@ -745,7 +756,7 @@ bool dolphinLogin(std::string& user, std::string& token) {
         const std::filesystem::path p =
             std::filesystem::path(std::u8string(dir.begin(), dir.end())) / "RetroAchievements.ini";
         FILE* f = nullptr;
-        f = _wfopen(p.c_str(), L"rb");
+        f = os::openFile(p, "rb");
         if (!f) continue;
         std::string text;
         char buf[4096];
@@ -809,6 +820,7 @@ void logRichPresence() {
 }
 
 void frame() {
+    vraw::frame();
     if (!s_client) return;
     std::vector<std::function<void()>> replies;
     {
@@ -820,7 +832,9 @@ void frame() {
     if (!settings::get().achievements) return;
     startLogin();  // (the local server when there is no account, or after a logout)
     startGame();  // once both the login and the hash are there
-    if (rc_client_is_game_loaded(s_client)) {
+    // (the DEMO THEATER goes through the story's own stages: until 24/12 Gray Fox's area and the credits, watched there,
+    // unlocked theirs)
+    if (rc_client_is_game_loaded(s_client) && !demoTheaterOn()) {
         rc_client_do_frame(s_client);
         logRichPresence();
     } else {
@@ -831,6 +845,7 @@ void frame() {
 // The launcher (gfx/menu.cpp), before the game runs: the server's replies (a login from the
 // ACHIEVEMENTS page) and rc_client's idle work, but no frame - nothing to evaluate yet.
 void idle() {
+    vraw::frame();
     if (!s_client) return;
     std::vector<std::function<void()>> replies;
     {
@@ -1056,6 +1071,18 @@ std::vector<Achievement> achievements() {
 }
 
 std::vector<Popup>& popups() { return s_popups; }
+void toast(const std::string& title, const std::string& text, const std::string& badge, int kind, uint32_t points) {
+    popup(title, text, badge, kind, points);
+}
+
+// a badge not had yet: in grey, darker
+static void grey(std::vector<uint8_t>& rgba) {
+    for (size_t i = 0; i + 3 < rgba.size(); i += 4) {
+        uint8_t* p = &rgba[i];
+        const int g = (p[0] * 30 + p[1] * 59 + p[2] * 11) / 100;
+        p[0] = p[1] = p[2] = uint8_t(g * 55 / 100);
+    }
+}
 
 // the port's own badge (mgstt:badge / mgstt:set): drawn here - a dark glass square, a red rim and a red
 // diamond with an exclamation mark, the alert's sign (no file, no download)
@@ -1086,6 +1113,18 @@ void* image(const std::string& url) {
     {
         std::lock_guard lk(s_imagesMutex);
         auto& slot = s_imageCache[url];
+        if (!slot && url.rfind(vraw::kPictures, 0) == 0) {  // the VR Missions'
+            Image own;
+            std::string png;
+            const int there = vraw::image(url, own.w, own.h, own.rgba, png);
+            if (!there) {
+                s_imageCache.erase(url);
+                return nullptr;
+            }
+            own.state = there > 0 && (png.empty() || decodePng(png, own)) ? Image::Decoded : Image::Failed;
+            if (there == 2) grey(own.rgba);
+            slot = std::make_shared<Image>(std::move(own));
+        }
         if (!slot && url.rfind("mgstt:", 0) == 0) {
             slot = std::make_shared<Image>();
             // mgstt:badge/<n>: bin\achievements\badges\
@@ -1107,12 +1146,7 @@ void* image(const std::string& url) {
                 slot->w = slot->h = 64;
                 slot->rgba = ownBadge(64);
             }
-            if (lock)
-                for (size_t i = 0; i + 3 < slot->rgba.size(); i += 4) {
-                    uint8_t* p = &slot->rgba[i];
-                    const int g = (p[0] * 30 + p[1] * 59 + p[2] * 11) / 100;
-                    p[0] = p[1] = p[2] = uint8_t(g * 55 / 100);
-                }
+            if (lock) grey(slot->rgba);
             slot->state = Image::Decoded;
         }
         if (!slot) {

@@ -3,6 +3,7 @@
 #include <atomic>
 #include <cstdarg>
 #include <cstdio>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -37,7 +38,7 @@ constexpr u32 kLockedCache = 0xE0000000, kLockedCacheSize = 0x4000;
 // The port's own guest memory, past the end of MEM1 in the BAT window (no game code addresses
 // it): enlarged copies of tables the game sizes for its 4:3 view (hle_game.cpp, port tables).
 // Committed at start and saved in states.
-constexpr u32 kPortArena = 0x8F000000, kPortArenaSize = 0x80000;
+constexpr u32 kPortArena = 0x8F000000, kPortArenaSize = 0x180000;  // (from +0x80000: the VR Missions, vr/vr_guest.h)
 // The game's heap extension: 8 MiB of RAM right after MEM1 (physical 0x01800000-0x01FFFFFF,
 // cached 0x81800000 and uncached 0xC1800000, mapped with MEM1 like a 32 MiB console), which the
 // game is never told about (0x80000028 says 24 MiB) and only gets for an allocation its full
@@ -179,6 +180,7 @@ u32 gameSym(const char* name);  // hle_game.cpp: an address from config/<id>/sym
 bool cinematicSkip();  // hle_game.cpp: a cinematic is being skipped
 unsigned saveLoadingPhase();  // file confirmation, native mission log, stage transition
 bool gameInPlay();  // hle_game.cpp: a stage the player plays (area*), not a menu or cutscene
+int weaponInHand();  // hle_options.cpp: the weapon's slot (cheat_list.h), 0 none or out of play
 int gameAlertPhase();  // hle_game.cpp: 0 sneaking, 1 alert, 2 evasion, 3 caution
 int snakeLifeNow();  // hle_game.cpp: Snake's life in the record (1 out of play)
 bool realtimeCodecVoicePaused();
@@ -235,6 +237,21 @@ bool firstPersonAim();  // hle_game.cpp: in play, the view is Snake's own (not t
 void firstPersonTurn(float yaw, float pitch);
 bool gamePaused();  // hle_game.cpp: the pause screen is up (HudWindowFlags 0x40000)
 bool snakeAgainstWall();  // hle_game.cpp: in play, Snake is up against a wall (his actor's +0x220)
+// camera_style.cpp: the camera mod's camera reshaped (styles, aiming over the shoulder, field of view, distance, height,
+// the right stick's speed, smoothing, walls): every retrace; the pad's weapon button and shoulder switch every poll
+void cameraStyleTick();
+void guardsTick();  // guards.cpp: every retrace in play
+std::vector<u32> guardBrains();  // guards.cpp: the guards' brains in the actor lists
+void cameraStylePad(bool weaponHeld, bool shoulderClick);
+bool cameraStyleAiming();
+// input.cpp, every poll: the FAMAS aimed over the shoulder (the aim button held), with the camera mod's camera on and
+// not in its first person style, and the setting famas_shoulder_aim (cameraStyleFamasAimOk)
+bool cameraStyleFamasAimOk();
+void cameraStyleFamasAim(bool on);
+bool cameraCycleStep();  // camera_style.cpp: the camera button's next camera (true: switch the mod's on / off)
+bool cameraFpLockToggle();  // camera_style.cpp: the first person lock on / off (true: switch the mod's on / off)
+bool cameraFpLocked();
+void cameraFpUnlock(const char* why);
 // hle_game.cpp: in play, the item window is open (-1, at the left), the weapon window (1, right), 0 neither;
 // *opening: that window is still opening (the usual HUD drawn with it)
 int hudWindowSide(bool* opening = nullptr);
@@ -248,10 +265,22 @@ bool cardDuplicateConfirmed(const std::vector<u8>& expected, std::string& error)
 bool cardDeleteConfirmed(const std::vector<u8>& expected, std::string& error);
 void cardDetach(int slot);  // the file was replaced: keep the game's later writes in memory only
 void cardFlushNow();  // card writes not yet in the image file go there now (before quitting)
+// save_sync.h: what its last pass did, in the menu's English (empty: none yet)
+std::string cardSyncStatus();
 u32 cardCommandCount();  // memory card commands the game has sent so far (any slot)
 // main.cpp: start a new instance with the same arguments, then quit. The new instance goes
 // straight into the game, or to the launcher with toLauncher (MGSTT_LAUNCHER=1/0 in its environment).
 void restartGame(bool toLauncher = false, bool toTitle = false);
+// threads.cpp: what reaches the system through Java (Android's events, vibration) runs on the thread's own stack, not
+// on a guest thread's, where Java refuses to run. Elsewhere: called as it is.
+#if defined(__ANDROID__)
+void onSystemStack(const std::function<void()>& call);
+#else
+template <class Call>
+void onSystemStack(Call&& call) {
+    call();
+}
+#endif
 void resetGame(bool toLauncher = false, bool toTitle = false);
 bool bootToTitle();  // hle_game.cpp: this run began from the pause menu's "back to the main menu" (MGSTT_BOOT_TO_TITLE=1)
 void setRestartProgram(
@@ -378,10 +407,24 @@ bool kbmCustomized();
 // the controller's actions in the MGS2 layout (settings.h PadId): their buttons (SDL button
 // numbers), the buttons bound to any action (a bit per SDL button; 0 in the GameCube layout), whether
 // the codec is on View (gfx/menu.cpp's tap of Back), binding one (a button leaves the other actions)
+// The analog triggers count as two more buttons: pressed from half the travel, let go below 30%.
+inline constexpr int kPadLeftTrigger = 28, kPadRightTrigger = 29, kPadInputCount = 30;
+const char* padInputName(int button);  // as stored ("leftshoulder", "lefttrigger")
 const char* padActionLabel(int action);
 std::vector<int> padButtons(int action);
 u32 padActionButtons();
 bool padCodecOnView();
+// What the player holds, as of the last poll (gfx/input_overlay.cpp): the controller's buttons and triggers
+// (bits as above), the triggers' travel 0..1 and the sticks -1..1 (left x, y, right x, y; up is +) - or, with the
+// keyboard and mouse in use, the labels of the keys down that play an action
+struct HeldInputs {
+    bool pad = false;
+    u32 buttons = 0;
+    float travel[2] = {};
+    float stick[4] = {};
+    std::vector<std::string> keys;
+};
+void heldInputs(HeldInputs& out);
 void padBind(int action, int button);  // (-1: nothing)
 void padResetBindings();
 bool padCustomized();

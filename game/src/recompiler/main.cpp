@@ -19,11 +19,12 @@
 
 int main(int argc, char** argv) {
     if (argc < 4) {
-        fprintf(stderr, "usage: mgsrecomp <main.dol> <config dir> <out dir> [--files N] [--no-regcache]\n");
+        fprintf(stderr, "usage: mgsrecomp <main.dol> <config dir> <out dir> [--files N] [--no-regcache] [--regcheck changed|needed]\n");
         return 2;
     }
     int files = 48;
     bool regCache = true;
+    RegCheck regCheck = RegCheck::Off;
     for (int i = 4; i < argc; i++) {
         if (!strcmp(argv[i], "--files")) {
             if (i + 1 >= argc) {
@@ -41,6 +42,8 @@ int main(int argc, char** argv) {
             files = int(parsed);
         } else if (!strcmp(argv[i], "--no-regcache")) {
             regCache = false;  // guest registers in Ctx throughout (emit.cpp)
+        } else if (!strcmp(argv[i], "--regcheck") && i + 1 < argc) {
+            regCheck = !strcmp(argv[++i], "needed") ? RegCheck::Needed : RegCheck::Changed;
         }
     }
 
@@ -76,6 +79,7 @@ int main(int argc, char** argv) {
     std::filesystem::create_directories(argv[3]);
     Emitter em(img, an, cfg);
     em.setRegCache(regCache);
+    em.setRegCheck(regCheck);
     if (!em.write(argv[3], files)) return 1;
 
     size_t insns = 0, tables = 0;

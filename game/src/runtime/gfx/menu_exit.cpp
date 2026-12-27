@@ -128,7 +128,10 @@ bool drawExit() {
             const float since =
                 std::max(0.f, float(int64_t(SDL_GetTicks()) - (int64_t(s_exitQuitAt) - int64_t(kExitFadeMs))) / 1000.f);
             const float phase = std::fmod(since, 0.24f) / 0.24f;
-            const float pulse = std::exp(-phase * 5.5f) * (since < 0.75f ? 1.f : 0.55f);
+            const float pulse =
+                settings::get().menuFlashes ? std::exp(-phase * 5.5f) * (since < 0.75f ? 1.f : 0.55f) : 0.5f;
+            static const bool tell = automatedRun() && rt::envGet("MGSTT_LOG_EXIT_PULSE");
+            if (tell) logf("menu", "exit pulse %.2f at %.3f s", pulse, since);
             const ImVec2 c = P(box[0] + box[2] * 0.5f, box[1] + box[3] * 0.5f);
             const float hw = box[2] * 0.5f * k, hh = box[3] * 0.5f * k;
             for (int r = 6; r >= 1; r--) {
@@ -296,7 +299,7 @@ bool drawMenu(settings::Settings& s, float t) {
     const float w = std::min(disp.x * 0.91f, disp.y * 1.62f) * fit, h = disp.y * 0.905f * fit;
     const ImVec2 a((disp.x - w) * 0.5f, (disp.y - h) * 0.5f), b(a.x + w, a.y + h);
     if (s_secret) {  // the secret menu: the alert's red, a pulse on the frame, a sweep
-        const float pulse = 0.5f + 0.5f * std::sin(t * 4.f);
+        const float pulse = settings::get().menuFlashes ? 0.5f + 0.5f * std::sin(t * 4.f) : 0.5f;
         bg->AddRectFilled(a, b, IM_COL32(16, 3, 5, 240));
         bg->AddRect(a, b, IM_COL32(255, 60, 60, int(90 + 120 * pulse)), 0.f, 0, 1.5f * s_ui);
         bg->AddRectFilled(a, ImVec2(b.x, a.y + 3.f * s_ui), IM_COL32(230, 30, 30, 230));
@@ -363,11 +366,10 @@ bool drawMenu(settings::Settings& s, float t) {
                               : lang::t("SETTINGS"),
                  3.f * s_ui, alpha(kHolo, 30));
     {
-        static const char* const kPresetNames[] = {"CUSTOM", "ORIGINAL GAMECUBE", "NEXT GEN", "MIX"};
         // (the installer: the preset is chosen on its page - no badge)
         const std::string badge = s_install || s_secret ? std::string()
                                                         : std::string(lang::t("PRESET")) + "  " +
-                                                              lang::t(kPresetNames[std::clamp(s.preset, 0, 3)]);
+                                                              lang::t(kPresetNames[std::clamp(s.preset, 0, 5)]);
         const float bpx = 17.f * s_ui, bw = textWidth(s_font, bpx, badge.c_str(), 1.f * s_ui);
         const ImVec2 ba(b.x - pad - bw - 16.f * s_ui, titleY + 4.f * s_ui),
             bb(b.x - pad, titleY + 4.f * s_ui + 30.f * s_ui);
@@ -539,44 +541,22 @@ bool drawMenu(settings::Settings& s, float t) {
     ImGui::End();
     if (foot && s_footSel >= 0) s_help = footerHelp();
     if (s_help) {
-        // wrapped at words over up to three lines, smaller only where it needs more
-        const float avail = w - 2.f * pad, tr = 0.5f * s_ui;
-        const std::string text = s_help;
-        auto wrap = [&](float px) {
-            std::vector<std::string> lines;
-            std::string line;
-            size_t lastSpace = std::string::npos;  // in `line`
-            for (size_t i = 0; i < text.size();) {
-                const unsigned char lead = static_cast<unsigned char>(text[i]);
-                const size_t len = lead < 0x80 ? 1 : lead < 0xE0 ? 2 : lead < 0xF0 ? 3 : 4;
-                const std::string ch = text.substr(i, len);
-                i += len;
-                if (line.empty() && ch == " ") continue;
-                const std::string trial = line + ch;
-                if (!line.empty() && textWidth(s_font, px, trial.c_str(), tr) > avail) {
-                    if (ch != " " && lastSpace != std::string::npos && lead < 0xE3) {  // (a Latin word: at its space)
-                        lines.push_back(line.substr(0, lastSpace));
-                        line = line.substr(lastSpace + 1) + ch;
-                    } else {
-                        lines.push_back(line);
-                        line = ch == " " ? std::string() : ch;
-                    }
-                    lastSpace = std::string::npos;
-                    for (size_t k = 0; k < line.size(); k++)
-                        if (line[k] == ' ') lastSpace = k;
-                    continue;
-                }
-                if (ch == " ") lastSpace = line.size();
-                line = trial;
-            }
-            if (!line.empty()) lines.push_back(line);
-            return lines;
-        };
-        float px = 17.f * s_ui;
-        std::vector<std::string> lines = wrap(px);
-        while (lines.size() > 4 && px > 11.f * s_ui) lines = wrap(px *= 0.92f);
-        const float lh = px * 1.15f,
-                    top = helpY - 8.f * s_ui + (4.f - float(std::min<size_t>(lines.size(), 4))) * lh * 0.5f;
+        // on up to four lines of 17, smaller only where it needs more. Japanese and Korean letters are dense and their
+        // texts short: as large as that room takes
+        const float avail = w - 2.f * pad, tr = 0.5f * s_ui, base = 17.f * s_ui;
+        static std::string text;
+        static float forWidth = 0.f, px = 0.f;
+        static std::vector<std::string> lines;
+        if (text != s_help || forWidth != avail) {
+            text = s_help, forWidth = avail;
+            const bool asian = std::any_of(text.begin(), text.end(), [](char c) { return static_cast<unsigned char>(c) >= 0xE3; });
+            lines = wrapText(text, px = asian ? 26.f * s_ui : base, avail, tr);
+            while (px > base && float(lines.size()) * px > 4.f * base)
+                lines = wrapText(text, px = std::max(base, px * 0.96f), avail, tr);
+            while (lines.size() > 4 && px > 11.f * s_ui) lines = wrapText(text, px *= 0.92f, avail, tr);
+        }
+        const float lh = px * 1.15f, room = 4.f * 1.15f * std::min(px, base),
+                    top = helpY - 8.f * s_ui + (room - float(std::min<size_t>(lines.size(), 4)) * lh) * 0.5f;
         for (size_t k = 0; k < lines.size() && k < 4; k++)
             drawText(bg, s_font, px, ImVec2(a.x + pad, top + float(k) * lh),
                      s_secret ? IM_COL32(255, 205, 205, 255) : IM_COL32(177, 231, 239, 255), lines[k].c_str(), tr);
@@ -693,6 +673,25 @@ void menuNavScript() {
         }
     }
     const double now = double(SDL_GetTicks() - t0) / 1000.0;
+    // MGSTT_MENU_NAV_FILE=<file> (automated runs): the same presses, one a line, as they are added to that file - for a
+    // page that opens at a moment no script knows (the DEMO THEATER's cards: the game itself is held meanwhile)
+    if (static const char* const live = automatedRun() ? rt::envGet("MGSTT_MENU_NAV_FILE") : nullptr; live) {
+        static u64 looked = 0;
+        static long read = 0;
+        if (SDL_GetTicks() - looked > 50) {
+            looked = SDL_GetTicks();
+            if (FILE* f = fopen(live, "rb")) {
+                char line[64];
+                fseek(f, read, SEEK_SET);
+                while (fgets(line, sizeof line, f) && strchr(line, '\n')) {
+                    read = ftell(f);
+                    line[strcspn(line, "\r\n")] = 0;
+                    if (line[0]) steps.push_back({now, line});
+                }
+                fclose(f);
+            }
+        }
+    }
     if (testPad && held != SDL_GAMEPAD_BUTTON_INVALID && now >= releaseAt) {
         SDL_SetJoystickVirtualButton(testPad, held, false);
         held = SDL_GAMEPAD_BUTTON_INVALID;
@@ -850,7 +849,7 @@ void bindSelfTest() {
     }
 }
 
-// MGSTT_MENU_PADBIND_TEST=1 (with MGSTT_MENU=1 MGSTT_MENU_SECTION=3 MGSTT_MENU_PAD=1 MGSTT_BG_PADS=1, automated runs): a virtual
+// MGSTT_MENU_PADBIND_TEST=1 (with MGSTT_MENU=1 MGSTT_MENU_SECTION=4 MGSTT_MENU_PAD=1 MGSTT_BG_PADS=1, automated runs): a virtual
 // gamepad as port 1's controller; at 2 s the MGS2 layout's Weapon row listens (as after A on it), at
 // 2.5 s LB goes down: Weapon takes LB and "Move with the weapon up" loses it; the log says so
 void padBindSelfTest() {
@@ -881,6 +880,57 @@ void padBindSelfTest() {
                  (settings::get().padBinds[size_t(i)].empty() ? "-" : settings::get().padBinds[size_t(i)]) + " ";
         return s;
     };
+    // =2: the triggers - Aim takes LT (a light rest and a half pull first: neither may bind), Weapon RT, then
+    // the item and weapon windows LB and RB; =3: what a restart kept, and each change from then on
+    static const int mode = atoi(rt::envGet("MGSTT_MENU_PADBIND_TEST"));
+    const auto pull = [](SDL_GamepadAxis axis, double part) {
+        SDL_SetJoystickVirtualAxis(joy, axis, Sint16(part * 65535.0 - 32768.0));
+    };
+    if (mode == 2) {
+        static const struct {
+            int action, button;
+            bool trigger;
+        } steps[] = {{settings::PadAim, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, true},
+                     {settings::PadWeapon, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, true},
+                     {settings::PadItems, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, false},
+                     {settings::PadWeapons, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, false}};
+        static size_t step = 0;
+        if (stage == 1) pull(SDL_GAMEPAD_AXIS_LEFT_TRIGGER, 0.0), pull(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 0.0);
+        if (stage == 1 && t < 2.0) return;
+        if (step >= std::size(steps)) return;
+        const auto& s = steps[step];
+        const auto axis = SDL_GamepadAxis(s.button);
+        if (stage == 1) {
+            if (step == 0) logf("menu", "padbind test: before %s", binds().c_str());
+            s_padPending = s.action;
+            stage = 2, stageAt = t;
+        } else if (stage == 2 && s_padCaptureRow == s.action && t >= stageAt + 0.3) {
+            if (s.trigger) pull(axis, 0.45);
+            stage = 3, stageAt = t;
+        } else if (stage == 3 && t >= stageAt + 0.3) {
+            if (s.trigger) logf("menu", "padbind test: at 45%% still listening %d", s_padCaptureRow == s.action);
+            if (s.trigger) pull(axis, 1.0);
+            else SDL_SetJoystickVirtualButton(joy, s.button, true);
+            stage = 4, stageAt = t;
+        } else if (stage == 4 && t >= stageAt + 0.3) {
+            if (s.trigger) pull(axis, 0.0);
+            else SDL_SetJoystickVirtualButton(joy, s.button, false);
+            stage = 5, stageAt = t;
+        } else if (stage == 5 && t >= stageAt + 0.8) {
+            logf("menu", "padbind test: listening %d; %s", s_padCaptureRow, binds().c_str());
+            step++, stage = 1;
+            if (step == std::size(steps)) s_rowSel[s_section] = 44, s_scrollToSel = true;
+        }
+        return;
+    }
+    if (mode == 3) {
+        static std::string last;
+        if (const std::string now = binds(); now != last) {
+            logf("menu", "padbind test: %s %s", last.empty() ? "after a restart" : "changed to", now.c_str());
+            last = now;
+        }
+        return;
+    }
     if (stage == 1 && t >= 2.0) {
         s_padPending = settings::PadWeapon;
         logf("menu", "padbind test: Weapon row asked to listen; %s", binds().c_str());
@@ -974,6 +1024,7 @@ void setOpen(bool open) {
     if (!open) cancelCapture();
     if (!open) browseClose();
     if (!open && s_discPage) discPageClose();
+    if (!open) contentPageClose(), scenePageClose();
     if (open) s_dolphinStale = true;  // Dolphin's files may have changed meanwhile
     s_confirmSave = false;
     s_confirmQuit = false;
@@ -997,20 +1048,14 @@ void setOpen(bool open) {
     s_konamiKeys = {};
     s_konamiPads.clear();
     if (s_section >= SectionCount) s_section = Graphics;
-    // the full menu's footer starts from what is there now; the pause menu's CAMERA
-    // and CODEC are sent as it closes (the game gets no input while it is up)
+    // the full menu's footer starts from what is there now; the pause menu's CODEC and MAP
+    // are sent as it closes (the game gets no input while it is up)
     if (open) {
         settingsSnapshot();
-        s_pauseCamFlip = false;
         s_codecAsked = false;
         s_mapAsked = false;
     } else {
         s_prompt = 0;
-        if (s_pauseCamFlip) {
-            s_pauseCamFlip = false;
-            logf("menu", "pause: CAMERA - the camera mod's switch");
-            input::cameraSwitchRequest();
-        }
         if (s_codecAsked) {
             s_codecAsked = false;
             logf("menu", "pause: CODEC");

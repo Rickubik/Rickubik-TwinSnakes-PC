@@ -13,6 +13,8 @@
 // Display lists are inlined by the CP model (hw/gx_fifo.cpp), so CALL_DL never arrives here.
 
 #include "gx_bridge_internal.h"
+#include "../weapon_wheel.h"
+#include "lang.h"
 
 namespace rt::gfx {
 
@@ -174,6 +176,8 @@ void logCallback(AuroraLogLevel level, const char* module, const char* message, 
 
 void msaaCheckFrame(u64 frames) {
     if (frames == 1 && !s_msaaNote.empty()) toast(s_msaaNote, 8.0);
+    if (frames == 1 && aurora_is_software_adapter())
+        toast(lang::t("NO GRAPHICS CARD FOUND: IT WILL BE VERY SLOW"), 10.0);
     if (s_msaaMarker.empty()) return;
     if (frames == 1) {
         static const char* test = rt::envGet("MGSTT_MSAA_CHECK_TEST");
@@ -237,9 +241,14 @@ bool init(int argc, char** argv, std::string& disc, const std::string& discNote)
     // (Dolphin's names): how the menus' label textures are found for their PT-BR art
     cfg.allowTextureDumps = envFlag("MGSTT_DUMP_TEXTURES");
     // the graphics API chosen in the menu (DISPLAY > Graphics API): automatic, Direct3D 12, Vulkan
+#if defined(_WIN32)
     cfg.desiredBackend = settings::get().backend == 1   ? BACKEND_D3D12
                          : settings::get().backend == 2 ? BACKEND_VULKAN
                                                         : BACKEND_AUTO;
+#else
+    cfg.desiredBackend = BACKEND_VULKAN;  // (settings carried over from Windows may name Direct3D 12)
+#endif
+    cfg.allowCpuAdapter = envFlag("MGSTT_SOFTWARE_GPU");  // (tests on a computer without a graphics card: very slow)
     msaaCheckBegin();  // (a start with 4x MSAA that froze last time: off now)
     cfg.msaa = settings::get().msaa >= 4 ? 4 : 1;  // (WebGPU: 1 or 4 samples)
     // The game paces itself on the emulated retrace; V-Sync (the setting) only makes presents wait
@@ -546,6 +555,7 @@ bool codecGamePicture(std::vector<u8>& out, u32& width, u32& height, u64& serial
 }
 
 void codecSnapshotWritten(u32 addr, u32 width, u32 height, bool black) {
+    sceneLibCodecOpened();  // (the DEMO THEATER's calls: scene_library.cpp)
     if (!s_enabled) return;
     addr &= 0x3FFFFFFF;
     s_codecSnapshotAddr = addr;
@@ -719,6 +729,42 @@ void bridgeAfterLoad() {
 // game's own pictures are never cut in two)
 void titleReturnPresent(bool hidden) {
     if (!s_enabled || tbNow() - s_lastFrameTb < (hidden ? kTbClock / 60 : kTbClock / 20)) return;
+    ensureFrame();
+    if (s_inFrame) endFrame();
+}
+
+// The weapon wheel moves at the screen's own pace while the game behind it goes slowly (weapon_wheel.cpp): the game's last
+// picture again, and the wheel as it is by now, when the game has nothing to do (events.cpp idleWait) and no picture came for
+// a 60th of a second. Never in the middle of one of the game's.
+void subtitlesAgain();  // (subtitles_hd.cpp)
+void wheelPicture() {
+    static u64 last = 0;
+    const u64 now = tbNow();
+    if (!s_enabled || s_inFrame || state::g_pending || now - std::max(last, s_lastFrameTb) < kTbClock / 62) return;
+    last = now;
+    pollEvents();
+    input::wheelNow();
+    if (!aurora_begin_frame()) return;
+    subtitlesAgain();
+    subtitlesDraw();
+    menuDraw();
+    touchDraw();
+    aurora_end_frame();
+}
+
+// The scene library's page (scene_library.cpp): called from inside the game's request for a stage, back when the page
+// is done with. The picture begun, if any, goes out with the page over it; the pause then draws the page alone.
+void theaterHold() {
+    while (sceneLibPageOpen()) {
+        if (s_enabled && s_inFrame) endFrame();
+        else if (s_enabled) pauseLoop();
+        if (sceneLibPageOpen()) sceneLibClose();  // (nothing to draw with, or a save state asked for meanwhile)
+    }
+}
+// Its cover while the game runs unseen, when the game itself sent no picture for a while (never cutting one of the
+// game's in two while they are shown)
+void theaterPresent() {
+    if (!s_enabled || tbNow() - s_lastFrameTb < (cinematicSkip() ? kTbClock / 40 : kTbClock / 5)) return;
     ensureFrame();
     if (s_inFrame) endFrame();
 }

@@ -18,11 +18,19 @@ struct alignas(16) JmpBuf {
     uint64_t pad[2];
     uint8_t xmm[10][16];
 
+#if defined(__aarch64__)
+    uint64_t& sp() { return *reinterpret_cast<uint64_t*>(xmm[0]); }
+    uint64_t sp() const { return *reinterpret_cast<const uint64_t*>(xmm[0]); }
+    uint64_t& pc() { return pad[1]; }     // x30
+    uint64_t& arg() { return gpr[0]; }    // x19
+    uint64_t& entry() { return gpr[1]; }  // x20
+#else
     uint64_t& sp() { return gpr[4]; }
     uint64_t sp() const { return gpr[4]; }
     uint64_t& pc() { return gpr[9]; }
     uint64_t& arg() { return gpr[0]; }    // rbx
     uint64_t& entry() { return gpr[5]; }  // r12
+#endif
 };
 
 }  // namespace rt

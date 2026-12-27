@@ -57,6 +57,7 @@
 
 #include "../hotkeys.h"
 #include "../hw/musyx_dsp.h"
+#include "../camera.h"
 #include "../file_mods.h"
 #include "../mods.h"
 #include "../achievements.h"
@@ -124,6 +125,7 @@ void applyStyle();
 void drawText(ImDrawList* dl, ImFont* font, float px, ImVec2 at, ImU32 col, const char* text, float tracking = 0.f,
               ImU32 glow = 0);
 float textWidth(ImFont* font, float px, const char* text, float tracking = 0.f);
+std::vector<std::string> wrapText(const std::string& text, float px, float room, float tracking = 0.f);
 void panel(ImDrawList* dl, ImVec2 a, ImVec2 b, float cut, ImU32 top, ImU32 bottom, ImU32 edge, float thick);
 void brackets(ImDrawList* dl, ImVec2 a, ImVec2 b, float len, ImU32 col, float thick);
 void radarBackdrop(ImDrawList* dl, ImVec2 size, float t);
@@ -151,7 +153,7 @@ bool padTest();
 // at PRESS START and has no tab. MGSTT_MENU_SECTION selects one of the visible pages in automated runs.
 enum Section { Graphics, Display, Audio, Subtitles, Controls, Mods, Game, Achievements, Cheats, SectionAll };
 constexpr int SectionCount = Cheats;  // the tabs
-const char* const kSectionNames[SectionAll] = {"GRAPHICS", "DISPLAY", "SOUND",        "SUBTITLES", "CONTROLS",
+const char* const kSectionNames[SectionAll] = {"GRAPHICS", "DISPLAY", "SOUND",        "LANGUAGE", "CONTROLS",
                                                "MODS",     "GAME",    "ACHIEVEMENTS", "SECRET"};
 extern int s_section;
 extern int s_rowSel[SectionAll];
@@ -220,6 +222,8 @@ extern int s_pendingHotkey;
 extern bool s_hotkeyWasCapturing;
 void cancelCapture();
 bool rebindingNow();
+void resetControls();
+void drawInputOverlay(float ui);  // input_overlay.cpp
 extern float s_ui;
 float touchUiBoost(ImVec2 disp);
 extern float s_valueX;
@@ -241,6 +245,7 @@ float valueWidth();
 extern ImVec2 s_valueA;
 extern ImVec2 s_valueB;
 bool toggleRow(const char* text, bool& v, const char* help = nullptr);
+void lockedRow(const char* text, const char* value, const char* help);  // a value that another setting holds
 int selector(const char* id, const char* text, bool canPrev, bool canNext, bool sel);
 int choiceStep(int cur, int n, int clickStep, bool sel);
 template <typename E>
@@ -258,6 +263,7 @@ bool fpsRow(const char* text, int& fps, const char* help);
 const char* stickCurveLabel(settings::StickCurve c);
 void stickMeter(bool mainStick);
 void triggerMeter();
+bool hdrDisplay();  // the display the window is on shows HDR now
 bool percentRow(const char* text, int& v, const char* help, int lo = 0, int hi = 100, int step = 5);
 bool gyroSpeedRow(const char* text, int& v, const char* help);
 bool buttonRow(const char* text, const char* caption, const char* help, ImU32 captionCol = kText);
@@ -284,11 +290,15 @@ void updatePoll();
 void ourModRow(const char* folder, const char* label, const char* help);  // (below)
 void setOpen(bool open);  // (below)
 void pageGame(settings::Settings& s);
+bool scenePageShown();
+void pageScenes(settings::Settings& s);
+void playRows(settings::Settings& s);
+void cinemaModRows();
 void pageCheats(settings::Settings& s);  // (below)
 void raAccountRows(settings::Settings& s);  // (below: the retroachievements.org account)
 void gameAchievementRows(settings::Settings& s, const ra::Status& st);  // (below)
 void raMoreRows(settings::Settings& s, const ra::Status& st);  // (below)
-void betaVoiceRows(settings::Settings& s);  // (below)
+void psxVoiceRows(settings::Settings& s, bool dub);  // (below)
 void psxSoundRows();  // (below)
 // the secret menu's page (the Konami code at PRESS START): the famous codes first,
 // the BETA content, save states, the debug overlay, then every cheat
@@ -301,18 +311,16 @@ extern int s_secretBackRow;
 void secretSelect(SecretPage page, int backRow = 0);
 void pageSecret(settings::Settings& s);
 void secretBar(float t);
-// The presets, the GRAPHICS page's first row. ORIGINAL GAMECUBE: the game as
-// the GameCube shows it - its 480 lines, 4:3 with its own black bars, no anti-aliasing or added
-// filtering, its own textures, lighting, sky, subtitles, dither and disc speed, every mod off.
-// NEXT GEN: our strongest - 4K, 8x (BETA), 16x anisotropic, widescreen without bars, HD textures
-// (read ahead), HD subtitles, strong light and shadows, the night sky and every mod on (the Codec
-// mods: both portraits). Any of those changed by hand: CUSTOM. The 4:3 side art, the language,
-// volumes and controls are the player's in either.
+// The presets, the GRAPHICS page's first row (menu_presets.cpp says what each one sets). Any of those settings changed by hand:
+// CUSTOM. The language, the volumes and the controls are the player's in all of them.
+extern const char* const kPresetNames[6];
 int ourModState(const char* folder);  // (below)
 std::filesystem::path u8path(const std::string& s);
 bool sameName(const std::string& a, const char* b);
 void applyPreset(settings::Settings& s, int p, bool early = false);
+void presetOnce(settings::Settings& s, int p, bool early);  // the launcher's choice (-1: CUSTOM, the player's own again)
 void presetRow(settings::Settings& s);
+void presetMigrate(settings::Settings& s);  // once at startup, after the file mods are known
 void hdTexturesChanged(settings::Settings& s);
 // The bezels and more: art in the black sides of a 4:3 picture, in the game and
 // its videos. bezels/<n>-<name>.png next to the program: both sides in one picture (left half, right
@@ -380,7 +388,6 @@ int ourModState(const char* folder);
 void ourModRow(const char* folder, const char* label, const char* help);
 void pageAudio(settings::Settings& s);
 void psxSoundRows();
-void betaVoiceRows(settings::Settings& s);
 void infoRow(const char* text, const std::string& value, const char* help, ImU32 col);  // (below)
 void pageCheats(settings::Settings& s);
 extern bool s_textEditing;
@@ -466,6 +473,18 @@ void pageDisc();
 bool discPageShown();
 bool discBrowserShown();
 extern bool s_install;
+// menu_content.cpp: the extra content (Linux, the Steam Deck, Android)
+bool contentPageShown();
+void contentPageOpen();
+void contentPageClose();
+void contentOfferOnce();  // the first start (or MGSTT_CONTENT_TEST): the page opens by itself
+void pageContent();
+// menu_page_game.cpp: GAME > CINEMATICS > Choose the scenes, a page of its own
+bool scenePageShown();
+void scenePageClose();
+void pageScenes(settings::Settings& s);
+void playRows(settings::Settings& s);  // (menu_installer.cpp) rows of GAME's, by the MODS page they came from
+void cinemaModRows();
 void pageInstall(settings::Settings& s);
 std::string discRowText();
 void discSet(const std::string& path, const std::string& note);
@@ -514,7 +533,6 @@ struct KonamiPad {
     bool seen = false;
 };
 extern std::map<SDL_JoystickID, KonamiPad> s_konamiPads;
-extern bool s_pauseCamFlip;
 extern bool s_codecAsked;
 extern bool s_mapAsked;
 extern double s_mapTransitionAt;
@@ -536,6 +554,8 @@ void alertPlay();
 void alertPreload();
 bool psxSePlay(int which);
 void menuNavSounds(bool confirm = true);
+void theaterPage(float t);     // (menu_theater.cpp) the DEMO THEATER's cards, the game held behind them
+void theaterOverlay(float t);  // what goes over one of its parts
 void secretOpen();
 float capTop(float px);
 float oldWidth(float h, const char* text);

@@ -16,8 +16,7 @@ void init();
 // The setting changed (menu): applied at once
 void apply(bool on);
 
-// Before the process ends or replaces itself (quit, a restart): the governor found at start
-// back. A restart (execv) hands it to the new image, which gives it back when it quits.
+// Before the process ends or replaces itself (quit, a restart): the governor found at start back
 void restore(bool forRestart);
 
 // For the menu: whether the setting does anything here, and what it is doing now

@@ -47,6 +47,8 @@ std::string padButtonLabel(int b) {
     case SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2: return "P2";
     case SDL_GAMEPAD_BUTTON_LEFT_PADDLE2: return "P4";
     case SDL_GAMEPAD_BUTTON_TOUCHPAD: return "TOUCHPAD";
+    case input::kPadLeftTrigger: return padName("LT", "L2");
+    case input::kPadRightTrigger: return padName("RT", "R2");
     default: {
         std::string n = SDL_GetGamepadStringForButton(SDL_GamepadButton(b))
                             ? SDL_GetGamepadStringForButton(SDL_GamepadButton(b))
@@ -373,33 +375,42 @@ bool finishKbmCapture() {
     return got != INT_MIN;
 }
 
-// the controller's actions in the MGS2 layout (input.cpp): a button each, read from port 1's
-// controller while the row listens (not Aurora's capture, which also ends on a stick or trigger past
-// half - a virtual pad's resting triggers - and a button pressed before it listened again was lost);
-// any button binds (View and Menu included: they are the codec's and the pause's), buttons already
-// down when it starts count once let go; Esc, F1, a click or 8 s with none cancels
+// the controller's actions in the MGS2 layout (input.cpp): a button or a trigger each, read from port
+// 1's controller while the row listens (not Aurora's capture, which also ends on a stick past half, and
+// a button pressed before it listened again was lost); any button binds (View and Menu included: they
+// are the codec's and the pause's), buttons already down when it starts count once let go; Esc, F1, a
+// click or 8 s with none cancels. A trigger is taken from 60% of its travel and counts as let go below
+// 30%, so one resting a little off its stop is neither taken nor waited for.
 int s_padCaptureRow = -1, s_padPending = -1;
 u32 s_padCaptureHeld = 0;  // buttons down when the row started listening (not taken until let go)
 u64 s_padCaptureTb = 0;
 
-u32 padButtonsDown() {  // (every controller's, as the hotkeys read them)
+// (every controller's, as the hotkeys read them) triggerAt: how far a trigger is pulled to count
+u32 padButtonsDown(int triggerAt) {
     input::JoystickAccess joy;
     if (!joy) return ~0u;  // (a device scan: try again next frame)
     u32 m = 0;
     int n = 0;
     if (SDL_JoystickID* ids = SDL_GetGamepads(&n)) {
         for (int i = 0; i < n; i++)
-            if (SDL_Gamepad* g = SDL_GetGamepadFromID(ids[i]))
+            if (SDL_Gamepad* g = SDL_GetGamepadFromID(ids[i])) {
                 for (int b = 0; b < SDL_GAMEPAD_BUTTON_COUNT; b++)
                     if (SDL_GetGamepadButton(g, SDL_GamepadButton(b))) m |= 1u << b;
+                if (SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) >= triggerAt)
+                    m |= 1u << input::kPadLeftTrigger;
+                if (SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) >= triggerAt)
+                    m |= 1u << input::kPadRightTrigger;
+            }
         SDL_free(ids);
     }
     return m;
 }
 
+constexpr int kTriggerTaken = 32767 * 60 / 100, kTriggerLetGo = 32767 * 30 / 100;
+
 void startPadCapture(int action) {
     s_padCaptureRow = action;
-    s_padCaptureHeld = padButtonsDown();
+    s_padCaptureHeld = padButtonsDown(kTriggerLetGo);
     if (s_padCaptureHeld == ~0u) s_padCaptureHeld = 0;
     s_padCaptureTb = tbNow();
 }
@@ -411,10 +422,11 @@ bool finishPadCapture() {
         ImGui::IsMouseClicked(ImGuiMouseButton_Left) || ImGui::IsMouseClicked(ImGuiMouseButton_Right) ||
         tbNow() - s_padCaptureTb > 8 * kTbClock) {
         got = INT_MIN;
-    } else if (const u32 down = padButtonsDown(); down != ~0u) {
-        s_padCaptureHeld &= down;  // (let go: may count from now on)
+    } else if (const u32 down = padButtonsDown(kTriggerTaken), still = padButtonsDown(kTriggerLetGo);
+               down != ~0u && still != ~0u) {
+        s_padCaptureHeld &= still;  // (let go: may count from now on)
         const u32 fresh = down & ~s_padCaptureHeld;
-        for (int b = 0; b < SDL_GAMEPAD_BUTTON_COUNT && got < 0; b++)
+        for (int b = 0; b < input::kPadInputCount && got < 0; b++)
             if (fresh & (1u << b)) got = b;
     }
     if (got == -1) return false;
@@ -427,6 +439,14 @@ bool finishPadCapture() {
 // hotkey rows (hotkeys.cpp captures a combination: held together, then let go)
 int s_pendingHotkey = -1;  // chosen with A / Enter: the capture starts once that is released
 bool s_hotkeyWasCapturing = false;
+
+// The Controls page's "Reset to defaults" for the device shown
+void resetControls() {
+    aurora::pad::reset_to_defaults(profileTarget());
+    aurora::pad::save_profiles();
+    hotkeys::resetDefaults(s_padDevice);
+    if (s_padDevice && input::padCustomized()) input::padResetBindings(), s_changed = true;
+}
 
 void cancelCapture() {
     if (s_captureRow >= 0 || s_kbmCaptureRow >= 0) aurora::binding::cancel_capture();

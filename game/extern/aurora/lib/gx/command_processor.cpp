@@ -2139,7 +2139,7 @@ static void push_gx_draw(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, gfx::Rang
     state.dirty |= DirtyUniform;
   }
   if (useUber) {
-    std::atomic_ref{gfx::detail::resources().stats.uberDraws}.fetch_add(1, std::memory_order_relaxed);
+    __atomic_fetch_add(&gfx::detail::resources().stats.uberDraws, 1, __ATOMIC_RELAXED);
   }
 
   const bool uniformValid = (state.dirty & DirtyUniform) == 0 && cache.uniformRange.size != 0;

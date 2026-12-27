@@ -16,6 +16,8 @@ static class DiscCheck
 {
     public const long FullSize = 1459978240;  // a GameCube disc, whole
     // the content of the discs this installer knows (--disc-content <iso> on the reference discs)
+    // An edition may have more than one: the Korean patch's versions (1.11 and 1.12 differ in 4 bytes of the game's
+    // module; the game runs both), told apart after the ':'
     static readonly Dictionary<string, string> Known = new Dictionary<string, string> {
         ["PAL1"] = "858c75a75a5b92b845fefc887c1005a95a4a6fdad523783154a04139793db19d",
         ["PAL2"] = "c03b31731f2e684c4121309f9268a23a1967eea68adf7cc59c9ef5d1d4c77a2a",
@@ -25,21 +27,25 @@ static class DiscCheck
         ["JAP2"] = "133cdff86e5a96c88ab4cd0a1165758b859bbd94caaf99a57f0ed1eb1d22c0e1",
         ["KO1"] = "67c3f4a983e5fe94198112adaaeac7e8b7fdfd248a6f302e5cf47eaaf610ab1d",
         ["KO2"] = "d3ea7ea15da8645e28e380550841cdb73199597d3533b84b7ab13d28efcf11f8",
+        ["KO1:1.12"] = "adda1d3586b82a59221b8a2eb31634cc6da7b833222a9b30efd6fa175211e5f5",
+        ["KO2:1.12"] = "e9f950a22c366fc268ec07db9010bb6e04d58b5b9953178c103c569011e8dc6c",
     };
-    public static string KnownContent(string region, int disc) => Known.TryGetValue(region + disc, out var s) ? s
-                                                                                                              : null;
+    static string Disc(string key) => key.Split(':')[0];
+    // whether a content is this edition's disc, in any version known
+    public static bool IsContent(string region, int disc, string content) =>
+        Known.Any(kv => kv.Value == content && Disc(kv.Key) == region + disc);
     // the edition whose disc has this content (null: none we know)
     public static string RegionOf(string content)
     {
         foreach (var kv in Known)
-            if (kv.Value == content) return kv.Key.TrimEnd('1', '2');
+            if (kv.Value == content) return Disc(kv.Key).TrimEnd('1', '2');
         return null;
     }
     public static string RegionName(string region) => region == "PAL"   ? Lang.S("Europa (PAL)")
                                                       : region == "JAP" ? Lang.S("Japão")
                                                       : region == "KO"  ? Lang.S("Coreia")
                                                                         : region;
-    // which original disc a content is (USA1, PAL2...), or null
+    // which original disc a content is (USA1, PAL2, KO1:1.12...), or null
     public static string KnownName(string content) => Known.FirstOrDefault(kv => kv.Value == content).Key;
 
     static readonly Encoding Raw = Encoding.GetEncoding(28591);  // names as their bytes (Shift-JIS stays as it is)
@@ -152,7 +158,7 @@ static class DiscCheck
         foreach (var it in items.OrderBy(x => x.off))
         {
             if (it.off + it.size > len) throw Err.E(107, Incomplete(len, it.off + it.size));
-            using var sha = SHA256.Create();
+            using var sha = Core.Sha();
             f.Position = it.off;
             for (long left = it.size; left > 0;)
             {

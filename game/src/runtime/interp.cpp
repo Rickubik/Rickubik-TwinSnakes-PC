@@ -9,6 +9,10 @@
 
 namespace rt {
 
+// (camera_style.cpp) one guest address where a host function runs before the instruction there is interpreted
+u32 g_interpHookPc = 0;
+void (*g_interpHookFn)(Ctx&) = nullptr;
+
 namespace {
 
 // Local maintenance: centralize the PPC instruction format and keep branch arithmetic
@@ -76,6 +80,8 @@ void call(Ctx& c, u32 target);
 void run(Ctx& c, u32 pc) {
     for (u64 steps = 0;; steps++) {
         if ((steps & 0x3FF) == 0) poll(c, pc);
+        if (pc == g_interpHookPc) [[unlikely]]
+            g_interpHookFn(c);
         const Instruction ins{rd32(pc)};
         const u32 w = ins.word;
         const u32 D = ins.rd(), A = ins.ra(), B = ins.rb(), C = ins.rc();

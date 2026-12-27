@@ -1,7 +1,16 @@
 // The game module: mouse look, camera leases, widescreen views and the first-person view.
+#include "guest_peek.h"
+
+#include <utility>
 #include "hle_game_internal.h"
+#include "camera.h"
+#include "camera_native.h"
+#include "stair_flights.h"
+#include "cover.h"
+#include "vr/vr.h"
 
 namespace rt {
+int cinematicPace();  // (hle_game.cpp) 2 or 4 while the scene library plays a part at x2 or x4, else 1
 
 // --- raw mouse look --------------------------------------------------------------------
 // input.cpp kbmApply, setting mouse_raw: the mouse's turn, in the game's view units (4096 a turn;
@@ -162,136 +171,127 @@ void hle_MantisReadCard(Ctx& c) {
     if (rec) wr16(rec + kSaves, real);
 }
 
-// Every retrace (hw.cpp onVi): the cheats, and a [state] line whenever the area changes.
-// --- the duct camera lease ------------------------------------------------------------------------
-// The duct camera's native lease:
-// in a duct or a gap under a wall the game goes to its crawl view (first person, the dark ring), which the camera
-// mod's free camera does not know. While the crawl view is up the game's own camera takes over: the mod's mode word
-// (0x80004D8C: 0 its camera, anything else the game's) is set to 2 - our token, not the player's choice - and R3 /
-// the pause menu's CAMERA row do not switch it (input.cpp). Out of the crawl view (a third of a second in play) the
-// word goes back to what the player had; a choice made while it was held is kept. Never switched back over a
-// cutscene, Game Over or a menu (not in play). The crawl view: FirstPersonFlag 1 with the ring drawn in the last 10
-// retraces (the same test as firstPersonAim). MGSTT_DUCT_CAMERA=0 turns it off.
-static std::atomic<bool> s_ductHeld{false};
-static void ductCameraTick() {
-    static const bool on = !rt::envGet("MGSTT_DUCT_CAMERA") || atoi(rt::envGet("MGSTT_DUCT_CAMERA")) != 0;
-    constexpr u32 kModeWord = 0x80004D8Cu, kToken = 2;
-    static bool active = false;
-    static u32 previous = 0;
-    static int away = 0;
-    if (!on || !input::cameraModOn()) return;
-    // Regression: inside area04a's duct,
-    // each codec opening or switch of view let the lease go after 20 retraces - the codec is not the crawl view - and the
-    // mod's camera, outside the duct, showed it grey) a call, original or live, keeps the lease as it is.
-    // MGSTT_DUCT_CODEC_HOLD=0: as before
-    static const bool codecHold = !rt::envGet("MGSTT_DUCT_CODEC_HOLD") || atoi(rt::envGet("MGSTT_DUCT_CODEC_HOLD")) != 0;
-    if (codecHold && codecShown()) {
-        if (active) away = 0;
-        return;
-    }
-    static const u32 flag = gameSym("FirstPersonFlag");
-    const u32 ring = gfx::shadeRingSeenAt();
-    const bool crawl = s_inPlay && flag && !codecOpen() && rd32(flag) == 1 && ring && viRetraceCount() - ring < 10;
-    const u32 cur = rd32(kModeWord);
-    if (!active && crawl) {
-        active = true;
-        previous = cur;
-        logf("camera", "duct camera: the crawl view, the game's own camera (the player's was %s)",
-             cur ? "the game's" : "the mod's");
-    } else if (active && cur != kToken) {
-        previous = cur;  // (the player chose while it was held: kept)
-    }
-    if (!active) return;
-    if (crawl) {
-        away = 0;
-        if (cur == 0) wr32(kModeWord, kToken);
-        s_ductHeld.store(true);
-        return;
-    }
-    if (!s_inPlay || ++away < 20) return;
-    active = false;
-    s_ductHeld.store(false);
-    if (rd32(kModeWord) == kToken) wr32(kModeWord, previous);
-    logf("camera", "duct camera: out of the crawl view, the player's camera back (%s)",
-         previous ? "the game's" : "the mod's");
-}
-
-// --- the stairs camera lease ----------------------------------------------------------------------------------------
-// on stairs the stick is read against the mod's free camera, so a push along the
-// steps lands against the wall beside them and the game turns it into its wall press. The game's own stairs cameras
-// line the stick up with the steps. So, as in the ducts: while Snake climbs or goes down a flight - running (his
-// ground position moving) while his height changes with it - the game's camera takes over (the mod's mode word
-// 0x80004D8C = 2, our token); a second after he stops climbing, the player's camera is back. Lifts (height changes
-// standing still) and ladders (no ground movement) do not count. MGSTT_STAIR_CAMERA=0 turns it off.
-static std::atomic<bool> s_stairHeld{false};
+// --- the game's own camera where it must have the picture --------------------------------------------------------------
+// In a duct or a gap under something, on stairs, in a scene of the game's and while Snake is not the player's the game's own
+// camera stands in for the mod's (camera_native.h says when; cameraWordTick), and the camera button waits (input.cpp). Its
+// crawl view is one the mod's free camera does not know; on stairs the stick was read against that camera, and a push along
+// the steps landed against the wall beside them. MGSTT_CAM_NATIVE=<bits>: which of the reasons count (15: all; for tests).
+static CameraNative s_native;
+static std::atomic<u32> s_nativeWhy{0};
+static bool s_cameraLoaded = false;
+void cameraStateLoaded() { s_cameraLoaded = true; }
+unsigned cameraNativeWhy() { return s_nativeWhy.load(); }
 static float rdf32(u32 addr) {
     const u32 v = rd32(addr);
     float f;
     memcpy(&f, &v, 4);
     return f;
 }
-static void stairCameraTick() {
-    static const bool on = !rt::envGet("MGSTT_STAIR_CAMERA") || atoi(rt::envGet("MGSTT_STAIR_CAMERA")) != 0;
-    constexpr u32 kModeWord = 0x80004D8Cu, kToken = 2;
-    constexpr int kWin = 10;  // retraces: the movement over a sixth of a second
-    static float hist[kWin][3];
-    static int filled = 0, at = 0, away = 0;
-    static bool active = false;
-    static u32 previous = 0, lastActor = 0;
-    if (!on || !input::cameraModOn() || s_ductHeld.load()) return;
-    static const u32 ap = gameSym("SnakeActorPtr");
-    const u32 actor = ap ? rd32(ap) : 0;
-    const bool live = s_inPlay && !codecOpen() && isMem1(actor) && isMem1(actor + 0x50);
-    bool climbing = false;
-    if (live) {
-        if (actor != lastActor) lastActor = actor, filled = 0;
-        const float x = rdf32(actor + 0x2C), y = rdf32(actor + 0x3C), z = rdf32(actor + 0x4C);
-        const int old = (at + kWin - (filled < kWin ? filled : kWin)) % kWin;
-        if (filled >= kWin) {
-            const float dx = x - hist[old][0], dy = y - hist[old][1], dz = z - hist[old][2];
-            const float ground = std::sqrt(dx * dx + dz * dz);
-            // (traced: running moves him ~4600 units a second; a flight climbs a good part of that)
-            climbing = ground > 150.f && ground < 4000.f && std::fabs(dy) > 60.f && std::fabs(dy) < 2000.f &&
-                       std::fabs(dy) > ground * 0.15f;
+int cameraLevelNow() {
+    static const u32 manager = gameSym("CameraManager");
+    const u32 cams = manager ? rd32(manager) : 0, cam = isMem1(cams) ? rd32(cams + 0x20 + 0x8CC) : 0;
+    return isMem1(cam) || isVm(cam) ? s32(rd32(cam + 0x98)) : -1;
+}
+// guest_peek.h
+bool guestPeek(u32 a, void* to, u32 bytes) {
+    for (u8* out = static_cast<u8*>(to); bytes;) {
+        const u32 n = std::min(bytes, 0x1000u - (a & 0xFFFu));
+        const u8* from = isMem1(a) && isMem1(a + n - 1) ? g_base + a : isVm(a) ? vmPeek(a, false) : nullptr;
+        if (!from) return false;
+        memcpy(out, from, n);
+        out += n, a += n, bytes -= n;
+    }
+    return true;
+}
+static CameraNative::In nativeSigns() {
+    static const u32 slot = gameSym("PlayerSlot"), status = gameSym("ViewMode");
+    CameraNative::In i;
+    const u32 ctl = slot && status && s_inPlay ? rd32(slot - 4) : 0;
+    if (!isMem1(ctl) || !isMem1(ctl + 0xD0)) return i;
+    i.play = true;
+    i.status = rd32(status);
+    i.level = cameraLevelNow();
+    i.touches = rd32(ctl + 0xC4), i.floor = rd32(ctl + 0xB8), i.room = rdf32(ctl + 0x94) - rdf32(ctl + 0x90);
+    i.x = rdf32(ctl), i.y = rdf32(ctl + 4), i.z = rdf32(ctl + 8), i.ground = rdf32(ctl + 0x90);
+    if (s_native.offStairs(i)) {  // (looked up again only as he moves on)
+        static const u32 list = gameSym("MapList");
+        static Spot was, left;
+        static u32 rooms = 0;
+        static bool landing = false;
+        const Spot at{i.x, i.ground, i.z}, from{s_native.lastX(), s_native.lastGround(), s_native.lastZ()};
+        const u32 in = rd32(ctl + 0xA4);
+        const auto apart = [](Spot a, Spot b) { return std::hypot(a.x - b.x, a.y - b.y, a.z - b.z); };
+        if (in != rooms || apart(at, was) > 100.f || apart(from, left) > 1.f) {
+            was = at, left = from, rooms = in;
+            landing = list && otherFlightNear(guestPeek, list, rooms, at, from, CameraNative::kReach);
         }
-        hist[at][0] = x, hist[at][1] = y, hist[at][2] = z;
-        at = (at + 1) % kWin;
-        if (filled < kWin) filled++;
-    } else {
-        filled = 0;
+        i.landing = landing;
     }
-    const u32 cur = rd32(kModeWord);
-    if (!active && climbing) {
-        active = true;
-        previous = cur;
-        logf("camera", "stairs camera: climbing, the game's own camera (the player's was %s)",
-             cur ? "the game's" : "the mod's");
-    } else if (active && cur != kToken) {
-        previous = cur;
+    return i;
+}
+static void nativeCameraTick(bool loaded) {
+    static const u32 mask = rt::envGet("MGSTT_CAM_NATIVE") ? u32(atoi(rt::envGet("MGSTT_CAM_NATIVE"))) : 15u;
+    if (loaded) s_native.forget();
+    else if (codecOpen()) return;  // (a call over the whole screen: what was before it is after it)
+    const u32 why = s_native.update(nativeSigns()) & mask, was = s_nativeWhy.exchange(why);
+    if (why == was) return;
+    static const struct {
+        u32 bit;
+        const char* name;
+    } kNames[] = {{CameraNative::kPassage, "duct"}, {CameraNative::kStairs, "stairs"}, {CameraNative::kScene, "scene"}, {CameraNative::kTaken, "taken"}};
+    for (const auto& n : kNames)
+        if ((why ^ was) & n.bit)
+            logf("camera", "%s camera: %s (the player's: %s), vi=%u", n.name,
+                 why & n.bit ? "the game's own camera" : why ? "over, but not all" : "over, the player's camera back",
+                 cameraPickName(cameraPicked()), viRetraceCount());
+}
+// every retrace, before the controllers are read (hw.cpp): the stick is turned for the camera that has the picture from then on
+void cameraRetrace() {
+    if (!input::cameraModOn()) return;
+    const bool loaded = std::exchange(s_cameraLoaded, false);
+    static u32 loadedAt = 0;
+    if (loaded) loadedAt = viRetraceCount();
+    if (s_inPlay) {  // (a state loaded has its own camera with it, in whatever area)
+        static std::string area;
+        if (const std::string now = currentStage(); now != area && !now.empty()) {
+            area = now;
+            if (!loadedAt || viRetraceCount() - loadedAt > 60) cameraNewArea();
+        }
     }
-    if (!active) return;
-    if (climbing) {
-        away = 0;
-        if (cur == 0) wr32(kModeWord, kToken);
-        s_stairHeld.store(true);
-        return;
+    nativeCameraTick(loaded);
+    {  // The mod leaves the picture to a camera of the game's that looks at a place more than 6 m away from him: its measure of a
+        // scene. The area's own may do that in a wide room (5 m in the blast furnace), and the one of a fight looks halfway to
+        // the enemy (16 m to the tank): the player's camera would come and go for no reason he can see. What is a scene the game
+        // says itself (above), so for the area's own camera the limit is 25 m, and for one below the scenes' levels 100.
+        constexpr u32 kFarLimit = 0x80004DCCu, kSixMetres = 0x4C095440u /* 6000 squared */, kWide = 0x4E1502F9u /* 25000 squared */,
+                      kFight = 0x501502F9u /* 100000 squared */;
+        const int level = cameraLevelNow();
+        const u32 now = rd32(kFarLimit), want = level >= 6 ? kWide : level >= 2 ? kFight : kSixMetres;
+        if ((now == kSixMetres || now == kWide || now == kFight) && now != want) wr32(kFarLimit, want);
+        // And in the holding cells (area05a) it gives the picture to the game's when a wall leaves it less than a quarter of its
+        // distance: to and fro with every few steps there. The walls are seen to here (camera_style.cpp keepInRoom).
+        constexpr u32 kCellShare = 0x80004E1Cu, kQuarter = 0x3E800000u;
+        if (rd32(kCellShare) == kQuarter) wr32(kCellShare, 0);
     }
-    if (s_inPlay && ++away < 60) return;  // (a second off the steps; out of play: at once)
-    active = false;
-    s_stairHeld.store(false);
-    if (rd32(kModeWord) == kToken) wr32(kModeWord, previous);
-    logf("camera", "stairs camera: off the steps, the player's camera back (%s)",
-         previous ? "the game's" : "the mod's");
+    cameraWordTick(s_nativeWhy.load() != 0, loaded);
+    cameraStyleTick();
 }
 
 bool input::ductCameraHeld() {
-    return s_ductHeld.load() || s_stairHeld.load();
+    return s_nativeWhy.load() != 0;
 }  // (declared with the camera mod's, runtime.h)
 
 // the game's cadence divisor (0 = 60 a second, 2 = 30) and its game time in every region: PAL
 // 0x805995E4/D8 (module bss + 0x4F464/58); USA, Japan and Korea 0x8059BA68/5C (their WAIT_LEASE reads it at
 // 7F3B77C0/7F3B7968)
 const u32 kDivisor = gameSym("CadenceDivisor"), kCadenceTime = gameSym("CadenceTime");
+
+// (gfx/gx_commands.cpp) At x2 and x4 one picture in how many is drawn, so the screen has the 60 a second of x1: with
+// the disc's cutscene divisor (2: a picture every other retrace) half of them are not made in the first place.
+int cinematicDrawOneIn() {
+    const int k = cinematicPace();
+    return k > 1 && peekGuest32(kDivisor) == 2 ? k / 2 : k;
+}
 // the demo stream player's object (PAL 7F251EFC, the others 7F197B28) and its catch-up lead (PAL: clock >= pts + 6,
 // its packets are 6 ticks apart; the others 7F1979E4: clock >= pts + 5)
 const u32 kStreamPlayer = gameSym("DemoStreamPlayer");
@@ -431,12 +431,14 @@ void gameStateTick() {
             }
         }
     }
+    cutTrimTick();  // (the remake's over-the-top moments, cut: cut_trim.cpp)
+    sceneLibTick();  // (the scene library: scene_library.cpp)
+    filemods::voicesTick();  // (the PSX voices: the lines in play follow the switches)
     cheatsTick();
     hudWordsTick();  // (the HUD's words in the language)
     textLangTick();  // (issue 4: codec and cutscene text in the language on the American disc)
     gfx::bootRemakeTick();  // (the PSX boot by itself where the disc has no boot movie)
-    ductCameraTick();
-    stairCameraTick();
+    guardsTick();  // (guards.cpp: the enemy settings and their diagnosis)
     {  // gyro aiming and Invert Y: in first-person view only (firstPersonAim, below)
         static bool was = false;
         static int lines = 0;
@@ -548,7 +550,10 @@ void gameStateTick() {
         static const u32 preIntroUntil = rt::envGet("MGSTT_PREINTRO60_UNTIL") ? u32(atoi(rt::envGet("MGSTT_PREINTRO60_UNTIL"))) : 0u;
         const bool preIntro = !preIntroLift && currentStage() == "demo50a" &&
                               !(isMem1(owner) && peekGuest32(owner + 0x25D8u) < preIntroUntil);
-        const bool want = s_inScene && !overlayLease && !preIntro && settings::get().fps != 30 &&
+        // At the scene library's x2 and x4 the disc's 30 a second already are 60 and 120 on the screen: not lifted (half the
+        // work, so the speed holds; and 4 retraces without the sound's clock are nothing at 240 a second - `playing` came and
+        // went 600 times in a part).
+        const bool want = s_inScene && !overlayLease && !preIntro && settings::get().fps != 30 && cinematicPace() == 1 &&
                           (cut60Lift == 2 || (cut60Lift == 1 && playing));  // (=3: the log)
         const u32 div = peekGuest32(kDivisor);
         if (want && div == 2) {
@@ -561,7 +566,9 @@ void gameStateTick() {
             if (div == 0) wr32(kDivisor, 2);
             logf("cadence",
                  "cutscene divisor back to 2 (%s; %llu calls held, %llu decoded; %llu timer steps given back)",
-                 overlayLease ? "the CG60 overlay's lease" : "the stream player stopped",
+                 overlayLease            ? "the CG60 overlay's lease"
+                 : cinematicPace() > 1 ? "x2 or x4"
+                                       : "the stream player stopped",
                  (unsigned long long)s_cut60Holds, (unsigned long long)s_cut60Passes, (unsigned long long)s_cut60Stops);
             lifted = s_cut60Lifted = false;
         }
@@ -647,7 +654,7 @@ void gameStateTick() {
                 logf("state", "test alert raised (%s)", cur.c_str());
             }
         }
-        gfx::setHudAnchoring(settings::get().hudEdges && (s_inPlay || !strcmp(kind, "cutscene")));
+        gfx::setHudAnchoring(settings::get().hudEdges && (s_inPlay || vr::inPlay() || !strcmp(kind, "cutscene")));
         // (the briefing's PLAY bars with holes) on the briefing stage the test pattern's
         // columns stretch with the wide screen, as the frame does. MGSTT_BRIEF_COLUMNS=0: as before
         {
@@ -680,7 +687,7 @@ void gameStateTick() {
             }
         }
         stagearea::setCurrent(cur);  // the debug overlay's stage line
-        presence::update(s_inPlay    ? presence::Scene::Playing
+        presence::update(s_inPlay || vr::inPlay() ? presence::Scene::Playing
                          : s_inScene ? presence::Scene::Cutscene
                          : s_inTitle ? presence::Scene::Title
                                      : presence::Scene::Starting,
@@ -711,6 +718,29 @@ void hle_MakeProjection(Ctx& c) {
     static const GuestFn orig = lookupOrig(gameSym("MakeProjection"));
     if (!orig) fatal("hle_MakeProjection: MakeProjection is not hooked at its symbols.txt address");
     const double a = s_gameAspect;
+    // Field of view (settings game_fov in play, scene_fov in cutscenes; percent, 100 = the game's own and the
+    // default): the view's two scales shrink together, so more is wider about the same center, its
+    // proportions kept (the widening below then applies to it as to the game's). The 2D HUD, menus and the
+    // letterbox are not projected here. Not with the camera mod booted: its camera has its own Field of view.
+    // MGSTT_FOV_LOG=1: each call (where from, the stage, its zoom and scales)
+    {
+        const bool scene = s_inScene || !strncmp(currentStage().c_str(), "demo", 4);
+        const int fov = scene ? settings::get().sceneFov : settings::get().gameFov;
+        static const bool fovLog = rt::envGet("MGSTT_FOV_LOG") && *rt::envGet("MGSTT_FOV_LOG") == '1';
+        static int fovLines = 0;
+        if (fovLog && c.f[1] != 0.0 && fovLines++ < 200)
+            logf("wide", "MakeProjection from %08X, stage %s%s: zoom %.4f scale %.4f, %.4f offset %.4f, %.4f",
+                 c.lr, currentStage().c_str(), scene ? " (cutscene)" : "", c.f[1], c.f[2], c.f[3], c.f[4], c.f[5]);
+        // (only the screen's views: centered, no offset - the ones with offsets of 2048 project textures, lights)
+        if (fov != 100 && c.f[2] > 0.0 && c.f[3] > 0.0 && c.f[4] == 0.0 && c.f[5] == 0.0 && !input::cameraModOn()) {
+            const double k = 100.0 / double(std::clamp(fov, 80, 130));
+            c.f[2] *= k, c.f[3] *= k;
+            static int lines = 0;
+            if (lines++ < 12)
+                logf("wide", "field of view %d%% (%s, stage %s, from %08X): scales x %.4f", fov,
+                     scene ? "cutscene" : "play", currentStage().c_str(), c.lr, k);
+        }
+    }
     const double sx = c.f[2], sy = c.f[3];
     if (a > 4.0 / 3.0 + 0.01 && sx > 0.0 && sy > 0.0 && std::fabs(sx / sy - 0.75) < 0.005) {
         // 16:9 and wider: the 4:3 view widened to the display's aspect. Narrower widescreen (16:10):
@@ -729,6 +759,16 @@ void hle_MakeProjection(Ctx& c) {
                  a, c.lr, sx, c.f[2], sy, c.f[3]);
     }
     orig(c);
+}
+
+// How much of a YUYV picture is not black, in thousandths (every eighth pixel of every fourth line)
+static u32 pictureLit(u32 addr, u32 w, u32 h) {
+    const u8* p = w && h ? physPtr(addr, w * h * 2) : nullptr;
+    if (!p) return 1000;
+    u32 lit = 0, all = 0;
+    for (u32 y = 0; y < h; y += 4)
+        for (u32 x = 0; x < w; x += 8, ++all) lit += p[(y * w + x) * 2] > 24;  // (black is 16)
+    return lit * 1000 / all;
 }
 
 void hle_XfbToTexture(Ctx& c) {
@@ -750,12 +790,14 @@ void hle_XfbToTexture(Ctx& c) {
         return;
     }
     if (!black) gfx::readXfbToRam(c.r[3], w, xfbHeight);
+    const u32 lit = black || s_codec ? 0 : pictureLit(c.r[3], w, xfbHeight);
     orig(c);  // Convert YUYV to tiled RGB565 in guest RAM.
     gfx::codecSnapshotWritten(dest, w, textureHeight, black);
     if (s_inPlay) {
         if (!s_codec) {
             logf("state", "codec open");
-            realtimeCodecOpened(caller, dest, black);
+            coverHintGone();
+            realtimeCodecOpened(caller, dest, black, lit);
         }
         s_codec = true;
         s_codecAt = viRetraceCount();
@@ -815,8 +857,9 @@ void hle_OverlayDraw(Ctx& c) {
 // stays set behind it.
 bool gamePaused() {
     static const u32 flags = gameSym("HudWindowFlags");
-    return s_inPlay && flags && (rd32(flags) & 0x40000);
+    return (s_inPlay && flags && (rd32(flags) & 0x40000)) || vr::pauseLook().on;
 }
+bool inHand() { return s_inPlay || vr::running(); }
 
 // Snake up against a wall (the triggers peek around its corner there): his actor's +0x220
 // is -1 away from walls and the wall's number (0x800, 0x801) from the moment he walks into one, about
@@ -824,15 +867,17 @@ bool gamePaused() {
 // Found at the cargo dock's first wall (memory diffs walking into it and away, twice).
 bool snakeAgainstWall() {
     static const u32 actorPtr = gameSym("SnakeActorPtr");
-    if (!s_inPlay || !actorPtr) return false;
+    if (!inHand() || !actorPtr) return false;
     const u32 actor = rd32(actorPtr);
     if (!isMem1(actor) || !isMem1(actor + 0x224)) return false;
+    // (cover on its button, cover.cpp: a wall touched in passing is no cover, and the triggers are the items' there)
+    if (coverOnButton() && !snakeInCover()) return false;
     return rd32(actor + 0x220) != 0xFFFFFFFFu;
 }
 
 bool firstPersonAim() {
     static const u32 flag = gameSym("FirstPersonFlag");
-    if (!s_inPlay || !flag || codecOpen()) return false;
+    if (!inHand() || !flag || codecOpen()) return false;
     if (const u32 ring = gfx::shadeRingSeenAt(); ring && viRetraceCount() - ring < 10) return false;
     return rd32(flag) == 1;
 }
@@ -846,7 +891,7 @@ bool firstPersonAim() {
 // and the far box into the middle).
 int hudWindowSide(bool* opening) {
     static const u32 flags = gameSym("HudWindowFlags");
-    const u32 f = s_inPlay && flags ? rd32(flags) : 0x800;
+    const u32 f = inHand() && flags ? rd32(flags) : 0x800;
     const int side = (f & 0x800) ? 0 : (f & 0x200) ? -1 : (f & 0x100) ? 1 : 0;
     if (opening) *opening = side != 0 && (f & 0x1000) != 0;
     return side;

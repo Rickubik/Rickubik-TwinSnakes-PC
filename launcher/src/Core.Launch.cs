@@ -51,6 +51,30 @@ static partial class Core
         File.WriteAllText(path, string.Join("\n", lines) + "\n", new UTF8Encoding(false));
     }
 
+    // The player's own settings while a preset is on: settings-custom.ini, next to settings.ini, which the game reads
+    // when CUSTOM is chosen again (menu_presets.cpp, customPath)
+    public static string CustomPath(string ini) => ini.Substring(0, ini.Length - 4) + "-custom.ini";
+
+    // before the launcher writes its choices: a preset over CUSTOM keeps the player's own first (without account or
+    // folders), and CUSTOM again takes with it what was changed in the launcher
+    static void KeepCustom(string ini, Dictionary<string, string> set)
+    {
+        if (!set.TryGetValue("apply_preset", out var chosen) || !File.Exists(ini)) return;
+        string custom = CustomPath(ini);
+        if (chosen == "custom")
+        {
+            if (File.Exists(custom))
+                WriteIni(custom, set.Where(kv => kv.Key != "apply_preset" && kv.Key != "preset")
+                                     .ToDictionary(kv => kv.Key, kv => kv.Value));
+            return;
+        }
+        if (ReadIni(ini).TryGetValue("preset", out var now) && now != "0") return;
+        string[] personal = { "ra_user", "ra_token", "disc_path", "disc2_path", "save_sync_folder", "textures_folder" };
+        File.WriteAllLines(custom, File.ReadAllLines(ini).Where(
+                                       l => !personal.Any(k => l.StartsWith(k + "=", StringComparison.OrdinalIgnoreCase))),
+                           new UTF8Encoding(false));
+    }
+
     // The visual launcher (LauncherVisual.cs): its graphics choices ("k=v;k=v") are written to the
     // profile like the backend and language (the game reads them there next time too); window: "WxH" or "".
     public static Process Launch(Installed a, string backend, string graphics = "", string window = "",
@@ -64,7 +88,9 @@ static partial class Core
                 int i = kv.IndexOf('=');
                 if (i > 0) set[kv.Substring(0, i).Trim()] = kv.Substring(i + 1).Trim();
             }
-            WriteIni(Safe(Root, a.profile + "\\settings.ini"), set);
+            string ini = Safe(Root, a.profile + "\\settings.ini");
+            KeepCustom(ini, set);
+            WriteIni(ini, set);
         }
         return Launch(Root, a, backend, string.IsNullOrEmpty(language) ? "pt-br" : language, window);
     }

@@ -6,6 +6,9 @@
 //     "files": [ { "path": "MGSTT.exe", "bytes": 123, "sha256": "...", "url": "https://github.com/.../MGSTT.exe" },
 //                { "path": "bin/mgstt_GGSPA4.dll", "region": "PAL", ... } ] }
 // "region" (USA / PAL / JAP / KO) limits a file to that edition's installations; no region = every installation.
+// "filesNoAvx2", a list of its own beside "files", has the same for a processor without AVX2 only: the edition's module
+// compiled for any x86-64 (bin/mgstt_<id>_base.dll, which bin/MGSTT.exe loads there). Launchers before it ignore it. On
+// such a processor the module is offered at once when it is not there, even with the latest version installed.
 // Paths are inside the installation (Core.Safe refuses anything outside). Only https URLs on GitHub's hosts are taken.
 //
 // What the launcher does: at most every 6 hours, in the background (never blocking the window), it reads the latest
@@ -39,6 +42,7 @@ class UpdateManifest
     public string version { get; set; }
     public string notes { get; set; }
     public List<UpdateFile> files { get; set; }
+    public List<UpdateFile> filesNoAvx2 { get; set; }
 }
 class UpdateState
 {
@@ -50,9 +54,26 @@ static class Updater
 {
     const string Repo = "Rickubik/Rickubik-TwinSnakes-PC";
     const string Asset = "mgstt-update.json";
-    public const string CurrentVersion = "2.1.8";  // (the version this launcher was built as; installed.json wins)
+    public const string CurrentVersion = "2.1.11";  // (the version this launcher was built as; installed.json wins)
 
     public static bool Enabled => Environment.GetEnvironmentVariable("MGSTT_UPDATE") != "0";
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    static extern bool IsProcessorFeaturePresent(uint feature);
+    // (40: PF_AVX2_INSTRUCTIONS_AVAILABLE; MGSTT_NO_AVX2=1: as on a processor without it, for tests)
+    public static bool NoAvx2 =>
+        Environment.GetEnvironmentVariable("MGSTT_NO_AVX2") == "1" || !IsProcessorFeaturePresent(40);
+    public static bool LacksCpuModule(string root)
+    {
+        if (!NoAvx2 || root == null) return false;
+        string bin = Core.Placed(root, "bin");
+        return Directory.Exists(bin) && Directory.GetFiles(bin, "mgstt_*_base.dll").Length == 0;
+    }
+    static List<UpdateFile> FilesFor(UpdateManifest m, Installed inst) =>
+        (NoAvx2 && m.filesNoAvx2 != null ? m.files.Concat(m.filesNoAvx2) : m.files)
+            .Where(f => string.IsNullOrEmpty(f.region) ||
+                        string.Equals(f.region, inst.region, StringComparison.OrdinalIgnoreCase))
+            .ToList();
 
     static string Dir(string root) => Path.Combine(root, "update");
     static string StatePath(string root) => Path.Combine(Dir(root), "installed.json");
@@ -132,9 +153,12 @@ static class Updater
     static bool TrustedUrl(string url)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var u)) return false;
+#if MGSTT_TESTS
+        // (tests only: tests/run-launcher.ps1 compiles with MGSTT_TESTS; a release build has no such way around HTTPS)
         if ((u.Scheme == Uri.UriSchemeFile || u.Scheme == Uri.UriSchemeHttp && u.IsLoopback) &&
             Environment.GetEnvironmentVariable("MGSTT_UPDATE_ALLOW_FILE") == "1")
-            return true;  // (tests)
+            return true;
+#endif
         if (u.Scheme != Uri.UriSchemeHttps) return false;
         string h = u.Host.ToLowerInvariant();
         return h == "github.com" || h == "api.github.com" || h == "objects.githubusercontent.com" ||
@@ -144,7 +168,9 @@ static class Updater
     static WebRequest Request(string url, string accept, long from = 0)
     {
         ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-        if (url.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) return WebRequest.Create(url);  // (tests)
+#if MGSTT_TESTS
+        if (url.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) return WebRequest.Create(url);
+#endif
         var r = (HttpWebRequest)WebRequest.Create(url);
         r.UserAgent = "MGSTT-Launcher";  // (a generic client name: nothing about the user)
         r.Accept = accept;
@@ -229,7 +255,7 @@ static class Updater
         {
             try
             {
-                if (!Enabled || root == null || (!force && !DueForCheck(root))) return null;
+                if (!Enabled || root == null || (!force && !DueForCheck(root) && !LacksCpuModule(root))) return null;
                 string manifestUrl = Environment.GetEnvironmentVariable("MGSTT_UPDATE_URL");
                 if (string.IsNullOrEmpty(manifestUrl))
                 {
@@ -243,8 +269,9 @@ static class Updater
                 SaveState(root, null, true);
                 if (string.IsNullOrEmpty(manifestUrl)) return null;
                 var m = Core.Json.Deserialize<UpdateManifest>(GetText(manifestUrl, "application/octet-stream"));
-                if (m?.files == null || Compare(m.version, InstalledVersion(root)) <= 0) return null;
-                return m;
+                if (m?.files == null) return null;
+                int newer = Compare(m.version, InstalledVersion(root));
+                return newer > 0 || newer == 0 && m.filesNoAvx2?.Count > 0 && LacksCpuModule(root) ? m : null;
             }
             catch
             {
@@ -267,10 +294,7 @@ static class Updater
         string dir = Dir(root), staging = Path.Combine(dir, "staging"), backup = Path.Combine(dir, "backup");
         string recovery = Path.Combine(dir, "recovery-required");
         if (File.Exists(recovery)) return "Previous update requires recovery; the backup has been preserved.";
-        var files = m.files
-                        .Where(f => string.IsNullOrEmpty(f.region) ||
-                                    string.Equals(f.region, inst.region, StringComparison.OrdinalIgnoreCase))
-                        .ToList();
+        var files = FilesFor(m, inst);
         if (files.Count == 0)
         {
             SaveState(root, m.version, false);

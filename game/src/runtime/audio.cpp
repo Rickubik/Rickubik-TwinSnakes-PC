@@ -39,6 +39,7 @@
 #include "hw/musyx_dsp.h"
 #include "runtime.h"
 #include "settings.h"
+#include "vr/vr.h"
 
 namespace rt::audio {
 
@@ -289,15 +290,25 @@ void push(const u8* data, u32 frames, u32 rate) {
                               ? (axDspActive() ? axDiscreteBlock(data, frames) : musyxDiscreteBlock(data, frames))
                               : nullptr;
     static std::vector<s16> buf;
+    static std::vector<float> more;  // the VR Missions' own sounds, on the front pair
+    const bool ours = vr::soundBlock(frames, rate, more);
+    const auto add = [&](int channels) {
+        for (u32 i = 0; ours && i < frames * 2; i++) {
+            s16& o = buf[size_t(i / 2) * size_t(channels) + i % 2];
+            o = s16(std::clamp(float(o) + more[i], -32768.f, 32767.f));
+        }
+    };
     if (s_dump) {
         if (!s_dumpRate) s_dumpRate = rate;
         compose(data, frames, s_dumpChannels, discrete, buf);
+        add(s_dumpChannels);
         fwrite(buf.data(), 2, buf.size(), s_dump);
         s_dumpBytes += u32(buf.size() * 2);
         writeWavHeader();
     }
     if (!s_stream) return;
     compose(data, frames, s_channels, discrete, buf);
+    add(s_channels);
     const int bytes = int(buf.size() * 2);
     if (rate != s_rate) {
         const SDL_AudioSpec spec{SDL_AUDIO_S16, s_channels, int(rate)};

@@ -31,12 +31,21 @@
 #include <set>
 #include <memory>
 #include <mutex>
+#include <utility>
+
+#include <xxhash.h>
 
 #include "../common/disc_image.h"
+#include "characters.h"
 #include "game_id.h"
 #include "mods.h"
 #include "runtime.h"
 #include "settings.h"
+#include "scene_remake.h"
+#include "scene_sound.h"
+#include "voice_pack.h"
+#include "vr/vr.h"
+#include "vr/vr_stage.h"
 
 namespace rt::filemods {
 // the PT-BR CG60 demo.dat's mount (file_mods build), for cut60PreIntroOriginal
@@ -58,8 +67,13 @@ struct ModFolder {
     std::map<std::string, fs::path> files;
     std::map<std::string, fs::path> discFiles[2];  // <mod>/disc1, <mod>/disc2: for that disc only (first)
     fs::path dol;  // <mod>/sys/main.dol: the game's main.dol, both discs
+    bool scenes = false;  // (a dub's) it has the cutscenes' lines in a pack: scene_sound.h, sceneSoundDub
     unsigned long long bytes = 0;
-    size_t count() const { return files.size() + discFiles[0].size() + discFiles[1].size() + (dol.empty() ? 0 : 1); }
+    fs::path vr;  // (the mod "vr-missions") <mod>/vr: the missions, not files of the disc's (vr/vr.h)
+    size_t count() const {
+        return files.size() + discFiles[0].size() + discFiles[1].size() + (dol.empty() ? 0 : 1) + (vr.empty() ? 0 : 1);
+    }
+    bool programOnly() const { return !dol.empty() && count() == 1; }  // (its main.dol: in from the start of the game or not)
 };
 
 struct Replaced {
@@ -69,6 +83,16 @@ struct Replaced {
     std::string path;  // as on the disc
     int mod = 0;
     u32 origOff = 0, origSize = 0;  // (the disc's own file: codecRemap)
+    std::shared_ptr<const std::vector<u8>> made = {};  // not a file: what the port made (putCharacter)
+    bool disc = false;  // not a file: the disc's own, at origOff (mountScenes)
+    bool scenes = false;  // the scene pack's streams (scene_remake.h)
+    int vr = 0;  // (VR Missions) 1 the title's pack, 2 and 3 the two stages': made when asked for (vr/vr_stage.cpp)
+    bool song = false;  // (VR Missions) music
+};
+// bytes of the disc the game gets changed
+struct Patch {
+    u64 off = 0;
+    u8 bytes[4] = {};
 };
 
 struct Overlay {
@@ -78,10 +102,16 @@ struct Overlay {
     u32 fstOff = 0;
     std::vector<u8> fst;              // the FST as the game gets it
     std::vector<Replaced> files;      // by voff
+    std::vector<Patch> patches;
     std::map<std::string, size_t> byPath;  // lower-case path -> files index
+    std::shared_ptr<voicepack::Mount> voices;  // the PSX voices, a switch per character (voice_pack.h)
+    bool voicesTold = false;                   // their lines' places are the ones in the game's memory
+    u64 signature = 0;                         // (signatureNow, as it was built)
 };
 
 std::mutex s_mutex;  // the list (menu) against the drive's reads
+std::string s_bootDol;  // (setBootDol) the mod whose program the game started with, and that program's hash (0: the disc's)
+u64 s_bootProgram = 0;
 std::vector<ModFolder> s_mods;
 Overlay s_overlay[2];
 bool s_started = false, s_changed = false;
@@ -215,19 +245,35 @@ std::vector<std::string> offList() {
     return out;
 }
 
+constexpr const char* kNinjaMod = "ps1-ninja-voices";
+
 void scan() {
     s_mods.clear();
     const fs::path dir = pathOf(modsDir());
     std::error_code ec;
     if (!fs::is_directory(dir, ec)) return;
     const auto off = offList();
+    std::string voices, scenes, dub;
     for (const auto& e : fs::directory_iterator(dir, ec)) {
         if (!e.is_directory(ec)) continue;
         ModFolder m;
         m.name = u8str(e.path().filename());
         if (m.name.empty() || m.name[0] == '.') continue;
+        if (lower(m.name) == voicepack::kFolder) {  // (not files of the disc's: AUDIO > PSX AUDIO MOD)
+            voices = u8str(e.path());
+            continue;
+        }
+        if (lower(m.name) == kSceneRemakeFolder) {  // (nor these: past demo.dat's end, mountScenes)
+            scenes = u8str(e.path());
+            continue;
+        }
         m.on = std::find(off.begin(), off.end(), m.name) == off.end();
-        if (lower(m.name) == "vr-missions" && vrMissionsOff()) m.on = false;  // (VR Missions) countertest
+        if (lower(m.name) == "vr-missions") {
+            if (vrMissionsOff()) m.on = false;  // (countertest)
+            if (fs::is_regular_file(e.path() / "vr" / "missions.txt", ec)) m.vr = e.path() / "vr";
+            s_mods.push_back(std::move(m));
+            continue;
+        }
         // a language's mod (lang-<code>): on only while that language is chosen
         if (lower(m.name).rfind("lang-", 0) == 0) m.on = m.on && lower(m.name).substr(5) == settings::get().language;
         // a dub's mod (voice-<code>): on only with its language chosen (GAME > Language) and the
@@ -236,6 +282,8 @@ void scan() {
             const std::string code = lower(m.name).substr(6);
             // (the PSX Spanish dub chosen in the Voice option, whatever the menu's language)
             m.on = m.on && code == settings::get().voiceLanguage;
+            m.scenes = fs::is_regular_file(e.path() / "scenes.idx", ec);
+            if (m.on && m.scenes) dub = u8str(e.path());
         }
         // in development: off whatever the list says, until they are finished (the secret menu shows them so)
         if (locked(m.name)) m.on = false;
@@ -248,7 +296,7 @@ void scan() {
         const std::string langDir =
             "lang-" + (settings::get().language.empty() ? std::string("en") : settings::get().language);
         std::set<std::string> korean;  // (the Korean patch's own files, ahead of Japan's)
-        std::set<std::string> langOwn;  // (VR Missions) a language's file stays ahead of the region's one
+        std::set<std::string> langOwn;  // a language's file stays ahead of the region's one
         auto collect = [&](const fs::path& root, std::map<std::string, fs::path>& into, bool skipDiscs) {
             for (auto it = fs::recursive_directory_iterator(root, fs::directory_options::skip_permission_denied, ec);
                  it != fs::recursive_directory_iterator(); it.increment(ec)) {
@@ -256,6 +304,7 @@ void scan() {
                 if (!it->is_regular_file(ec)) continue;
                 std::string rel = lower(u8str(fs::relative(it->path(), root, ec).generic_u8string()));
                 if (rel.empty()) continue;
+                if (m.scenes && (rel == "scenes.idx" || rel == "scenes.bin" || rel == "scenes.cap")) continue;  // (not the disc's)
                 if (skipDiscs &&
                     (rel.rfind("disc1/", 0) == 0 || rel.rfind("disc2/", 0) == 0 || rel.rfind("common/", 0) == 0))
                     continue;
@@ -267,6 +316,7 @@ void scan() {
 #if defined(MGSTT_REGION_KOREAN)
                     rel.erase(0, 10);
                     korean.insert(rel);
+                    if (langOwn.count(std::to_string(reinterpret_cast<uintptr_t>(&into)) + "|" + rel)) continue;  // (the folder's order is the file system's)
                     into[rel] = it->path();
                     m.bytes += it->file_size(ec);
 #endif
@@ -288,7 +338,7 @@ void scan() {
                 }
                 if (rel.empty()) continue;
                 const std::string ownKey =
-                    std::to_string(reinterpret_cast<uintptr_t>(&into)) + "|" + rel;  // (VR Missions)
+                    std::to_string(reinterpret_cast<uintptr_t>(&into)) + "|" + rel;
                 if (own && fromLang) langOwn.insert(ownKey);
                 if (own && !fromLang && langOwn.count(ownKey)) continue;
                 if (own) into[rel] = it->path();
@@ -321,12 +371,19 @@ void scan() {
         }
         s_mods.push_back(std::move(m));
     }
+    // the PSX voices with a switch per character: MGSTT_VOICE_PACK=0 leaves them out. The Ninja's mod of before is one of
+    // its switches (init): its files stay out
+    static const bool voicesOff = rt::envGet("MGSTT_VOICE_PACK") && !strcmp(rt::envGet("MGSTT_VOICE_PACK"), "0");
+    voicepack::found(voicesOff ? std::string() : voices);
+    if (voicepack::installed())
+        for (auto& m : s_mods)
+            if (lower(m.name) == kNinjaMod) m.on = false;
+    static const bool dubOff = rt::envGet("MGSTT_DUB_SCENES") && !strcmp(rt::envGet("MGSTT_DUB_SCENES"), "0");
+    sceneSoundDub(voicesOff || dubOff ? std::string() : dub);
+    sceneRemakeFound(scenes);
     // a language's mod (lang-<code>, the translation itself) after the others: a mod made
     // for that language (PS1 voices with its text, lang-<code>/ inside) replaces the same file
     std::sort(s_mods.begin(), s_mods.end(), [](const ModFolder& a, const ModFolder& b) {
-        // (VR Missions) the VR Missions' files first: their stage.dat has the language's inside, their main.dol the camera's
-        const bool xa = lower(a.name) == "vr-missions", xb = lower(b.name) == "vr-missions";
-        if (xa != xb) return xa;
         const bool la = lower(a.name).rfind("lang-", 0) == 0, lb = lower(b.name).rfind("lang-", 0) == 0;
         // (a dub's mod, voice-<code>, ahead of all: the first mod's file is used, and the dub's voices and
         // the text timed to them win over the PS1 English voice mods' - the Ninja's, Game Over's)
@@ -339,9 +396,318 @@ void scan() {
 }
 
 bool anyOn() {
+    if (voicepack::installed() || sceneRemakeInstalled() || vr::loaded()) return true;
     for (const auto& m : s_mods)
         if (m.on && m.count()) return true;
     return false;
+}
+
+bool readReplaced(const Replaced& r, u64 at, u8* dst, u32 len);
+
+// (playable characters) The packs characters.cpp made from this disc's stage.dat (or from the one a mod has in its
+// place) go past the end of the disc like a mod's files, and the table at stage.dat's start, which the game reads at
+// boot, says they start there: it adds the sector it finds in it to stage.dat's own. The game refuses a read past the
+// length its file table gives, and reads up to 2 GiB from a file's start: stage.dat's length grows to the last pack, and
+// the packs have a room of their own near it (at, kMadeRoom bytes).
+constexpr u64 kMadeRoom = 64ull << 20;
+// stage.dat as the mods left it: a mod's, or the disc's own
+stagepack::Reader stageReader(const Overlay& o, disc::Image& img, const u8* entry) {
+    const u64 start = be32(entry + 4), size = be32(entry + 8);
+    const auto by = o.byPath.find("stage.dat");
+    if (by == o.byPath.end())
+        return [&img, start, size](u64 at, void* to, size_t n) { return at <= size && n <= size - at && img.read(start + at, to, u32(n)); };
+    return [mod = o.files[by->second], size](u64 at, void* to, size_t n) {
+        return at <= size && n <= size - at && readReplaced(mod, at, static_cast<u8*>(to), u32(n));
+    };
+}
+std::atomic<bool> s_characterOn{false};
+void putCharacter(Overlay& o, disc::Image& img, u8* entry, u64 at, int who) {
+    u64 voff = at;
+    const u64 roomEnd = at + kMadeRoom;
+    const u64 start = be32(entry + 4), size = be32(entry + 8);
+    const stagepack::Reader read = stageReader(o, img, entry);
+    const u64 began = tbNow();
+    std::vector<characters::Pack> packs;
+    std::string error;
+    if (!characters::build(read, size, who, packs, error)) {
+        logf("mods", "character %s: %s: Snake stays", characters::name(who), error.c_str());
+        return;
+    }
+    std::map<std::string, u32> sectors;
+    u64 bytes = 0;
+    for (auto& p : packs) {
+        u32 sector = p.sector;
+        if (!p.bytes.empty()) {
+            voff += (2048 - (voff - start) % 2048) % 2048;  // whole sectors from stage.dat's start
+            const u64 n = p.bytes.size();
+            if (voff + n > roomEnd || voff + n - start > 0x7FFFFFFFull) {
+                logf("mods", "character %s: no room past the disc: Snake stays in %s", characters::name(who), p.stage.c_str());
+                continue;
+            }
+            sector = u32((voff - start) / 2048);
+            o.files.push_back({voff, n, {}, "stage.dat:" + p.stage, -1, 0, 0,
+                               std::make_shared<const std::vector<u8>>(std::move(p.bytes))});
+            put32(entry + 8, u32(std::max<u64>(be32(entry + 8), voff + n - start)));
+            voff += (n + kAlign - 1) / kAlign * kAlign;
+            bytes += n;
+        } else if (!p.sameAs.empty() && !sector) {
+            const auto it = sectors.find(p.sameAs);
+            if (it == sectors.end()) continue;
+            sector = it->second;
+        }
+        sectors[p.stage] = sector;
+        Patch change;
+        change.off = start + p.tableAt;
+        put32(change.bytes, sector);
+        o.patches.push_back(change);
+    }
+    if (bytes) s_characterOn.store(true);
+    logf("mods", "character %s: %zu packs, %.1f MB, made in %.0f ms", characters::name(who), packs.size(),
+         double(bytes) / 1e6, double(tbNow() - began) * 1000. / double(kTbClock));
+}
+
+// (VR Missions, vr/vr.h) The title's pack with the VR screens and the rooms for the missions' stages and their players go
+// past the end of the disc, as a character's packs do; stage.dat's table says so: the title's new place, and a row more
+// for each of the others after its last.
+constexpr u64 kVrBankRoom = 4ull << 20;
+constexpr u64 kVrRooms = vr::kTitleRoom + 2 * vr::kStageRoom + vr::kOutfits * vr::kOutfitRoom + kAlign + kVrBankRoom;
+bool putVr(Overlay& o, disc::Image& img, u8* entry, u64 at) {
+    const u64 start = be32(entry + 4), size = be32(entry + 8);
+    const stagepack::Reader read = stageReader(o, img, entry);
+    stagepack::Table table;
+    std::string error;
+    u8 count[4];
+    const auto by = o.byPath.find("stage.dat");
+    const int m = by == o.byPath.end() ? -1 : o.files[by->second].mod;
+    const bool translated = m >= 0 && s_mods[size_t(m)].name.rfind("lang-", 0) == 0;  // (as hle_GclReadWord asks)
+    // (stage.dat may start inside a disc sector, as on the second European disc: its own sectors count from its start)
+    if (!vr::stagesFrom(read, size, translated, table, error) || !read(8, count, sizeof count)) {
+        logf("vr", "VR Missions: %s: left out", error.empty() ? "stage.dat is not the game's" : error.c_str());
+        return false;
+    }
+    u32 first = ~0u;  // the table has the sectors before the first stage's
+    for (const auto& r : table.rows) first = std::min(first, r.sector);
+    const u32 rows = u32(table.rows.size());
+    at += (2048 - (at - start) % 2048) % 2048;
+    if (16 + 12 * (u64(rows) + vr::kRooms - 1) > u64(first) * 2048 || at + kVrRooms - start > 0x7FFFFFFFull) {
+        logf("vr", "VR Missions: no room for their stages: left out");
+        return false;
+    }
+    const auto patch = [&](u64 off, u32 v) {
+        Patch p;
+        p.off = start + off;
+        put32(p.bytes, v);
+        o.patches.push_back(p);
+    };
+    const auto text = [](const char* s) {
+        u8 b[4] = {};
+        memcpy(b, s, strnlen(s, 4));
+        return be32(b);
+    };
+    const auto* snake = table.find("r_sna");
+    for (int k = 0; k < vr::kRooms; k++) {
+        const char* name = vr::roomName(k);
+        const u64 room = vr::roomSize(k);
+        const auto* row0 = k > 2 && snake ? snake : table.find("area02a");  // (the second disc has no such stage)
+        const u32 like = row0 ? row0->flags : 0;
+        Replaced r;
+        r.voff = at, r.size = room, r.path = std::string("stage.dat:") + name, r.mod = -1, r.vr = k + 1;
+        o.files.push_back(r);
+        const u32 sector = u32((at - start) / 2048);
+        if (!k) patch(table.find("n_title")->at, table.find("n_title")->flags | sector);
+        else {
+            const u64 row = 16 + 12 * (u64(rows) + u64(k) - 1);
+            patch(row, text(name));
+            patch(row + 4, strlen(name) > 4 ? text(name + 4) : 0);
+            patch(row + 8, like | sector);
+        }
+        at += room;
+    }
+    patch(8, (rows + vr::kRooms - 1) << 16 | u32(count[2]) << 8 | count[3]);
+    put32(entry + 8, u32(std::max<u64>(be32(entry + 8), at - start)));
+    return true;
+}
+bool readReplaced(const Replaced& r, u64 at, u8* dst, u32 len);
+// The heliport's sound bank is on the first disc alone. With the second in the drive its two files, kept from the first,
+// go past the end of the disc; the game's table has no room for a line more, so while a mission's stage is the one asked
+// for they have the lines of a bank only the story there loads (vrStageAsked)
+struct Lent {
+    u32 entry = 0, name = 0, off = 0, size = 0, vrOff = 0, vrSize = 0;  // the line, its name's place; the disc's, theirs
+};
+std::vector<Lent> s_lent;
+void mountVrBank(Overlay& o, disc::Image& img, const std::map<std::string, u32>& entries, u64 at) {
+    static std::shared_ptr<const std::vector<u8>> kept[2];
+    for (int k = 0; k < 2; k++) {
+        const std::string end = k ? ".spt" : ".spd", path = "audio/banks/bank002" + end;
+        const auto own = entries.find(path), other = entries.find("audio/banks/bank017" + end);
+        if (own != entries.end()) {
+            const u8* e = &o.fst[own->second * 12];
+            auto d = std::make_shared<std::vector<u8>>(be32(e + 8));
+            const auto by = o.byPath.find(path);
+            if (by == o.byPath.end() ? img.read(be32(e + 4), d->data(), u32(d->size()))
+                                     : readReplaced(o.files[by->second], 0, d->data(), u32(d->size())))
+                kept[k] = std::move(d);
+        } else if (kept[k] && other != entries.end() && kept[k]->size() <= kVrBankRoom / 4 * (k ? 1 : 3)) {
+            const u8* e = &o.fst[other->second * 12];
+            o.files.push_back({at, kept[k]->size(), {}, path, -1, 0, 0, kept[k]});
+            s_lent.push_back({other->second, be32(e) & 0xFFFFFF, be32(e + 4), be32(e + 8), u32(at), u32(kept[k]->size())});
+            at += kVrBankRoom / 4 * 3;
+        }
+    }
+}
+// their music, past everything else
+void mountSongs(Overlay& o) {
+    u64 at = kVirtualBase;
+    for (const Replaced& r : o.files) at = std::max(at, (r.voff + r.size + kAlign - 1) / kAlign * kAlign);
+    std::vector<vr::Song> songs;
+    for (const auto& [left, right] : vr::songFiles()) {
+        vr::Song song;
+        for (int k = 0; k < 2; k++) {
+            Replaced r;
+            r.file = pathOf(k ? right : left);
+            std::error_code ec;
+            r.size = fs::file_size(r.file, ec);
+            if (ec || at + r.size > 0xFFFFFFFFull) break;
+            r.voff = at, r.mod = -1, r.song = true;
+            song.at[k] = u32(at), song.size[k] = u32(r.size);
+            at += (r.size + kAlign - 1) / kAlign * kAlign;
+            o.files.push_back(r);
+        }
+        songs.push_back(song);
+    }
+    vr::songsAre(std::move(songs));
+}
+
+void ptbrSavePrompt(const Replaced& r, u64 at, u8* d, u32 n);
+
+// The cutscenes with the PlayStation game's direction (scene_remake.h): demo.dat, the disc's or a mod's, stands again
+// past the disc with them right after its end, as one longer file. entry: its line of the table
+void mountScenes(Overlay& o, disc::Image& img, int number, u8* entry) {
+    Replaced demo;
+    const auto by = o.byPath.find("demo.dat");
+    if (by != o.byPath.end()) demo = o.files[by->second];
+    else demo.disc = true, demo.origOff = be32(entry + 4), demo.origSize = demo.size = be32(entry + 8);
+    if (demo.made || demo.size % 2048) return;
+    const auto get = [&](u64 at, u8* to, u32 n) {
+        return demo.disc ? img.read(demo.origOff + at, to, n) : readReplaced(demo, at, to, n);
+    };
+    const std::string made = sceneRemakeMount(number, u32(demo.size / 2048), get);
+    std::error_code ec;
+    const u64 more = made.empty() ? 0 : fs::file_size(pathOf(made), ec);
+    if (!more || ec) return;
+    u64 at = kVirtualBase;
+    for (const Replaced& r : o.files) at = std::max(at, (r.voff + r.size + kAlign - 1) / kAlign * kAlign);
+    if (at + demo.size + more > 0xFFFFFFFFull) {
+        logf("mods", "disc %d: no room past the disc for the cutscenes with the PlayStation game's direction", number + 1);
+        sceneRemakeMount(number, 0, get);
+        return;
+    }
+    demo.voff = at, demo.path.clear();  // (the table's line of it reaches over both)
+    Replaced scenes;
+    scenes.voff = at + demo.size, scenes.size = more, scenes.file = pathOf(made), scenes.scenes = true;
+    put32(entry + 4, u32(at));
+    put32(entry + 8, u32(demo.size + more));
+    if (by != o.byPath.end()) by->second = o.files.size();
+    o.files.push_back(demo);
+    o.files.push_back(scenes);
+}
+
+// The PSX voices over the disc as the mods left it (voice_pack.h). vox.dat stays in the disc's own place, a mod's too:
+// every codec.dat and vox.dat the voices are made for have the disc's lengths, and the calls' places have to be
+// within 2 GiB of it.
+void mountVoices(Overlay& o, disc::Image& img, int number, const std::map<std::string, u32>& entries, u64 tail) {
+    using voicepack::Status;
+    for (const auto& m : s_mods)
+        if (m.on && lower(m.name).rfind("voice-", 0) == 0) {
+            voicepack::setStatus(Status::Dub);
+            logf("mods", "disc %d: %s is on: the PSX voices are left out", number + 1, m.name.c_str());
+            return;
+        }
+    struct Source {
+        bool mod = false;
+        Replaced file;
+        u64 off = 0;
+    };
+    std::map<u32, Source> sources;
+    voicepack::Disc disc;
+    for (const char* path : {"shared/codec.dat", "shared/vox.dat"}) {
+        const auto e = entries.find(path);
+        if (e == entries.end()) continue;
+        Source s;
+        s.off = be32(&o.fst[e->second * 12 + 4]);
+        u32 size = be32(&o.fst[e->second * 12 + 8]);
+        if (const auto r = o.byPath.find(path); r != o.byPath.end()) {
+            s.mod = true, s.file = o.files[r->second];
+            s.off = s.file.origOff, size = s.file.origSize;
+            if (!strcmp(path, "shared/codec.dat")) {
+                const Replaced file = s.file;
+                disc.prepare = [file](std::vector<u8>& codec) { ptbrSavePrompt(file, 0, codec.data(), u32(codec.size())); };
+            }
+        }
+        if (!strcmp(path, "shared/vox.dat")) disc.voxAt = u32(s.off), disc.voxRoom = size;
+        sources[e->second] = s;
+    }
+    disc.fst = &o.fst;
+    disc.entry = [&entries](const char* path) {
+        const auto e = entries.find(lower(path));
+        return e == entries.end() ? 0u : e->second;
+    };
+    disc.read = [sources, &img](u32 entry, u64 at, u8* to, u32 n) {
+        const auto s = sources.find(entry);
+        if (s == sources.end()) return false;
+        return s->second.mod ? readReplaced(s->second.file, at, to, n) : img.read(s->second.off + at, to, n);
+    };
+    disc.language = [] {  // (the script engine's own copy picks the routines; before a stage has started, the byte)
+        static const u32 gcl = gameSym("GclState"), byte = gameSym("TextLanguage");
+        const u32 now = gcl ? peekGuest32(gcl + 8) >> 24 : 0;
+        if (now >= 1 && now <= 7) return int(now);
+        return byte ? int(peekGuest32(byte & ~3u) >> (8 * (3 - (byte & 3))) & 0xFF) : 0;
+    };
+    disc.tail = tail;
+    for (size_t i = 0; i < o.files.size(); i++) {  // (vox.dat's place as a mod's file; a file another took the place of)
+        const Replaced& r = o.files[i];
+        const auto now = o.byPath.find(lower(r.path));
+        if (!r.made && now != o.byPath.end() && (now->second != i || now->first == "shared/vox.dat"))
+            disc.free.push_back({r.voff, r.voff + r.size});
+    }
+    Status why = Status::OtherFiles;
+    o.voices = voicepack::Mount::make(std::move(disc), why);
+    voicepack::setStatus(why);
+    if (!o.voices) logf("mods", "disc %d: the PSX voices are left out (%s)", number + 1, why == Status::NoRoom ? "no room for them past the disc" : "another codec.dat or vox.dat");
+}
+
+// the lines' files as the switches ask for, in the table the game gets and in the one it has in memory (on the game's
+// thread). A line that is playing has its file open: it goes on as it is
+void followVoices(Overlay& o, bool inMemory) {
+    if (!o.voices) return;
+    if (o.voices->follow()) o.voices->writeTable(o.fst), o.voicesTold = false;
+    if (!inMemory || o.voicesTold) return;
+    const u32 fst = peekGuest32(0x80000038);
+    if (fst < 0x80000000u || fst >= 0x82000000u) return;  // (not loaded yet)
+    o.voicesTold = true;
+    size_t written = 0;
+    for (const auto& f : o.voices->lineFiles()) {
+        const u32 e = fst + f.entry * 12, off = peekGuest32(e + 4);
+        const auto& p = f.places;
+        if (std::none_of(p.begin(), p.end(), [&](const auto& x) { return x.first == off; })) continue;  // (another disc's)
+        if (off == p[f.now].first) continue;
+        wr32(e + 4, p[f.now].first);
+        wr32(e + 8, p[f.now].second);
+        written++;
+    }
+    if (written) logf("mods", "PSX voices: %zu files of lines in play changed place", written);
+}
+
+// (s_mutex held) the mods that are on and all else that moves a file of the disc: their names, how many files, how large
+u64 signatureNow() {
+    std::string all = std::to_string(settings::get().character);
+    for (const auto& m : s_mods)
+        if (m.on && !m.programOnly()) all += "|" + m.name + "/" + std::to_string(m.count()) + "/" + std::to_string(m.bytes);
+    if (voicepack::installed()) all += "|" + std::string(voicepack::kFolder);
+    if (sceneRemakeInstalled()) all += "|" + std::string(kSceneRemakeFolder);
+    u64 h = 0xcbf29ce484222325ull;  // (FNV-1a)
+    for (const char ch : all) h = (h ^ u8(ch)) * 0x100000001b3ull;
+    return h;
 }
 
 // the disc's FST with the mods' files in it (the drive's lock is held)
@@ -349,11 +715,18 @@ void build(Overlay& o, disc::Image& img, int number) {
     std::lock_guard lk(s_mutex);
     cut60Mount(number, 0, false);
     s_cut60Mounted = false;
+    s_lent.clear();
     o = {};
+    o.signature = signatureNow();
     o.img = &img;
     o.imgSize = img.size();
     o.built = true;
-    if (!anyOn()) return;
+    const int who = settings::get().character;
+    std::string vrFolder;
+    for (const auto& m : s_mods)
+        if (m.on && !m.vr.empty()) vrFolder = u8str(m.vr);
+    vr::init(vrFolder);
+    if (!anyOn() && who == characters::kSnake) return;
     u8 hdr[0x440];
     if (!img.read(0, hdr, sizeof hdr)) return;
     o.fstOff = be32(hdr + 0x424);
@@ -388,6 +761,10 @@ void build(Overlay& o, disc::Image& img, int number) {
     }
     // each disc file the first mod (by name) has
     u64 voff = kVirtualBase;
+    u64 madeAt = 0;  // (putCharacter's room: by the disc's own stage.dat, or right after a mod's)
+    if (who != characters::kSnake) madeAt = voff, voff += kMadeRoom;
+    u64 vrAt = 0;  // (putVr's: the same)
+    if (vr::loaded()) vrAt = voff, voff += (kVrRooms + kAlign - 1) / kAlign * kAlign;
     size_t left = 0;
     std::vector<std::string> leftNames;
     std::vector<size_t> perMod(s_mods.size(), 0);
@@ -400,6 +777,37 @@ void build(Overlay& o, disc::Image& img, int number) {
     static const bool pairOn = !rt::envGet("MGSTT_VOX_NINJA_PAIR") || atoi(rt::envGet("MGSTT_VOX_NINJA_PAIR")) != 0;
     bool ninjaOn = false;
     for (const auto& m : s_mods) ninjaOn = ninjaOn || (m.on && lower(m.name) == "ps1-ninja-voices");
+    // A cutscene is asked for by its first sector in demo.dat, and the sectors are the edition's own: the European
+    // demo.dat (426,387,456 bytes on disc 1) and the American / Japanese one (493,955,072) hold the same scenes at
+    // other places. A mod's demo.dat made from another edition's (the PSX Spanish dub, voice-es, is the European
+    // disc's) with this disc's own stage.dat in play sent each cutscene to another scene's bytes. Such a demo.dat is
+    // left out: the disc's cutscenes stay (the mod's other files are used). With a mod's stage.dat (lang-pt-br: both
+    // from the European disc) it is used. MGSTT_MOD_DEMO_ANY=1: as before.
+    static const bool demoAny = envFlag("MGSTT_MOD_DEMO_ANY");
+    bool modStage = false;
+    for (const auto& m : s_mods)
+        if (m.on && (m.discFiles[number & 1].count("stage.dat") || m.files.count("stage.dat"))) modStage = true;
+    // A dub that has the cutscenes' lines in a pack (sceneSoundDub) does without its own demo.dat where a translation has
+    // one: the translation's stays, with its captions, its scenes at the places its stage.dat names and its 60 poses, and
+    // the dub's lines are heard over it. MGSTT_DUB_DEMO=0: the dub's demo.dat is always left out, 1: never
+    static const char* const dubDemo = rt::envGet("MGSTT_DUB_DEMO");
+    bool langDemo = dubDemo && !strcmp(dubDemo, "0");
+    for (const auto& m : s_mods)
+        langDemo = langDemo || (m.on && lower(m.name).rfind("lang-", 0) == 0 &&
+                                (m.discFiles[number & 1].count("demo.dat") || m.files.count("demo.dat")));
+    if (dubDemo && !strcmp(dubDemo, "1")) langDemo = false;
+    // A translation's movie.dat may end with a movie of its own, which its stage.dat asks for at the boot: under a dub's
+    // shorter movie.dat (a pack made without that translation) the read went past the end of the file and the game stopped.
+    u64 langMovie = 0;
+    for (const auto& m : s_mods)
+        if (m.on && lower(m.name).rfind("lang-", 0) == 0)
+            for (const auto* files : {&m.files, &m.discFiles[number & 1]})  // (this disc's own counts)
+                if (const auto f = files->find("shared/movie.dat"); f != files->end()) {
+                    std::error_code mec;
+                    if (const u64 n = fs::file_size(f->second, mec); !mec) langMovie = n;
+                }
+    const auto discDemo = entries.find("demo.dat");
+    const u64 discDemoSize = discDemo == entries.end() ? 0 : be32(&fst[discDemo->second * 12 + 8]);
     for (size_t k = 0; k < s_mods.size(); k++) {
         const ModFolder& m = s_mods[k];
         if (!m.on) continue;
@@ -408,6 +816,31 @@ void build(Overlay& o, disc::Image& img, int number) {
         for (auto [rel, file] : mine) {
             if (rel.size() >= 13 && rel.compare(rel.size() - 13, 13, "vox.ninja.dat") == 0)
                 continue;  // (the pair's other half)
+            if (rel == "demo.dat" && langDemo && m.scenes) {
+                logf("mods", "%s: its demo.dat is left out: its lines are heard over the cutscenes of the disc or of the translation",
+                     m.name.c_str());
+                continue;
+            }
+            if (rel == "demo.dat" && !modStage && !demoAny && discDemoSize) {
+                std::error_code dec;
+                const u64 size = fs::file_size(file, dec);
+                if (!dec && size != discDemoSize) {
+                    logf("mods",
+                         "%s: its demo.dat (%llu bytes) is another edition's (the disc's: %llu), with the disc's "
+                         "stage.dat: left out, the disc's cutscenes stay",
+                         m.name.c_str(), (unsigned long long)size, (unsigned long long)discDemoSize);
+                    continue;
+                }
+            }
+            if (rel == "shared/movie.dat" && langMovie) {
+                std::error_code mec;
+                const u64 size = fs::file_size(file, mec);
+                if (!mec && size < langMovie) {
+                    logf("mods", "%s: its movie.dat (%llu bytes) has not every movie of the translation's (%llu): left out",
+                         m.name.c_str(), (unsigned long long)size, (unsigned long long)langMovie);
+                    continue;
+                }
+            }
             if (pairOn && ninjaOn && rel == "shared/vox.dat" && lower(m.name).rfind("ps1-codec-", 0) == 0) {
                 std::error_code pec;
                 const fs::path withNinja = file.parent_path() / "vox.ninja.dat";
@@ -444,6 +877,8 @@ void build(Overlay& o, disc::Image& img, int number) {
             o.files.push_back({voff, size, file, paths[it->second], int(k), origOff, origSize});
             perMod[k]++;
             voff += (size + kAlign - 1) / kAlign * kAlign;
+            if (who != characters::kSnake && rel == "stage.dat") madeAt = voff, voff += kMadeRoom;
+            if (vr::loaded() && rel == "stage.dat") vrAt = voff, voff += (kVrRooms + kAlign - 1) / kAlign * kAlign;
         }
     }
     // Frame rate 30: the cutscenes as on the disc - the pt-br CG60 demo.dat (60 poses) left out
@@ -471,10 +906,30 @@ void build(Overlay& o, disc::Image& img, int number) {
             } else logf("cut60", "overlay refused; all original mods retained");
         }
     }
+    const size_t fromMods = o.files.size();
+    if (const auto stage = entries.find("stage.dat"); who != characters::kSnake && stage != entries.end())
+        putCharacter(o, img, &fst[stage->second * 12], madeAt, who);
+    bool vrHere = false;  // (each disc asked for itself: the first has them again after the second)
+    if (vr::loaded()) {
+        const auto stage = entries.find("stage.dat");
+        vrHere = stage != entries.end() && putVr(o, img, &fst[stage->second * 12], vrAt);
+        vr::discHasThem(number, vrHere);
+        if (vrHere) mountVrBank(o, img, entries, vrAt + kVrRooms - kVrBankRoom);
+    }
+    if (o.files.size() > fromMods) {  // (read finds a file by its place)
+        std::vector<u64> places;
+        for (const auto& [path, i] : o.byPath) places.push_back(o.files[i].voff);
+        std::sort(o.files.begin(), o.files.end(), [](const Replaced& a, const Replaced& b) { return a.voff < b.voff; });
+        size_t k = 0;
+        for (auto& [path, i] : o.byPath) {
+            const u64 place = places[k++];
+            i = size_t(std::find_if(o.files.begin(), o.files.end(), [&](const Replaced& r) { return r.voff == place; }) - o.files.begin());
+        }
+    }
     std::string per;
     for (size_t k = 0; k < s_mods.size(); k++)
         if (perMod[k]) per += (per.empty() ? "" : ", ") + s_mods[k].name + " " + std::to_string(perMod[k]);
-    logf("mods", "disc %d: %zu files replaced by mods%s%s%s", number + 1, o.files.size(), per.empty() ? "" : " (",
+    logf("mods", "disc %d: %zu files replaced by mods%s%s%s", number + 1, fromMods, per.empty() ? "" : " (",
          per.c_str(), per.empty() ? "" : ")");
     if (left) {
         std::string l;
@@ -483,9 +938,24 @@ void build(Overlay& o, disc::Image& img, int number) {
              l.c_str(), left > leftNames.size() ? ", ..." : "");
     }
     s_replacing = perMod;
+    if (const auto demo = entries.find("demo.dat"); sceneRemakeInstalled() && demo != entries.end())
+        mountScenes(o, img, number, &fst[demo->second * 12]);
+    if (vrHere) mountSongs(o);
+    if (voicepack::installed()) {
+        u64 tail = voff;
+        for (const Replaced& r : o.files) tail = std::max(tail, (r.voff + r.size + kAlign - 1) / kAlign * kAlign);
+        mountVoices(o, img, number, entries, tail);
+    }
 }
 
 bool readReplaced(const Replaced& r, u64 at, u8* dst, u32 len) {
+    if (r.vr) return vr::readPack(r.vr - 1, at, dst, len);
+    if (r.made) {
+        const size_t n = at < r.made->size() ? std::min<size_t>(len, r.made->size() - size_t(at)) : 0;
+        memcpy(dst, r.made->data() + (n ? size_t(at) : 0), n);
+        memset(dst + n, 0, len - n);
+        return n == len;
+    }
     Open* o = nullptr;
     for (auto& p : s_open)
         if (p->path == r.file) o = p.get();
@@ -697,6 +1167,9 @@ void audioSpansBuild(const Overlay& o, disc::Image& img, int number) {
     }
     const u32 n = be32(&fst[8]);
     if (u64(n) * 12 > fst.size()) return;
+    if (o.voices)  // (vox.dat's length there reaches past its own end, to the calls' places)
+        for (const auto& v : o.voices->spans()) spans.push_back({v.off, v.end, 2, v.codec ? 2 : 0, v.codec ? "vox.dat" : ""});
+    const auto voices = [&](const std::string& lowerPath) { return o.voices && lowerPath == "shared/vox.dat"; };
     const char* names = reinterpret_cast<const char*>(&fst[n * 12]);
     const size_t namesLen = fst.size() - n * 12;
     std::vector<std::pair<std::string, u32>> dirs{{"", n}};
@@ -713,15 +1186,17 @@ void audioSpansBuild(const Overlay& o, disc::Image& img, int number) {
         const std::string lp = lower(path);
         const int kind = audioKindOfPath(lp), pcm = pcmSourceOfPath(lp);
         const char* name = pcm == 1 ? "movie.dat" : lp == "demo.dat" ? "demo.dat" : "vox.dat";
-        if (kind && be32(e + 8)) spans.push_back({be32(e + 4), u64(be32(e + 4)) + be32(e + 8), kind, pcm, name});
+        if (kind && be32(e + 8) && !voices(lp)) spans.push_back({be32(e + 4), u64(be32(e + 4)) + be32(e + 8), kind, pcm, name});
     }
     // a replaced file's own place too (the death call drawn: the game's recording, read from the disc)
     for (const Replaced& r : o.files)
-        if (const int kind = r.origSize ? audioKindOfPath(lower(r.path)) : 0)
+        if (const int kind = r.origSize && !voices(lower(r.path)) ? audioKindOfPath(lower(r.path)) : 0)
             spans.push_back({r.origOff, u64(r.origOff) + r.origSize, kind});
     // (the demo.dat the CG60 overlay mounted past the disc: a source like the disc's)
     for (const Replaced& r : o.files)
         if (lower(r.path) == "demo.dat") spans.push_back({r.voff, r.voff + r.size, 2, 2, "demo.dat"});
+    for (const Replaced& r : o.files)
+        if (r.song) spans.push_back({r.voff, r.voff + r.size, 1});  // (the VR Missions')
     std::sort(spans.begin(), spans.end(), [](const AudioSpan& a, const AudioSpan& b) { return a.off < b.off; });
     size_t music = 0, speech = 0;
     for (const AudioSpan& a : spans) (a.kind == 1 ? music : speech)++;
@@ -758,6 +1233,21 @@ std::string modsDir() {
 void init() {
     std::lock_guard lk(s_mutex);
     scan();
+    // the Ninja's voices of before the switch per character, on: his switch on, the mod's folder put away
+    if (voicepack::installed()) {
+        const auto off = offList();
+        for (const auto& m : s_mods) {
+            if (lower(m.name) != kNinjaMod || std::find(off.begin(), off.end(), m.name) != off.end()) continue;
+            settings::Settings& s = settings::get();
+            if (!voicepack::listed(s.ps1Voices, "ninja")) s.ps1Voices = voicepack::switched(s.ps1Voices, "ninja", true);
+            if (s.voiceLanguage == "en") s.voiceLanguage.clear();
+            s.modsOff += (s.modsOff.empty() ? "" : "|") + m.name;
+            settings::save();
+            logf("mods", "%s: now the Ninja's switch in AUDIO > PSX AUDIO MOD", m.name.c_str());
+            break;
+        }
+    }
+    voicesWanted();
     if (s_mods.empty()) return;
     std::string l;
     for (const auto& m : s_mods)
@@ -816,7 +1306,29 @@ void setOn(const std::string& name, bool on) {
     else s_overlay[0].built = s_overlay[1].built = false;  // (the launcher: the game reads the disc after this)
 }
 
+void voicesWanted() {
+    const settings::Settings& s = settings::get();
+    voicepack::want(s.voiceLanguage == "en-psx" ? voicepack::Mode::All
+                    : s.voiceLanguage == "es" || s.voiceLanguage == "en" ? voicepack::Mode::None
+                                                                         : voicepack::Mode::List,
+                    s.ps1Voices);
+}
+void voicesTick() { followVoices(s_overlay[discNumber() & 1], true); }
+std::string voiceFileAt(int number, u64 off) {
+    const Overlay& o = s_overlay[number & 1];
+    return o.voices ? o.voices->fileAt(off) : std::string();
+}
+u32 fileLength(int number, const std::string& path, u32 length) {
+    const Overlay& o = s_overlay[number & 1];
+    return o.voices && lower(path) == "shared/vox.dat" ? std::min(length, o.voices->voxSize()) : length;
+}
+
 bool changedSinceStart() { return s_changed; }
+bool characterOn() { return s_characterOn.load(); }
+void characterChanged() {
+    std::lock_guard lk(s_mutex);
+    if (!s_started) s_overlay[0].built = s_overlay[1].built = false;
+}
 int lastReadAudioKind() { return s_lastAudioKind; }
 int pcmStreamKind() { return s_pcmSourceKind; }
 
@@ -830,6 +1342,8 @@ void refresh() {
         std::string sig;
         for (const auto& m : s_mods)
             sig += m.name + "/" + std::to_string(m.count()) + "/" + std::to_string(m.bytes) + ";";
+        if (voicepack::installed()) sig += voicepack::kFolder;
+        if (sceneRemakeInstalled()) sig += kSceneRemakeFolder;
         return sig;
     };
     const std::string before = signature();
@@ -837,22 +1351,61 @@ void refresh() {
     if (signature() != before) s_overlay[0].built = s_overlay[1].built = false;
 }
 void gameStarted() { s_started = true; }
+unsigned long long signature(int number) {
+    std::lock_guard lk(s_mutex);
+    const Overlay& o = s_overlay[number & 1];
+    return (o.built ? o.signature : signatureNow()) ^ s_bootProgram;
+}
+void stateLoaded() {
+    std::lock_guard lk(s_mutex);
+    for (Overlay& o : s_overlay) o.voicesTold = false;
+    s_draw.mod = -1;  // (the death call in that table: drawn again)
+}
 
 bool read(disc::Image& img, int number, u64 off, void* dst, u32 len) {
     Overlay& o = s_overlay[number & 1];
+    // (what the VR Missions' stages and their music go by is of the disc in the drive: made again as the discs change)
+    static int in = -1;
+    if (std::exchange(in, number) != number) o.built = false;
     if (!o.built || o.img != &img || o.imgSize != img.size()) {
+        // The game started from its second disc: what the VR Missions have from the first alone - the heliport, its sound
+        // bank - is taken from that disc's image once, as if it had been in the drive
+        static bool first = false;
+        const bool ours = [] {
+            std::lock_guard lk(s_mutex);
+            return std::any_of(s_mods.begin(), s_mods.end(), [](const ModFolder& m) { return m.on && !m.vr.empty(); });
+        }();
+        if (number == 0) first = true;
+        else if (ours && !std::exchange(first, true)) {
+            std::string why;
+            if (const auto other = discPath(0).empty() ? nullptr : disc::open(discPath(0), why)) {
+                Overlay there;
+                build(there, *other, 0);
+                logf("vr", "started from the second disc: the heliport taken from the first one's image");
+            }
+        }
         build(o, img, number);
         s_audioFor[number & 1] = nullptr;
     }
     if (!s_audioFor[number & 1] || s_audioImgSize[number & 1] != img.size()) audioSpansBuild(o, img, number);
     s_lastAudioKind = audioKindAt(number, off);
-    if (o.files.empty()) return img.read(off, dst, len);
+    if (o.files.empty() && o.patches.empty() && !o.voices) return img.read(off, dst, len);
     deathCallRead(number, off, len);
     u8* d = static_cast<u8*>(dst);
-    const u64 end = off + len;
+    const u64 from = off, end = off + len;
     bool ok = true;
-    while (off < end) {
+    const u64 last = end;
+    while (off < last) {
         u32 n;
+        u64 end = last;
+        if (o.voices) {
+            if ((n = o.voices->read(off, d, u32(last - off), ok)) != 0) {
+                off += n;
+                d += n;
+                continue;
+            }
+            end = std::min(end, o.voices->next(off));  // (up to the next place of theirs)
+        }
         if (off >= kVirtualBase) {
             // the replaced file there (by offset), or zeros up to the next one
             auto it = std::upper_bound(o.files.begin(), o.files.end(), off,
@@ -861,8 +1414,9 @@ bool read(disc::Image& img, int number, u64 off, void* dst, u32 len) {
             if (r && off < r->voff + r->size) {
                 n = u32(std::min<u64>(end, r->voff + r->size) - off);
                 const u64 at = codecRemap(img, *r, off - r->voff, n);  // (stale call places of a replaced codec.dat)
-                ok &= readReplaced(*r, at, d, n);
+                ok &= r->disc ? img.read(r->origOff + at, d, n) : readReplaced(*r, at, d, n);
                 ptbrSavePrompt(*r, at, d, n);  // (Mei Ling's save prompt: the Spanish pair in Portuguese)
+                if (r->scenes) sceneRemakeCaptions(at, d, n);
                 // a codec.dat's call blocks each start with the file's stamp (its first word, on
                 // 16-byte places), and a block's stamp is what the saves carry (USA 0x7F3C7898 keeps it; a save with
                 // another is "corrupted"): the PT-BR codec (Europe's stamp) made a save from one language unreadable in
@@ -888,6 +1442,7 @@ bool read(disc::Image& img, int number, u64 off, void* dst, u32 len) {
             }
         } else if (off >= o.fstOff && off < o.fstOff + o.fst.size()) {
             n = u32(std::min<u64>(end, o.fstOff + o.fst.size()) - off);
+            followVoices(o, false);
             memcpy(d, o.fst.data() + (off - o.fstOff), n);
         } else {
             u64 stop = std::min<u64>(end, kVirtualBase);
@@ -898,12 +1453,21 @@ bool read(disc::Image& img, int number, u64 off, void* dst, u32 len) {
         off += n;
         d += n;
     }
+    for (const Patch& p : o.patches)
+        for (u32 i = 0; i < sizeof p.bytes; i++)
+            if (p.off + i >= from && p.off + i < end) static_cast<u8*>(dst)[p.off + i - from] = p.bytes[i];
     return ok;
 }
 
-static std::string s_bootDol;
-void setBootDol(const std::string& modName) { s_bootDol = modName; }
+void setBootDol(const std::string& modName, const std::string& program) {
+    s_bootDol = modName;
+    s_bootProgram = XXH3_64bits(program.data(), program.size());
+}
 const std::string& bootDol() { return s_bootDol; }
+bool cameraModThere() {
+    std::lock_guard lk(s_mutex);
+    return std::any_of(s_mods.begin(), s_mods.end(), [](const ModFolder& m) { return !m.dol.empty(); });
+}
 
 bool mainDol(std::string& out, std::string* modName) {
     fs::path p;
@@ -917,7 +1481,6 @@ bool mainDol(std::string& out, std::string* modName) {
             }
     }
     if (p.empty()) return false;
-    p = pathOf(vrMissionsDol(u8str(p)));  // (VR Missions) without the camera mod: its main.dol without the camera
     std::ifstream in(p, std::ios::binary);
     if (!in) return false;
     out.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
@@ -975,4 +1538,32 @@ void cut60PreIntroOriginal(bool preIntro) {
 }
 }  // namespace rt
 
-#include "vr_missions.inc"  // (VR Missions)
+// --- VR Missions (vr/vr.h): the file mod "vr-missions" ---
+namespace rt::filemods {
+bool vrMissionsOff() {  // MGSTT_VR_MISSIONS=0: left out (the game as without it)
+    static const bool off = rt::envGet("MGSTT_VR_MISSIONS") && !strcmp(rt::envGet("MGSTT_VR_MISSIONS"), "0");
+    return off;
+}
+bool vrMissionsOn() { return vr::on(); }
+// a stage is asked for: with the second disc in the drive, whose the lines of the lent sound bank are (mountVrBank)
+void vrStageAsked(const std::string& stage) {
+    const bool ours = stage == vr::kStageNames[0] || stage == vr::kStageNames[1];
+    std::lock_guard lk(s_mutex);
+    const u32 fst = peekGuest32(0x80000038);
+    if (s_lent.empty() || fst < 0x80000000u || fst >= 0x82000000u) return;
+    const u32 names = fst + peekGuest32(fst + 8) * 12;
+    for (const Lent& l : s_lent) {
+        const u32 e = fst + l.entry * 12, digits = names + l.name + 4;  // (bank017.spd)
+        if (names < fst || digits >= 0x82000000u || (peekGuest32(e) & 0xFFFFFF) != l.name) return;
+        wr32(e + 4, ours ? l.vrOff : l.off);
+        wr32(e + 8, ours ? l.vrSize : l.size);
+        for (u32 i = 0; i < 3; i++) wr8(digits + i, u8((ours ? "002" : "017")[i]));
+    }
+    if (ours) logf("vr", "the heliport's sound bank, from the first disc");
+}
+// the game told 32 MiB while it is on (the port maps them anyway): the next stage loads while this one is still there
+bool vrMissionsMem32() {
+    static const bool no = rt::envGet("MGSTT_VR_MEM32") && !strcmp(rt::envGet("MGSTT_VR_MEM32"), "0");
+    return vr::on() && !no;
+}
+}  // namespace rt::filemods

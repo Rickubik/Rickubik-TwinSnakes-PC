@@ -5,6 +5,8 @@
 #include "code_patch.h"
 #include "mods.h"
 #include "cut60_route.h"
+#include "cut_trim.h"
+#include "scene_library.h"
 #include "runtime.h"
 #include "file_mods.h"
 #include "card_image.h"

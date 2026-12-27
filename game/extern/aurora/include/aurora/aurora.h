@@ -15,6 +15,7 @@ extern "C" {
 typedef enum {
   SAMPLER_BILINEAR,
   SAMPLER_AREA,
+  SAMPLER_FSR1, // AMD FSR 1.0 where the picture is enlarged, bilinear elsewhere
 } AuroraSampler;
 
 typedef enum {
@@ -202,11 +203,17 @@ void aurora_set_log_level(AuroraLogLevel level);
 void aurora_set_pause_on_focus_lost(bool value);
 void aurora_set_background_input(bool value);
 void aurora_set_resampler(AuroraSampler sampler);
+void aurora_set_resampler_sharpness(float sharpness); // SAMPLER_FSR1: 0 soft to 1 sharp
+void aurora_set_frame_generation(bool enabled);         // a generated picture between each two of the game's
+// HDR output (scRGB): white and the display's peak in nits; highlights: 0 none to 1, the brightest parts at the peak
+void aurora_set_hdr(bool enabled, float paperWhite, float peak, float highlights);
+bool aurora_hdr_supported(); // by the graphics API in use; the display is the program's to ask about
 /** Sets the clock timescale. Default 1.0f. 0.0f is paused. Range 0.0f-16.0f. */
 void aurora_set_timescale(float scale);
 
 SDL_Window* aurora_get_window();
 AuroraWindowSize aurora_get_window_size();
+bool aurora_is_software_adapter();  // the graphics adapter draws on the processor (llvmpipe, WARP...)
 
 /** Replaces the primary surface. NULL detaches to headless. */
 bool aurora_set_surface(const AuroraSurfaceDesc* desc);

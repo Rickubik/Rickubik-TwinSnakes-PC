@@ -2,7 +2,8 @@
 // them anywhere, for screenshots), drawn over the picture with ImGui in the menus' look: a stick
 // that starts where the left thumb lands, the game's buttons named for what they do in play
 // (WEAPON, PUNCH, CROUCH, ACTION, ITEMS, WEAPONS, FIRST PERSON; OK and BACK elsewhere), the C-stick
-// (the corner view), the d-pad, START, CODEC and PAUSE (the game's Start + A / Start + B), SAVE and
+// (the corner view), the d-pad, START, CODEC and PAUSE (the game's Start + A / Start + B), COVER (with the
+// camera mod's cameras, cover.cpp: it shows while they do), SAVE and
 // LOAD (the save state hotkeys' actions, after a hold) and a menu button. Touches become port 1's
 // controller, merged with a real one (input.cpp). They show after the screen is touched and hide
 // when a controller or the keyboard is used, and never while the settings menu is open (the menu
@@ -25,15 +26,17 @@
 #include <string_view>
 #include <vector>
 
+#include "../cover.h"
 #include "../hotkeys.h"
 #include "../runtime.h"
 #include "../settings.h"
+#include "../vr/vr.h"
 #include "gx_bridge.h"
 
 namespace rt::gfx {
 namespace {
 
-enum Ctl { Stick, CStick, DPad, A, B, X, Y, Z, L, R, Start, Codec, Pause, SaveState, LoadState, MenuBtn, kCtlCount };
+enum Ctl { Stick, CStick, DPad, A, B, X, Y, Z, L, R, Start, Codec, Pause, SaveState, LoadState, Cover, MenuBtn, kCtlCount };
 
 struct Def {
     const char* key;    // the setting touch_layout's name for it
@@ -58,6 +61,7 @@ const Def kDefs[kCtlCount] = {
     {"pause", "PAUSE (HOLDS THE GAME)", "PAUSE", "PAUSE", 0},
     {"save", "SAVE STATE (HOLD)", "SAVE", "SAVE", 0},
     {"load", "LOAD STATE (HOLD)", "LOAD", "LOAD", 0},
+    {"cover", "COVER (WITH THE MOD'S CAMERAS)", "COVER", "COVER", 0},
     {"menu", "MENU", "", "", 0},
 };
 constexpr float kHoldSeconds = 0.5f;  // SAVE / LOAD: held this long (a stray tap does nothing)
@@ -100,6 +104,7 @@ Place defaultPlace(int i, float w, float h) {
     // (the top middle: the game's HUD sits at the corners - the LIFE bar, the radar)
     case SaveState: return {w * 0.5f - 0.30f * u, m + 0.06f * u, 0.05f * u};
     case LoadState: return {w * 0.5f + 0.30f * u, m + 0.06f * u, 0.05f * u};
+    case Cover: return {ax - 0.23f * u, ay - 0.08f * u, 0.06f * u};
     default: return {m + 0.05f * u, 0.16f * u, 0.045f * u};  // MenuBtn (under the LIFE bar)
     }
 }
@@ -203,12 +208,14 @@ void placeAll() {
     for (int i = 0; i < kCtlCount; ++i) s_place[i] = placeForControl(i, size);
 }
 
+bool idleNow(int i) { return i == Cover && !coverOnButton(); }  // a control with nothing to do for now
+
 int hit(float x, float y, bool hiddenToo = false) {
     int best = -1;
     float bestD = 1e9f, bestD2 = 1e18f;
     for (int i = CStick; i < kCtlCount; i++) {
         const Place& c = s_place[i];
-        if (c.hidden && !hiddenToo) continue;
+        if ((c.hidden || idleNow(i)) && !hiddenToo) continue;
         const float dx = x - c.x, dy = y - c.y;
         const float limit = c.r * 1.25f;
         if (std::abs(dx) > limit * 2.f || std::abs(dy) > limit * 2.f) continue;
@@ -589,6 +596,7 @@ bool handleSpecialFinger(Finger& f) {
         return true;
     }
     case Codec: input::codecPress(); break;
+    case Cover: coverPress(); break;
     case Pause:
         logf("input", "touch: PAUSE");
         requestPause();
@@ -794,7 +802,7 @@ void drawTouchControl(int i, ImDrawList* dl, ImFont* font, const DrawFingerState
     const auto& hold = fingers.hold;
     const Finger* stick = fingers.stick;
     const Place& c = s_place[i];
-    if (c.hidden && !s_editing) return;
+    if ((c.hidden || idleNow(i)) && !s_editing) return;
     const bool sel = s_editing && s_editSel == i;
     const float a = c.hidden ? 0.3f : 1.f;
     const ImU32 textCol = withAlpha(kText, 230.f * o * a);
@@ -971,7 +979,7 @@ void drawTouchOverlay() {
     ImFont* font = static_cast<ImFont*>(menuFontHandle());
     if (!font) font = ImGui::GetFont();
     const float o = s_editing ? 1.f : float(settings::get().touchOpacity) / 100.f;
-    const bool inPlay = gameInPlay() && !codecOpen() && !gamePaused();
+    const bool inPlay = inHand() && !codecOpen() && !gamePaused();
     if (s_editing) dl->AddRectFilled(ImVec2(0, 0), ImVec2(s_w, s_h), IM_COL32(0, 0, 0, 140));
     for (int i = 0; i < kCtlCount; ++i) drawTouchControl(i, dl, font, fingers, inPlay, o);
     if (!s_editing) return;

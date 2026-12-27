@@ -19,25 +19,71 @@ using System.Windows.Forms;
 
 static partial class Core
 {
-    // one pass: read, hash and write together (the old way read every file three times)
+    static int Fill(Stream s, byte[] b)
+    {
+        int n = 0;
+        for (int k; n < b.Length && (k = s.Read(b, n, b.Length - n)) > 0;) n += k;
+        return n;
+    }
+
+    // one pass: read, hash and write together (the old way read every file three times). A large file in blocks: while one
+    // is hashed and written, the next is read
     static string CopyHashing(string from, string to, Progress pr, CancellationToken ct)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(to));
-        using var sha = SHA256.Create();
-        var buf = new byte[1 << 20];
+        const int kBlock = 4 << 20;
+        using var sha = Sha();
         using (var src = DiscImage.Open(from)) using (var dst = new FileStream(to, FileMode.CreateNew, FileAccess.Write,
-                                                                               FileShare.None, 1 << 20,
+                                                                               FileShare.None, 4096,
                                                                                FileOptions.SequentialScan))
         {
-            int n;
-            while ((n = src.Read(buf, 0, buf.Length)) > 0)
+            long length = src.Length, total = 0;
+            bool large = length > kBlock;
+            byte[] now = new byte[large ? kBlock : (int)Math.Max(1, length)], next = large ? new byte[kBlock] : null;
+            if (large) dst.SetLength(length);  // (its place on the disk in one piece)
+            for (int n = Fill(src, now); n > 0;)
             {
                 ct.ThrowIfCancellationRequested();
-                sha.TransformBlock(buf, 0, n, null, 0);
-                dst.Write(buf, 0, n);
-                Interlocked.Add(ref pr.Done, n);
+                int size = n;
+                n = 0;
+                if (!large)
+                {
+                    sha.TransformBlock(now, 0, size, null, 0);
+                    dst.Write(now, 0, size);
+                    n = Fill(src, now);  // (nothing, unless it grew)
+                }
+                else
+                {
+                    byte[] block = now, after = next;
+                    var hash = Task.Run(() => { sha.TransformBlock(block, 0, size, null, 0); });
+                    var read = Task.Run(() => size == kBlock ? Fill(src, after) : 0);
+                    Exception failed = null;
+                    try
+                    {
+                        dst.Write(block, 0, size);
+                    }
+                    catch (Exception e)
+                    {
+                        failed = e;
+                    }
+                    try
+                    {
+                        Task.WaitAll(hash, read);  // (both ended, whatever happened, before their files close)
+                    }
+                    catch (AggregateException e)
+                    {
+                        failed = failed ?? e.InnerException;
+                    }
+                    if (failed != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failed).Throw();
+                    n = read.Result;
+                    next = block;
+                    now = after;
+                }
+                total += size;
+                Interlocked.Add(ref pr.Done, size);
             }
-            sha.TransformFinalBlock(buf, 0, 0);
+            if (large && total != length) dst.SetLength(total);
+            sha.TransformFinalBlock(now, 0, 0);
         }
         File.SetLastWriteTimeUtc(to, File.GetLastWriteTimeUtc(from));
         return BitConverter.ToString(sha.Hash).Replace("-", "").ToLowerInvariant();
@@ -62,6 +108,38 @@ static partial class Core
         return m == null ? n : n + DataPacks.UnpackedBytes(m, r.region) + DataPacks.DownloadBytes(m, r.region);
     }
 
+    // the room still to be asked for: what an install there that did not finish has downloaded is on the disk already
+    public static long RoomFor(Bundle b, DiscEntry r, string d1, string d2, string dest)
+    {
+        var m = Data(out string src);
+        return NeededBytes(b, r, d1, d2) - DataPacks.Downloaded(src, m, r.region, Path.GetFullPath(dest));
+    }
+
+    // An install ended from outside (a power cut, the process closed) leaves its ".stage-<id>" folder next to the
+    // destination, as large as the game: the next install there clears it first. The one another installer is still
+    // filling has its mark open, so Windows does not let it be renamed, and it stays.
+    const string kStageMark = ".instalando";
+    static void SweepStages(string dest)
+    {
+        string parent = Path.GetDirectoryName(dest), name = Path.GetFileName(dest) + ".stage-";
+        if (string.IsNullOrEmpty(parent) || !Directory.Exists(parent)) return;
+        foreach (string d in Directory.GetDirectories(parent, name + "*"))
+            try
+            {
+                string id = Path.GetFileName(d).Substring(name.Length);
+                bool old = id.EndsWith(".old", StringComparison.Ordinal);
+                if (!Guid.TryParseExact(old ? id.Substring(0, id.Length - 4) : id, "N", out _)) continue;
+                if ((File.GetAttributes(d) & FileAttributes.ReparsePoint) != 0) continue;
+                string gone = old ? d : d + ".old";
+                if (!old) Directory.Move(d, gone);
+                Directory.Delete(gone, true);
+            }
+            catch (Exception ignored)
+            {
+                Err.Ignore(ignored);
+            }
+    }
+
     public static Installed Install(string dest, string d1, string d2, Progress pr, CancellationToken ct)
     {
         var b = LoadBundle();
@@ -73,23 +151,31 @@ static partial class Core
         var cands = Candidates(b, d1, d2);
         DiscCheck.Inspect(d1);
         DiscCheck.Inspect(d2);
+        SweepStages(dest);
         long need = cands.Max(c => NeededBytes(b, c, d1, d2));
+        long room = cands.Max(c => RoomFor(b, c, d1, d2, dest));
         var drive = new DriveInfo(Path.GetPathRoot(dest));
-        if (drive.AvailableFreeSpace < need + (256L << 20))
+        if (drive.AvailableFreeSpace < room + (256L << 20))
             throw Err.E(203,
-                        Lang.F("Espaço insuficiente em {0}: precisa de {1:0.0} GB", drive.Name, need / 1073741824.0));
+                        Lang.F("Espaço insuficiente em {0}: precisa de {1:0.0} GB", drive.Name, room / 1073741824.0));
         string stage = dest + ".stage-" + Guid.NewGuid().ToString("N");
         Directory.CreateDirectory(stage);
+        FileStream mark = null;
         try
         {
+            mark = new FileStream(Path.Combine(stage, kStageMark), FileMode.CreateNew, FileAccess.Write, FileShare.None, 1,
+                                  FileOptions.DeleteOnClose);
             pr.Total = need;
             pr.Done = 0;
+            pr.Stage = 0;
+            pr.Stages = Data(out _) == null ? 3 : 4;  // (the two discs, the program, the data)
             // the discs first: the edition is known for sure only after their hash, and a wrong dump fails early
             // the reference dump is known by its bytes at once; any other (full ISO, NKit, trimmed) by its content, and
             // a disc that is not the game's stops here, before the other disc and the data
             for (int n = 1; n <= 2; n++)
             {
                 string src = n == 1 ? d1 : d2, to = Safe(stage, "Discs\\Disc " + n + ".iso");
+                pr.Begin("disc " + n + ": copied and checked", DiscImage.Length(src));
                 pr.Phase = n == 1 ? "Copiando e conferindo o Disco 1" : "Copiando e conferindo o Disco 2";
                 string h = CopyHashing(src, to, pr, ct);
                 var same = cands.Where(x => (n == 1 ? x.d1 : x.d2) == h).ToList();
@@ -98,8 +184,9 @@ static partial class Core
                     pr.Phase = n == 1 ? "Conferindo o conteúdo do Disco 1" : "Conferindo o conteúdo do Disco 2";
                     long len = new FileInfo(to).Length;
                     Interlocked.Add(ref pr.Total, len);
+                    pr.StageBytes += len;
                     string k = DiscCheck.Content(to, pr, ct);
-                    same = cands.Where(x => DiscCheck.KnownContent(x.region, n) == k).ToList();
+                    same = cands.Where(x => DiscCheck.IsContent(x.region, n, k)).ToList();
                     // the Japanese and the Korean discs share an ID: a disc of the other one is not a "changed" dump
                     string other = DiscCheck.RegionOf(k);
                     if (same.Count == 0 && n == 2 && other != null)
@@ -126,10 +213,12 @@ static partial class Core
                 pr.Done + entries.Sum(x => x.bytes) +
                 (data == null ? 0 : DataPacks.DownloadBytes(data, r.region) + DataPacks.UnpackedBytes(data, r.region));
             pr.Phase = "Instalando a edição " + r.region;
+            pr.Begin("the program", entries.Sum(x => x.bytes));
+            bool seeks = Seeks(stage);
             string payload = Safe(Root, "payload");
             var bad = new ConcurrentBag<string>();
             Parallel.ForEach(entries.OrderByDescending(x => x.bytes),
-                             new ParallelOptions { MaxDegreeOfParallelism = 2, CancellationToken = ct },
+                             new ParallelOptions { MaxDegreeOfParallelism = seeks ? 2 : 4, CancellationToken = ct },
                              x =>
                              {
                                  string src = Safe(payload, x.path);
@@ -149,7 +238,12 @@ static partial class Core
                         bad.First()));
             // the game's data: the required packs (downloaded or next to the installer), checked, and the mods made
             // from the player's own discs
-            if (data != null) entries.AddRange(DataPacks.Install(dataSrc, data, r.region, stage, pr, ct));
+            if (data != null)
+            {
+                pr.Begin("the data", DataPacks.DownloadBytes(data, r.region) + DataPacks.UnpackedBytes(data, r.region));
+                entries.AddRange(DataPacks.Install(dataSrc, data, r.region, stage, pr, ct));
+            }
+            pr.End();
             pr.Phase = "Preparando o perfil";
             Directory.CreateDirectory(Safe(stage, "Profile"));
             // the language chosen on the installer's first screen: the game's and the launcher's (Lang.cs)
@@ -167,6 +261,10 @@ static partial class Core
                               new UTF8Encoding(false));
             File.WriteAllText(Safe(stage, "installation.json"), Json.Serialize(inst), new UTF8Encoding(false));
             Directory.CreateDirectory(Safe(stage, "rt"));
+            // how long each stage took, for the report a player may send
+            Directory.CreateDirectory(Safe(stage, "Profile\\logs"));
+            File.WriteAllLines(Safe(stage, "Profile\\logs\\install-times.txt"), pr.Times);
+            mark.Dispose();
             Directory.Move(stage, dest);
             Tidy(dest);  // (2.1.3) the README; nothing hidden
             pr.Phase = "Instalação concluída";
@@ -174,6 +272,7 @@ static partial class Core
         }
         catch
         {
+            mark?.Dispose();
             try
             {
                 if (Directory.Exists(stage)) Directory.Delete(stage, true);

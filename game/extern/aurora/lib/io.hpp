@@ -17,6 +17,10 @@ namespace aurora::io {
 /** Converts a filesystem path to a UTF-8 string. */
 std::string fs_path_to_string(const std::filesystem::path& path);
 
+/** The path SDL_IOFromFile is given: on Android a relative one made whole from the working directory
+ * (SDL looks for a relative path in the app's internal storage and its assets, not there). */
+std::string sdl_path(std::string path);
+
 /** Converts a UTF-8 string to a filesystem path. */
 std::filesystem::path fs_path_from_string(std::string_view path);
 

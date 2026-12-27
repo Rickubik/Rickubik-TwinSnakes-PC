@@ -223,13 +223,14 @@ partial class LauncherVisual
         else if (section == 2)
         {
             T(g, Lang.S("ARQUIVOS"), 292, 136, 33, white, FontStyle.Bold);
-            T(g, Lang.S("01   Discos da edi\u00e7\u00e3o"), 292, 211, 17, white);
-            T(g, Lang.S("02   Perfil e saves isolados"), 292, 253, 17, white);
-            T(g, Lang.S("03   Recursos locais"), 292, 295, 17, white);
+            T(g, Lang.S("01   Discos da edi\u00e7\u00e3o"), 292, 188, 15, white);
+            T(g, Lang.S("02   Perfil e saves isolados"), 292, 213, 15, white);
+            T(g, Lang.S("03   Recursos locais"), 292, 238, 15, white);
             T(g,
               Lang.S(installation == null ? "Dispon\u00edvel ap\u00f3s instala\u00e7\u00e3o validada."
                                           : "Pasta independente da instala\u00e7\u00e3o."),
-              292, 324, 14, muted);
+              292, 268, 13, muted);
+            TW(g, VoicesText(), 292, 554, 410, 66, 11, amber);
         }
         else if (section == 3)
         {

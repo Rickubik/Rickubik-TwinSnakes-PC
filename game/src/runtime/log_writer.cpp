@@ -25,13 +25,18 @@
 #include <string>
 #include <thread>
 
+#include <fcntl.h>
+#if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
-#include <fcntl.h>
 #include <io.h>
+#else
+#include <unistd.h>
+#endif
 
+#include "os.h"
 #include "runtime.h"
 
 namespace rt::logw {
@@ -71,7 +76,11 @@ public:
     }
     void reset() {
         if (fd_ >= 0) {
+#if defined(_WIN32)
             _close(fd_);
+#else
+            close(fd_);
+#endif
             fd_ = -1;
         }
     }
@@ -80,7 +89,13 @@ private:
     int fd_;
 };
 
+#if defined(_WIN32)
 int rawWrite(int fd, const char* p, size_t n) { return _write(fd, p, unsigned(n)); }
+int rawRead(int fd, char* p, size_t n) { return _read(fd, p, unsigned(n)); }
+#else
+int rawWrite(int fd, const char* p, size_t n) { return int(write(fd, p, n)); }
+int rawRead(int fd, char* p, size_t n) { return int(read(fd, p, n)); }
+#endif
 
 bool ieqAt(const std::string& s, size_t at, const std::string& w) {
     if (at + w.size() > s.size()) return false;
@@ -131,8 +146,7 @@ void writeLine(const std::string& raw) {
     const auto now = std::chrono::system_clock::now();
     const time_t tt = std::chrono::system_clock::to_time_t(now);
     const int ms = int(std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count() % 1000);
-    tm lt{};
-    localtime_s(&lt, &tt);
+    const tm lt = os::localTime(tt);
     char stamp[24];
     snprintf(stamp, sizeof stamp, "[%02d:%02d:%02d.%03d] ", lt.tm_hour, lt.tm_min, lt.tm_sec, ms);
     fputs(stamp, s_file);
@@ -152,7 +166,7 @@ void writer() {
     std::string pending;
     char buf[8192];
     for (;;) {
-        const int n = _read(s_readFd, buf, sizeof buf);
+        const int n = rawRead(s_readFd, buf, sizeof buf);
         if (n <= 0) {
             if (!pending.empty()) writeLine(pending);
             return;
@@ -180,6 +194,18 @@ void writer() {
 bool start(const std::string& path) {
     if (s_active) return true;
     s_t0 = std::chrono::steady_clock::now();
+#if !defined(_WIN32)
+    if (const char* h = rt::envGet("HOME"); h && *h) s_home = h;
+    const int before = fileno(stderr);
+    if (before >= 0 && fcntl(before, F_GETFD) != -1) s_pass = fcntl(before, F_DUPFD_CLOEXEC, 3);
+    int fds[2];
+    if (pipe2(fds, O_CLOEXEC) != 0) return false;
+    ScopedFd readPipe(fds[0]);
+    ScopedFd writePipe(fds[1]);
+    fcntl(fds[1], F_SETPIPE_SZ, 1 << 20);
+    if (dup2(writePipe.get(), STDERR_FILENO) < 0) return false;
+    writePipe.reset();
+#else
     if (const char* h = rt::envGet("USERPROFILE"); h && *h) {
         s_home = h;
         s_homeAlt = s_home;
@@ -203,6 +229,7 @@ bool start(const std::string& path) {
     writePipe.reset();
 
     SetStdHandle(STD_ERROR_HANDLE, HANDLE(_get_osfhandle(_fileno(stderr))));
+#endif
     setvbuf(stderr, nullptr, _IONBF, 0);
     s_readFd = readPipe.release();
     if (!path.empty()) s_file = fopen(path.c_str(), "wb");
@@ -233,5 +260,16 @@ void finish(int code) {
     logf("session", "exit %d after %d:%02d:%02d", code, h, m, s);
     sync();
 }
+
+#if !defined(_WIN32) && !defined(__ANDROID__)
+void handOver() {
+    if (s_active) sync();
+    if (s_active) {
+        const int own = s_pass >= 0 ? s_pass : open("/dev/null", O_WRONLY);
+        dup2(own, STDERR_FILENO);
+    }
+    close_range(3, ~0u, CLOSE_RANGE_CLOEXEC);
+}
+#endif
 
 }  // namespace rt::logw

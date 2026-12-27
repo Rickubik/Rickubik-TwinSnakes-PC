@@ -31,7 +31,18 @@ void refresh();  // the folder looked at again (at most every 2 s; only before t
 // on / off (settings mods_off): takes effect at the next start of the game (now, in the launcher)
 void setOn(const std::string& name, bool on);
 bool locked(const std::string& name);  // in development: always off, not switchable (the PSX Codec voices)
+// the PSX voices (voice_pack.h): the settings' choice passed on (every frame of the menu's thread), and the lines in
+// play following it (each retrace, on the game's thread)
+void voicesWanted();
+void voicesTick();
+// main.cpp's index of the disc's files: the file a place of theirs belongs to ("path+0xoffset", "" if none), and a
+// file's own length (vox.dat's in the table reaches to the calls' places past the disc)
+std::string voiceFileAt(int discNumber, u64 off);
+u32 fileLength(int discNumber, const std::string& path, u32 length);
 bool changedSinceStart();  // a mod switched since the game started (the menu: restart to apply)
+// the character setting changed: at the next start of the game (now, in the launcher)
+void characterChanged();
+bool characterOn();  // somebody's body is in Snake's packs in this run (cpu.cpp residentRoom)
 
 // main.cpp discRead, under the drive's lock: the disc's FST with the replaced files pointing past
 // the end of the disc, where their data comes from the mods' files; everything else from img
@@ -44,19 +55,23 @@ std::string replacedBy(int discNumber, const std::string& path);
 // bootDisc loads it instead of the disc's; its changed functions run in the interpreter unless the
 // build was made from it (code_patch.cpp)
 bool mainDol(std::string& out, std::string* modName = nullptr);
-// (VR Missions) the file mod "vr-missions" (vr_missions.inc): on (and not left out by MGSTT_VR_MISSIONS=0);
-// the game told 32 MiB while it is on (MGSTT_VR_MEM32=0: 24 MiB); its journal saved every second (hw.cpp onVi)
+// (VR Missions) the file mod "vr-missions" (vr/vr.h): on (and not left out by MGSTT_VR_MISSIONS=0);
+// the game told 32 MiB while it is on (MGSTT_VR_MEM32=0: 24 MiB)
 bool vrMissionsOff();
 bool vrMissionsOn();
+void vrStageAsked(const std::string& stage);  // cut_trim.cpp: every stage as it is asked for
 bool vrMissionsMem32();
-void vrMissionsRetrace();
-// the main.dol chosen (a path): the VR Missions' one without the camera while the camera mod is off
-std::string vrMissionsDol(const std::string& chosen);
 // the mod whose main.dol the game booted ("" if the disc's): bootDisc sets it; the camera mod's
 // R3 toggle is on while it is set (input.cpp)
-void setBootDol(const std::string& modName);
+void setBootDol(const std::string& modName, const std::string& program);
 const std::string& bootDol();
+bool cameraModThere();  // there is such a mod in the mods folder, on or off
 void gameStarted();  // bootDisc: switching mods from now on applies at the next start
+// What the mods make of that disc's files, as one number: a save state holds the disc's table as the game read it, so it
+// goes on only with the same, and with the program the game started with (the camera mod's or the disc's: its code is in the
+// state too). And one loaded: the table in memory is its own (the switches of now are told to it again)
+unsigned long long signature(int discNumber);
+void stateLoaded();
 
 // (separate volumes for effects, music and speech) what the last read carried, from the
 // FST as the game sees it (mods' files included): 1 music (audio/stream/NNNN with NNNN < 200), 2 speech (the other

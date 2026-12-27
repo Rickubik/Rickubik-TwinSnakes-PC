@@ -27,6 +27,7 @@
 //   18 (4) compressor (0x8000, 10, table address): not applied
 //   14 (4: S up, L/R out) OUTPUT
 //   15 END
+#include "../os.h"
 #include "ax_dsp.h"
 
 #include <algorithm>
@@ -38,9 +39,12 @@
 #include <cstdlib>
 #include <filesystem>
 #include <map>
+#include <utility>
 
+#include "../effect_sound.h"
 #include "../file_mods.h"
 #include "../runtime.h"
+#include "../scene_sound.h"
 #include "../settings.h"
 #include "musyx_dsp.h"  // aramBase, aiTraceEvent
 
@@ -214,6 +218,8 @@ struct Voice {
     u32 loop() const { return u32(w[PB_LOOP_HI]) << 16 | w[PB_LOOP_LO]; }
 };
 
+SceneTap* s_tap = nullptr;  // the voice being mixed is one of a cutscene's two streams (scene_sound.h)
+
 // One sample from ARAM through the DSP's accelerator, advancing (and looping) the address.
 // Addresses count nibbles for ADPCM, 16-bit samples for PCM16 and bytes for PCM8.
 s16 fetch(Voice& v) {
@@ -243,6 +249,7 @@ s16 fetch(Voice& v) {
     case 0x0A: {  // PCM16 (gain 0x0800 = 1.0)
         const u8* p = ar + ((a * 2) & kAramMask);
         val = clamp16((s64(s16(be16(p))) * v.w[PB_GAIN]) >> 11);
+        if (s_tap) val = sceneSoundMix(*s_tap, s16(val));
         break;
     }
     case 0x19:  // PCM8 (gain 0x0100 = 1.0)
@@ -408,12 +415,7 @@ struct Play {
     s32 gl = 0, gr = 0;
 };
 Play s_play[8];
-struct Seen {
-    u64 list = 0;
-    u32 cur = 0;
-    bool muted = false;
-};
-std::map<u32, Seen> s_seen;  // by voice block
+std::map<u32, bool> s_muted;  // by voice block
 unsigned s_swaps = 0;
 
 void load() {
@@ -427,17 +429,17 @@ void load() {
          s_pcm[0].size() / 2, s_pcm[1].size() / 2);
 }
 
-// a voice's first millisecond in this list: true when it is a menu sound of ours (silenced from now on)
-bool voiceRuns(u32 pb, const Voice& v) {
-    Seen& s = s_seen[pb];
-    const bool started = s.list + 1 != s_lists || v.cur() != s.cur;
-    if (!started) return s.muted;
-    if (s.muted) {  // a new sound on a voice that was ours: the PSX one plays on alone at its last level
-        s.muted = false;
+// a voice's first millisecond in this list: true when it is a menu sound of ours (silenced from now on). other: the
+// effects' own switch has already given it its sound (psxfx)
+bool voiceRuns(u32 pb, const Voice& v, bool started, bool other) {
+    bool& muted = s_muted[pb];
+    if (!started) return muted;
+    if (muted) {  // a new sound on a voice that was ours: the PSX one plays on alone at its last level
+        muted = false;
         for (Play& q : s_play)
             if (q.pb == pb) q.pb = 0;
     }
-    if (v.w[PB_FORMAT] != 0) return false;
+    if (other || v.w[PB_FORMAT] != 0) return false;
     int k = 0;
     for (; k < kSwaps; k++) {
         int c = 0;
@@ -456,7 +458,7 @@ bool voiceRuns(u32 pb, const Voice& v) {
         if (q.pos > best->pos) best = &q;
     }
     *best = {&s_pcm[k], 0, pb, 0, 0};
-    s.muted = true;
+    muted = true;
     if (++s_swaps <= 40)
         logf("ax", "PSX menu sound: voice %08X in %s: bank001 sample %s", pb, currentStage().c_str(), kName[k]);
     return true;
@@ -468,11 +470,6 @@ void level(u32 pb, s32 ve, u16 vl, u16 vr) {
             q.gl = s32((s64(ve) * vl) >> 15);
             q.gr = s32((s64(ve) * vr) >> 15);
         }
-}
-void done(u32 pb, const Voice& v) {
-    Seen& s = s_seen[pb];
-    s.list = s_lists;
-    s.cur = v.cur();
 }
 void mix() {
     for (Play& q : s_play) {
@@ -488,6 +485,126 @@ void mix() {
 }
 }  // namespace psxse
 
+// --- the PlayStation's sound effects (effect_sound.h) ---
+// A voice that starts on a sample the PlayStation has its own sound for puts that one out, at its own pitch, through all
+// the game does to the voice: its level, its place, the room's echo. The game's sample is still read, unheard, so the voice
+// ends when the game expects it to (at the sample's end, or a little into the silence some voices then go round in); what
+// is left of the PlayStation's then is heard out at the level the voice had. A voice the game stops before its sample's
+// end is silent at once, as ever.
+namespace psxfx {
+struct Rest {
+    const EffectSound* s = nullptr;
+    u64 at = 0, step = 0;
+    int from = 0;  // where in this list it begins
+    s32 vol = 0;
+    s32 bus[9] = {};  // main, aux A, aux B: L R S each
+};
+std::vector<Rest> s_rests;
+struct Play {
+    const EffectSound* s = nullptr;
+    u64 at = 0;         // 16.16
+    u32 rate = 0;       // the voice's as it started, that sound's own pitch: a voice bent from there is bent here as much
+    u32 cur = 0;        // where the voice reads
+    bool over = false;  // the game's sample is
+    u64 list = 0;       // the last one the voice ran in
+    Rest level;         // and how loud, where
+    u16 coefs[16] = {};  // the game's sample
+};
+std::map<u32, Play> s_play;  // by voice block
+
+u32 rate(const Voice& v) {
+    return v.w[PB_SRC_TYPE] == 2 ? 0x10000 : u32(v.w[PB_RATIO_HI]) << 16 | v.w[PB_RATIO_LO];
+}
+u64 step(const Play& p, const Voice& v) { return p.rate ? (u64(rate(v)) << 16) / p.rate : 0x10000; }
+s32 sample(const EffectSound& s, u64 at) {
+    const size_t i = size_t(at >> 16);
+    if (i >= s.samples.size()) return 0;
+    const s32 a = s.samples[i], b = i + 1 < s.samples.size() ? s.samples[i + 1] : 0;
+    return a + s32((s64(b - a) * s64(at & 0xFFFF)) >> 16);
+}
+
+// the voice's PlayStation sound, or null: the game's own
+Play* voice(u32 pb, const Voice& v, bool started) {
+    if (started) {
+        s_play.erase(pb);
+        // (a sample on a voice that played a stream before still has the stream's mark: only with a loop does it mean one)
+        if (v.w[PB_FORMAT] != 0 || (v.w[PB_LOOP_FLAG] && v.w[PB_IS_STREAM])) return nullptr;
+        if (const EffectSound* s = effectSoundStart(&v.w[PB_COEFS], double(s_lists) * 0.005)) {
+            Play& p = s_play[pb];
+            p.s = s, p.rate = rate(v), p.cur = v.cur();
+            std::copy_n(&v.w[PB_COEFS], 16, p.coefs);
+        }
+    }
+    const auto it = s_play.find(pb);
+    return it == s_play.end() || !it->second.s ? nullptr : &it->second;
+}
+// a millisecond of the PlayStation's sound where the voice's own samples were (already read)
+void take(Play& p, const Voice& v, s32* out) {
+    const u64 by = step(p, v);
+    for (int i = 0; i < kSub; i++, p.at += by) out[i] = sample(*p.s, p.at);
+    if (v.ended || v.cur() < p.cur) p.over = true;
+    p.cur = v.cur();
+}
+// ... and put out: the level it had, `ms` the millisecond. true when the voice's sample ended in it and more of the
+// PlayStation's is to come
+bool heard(Play& p, const Voice& v, int ms, s32 kindGain, const BusMix* bus) {
+    p.list = s_lists;
+    p.level = {p.s, p.at, step(p, v), 0, s32((s64(v.w[PB_VE_VOL]) * kindGain) >> 15), {}};
+    for (int b = 0; b < 9; b++) p.level.bus[b] = v.w[bus[b].vol];
+    if (!v.ended) return false;
+    const bool more = (p.at >> 16) < p.s->samples.size();
+    if (more && s_rests.size() < 32) {
+        s_rests.push_back(p.level);
+        s_rests.back().from = (ms + 1) * kSub;
+    }
+    p.s = nullptr;
+    return more;
+}
+void mix() {
+    std::erase_if(s_play, [](const auto& q) {
+        const Play& p = q.second;
+        if (!p.s) return true;
+        if (p.list == s_lists || !p.over) return false;  // (running; or stopped, maybe only held for a while)
+        // the game has let go of a voice whose sample was over
+        if ((p.at >> 16) < p.s->samples.size() && s_rests.size() < 32) s_rests.push_back(p.level);
+        return true;
+    });
+    s32* const dst[9] = {s_main[L],  s_main[R],  s_main[S],  s_auxA[L], s_auxA[R],
+                         s_auxA[S], s_auxB[L], s_auxB[R], s_auxB[S]};
+    for (Rest& r : s_rests) {
+        const float front = float(r.bus[0]) + float(r.bus[1]), rear = float(r.bus[6]) + float(r.bus[7]);
+        const float back = front + rear > 0.f ? std::clamp((rear - front) / (rear + front), 0.f, 1.f) : 0.f;
+        const float gBack = std::sqrt(back), gSide = std::sqrt(1.f - back);
+        for (int i = std::min(r.from, kN); i < kN; i++, r.at += r.step) {
+            const s32 x = s32((s64(sample(*r.s, r.at)) * r.vol) >> 15);
+            if (!x) continue;
+            for (int b = 0; b < 9; b++) {
+                const s32 y = s32((s64(x) * r.bus[b]) >> 15);
+                dst[b][i] += y;
+                if (b == 6 || b == 7) {
+                    s_auxBSide[b - 6][i] += float(y) * gSide;
+                    s_auxBBack[b - 6][i] += float(y) * gBack;
+                }
+            }
+        }
+        r.from = 0;
+    }
+    std::erase_if(s_rests, [](const Rest& r) { return (r.at >> 16) >= r.s->samples.size(); });
+}
+}  // namespace psxfx
+
+// A voice's block from list to list: whether what it plays began in this one. A voice the game held for a while goes on
+// from where it was.
+struct Seen {
+    bool any = false;
+    u32 cur = 0, end = 0;
+};
+std::map<u32, Seen> s_seen;
+bool voiceStarts(u32 pb, const Voice& v) {
+    const Seen& s = s_seen[pb];
+    return !s.any || v.cur() != s.cur || v.end() != s.end;
+}
+
 void processVoice(u32 pbAddr) {
     u8* p = mem(pbAddr, PB_WORDS * 2);
     if (!p) return;
@@ -496,6 +613,8 @@ void processVoice(u32 pbAddr) {
     s_voices++;
     s32 peak = 0;
     bool muted = false;  // a menu sound the PSX one plays in place of (psxse)
+    psxfx::Play* fx = nullptr;  // an effect with the PlayStation's sound in it
+    bool goesOn = false;        // (its sample is over, that sound is not)
 
     BusMix bus[9] = {
         {PB_VL, PB_DL, PB_DPOP_L, s_main[L]},    {PB_VR, PB_DR, PB_DPOP_R, s_main[R]},
@@ -526,7 +645,11 @@ void processVoice(u32 pbAddr) {
         if (!ran) {
             ran = true;
             kindGain = audioKindGain(voiceKindHeld(pbAddr, v));
-            muted = psxse::voiceRuns(pbAddr, v);
+            const bool started = voiceStarts(pbAddr, v);
+            fx = psxfx::voice(pbAddr, v, started);
+            muted = psxse::voiceRuns(pbAddr, v, started, fx != nullptr);
+            if (v.w[PB_FORMAT] == 0x0A && v.w[PB_IS_STREAM])
+                s_tap = sceneSoundTap(pbAddr, v.cur(), v.w[PB_VL], v.w[PB_VR], s_lists);
             noteMixerCtrl(v);
             if (v.w[PB_ITD_ON]) {
                 static bool warned = false;
@@ -538,6 +661,7 @@ void processVoice(u32 pbAddr) {
         }
         s32 smp[kSub];
         resample(v, smp);
+        if (fx) psxfx::take(*fx, v, smp);
         if (v.w[PB_LPF_ON]) {  // one-pole low-pass after resampling: y = (a0 x + b0 y[-1]) >> 15
             s32 y = s16(v.w[PB_LPF_YN1]);
             const s64 a0 = v.w[PB_LPF_A0], b0 = v.w[PB_LPF_B0];
@@ -580,14 +704,17 @@ void processVoice(u32 pbAddr) {
             }
             v.w[bus[b].vol] = u16(mv);
         }
+        if (fx && fx->s) goesOn = psxfx::heard(*fx, v, ms, kindGain, bus);
         if (v.ended) v.w[PB_RUNNING] = 0;  // the CPU frees the voice and fades its depop
     }
+    if (s_tap) sceneSoundDone(*std::exchange(s_tap, nullptr), v.cur(), s_lists);
     if (ran) {
         logVoice(pbAddr, v, peak);
-        psxse::done(pbAddr, v);
+        s_seen[pbAddr] = {true, v.cur(), v.end()};
     } else {
         s_heldKind.erase(pbAddr);  // (stopped - the next sound on this voice is judged anew)
     }
+    if (goesOn) last = 0;  // (nothing broke off)
     // depop: what each bus last received from this voice (the CPU ramps it out when it stops)
     for (int b = 0; b < 9; b++) v.w[bus[b].dpop] = u16(clamp16((s64(last) * v.w[bus[b].vol]) >> 15));
     for (int i = 0; i < PB_WORDS; i++) {
@@ -725,6 +852,7 @@ void runList(u32 addr) {
                 pb = next;
             }
             psxse::mix();
+            psxfx::mix();
             break;
         }
         case 3:  // process without a list: nothing to do
@@ -887,7 +1015,7 @@ bool psxMenuSePcm(const char* file, std::vector<s16>& lr) {
     const std::filesystem::path path =
         std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(filemods::modsDir().c_str()))) /
         "ps1-menu-se" / file;
-    FILE* fp = _wfopen(path.c_str(), L"rb");
+    FILE* fp = rt::os::openFile(path, "rb");
     if (!fp) return false;
     std::vector<u8> d;
     fseek(fp, 0, SEEK_END);
@@ -968,10 +1096,25 @@ void axSaveState(state::Writer& w) {
     w.section("AX  ");
     w.pod(s_pendingSize);
     w.pod(s_expectList);
+    // the voices with one of the PlayStation's effects on
+    u32 on = 0;
+    for (const auto& [pb, p] : psxfx::s_play) on += p.s != nullptr;
+    w.pod(on);
+    for (const auto& [pb, p] : psxfx::s_play)
+        if (p.s) w.pod(pb), w.pod(p.coefs), w.pod(p.at), w.pod(p.rate), w.pod(p.cur), w.pod(p.over);
 }
 void axLoadState(state::Reader& r) {
     r.section("AX  ");
     r.pod(s_pendingSize);
     r.pod(s_expectList);
+    psxfx::s_play.clear();  // (what sounded before the load is the voices' of then)
+    psxfx::s_rests.clear();
+    for (u32 on = r.get<u32>(); r.ok && on; on--) {
+        const u32 pb = r.get<u32>();
+        psxfx::Play p;
+        r.pod(p.coefs), r.pod(p.at), r.pod(p.rate), r.pod(p.cur), r.pod(p.over);
+        p.s = effectSoundOf(p.coefs), p.list = s_lists;
+        if (r.ok && p.s) psxfx::s_play[pb] = p;
+    }
 }
 }  // namespace rt

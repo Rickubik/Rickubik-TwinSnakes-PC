@@ -754,10 +754,35 @@ static class Zstd
     // the first bytes alone, of a stream that may be much longer (a block has at most 128 KB)
     public static byte[] DecodeStart(byte[] src, int want) => Decode(src, want + (1 << 17), want);
 
+    // a whole file of one frame, at most `most` bytes: the size it states, or else what comes out
+    public static byte[] DecodeAll(byte[] src, int most)
+    {
+        if (src.Length < 9 || BitConverter.ToUInt32(src, 0) != 0xFD2FB528) throw Bad();
+        int d = src[4], flag = d >> 6, dict = d & 3, at = 5 + ((d & 0x20) != 0 ? 0 : 1) + (dict == 3 ? 4 : dict);
+        long size = flag == 0   ? ((d & 0x20) != 0 ? src[at] : -1)
+                    : flag == 1 ? BitConverter.ToUInt16(src, at) + 256
+                    : flag == 2 ? BitConverter.ToUInt32(src, at)
+                                : BitConverter.ToInt64(src, at);
+        if (size > most || size < -1) throw Bad();
+        if (size >= 0) return Decode(src, (int)size, (int)size);
+        int made;
+        var o = Decode(src, most, most, out made);
+        Array.Resize(ref o, made);
+        return o;
+    }
+
     static byte[] Decode(byte[] src, int outLen, int want)
+    {
+        int made;
+        var o = Decode(src, outLen, want, out made);
+        if (made != outLen && !(want < outLen && made >= want)) throw Bad();
+        return o;
+    }
+    static byte[] Decode(byte[] src, int outLen, int want, out int made)
     {
         var o = new byte[outLen];
         int op = 0, ip = 0;
+        made = 0;
         while (ip + 4 <= src.Length && op < want)
         {
             uint magic = BitConverter.ToUInt32(src, ip);
@@ -803,12 +828,16 @@ static class Zstd
                 }
                 else
                     throw Bad();
-                if (want < outLen && op >= want) return o;
+                if (want < outLen && op >= want)
+                {
+                    made = op;
+                    return o;
+                }
                 if (last) break;
             }
             if (check) ip += 4;
         }
-        if (op != outLen) throw Bad();
+        made = op;
         return o;
     }
 

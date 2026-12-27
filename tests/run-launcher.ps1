@@ -17,6 +17,11 @@ $refs += ('PresentationCore', 'WindowsBase' | ForEach-Object { "/reference:$fw\W
 $game = (Get-Content (Join-Path $PSScriptRoot '..\game\VERSION') -Raw).Trim()
 $updater = Get-Content (Join-Path $PSScriptRoot '..\launcher\src\Updater.cs') -Raw
 if ($updater -notmatch ('CurrentVersion = "' + [regex]::Escape($game) + '"')) { throw "game/VERSION ($game) and Updater.CurrentVersion differ" }
+# the version Windows shows in the file's properties is the release's too
+$program = Get-Content (Join-Path $PSScriptRoot '..\launcher\src\Program.cs') -Raw
+foreach ($a in 'AssemblyVersion', 'AssemblyFileVersion') {
+    if ($program -notmatch ($a + '\("' + [regex]::Escape($game) + '\.0"\)')) { throw "game/VERSION ($game) and $a differ" }
+}
 
 $launcher = @(Get-ChildItem (Join-Path $PSScriptRoot '..\launcher\src') -Filter *.cs | ForEach-Object FullName)
 $out = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
@@ -26,7 +31,8 @@ try {
         $tests = @(Get-ChildItem $dir.FullName -Filter *.cs | ForEach-Object FullName)
         $main = [IO.Path]::GetFileNameWithoutExtension($tests[0])
         $exe = Join-Path $out "$($dir.Name).exe"
-        & $csc /nologo /noconfig /nostdlib+ /langversion:latest /target:exe /platform:anycpu "/main:$main" @refs "/out:$exe" @launcher @tests
+        # (MGSTT_TESTS: the updater's local test server is allowed; build.ps1 leaves it out of a release)
+        & $csc /nologo /noconfig /nostdlib+ /langversion:latest /target:exe /platform:anycpu /define:MGSTT_TESTS "/main:$main" @refs "/out:$exe" @launcher @tests
         if ($LASTEXITCODE) { throw "Compilation failed: $($dir.Name)" }
         $work = Join-Path $out "$($dir.Name)-work"
         & $exe $work  # (a test that needs a scratch folder takes it as its first argument)

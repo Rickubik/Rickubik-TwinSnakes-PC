@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="preparing">Préparation…</string>
+    <string name="no_room">Espace libre insuffisant pour extraire les fichiers du jeu.</string>
+    <string name="choose">Choisir</string>
+    <string name="play">Jouer</string>
+    <string name="disc">Disque %1$d : %2$s</string>
+    <string name="none">pas encore choisi</string>
+    <string name="refused">ce fichier ne convient pas (%1$s)</string>
+    <string name="mixed">Les deux disques sont d\'éditions différentes.</string>
+    <string name="folder">Choisissez les images de vos disques ou copiez-les dans %1$s.</string>
+    <string name="usa">États-Unis</string>
+    <string name="europe">Europe</string>
+    <string name="japan">Japon</string>
+    <string name="korea">Corée</string>
+    <string name="download_both">Télécharger les deux</string>
+    <string name="downloading">Téléchargement du disque %1$d : %2$d %% (partie %3$s, %4$s)</string>
+    <string name="download_failed">Le téléchargement s\'est arrêté (%1$s). Appuyez à nouveau : il reprend là où il en était.</string>
+    <string name="joining">Assemblage du disque %1$d…</string>
+    <string name="damaged">une partie est arrivée endommagée ; toutes seront téléchargées à nouveau</string>
+</resources>

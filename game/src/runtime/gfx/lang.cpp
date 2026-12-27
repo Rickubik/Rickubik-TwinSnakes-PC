@@ -5,9 +5,12 @@
 
 #include <imgui.h>
 
+#include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 
+#include "../runtime.h"
 #include "../settings.h"
 
 namespace rt::lang {
@@ -40,7 +43,17 @@ const char* t(const char* en) {
         built = c;
     }
     const auto it = map.find(en);
-    return it == map.end() ? en : it->second;
+    if (it == map.end()) {  // (MGSTT_LOG_LANG, the lab's: the texts shown in English for want of a row)
+        static const bool tell = rt::envGet("MGSTT_LOG_LANG") != nullptr;
+        static std::unordered_set<std::string> told;
+        if (tell && told.insert(en).second) {
+            bool own = false;  // (a text that is already the language's)
+            for (const auto& [k, v] : map) own |= !std::string_view(v).compare(en);
+            if (!own) logf("lang", "no row: %s", en);
+        }
+        return en;
+    }
+    return it->second;
 }
 
 void cjkGlyphs(ImFontGlyphRangesBuilder& b) {

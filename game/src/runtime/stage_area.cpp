@@ -29,6 +29,8 @@ const char* name(const std::string& stage) {
         {"area17e", "Communication Tower Connecting Bridge"},
         {"area18a", "Communication Tower B"},
         {"area19a", "Communication Tower B Roof"},
+        {"vr_a", "VR Missions"},
+        {"vr_b", "VR Missions"},
     };
     for (const auto& a : kAreas)
         if (stage == a.stage) return a.area;

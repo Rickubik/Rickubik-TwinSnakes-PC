@@ -8,6 +8,7 @@
 
 #include "../discord_presence.h"
 #include "loading_scene.h"
+#include "../scene_library.h"
 
 #include <aurora/aurora.h>
 #include <aurora/event.h>
@@ -50,12 +51,14 @@
 #include "../../../extern/aurora/lib/gfx/recording.hpp"
 #include "../../../extern/aurora/lib/webgpu/gpu.hpp"
 
+#if defined(_WIN32)
 // user32 SetWindowPos without pulling <windows.h> into this file (its macros clash with GX names).
 extern "C" __declspec(dllimport) int __stdcall SetWindowPos(void*, void*, int, int, int, int, unsigned);
 extern "C" __declspec(dllimport) long long __stdcall GetWindowLongPtrW(void*, int);
 extern "C" __declspec(dllimport) long long __stdcall SetWindowLongPtrW(void*, int, long long);
 extern "C" __declspec(dllimport) int __stdcall GetSystemMetrics(int);
 extern "C" __declspec(dllimport) int __stdcall ShowWindow(void*, int);
+#endif
 #include "../achievements.h"
 #include "../hw/gx_fifo.h"
 #include "../hw/musyx_dsp.h"
@@ -178,6 +181,7 @@ void aoFrameEnd();  // (light and shadows, below)
 void aoAtCopy();
 void msaaCheckFrame(u64 frames);  // (below: the 4x MSAA start check)
 void endFrame();
+void pauseLoop();
 extern u64 s_arraySends;
 extern u64 s_arrayBytes;
 void sendArray(u32 n, u32 need);
@@ -339,6 +343,10 @@ void snowAtCopy();
 void aoFrameEnd();
 void aoBeforeDraw();
 void aoAtCopy();
+void pictureBeforeDraw();  // (gx_scene_picture.cpp: the PlayStation game's own picture over a cutscene made again)
+void pictureBeforeGrab(u32 w, u32 h);
+void pictureAtCopy(u32 left, u32 top, u32 w, u32 h, u32 line, u32 lines);
+void pictureFrameEnd();
 extern bool s_wingOffsetKnown;
 bool drawExtent(const u8* p, u32 len, float& minX, float& maxX, float* minY = nullptr, float* maxY = nullptr,
                 bool ownMatrix = false);

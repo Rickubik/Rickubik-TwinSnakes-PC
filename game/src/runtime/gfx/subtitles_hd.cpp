@@ -34,7 +34,21 @@
 #include "tex_dump.h"
 #include "subtitle_layout_pal.h"
 
+#if defined(_WIN32)
 #include <windows.h>  // (the PT-BR area names drawn with GDI)
+#else
+#include <SDL3/SDL_stdinc.h>
+
+#include <fstream>
+#include <iterator>
+
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wunused-function"
+#define STBTT_STATIC
+#define STB_TRUETYPE_IMPLEMENTATION
+#include <imstb_truetype.h>
+#pragma clang diagnostic pop
+#endif
 #include <SDL3/SDL_timer.h>
 
 namespace rt {
@@ -351,6 +365,7 @@ CardShape cardShape(const std::vector<u8>& rgba, u32 w, u32 h) {
     return c;
 }
 
+#if defined(_WIN32)
 // the PT-BR name over an enlarged card (W x H, I,I,I,I): the English name's place cleared, the name drawn there
 bool drawPtName(std::vector<u8>& out, u32 W, u32 H, const CardShape& c, const char* utf8) {
     wchar_t text[128];
@@ -414,9 +429,11 @@ bool drawPtName(std::vector<u8>& out, u32 W, u32 H, const CardShape& c, const ch
 }
 
 // text in white on black, w x h, its baseline at y, from x (GDI, grey antialiasing): the coverage per pixel
-std::vector<u8> gdiText(const wchar_t* text, int len, int em, int w, int h, int x, int baseline,
-                        int* advance = nullptr) {
+std::vector<u8> textCoverage(const char* utf8, int em, int w, int h, int x, int baseline) {
     std::vector<u8> cov;
+    wchar_t text[96];
+    const int len = MultiByteToWideChar(CP_UTF8, 0, utf8, -1, text, 96) - 1;
+    if (len <= 0) return cov;
     HDC dc = CreateCompatibleDC(nullptr);
     if (!dc) return cov;
     BITMAPINFO bi{};
@@ -432,11 +449,6 @@ std::vector<u8> gdiText(const wchar_t* text, int len, int em, int w, int h, int 
         SetBkMode(dc, TRANSPARENT);
         SetTextColor(dc, RGB(255, 255, 255));
         SetTextAlign(dc, TA_BASELINE | TA_LEFT);
-        if (advance) {
-            SIZE sz{};
-            GetTextExtentPoint32W(dc, text, len, &sz);
-            *advance = sz.cx;
-        }
         TextOutW(dc, x, baseline, text, len);
         GdiFlush();
         cov.resize(size_t(w) * h);
@@ -450,6 +462,94 @@ std::vector<u8> gdiText(const wchar_t* text, int len, int em, int w, int h, int 
     DeleteDC(dc);
     return cov;
 }
+#else
+// The same with the system's own copy of Arial's metrics (Liberation Sans, else a plain sans)
+struct CardFont {
+    std::vector<u8> file;
+    stbtt_fontinfo info{};
+    bool ready = false;
+
+    CardFont() {
+        for (const char* path :
+             {"/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+              "/usr/share/fonts/liberation/LiberationSans-Regular.ttf",
+              "/usr/share/fonts/liberation-sans/LiberationSans-Regular.ttf",
+              "/usr/share/fonts/TTF/LiberationSans-Regular.ttf", "/usr/share/fonts/noto/NotoSans-Regular.ttf",
+              "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf",
+              "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/system/fonts/Roboto-Regular.ttf"}) {
+            std::ifstream in(path, std::ios::binary);
+            file.assign(std::istreambuf_iterator<char>(in), {});
+            if (!file.empty() && stbtt_InitFont(&info, file.data(), stbtt_GetFontOffsetForIndex(file.data(), 0))) {
+                ready = true;
+                logf("gfx", "area names drawn with %s", path);
+                return;
+            }
+        }
+        logf("gfx", "no font for the area names: the cards keep the disc's");
+    }
+};
+
+const CardFont& cardFont() {
+    static const CardFont font;
+    return font;
+}
+
+// each letter and the pen's place before it, from 0; the text's width
+template <class Draw>
+float eachLetter(const char* utf8, float scale, Draw&& draw) {
+    float pen = 0.f;
+    int before = 0;
+    for (const char* s = utf8; *s;) {
+        const int c = int(SDL_StepUTF8(&s, nullptr));
+        if (before) pen += float(stbtt_GetCodepointKernAdvance(&cardFont().info, before, c)) * scale;
+        draw(c, pen);
+        int advance = 0;
+        stbtt_GetCodepointHMetrics(&cardFont().info, c, &advance, nullptr);
+        pen += float(advance) * scale;
+        before = c;
+    }
+    return pen;
+}
+
+std::vector<u8> textCoverage(const char* utf8, int em, int w, int h, int x, int baseline) {
+    std::vector<u8> cov;
+    if (!cardFont().ready) return cov;
+    cov.resize(size_t(w) * h);
+    const float scale = stbtt_ScaleForMappingEmToPixels(&cardFont().info, float(em));
+    eachLetter(utf8, scale, [&](int c, float pen) {
+        const float at = float(x) + pen, whole = std::floor(at);
+        int gw = 0, gh = 0, gx = 0, gy = 0;
+        u8* glyph = stbtt_GetCodepointBitmapSubpixel(&cardFont().info, scale, scale, at - whole, 0.f, c, &gw, &gh, &gx, &gy);
+        for (int j = 0; j < gh; j++)
+            for (int i = 0; i < gw; i++) {
+                const int px = int(whole) + gx + i, py = baseline + gy + j;
+                if (px < 0 || py < 0 || px >= w || py >= h) continue;
+                u8& o = cov[size_t(py) * w + px];
+                o = std::max(o, glyph[size_t(j) * gw + i]);
+            }
+        stbtt_FreeBitmap(glyph, nullptr);
+    });
+    return cov;
+}
+
+bool drawPtName(std::vector<u8>& out, u32 W, u32 H, const CardShape& c, const char* utf8) {
+    if (!cardFont().ready || !*utf8) return false;
+    int em = std::max(8, int(std::lround((c.base - c.y0 + 1) * int(kScale) / 0.716f)));
+    const auto width = [&] {
+        return eachLetter(utf8, stbtt_ScaleForMappingEmToPixels(&cardFont().info, float(em)), [](int, float) {});
+    };
+    if (const float wide = width(); wide > float(W - 8)) em = std::max(8, int(float(em) * float(W - 8) / wide));
+    const float cx = float(c.x0 + c.x1 + 1) * 0.5f * float(kScale), wide = width();
+    const int left = std::clamp(int(std::lround(cx - wide * 0.5f)), 0, std::max(0, int(float(W) - wide)));
+    const std::vector<u8> name = textCoverage(utf8, em, int(W), int(H), left, (c.base + 1) * int(kScale));
+    const u32 clearTo = std::min(H, u32(std::max(0, (c.line - 1) * int(kScale))));
+    for (size_t i = 0; i < size_t(clearTo) * W; i++) {
+        u8* o = &out[i * 4];
+        o[0] = o[1] = o[2] = o[3] = name[i];
+    }
+    return true;
+}
+#endif
 
 // which English name the game's card shows: each candidate drawn at the card's cap height, its ink box against the
 // card's (width within 6%), then the two inks overlaid (intersection over union); the best above 0.55, else none
@@ -460,11 +560,8 @@ const CardName* recogniseCard(const std::vector<u8>& rgba, u32 w, u32 h, const C
     const int boxW = c.x1 - c.x0 + 1;
     const CardName* best = nullptr;
     float bestScore = 0.55f;
-    wchar_t wt[96];
     for (const auto& n : kCardNames) {
-        const int len = MultiByteToWideChar(CP_UTF8, 0, n.en, -1, wt, 96) - 1;
-        if (len <= 0) continue;
-        const std::vector<u8> cov = gdiText(wt, len, em, int(w), int(h), 2, c.base + 1);
+        const std::vector<u8> cov = textCoverage(n.en, em, int(w), int(h), 2, c.base + 1);
         if (cov.empty()) continue;
         int x0 = int(w), x1 = -1, y0 = int(h);
         for (u32 y = 0; y < h; y++)
@@ -892,7 +989,10 @@ bool subtitlesSubmit(const u8* data, float x, float y, float w, float h, u8 fade
     return s_caption.valid;
 }
 
+static bool s_captionShown = false;  // (in the last picture)
+void subtitlesAgain() { s_caption.pending |= s_captionShown; }  // (gx_frames.cpp wheelPicture: that picture again)
 void subtitlesDraw() {
+    s_captionShown = s_caption.pending;
     if (!std::exchange(s_caption.pending, false)) return;
     const auto& settings = settings::get();
     const ImVec2 window = ImGui::GetIO().DisplaySize;

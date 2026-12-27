@@ -7,6 +7,8 @@
 #include <SDL3/SDL_iostream.h>
 #include <tracy/Tracy.hpp>
 
+#include "../../io.hpp"
+
 #include <atomic>
 #include <condition_variable>
 #include <cstddef>
@@ -651,7 +653,7 @@ bool aurora_dvd_open(const char* disc_path) {
   s_worker.stop();
   clearState();
 
-  SDL_IOStream* io = SDL_IOFromFile(disc_path, "rb");
+  SDL_IOStream* io = SDL_IOFromFile(aurora::io::sdl_path(disc_path).c_str(), "rb");
   if (io == nullptr) {
     return false;
   }

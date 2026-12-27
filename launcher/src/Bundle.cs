@@ -57,4 +57,41 @@ sealed class Progress
     public long Done, Total;
     public string Phase = "";
     public double Fraction => Total <= 0 ? 0 : Math.Min(1.0, (double)Interlocked.Read(ref Done) / Total);
+    // The stage that runs: which of how many, what was done as it began, and how much it has to do. How long each took
+    // goes to the record (Times: Profile\logs\install-times.txt, and what --install-local prints).
+    public int Stage, Stages;
+    public long StageFrom, StageBytes;
+    readonly Stopwatch clock = new Stopwatch();
+    readonly List<string> times = new List<string>();
+    string stage;
+    public double StageFraction =>
+        StageBytes <= 0 ? 0 : Math.Max(0, Math.Min(1.0, (double)(Interlocked.Read(ref Done) - StageFrom) / StageBytes));
+    public void Begin(string name, long bytes)
+    {
+        End();
+        stage = name;
+        StageFrom = Interlocked.Read(ref Done);
+        StageBytes = bytes;
+        Stage++;
+        clock.Restart();
+    }
+    public void End()
+    {
+        if (stage != null) Note(stage, Interlocked.Read(ref Done) - StageFrom, clock.Elapsed.TotalSeconds);
+        stage = null;
+    }
+    public void Note(string what, long bytes, double seconds)
+    {
+        string line = string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                                    "{0,8:0.0} s {1,8:0} MB {2,6:0} MB/s  {3}", seconds, bytes / 1048576.0,
+                                    seconds > 0 ? bytes / 1048576.0 / seconds : 0, what);
+        lock (times) times.Add(line);
+    }
+    public string[] Times
+    {
+        get
+        {
+            lock (times) return times.ToArray();
+        }
+    }
 }

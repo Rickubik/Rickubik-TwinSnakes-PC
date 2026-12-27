@@ -212,6 +212,7 @@ bool codecShown() { return s_codec; }
 // he dies when it runs out; he passes a round by holding out until it ends. The life it drains is a
 // field of the torture's own object (hle_TortureUpdate below): the record and the actor only show
 // copies of it there. Here the cheat also keeps the record's life full in cutscene stages.
+constexpr u32 kWeaponInHand = 0x128;  // s16, the slot
 constexpr u32 kLife = 0x11E, kLifeMax = 0x120, kO2 = 0x122, kO2Max = 0x124, kAmmoInRecord = 0x2D4;
 constexpr u32 kActorLife = 0x5B2, kActorGrip = 0x158;
 constexpr int kWeapons = 22;  // weapon slots: M9 1, SOCOM 3, ... FAMAS 18, PSG1-T 19, book 21
@@ -234,6 +235,10 @@ u32 statusRecord() {
 int gameAlertPhase() {
     const u32 rec = s_inPlay ? statusRecord() : 0;
     return rec ? rd16s(rec + kAlertPhase) : 0;
+}
+int weaponInHand() {
+    const u32 rec = s_inPlay ? statusRecord() : 0;
+    return rec ? rd16s(rec + kWeaponInHand) : 0;
 }
 int snakeLifeNow() {
     const u32 rec = s_inPlay ? statusRecord() : 0;

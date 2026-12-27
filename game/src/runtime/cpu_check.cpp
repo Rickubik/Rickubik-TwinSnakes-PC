@@ -2,68 +2,20 @@
 // FMA, BMI2, MOVBE) stopped at the first such instruction with nothing on screen - not even a
 // session log ("it doesn't display anything"). This file is compiled for the baseline
 // (CMakeLists.txt) and runs as a C initializer, before the C++ initializers and main, which may
-// already use those instructions: it says what is missing in a message box and exits.
+// already use those instructions: it says what is missing in a message box and exits. (A package with the
+// baseline module, mgstt_<config>_base.dll, never gets here: MGSTT.exe loads that one, src/unified/host.cpp.)
 #if defined(_WIN32) && (defined(_M_X64) || defined(__x86_64__)) && defined(MGSTT_CPU_CHECK)
 #include <windows.h>
-#include <intrin.h>
 
 #include <cwchar>
 
+#include "../common/cpu_level.h"
+
 namespace {
 
-struct CpuFeatures {
-    unsigned leaf1Ecx = 0;
-    unsigned leaf7Ebx = 0;
-    unsigned extended1Ecx = 0;
-    bool osAvx = false;
-};
-
-CpuFeatures queryCpuFeatures() {
-    CpuFeatures features;
-    int registers[4]{};
-
-    __cpuid(registers, 0);
-    const unsigned maxLeaf = unsigned(registers[0]);
-    if (maxLeaf >= 1) {
-        __cpuid(registers, 1);
-        features.leaf1Ecx = unsigned(registers[2]);
-    }
-    if (maxLeaf >= 7) {
-        __cpuidex(registers, 7, 0);
-        features.leaf7Ebx = unsigned(registers[1]);
-    }
-
-    __cpuid(registers, int(0x80000000u));
-    if (unsigned(registers[0]) >= 0x80000001u) {
-        __cpuid(registers, int(0x80000001u));
-        features.extended1Ecx = unsigned(registers[2]);
-    }
-
-    // AVX state saved by the OS (OSXSAVE, XCR0 bits 1 and 2).
-    features.osAvx = (features.leaf1Ecx & (1u << 27)) && (_xgetbv(0) & 6) == 6;
-    return features;
-}
-
 int checkCpu() {
-    const CpuFeatures cpu = queryCpuFeatures();
-    struct Need {
-        bool ok;
-        const wchar_t* name;
-    } const needs[] = {
-        {(cpu.leaf1Ecx & (1u << 28)) && cpu.osAvx, L"AVX"},
-        {(cpu.leaf7Ebx & (1u << 5)) && cpu.osAvx, L"AVX2"},
-        {(cpu.leaf1Ecx & (1u << 12)) != 0, L"FMA"},
-        {(cpu.leaf7Ebx & (1u << 3)) && (cpu.leaf7Ebx & (1u << 8)), L"BMI1/BMI2"},
-        {(cpu.leaf1Ecx & (1u << 22)) != 0, L"MOVBE"},
-        {(cpu.extended1Ecx & (1u << 5)) != 0, L"LZCNT"},
-        {(cpu.leaf1Ecx & (1u << 29)) != 0, L"F16C"},
-    };
-    wchar_t missing[128] = L"";
-    for (const Need& n : needs)
-        if (!n.ok) {
-            if (missing[0]) wcscat_s(missing, L", ");
-            wcscat_s(missing, n.name);
-        }
+    wchar_t missing[128];
+    cpuMissingV3(missing);
     // MGSTT_CPU_CHECK_TEST=1: the failure path as if something were missing, to stderr instead of a
     // message box, exit code 3 (proves the check runs before anything else)
     const bool test = GetEnvironmentVariableW(L"MGSTT_CPU_CHECK_TEST", nullptr, 0) != 0;

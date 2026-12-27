@@ -4,6 +4,8 @@
 // ---------------------------------------------------------------------------------------
 #include "gx_bridge_internal.h"
 
+#include "../content/content.h"
+
 namespace rt::gfx {
 namespace gx_impl {
 
@@ -13,7 +15,8 @@ bool s_pauseRequested = false, s_paused = false;  // (pauseLoop, below)
 void pollEvents() {
     s_lastPollTb = tbNow();
     touchScriptTick();  // (MGSTT_TOUCH_SCRIPT: test runs)
-    const AuroraEvent* e = aurora_update();
+    const AuroraEvent* e = nullptr;
+    onSystemStack([&] { e = aurora_update(); });
     for (; e && e->type != AURORA_NONE; ++e) {
         if (e->type == AURORA_EXIT) {
             logf("gfx", "window closed");
@@ -170,6 +173,12 @@ bool launcherWanted(int argc, char** argv) {
     if (const char* e = rt::envGet("MGSTT_LAUNCHER"); e && *e) return *e == '1';
     if (envFlag("MGSTT_BACKGROUND") || envFlag("MGSTT_HEADLESS") || rt::envGet("MGSTT_INPUT") || envFlag("MGSTT_MENU"))
         return false;
+    // a copy that installs its own content (the RecompLauncher's zip, which starts with --play; Linux) and has none
+    // yet: the launcher once, with the extra content page, or the player never learns of the mods and translations
+    if (content::here() && !content::anyInstalled() && !settings::get().contentOffered) {
+        logf("gfx", "launcher once: no extra content yet in this copy");
+        return true;
+    }
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--launcher")) return true;
         if (!strcmp(argv[i], "--no-launcher") || !strcmp(argv[i], "--play")) return false;
@@ -426,14 +435,19 @@ std::atomic<u64> s_paceWaits{0}, s_paceWaitTb{0}, s_paceWaitMax{0}, s_paceLate{0
 std::atomic<u64> s_pacePeriodTb{0};
 }  // namespace gx_impl
 }  // namespace rt::gfx
+#if defined(_WIN32)
 // kernel32's waitable timer without <windows.h> (its macros clash with GX names)
 extern "C"
     __declspec(dllimport) void* __stdcall CreateWaitableTimerExW(void*, const wchar_t*, unsigned long, unsigned long);
 extern "C" __declspec(dllimport) int __stdcall SetWaitableTimer(void*, const long long*, long, void*, void*, int);
 extern "C" __declspec(dllimport) unsigned long __stdcall WaitForSingleObject(void*, unsigned long);
+#else
+#include <time.h>
+#endif
 namespace rt::gfx {
 namespace gx_impl {
 void paceSleepUntil(u64 target) {
+#if defined(_WIN32)
     // CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 2, TIMER_ALL_ACCESS 0x1F0003
     static thread_local void* timer = CreateWaitableTimerExW(nullptr, nullptr, 2, 0x1F0003);
     for (;;) {
@@ -446,6 +460,16 @@ void paceSleepUntil(u64 target) {
         SetWaitableTimer(timer, &due, 0, nullptr, nullptr, 0);
         WaitForSingleObject(timer, 0xFFFFFFFF);
     }
+#else
+    for (;;) {
+        const u64 now = tbNow();
+        if (now >= target) return;
+        const u64 leftUs = (target - now) * 1000000 / kTbClock;
+        if (leftUs <= 400) break;  // (the system wakes within some 60 us; the rest is waited for below)
+        const timespec rest{time_t((leftUs - 300) / 1000000), long((leftUs - 300) % 1000000 * 1000)};
+        nanosleep(&rest, nullptr);
+    }
+#endif
     while (tbNow() < target) {}
 }
 void presentPace() {
@@ -562,9 +586,11 @@ void hitchLog(u64 endStart, u64 endDone) {
 // own Options screen the game is not paused: frozen, its last picture kept the labels under the glass and
 // nativeOptionsLayer had no draws to leave out. MGSTT_OPT_COVER_PAUSE=1: paused there too .
 bool menuPausesGame() {
+    if (sceneLibPageOpen()) return true;  // (the DEMO THEATER's cards: the game waits inside its request for a stage)
     static const bool coverPause = envFlag("MGSTT_OPT_COVER_PAUSE");
     return menuOpen() && settings::get().pauseInMenu && (coverPause || !menuCoversNativeOptions());
 }
+std::atomic<u32> s_pauses{0};  // (input.cpp: what is held as one ends was not pressed for the game)
 void pauseLoop() {
     const bool menu = menuPausesGame() && !launcherShowing();
     if (s_paused || !(menu || s_pauseRequested) || state::g_pending || cinematicSkip()) return;
@@ -580,7 +606,7 @@ void pauseLoop() {
         ra::idle();
         if (aurora_begin_frame()) {
             menuDraw();
-            if (!menuOpen()) pausedCard();  // (no touch controls over it: they rest meanwhile)
+            if (!menuOpen() && !sceneLibPageOpen()) pausedCard();  // (no touch controls over it: they rest meanwhile)
             aurora_end_frame();
         }
         // about 60 frames a second (with V-Sync off a frame presents at once)
@@ -596,6 +622,7 @@ void pauseLoop() {
     diagPause(false);
     s_pauseRequested = false;
     s_paused = false;
+    s_pauses++;
     logf("gfx", "game resumed after %.1f s paused", double(d) / double(kTbClock));
 }
 
@@ -639,6 +666,7 @@ void endFrame() {
     hudFrameEnd(s_frameWorldDraws >= 20);  // (a few perspective draws could be a 2D screen's detail)
     s_frameWorldDraws = 0;
     aoFrameEnd();  // (light and shadows)
+    pictureFrameEnd();  // (a cutscene made again)
     s_inFrame = false;
     s_frames++;
     msaaCheckFrame(s_frames);  // (the 4x MSAA start check)
@@ -651,4 +679,7 @@ void endFrame() {
 }
 
 }  // namespace gx_impl
+
+u32 pausesEnded() { return gx_impl::s_pauses.load(); }
+
 }  // namespace rt::gfx

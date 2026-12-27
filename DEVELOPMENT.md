@@ -26,8 +26,18 @@ Format the code you change with `git clang-format` (C and C++: `game/.clang-form
 
 ## Tests
 
-`tests/run-launcher.ps1` builds the launcher and runs its tests; CI runs it on every push. The game is
-checked by playing each edition: boot, menus, saves, both discs and cutscenes.
+`tests/run-launcher.ps1` builds the launcher and runs its tests; CI runs it on every push. These check the
+game's code without a disc:
+
+| Test | What it checks |
+| --- | --- |
+| `tests/recompiler` | the register analysis against handing every register over, on random functions |
+| `tests/upscaler` | the upscaling and HDR shaders, on Windows' software graphics adapter |
+| `tests/save-sync` | the memory card kept the same through a folder |
+| `tests/characters` | the playable characters' packs; given discs, with their own `stage.dat` too |
+| `tests/recomplauncher` | `recomplauncher.json` against the published schema and the game's settings |
+
+The rest of the game is checked by playing each edition: boot, menus, saves, both discs and cutscenes.
 
 ## Environment keys
 
@@ -45,6 +55,61 @@ player's install uses only the keys in `kPlayerKeys`, which the launcher passes:
 Every other `MGSTT_` key is a test or diagnostic switch and is read only when `MGSTT_DEV=1` is set too, so
 nothing left in a player's environment changes the game. Test runs set `MGSTT_DEV=1` with their own keys
 (`tests/run-launcher.ps1` does).
+
+Useful ones for a test run: `MGSTT_SET` (`key=value;...`, settings for this run only), `MGSTT_INPUT_FILE` (a
+file whose new lines are controller input) and `MGSTT_PICTURE` (a file that receives the picture on
+display, menus included, each time `<file>.ask` appears). The log has a performance line every 30 seconds.
+
+## Processors without AVX2
+
+Each edition's module is built for processors with AVX2, FMA, BMI2 and MOVBE. Configured with an empty
+`MGSTT_ARCH`, the build makes `mgstt_<edition>_base.dll`, for any x86-64 processor, which `MGSTT.exe` loads
+where those instructions are missing. `MGSTT_CPU_BASE=1` (with `MGSTT_DEV=1`) loads it on any processor.
+
+## Linux
+
+The game also builds on x86-64 Linux with clang, and is still being tested there: no release has it yet. On
+Ubuntu 24.04 the packages are `clang lld cmake ninja-build pkg-config zlib1g-dev libpng-dev libfreetype-dev`,
+the X11, Wayland and sound development packages SDL asks for, and a Vulkan driver.
+
+```
+cmake -S game -B build/GGSEA4 -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang \
+  -DCMAKE_CXX_COMPILER=clang++ -DMGSTT_GAME_ID=GGSEA4 -DMGSTT_CONFIG_NAME=GGSEA4 -DMGSTT_DOL=<disc 1>
+cmake --build build/GGSEA4
+```
+
+Each edition is a program of its own, `mgstt_<edition>`, at a fixed address, as save states need. `MGSTT`, built
+with the USA edition, reads the discs given to it and goes on as the right one:
+`MGSTT --play --disc <disc 1> --disc2 <disc 2>`. What differs between the systems is in `runtime/os.h`,
+`runtime/platform_linux.cpp` and under `_WIN32` where a file talks to the system itself. Without `--play` the game's
+own launcher opens first (the settings, the discs and the extra content). Not there yet: the remade opening movies
+(the disc's own play).
+`MGSTT_SOFTWARE_GPU=1` (with `MGSTT_DEV=1`) accepts a Vulkan driver that draws on the processor, for tests on a
+computer without a graphics card.
+
+64-bit ARM builds the same way, with a toolchain file for `aarch64-linux-gnu` and, when building on x86-64,
+`CMAKE_CROSSCOMPILING_EMULATOR` set to QEMU (the recompiler runs during the build).
+
+On a Steam Deck the game asks SteamOS for the CPU's full speed while it runs (`steamosctl`; the setting
+`full_cpu_speed`) and gives the governor it found back when it ends, after a crash too.
+
+## Extra content (Linux, Android)
+
+Where there is no Windows installer, the launcher's GAME page has **Extra content**: the same packs from the same
+server as the installer (`dados.json`), chosen one by one, downloaded with resume, checked by SHA-256 and placed in
+the user folder. The language mods are made from the player's own disc files and the server's patches (VCDIFF).
+The readers are the game's own: `runtime/content/` (xz with LZMA2, zstd, VCDIFF, the packs' stream). The page opens
+by itself on the first start. `MGSTT_CONTENT_TEST=<item>[,<item>]` (with `MGSTT_DEV=1`) installs those by itself and
+quits: `textures`, `mods`, `audio`, `faces`, `art`.
+
+## Android
+
+Android 11 or newer on 64-bit ARM, with Vulkan 1.1. The game stays C++: `game/platforms/android` holds only the
+system's own part in Java (the start screen, where the discs are picked, and SDL's activity). Each edition is a
+library, `libmgstt_<edition>.so`, loaded by `libmgstt_start.so` at a fixed address, as save states need. Build with
+the Android NDK's CMake toolchain (`-DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-30`), pointing
+`MGSTT_RECOMPILER` at a recompiler built for the computer that builds; the targets are `mgstt_runtime` and
+`mgstt_start`.
 
 ## Private build inputs
 
