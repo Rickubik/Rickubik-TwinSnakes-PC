@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <map>
 #include <cstdint>
@@ -26,6 +27,9 @@
 #include "../gfx/render_worker.hpp"
 #include "../internal.hpp"
 #include "../window.hpp"
+#include "fsr1.hpp"
+#include "framegen.hpp"
+#include "hdr.hpp"
 #include "gpu_prof.hpp"
 
 #ifdef WEBGPU_DAWN
@@ -52,10 +56,14 @@ static std::map<wgpu::TextureFormat, std::array<wgpu::RenderPipeline, 2>> g_Copy
 static std::atomic g_Resampler = SAMPLER_BILINEAR;
 static wgpu::BindGroupLayout g_ResampleBindGroupLayout;
 static wgpu::RenderPipeline g_ResamplePipeline;
+static wgpu::RenderPipeline g_EasuPipeline, g_RcasPipeline;
+static TextureWithSampler g_easuPicture; // between FSR 1's two passes (render worker only)
+static std::atomic g_resamplerSharpness = 0.8f;
 
 wgpu::Adapter g_adapter;
 wgpu::Instance g_instance;
 wgpu::AdapterInfo g_adapterInfo;
+bool g_softwareAdapter = false;
 bool g_hasCoreFeatures = false;
 bool g_dualSourceBlendingSupported = false;
 bool g_bcTexturesSupported = false;
@@ -91,6 +99,7 @@ struct Uniforms {
     frame_width: f32,
     frame_height: f32,
     color_correction: f32,
+    sharpness: f32,
 };
 
 struct VertexOutput {
@@ -181,16 +190,20 @@ fn apply_color_correction(rgb: vec3<f32>, strength: f32) -> vec3<f32> {
     return clamp(vec3<f32>(mix(luma, curve, 0.225 * strength)) + chroma, vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
+fn finish(rgb: vec3<f32>) -> vec4<f32> {
+    if (uniforms.color_correction > 0.0) {
+        return vec4(apply_color_correction(rgb, uniforms.color_correction), 1.0);
+    }
+    return vec4(rgb, 1.0);
+}
+
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     var color = textureSample(t, s, in.uv);
     if (uniforms.sampler_mode == 1u) {
         color = sample_area(in.position);
     }
-    if (uniforms.color_correction > 0.0) {
-        return vec4(apply_color_correction(color.rgb, uniforms.color_correction), 1.0);
-    }
-    return vec4(color.rgb, 1.0);
+    return finish(color.rgb);
 }
 )"sv;
 
@@ -198,6 +211,8 @@ uint32_t sampler_mode(AuroraSampler sampler) noexcept {
   switch (sampler) {
   case SAMPLER_AREA:
     return 1;
+  case SAMPLER_FSR1:
+    return 2;
   case SAMPLER_BILINEAR:
   default:
     return 0;
@@ -296,12 +311,17 @@ void set_resampler(AuroraSampler sampler) noexcept {
   switch (sampler) {
   case SAMPLER_AREA:
   case SAMPLER_BILINEAR:
+  case SAMPLER_FSR1:
     g_Resampler = sampler;
     return;
   default:
     g_Resampler = SAMPLER_BILINEAR;
     return;
   }
+}
+
+void set_resampler_sharpness(float sharpness) noexcept {
+  g_resamplerSharpness = std::isfinite(sharpness) ? std::clamp(sharpness, 0.f, 1.f) : 0.f;
 }
 
 AuroraSampler get_resampler() noexcept { return g_Resampler; }
@@ -548,7 +568,8 @@ fn fs_premultiplied_alpha(in: VertexOutput) -> @location(0) vec4<f32> {
 
 void create_resample_pipeline() {
   wgpu::ShaderSourceWGSL sourceDescriptor{};
-  sourceDescriptor.code = resampleShaderSource;
+  const std::string source = std::string{resampleShaderSource} + std::string{fsr1ShaderSource};
+  sourceDescriptor.code = std::string_view{source};
   const wgpu::ShaderModuleDescriptor moduleDescriptor{
       .nextInChain = &sourceDescriptor,
       .label = "Present Resample Module",
@@ -558,7 +579,7 @@ void create_resample_pipeline() {
       .format = g_efbFormat,
       .writeMask = wgpu::ColorWriteMask::All,
   }};
-  const wgpu::FragmentState fragmentState{
+  wgpu::FragmentState fragmentState{
       .module = module,
       .entryPoint = "fs_main",
       .targetCount = colorTargets.size(),
@@ -621,6 +642,10 @@ void create_resample_pipeline() {
       .fragment = &fragmentState,
   };
   g_ResamplePipeline = g_device.CreateRenderPipeline(&pipelineDescriptor);
+  fragmentState.entryPoint = "fs_easu";
+  g_EasuPipeline = g_device.CreateRenderPipeline(&pipelineDescriptor);
+  fragmentState.entryPoint = "fs_rcas";
+  g_RcasPipeline = g_device.CreateRenderPipeline(&pipelineDescriptor);
 }
 
 wgpu::BindGroup create_copy_bind_group(const TextureWithSampler& source) {
@@ -647,11 +672,13 @@ ResampleUniformBlock resample_uniform(uint32_t width, uint32_t height) noexcept 
       .samplerMode = sampler_mode(g_Resampler.load(std::memory_order_acquire)),
       .frameWidth = static_cast<float>(width),
       .frameHeight = static_cast<float>(height),
+      .sharpness = std::exp2(-2.f * (1.f - g_resamplerSharpness.load(std::memory_order_acquire))),
   };
 }
 
-void resample(const wgpu::CommandEncoder& encoder, const TextureWithSampler& source,
-              const TextureWithSampler& destination, const wgpu::Buffer& uniforms, uint32_t offset) {
+static void resample_pass(const wgpu::CommandEncoder& encoder, const wgpu::RenderPipeline& pipeline,
+                          const TextureWithSampler& source, const TextureWithSampler& destination,
+                          const wgpu::Buffer& uniforms, uint32_t offset) {
   const auto width = destination.size.width;
   const auto height = destination.size.height;
   const std::array bindGroupEntries{
@@ -691,11 +718,27 @@ void resample(const wgpu::CommandEncoder& encoder, const TextureWithSampler& sou
       .timestampWrites = gpu_prof::pass_writes("Present resample"),
   };
   const auto pass = encoder.BeginRenderPass(&renderPassDescriptor);
-  pass.SetPipeline(g_ResamplePipeline);
+  pass.SetPipeline(pipeline);
   pass.SetBindGroup(0, bindGroup, 0, nullptr);
   pass.SetViewport(0.f, 0.f, static_cast<float>(width), static_cast<float>(height), 0.f, 1.f);
   pass.Draw(3);
   pass.End();
+}
+
+void resample(const wgpu::CommandEncoder& encoder, const TextureWithSampler& source,
+              const TextureWithSampler& destination, const wgpu::Buffer& uniforms, uint32_t offset) {
+  const bool enlarged = source.size.width < destination.size.width && source.size.height < destination.size.height;
+  if (g_Resampler.load(std::memory_order_acquire) != SAMPLER_FSR1 || !enlarged) {
+    g_easuPicture = {};
+    resample_pass(encoder, g_ResamplePipeline, source, destination, uniforms, offset);
+    return;
+  }
+  if (!g_easuPicture.view || g_easuPicture.size.width != destination.size.width ||
+      g_easuPicture.size.height != destination.size.height || g_easuPicture.format != destination.format) {
+    g_easuPicture = create_render_texture(destination.size.width, destination.size.height, false);
+  }
+  resample_pass(encoder, g_EasuPipeline, source, g_easuPicture, uniforms, offset);
+  resample_pass(encoder, g_RcasPipeline, g_easuPicture, destination, uniforms, offset);
 }
 
 static wgpu::BackendType to_wgpu_backend(AuroraBackend backend) {
@@ -831,7 +874,34 @@ bool initialize(AuroraBackend auroraBackend, bool allowCpu) {
   if (adapterName.IsUndefined()) {
     adapterName = wgpu::StringView("Unknown");
   }
-  if (!allowCpu && g_adapterInfo.adapterType == wgpu::AdapterType::CPU && backend != wgpu::BackendType::Null) {
+  // Some drivers report a software rasterizer as "Unknown" (Dawn's GL path over llvmpipe), so also
+  // recognise them by name. Otherwise a refused Vulkan silently falls back to CPU rendering.
+  bool softwareByName = false;
+  {
+    std::string probe{std::string_view(adapterName)};
+    if (!g_adapterInfo.description.IsUndefined()) {
+      probe += ' ';
+      probe += std::string_view(g_adapterInfo.description);
+    }
+    for (auto& c : probe) {
+      c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    for (const char* tag : {"llvmpipe", "lavapipe", "softpipe", "swiftshader", "software rasterizer",
+                            "microsoft basic render"}) {
+      if (probe.find(tag) != std::string::npos) {
+        softwareByName = true;
+        break;
+      }
+    }
+  }
+  const bool isSoftware = g_adapterInfo.adapterType == wgpu::AdapterType::CPU || softwareByName;
+  g_softwareAdapter = isSoftware && backend != wgpu::BackendType::Null;
+  if (isSoftware && backend != wgpu::BackendType::Null) {
+    if (allowCpu) {
+      Log.warn("*** SOFTWARE RENDERING (no graphics card): {} — expect very low speed ***", adapterName);
+    }
+  }
+  if (!allowCpu && isSoftware && backend != wgpu::BackendType::Null) {
     Log.warn("Ignoring CPU adapter: {}", adapterName);
     g_adapterInfo = {};
     g_adapter = {};
@@ -1060,6 +1130,11 @@ void shutdown() {
   g_CopyPipelines.clear();
   g_ResampleBindGroupLayout = {};
   g_ResamplePipeline = {};
+  g_EasuPipeline = {};
+  hdr::shutdown();
+  framegen::shutdown();
+  g_RcasPipeline = {};
+  g_easuPicture = {};
   g_frameBuffer = {};
   g_frameBufferResolved = {};
   g_depthBuffer = {};

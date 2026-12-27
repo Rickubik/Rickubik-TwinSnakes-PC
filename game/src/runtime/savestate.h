@@ -97,10 +97,15 @@ constexpr int kReportSlots = 3, kReportFirst = kAutoFirst + kAutoSlots;
 constexpr int kAllSlots = kSlots + kAutoSlots + kReportSlots;
 void saveForReport();  // into the oldest of them
 void autosaveTick();  // once per retrace: a new area in play, quiet for 3 s -> a state into the oldest autosave slot
-int autosaveLatest();  // the newest autosave slot, 0 when there is none
+int autosaveLatest();  // the newest autosave slot whose state this game can load, 0 when there is none
 std::string slotPath(int slot);
-// "11-09 14:32" when the slot holds a state, "" when empty
+// what the slot holds, for the menus: when it was saved and where ("26/12 14:32  Tank Hangar"), and whether it is from
+// another version; "" when empty
 std::string slotInfo(int slot);
+bool slotTaken(int slot);  // there is a file in it, of whatever version
+// The player's SAVE (hotkey, touch): over a slot that holds a state only when asked twice within a few seconds. The
+// menus ask with a row of their own, then call request.
+void saveAsked(int slot);
 void scriptTick();  // MGSTT_STATE_SCRIPT="<seconds>:save|load:<slot>,...": automated tests (once per retrace)
 void finishWrites();  // wait for a state still being written (before quitting)
 

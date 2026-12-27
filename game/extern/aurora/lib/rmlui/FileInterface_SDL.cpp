@@ -1,5 +1,6 @@
 #include "FileInterface_SDL.h"
 
+#include "../io.hpp"
 #include "../logging.hpp"
 
 #include <aurora/aurora.h>
@@ -46,7 +47,7 @@ std::string resolve_path(const Rml::String& source) {
 
 Rml::FileHandle FileInterface_SDL::Open(const Rml::String& path) {
   const std::string resolvedPath = resolve_path(path);
-  SDL_IOStream* stream = SDL_IOFromFile(resolvedPath.c_str(), "rb");
+  SDL_IOStream* stream = SDL_IOFromFile(aurora::io::sdl_path(resolvedPath).c_str(), "rb");
   if (stream == nullptr) {
     Log.error("Failed to open file '{}': {}", resolvedPath, SDL_GetError());
     return {};

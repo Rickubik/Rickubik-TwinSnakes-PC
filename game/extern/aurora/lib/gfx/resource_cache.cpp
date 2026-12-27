@@ -6,7 +6,10 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <mutex>
+#include <string>
+#include <vector>
 
 #include <absl/container/flat_hash_map.h>
 #include <tracy/Tracy.hpp>
@@ -34,8 +37,40 @@ namespace {
 
 constexpr Module Log{"aurora::gfx"};
 
+// What a bind group is made of, holding a reference to each part, until the group itself is made.
+struct BindGroupParts {
+  explicit BindGroupParts(const WGPUBindGroupDescriptor& descriptor)
+  : label(descriptor.label.data == nullptr             ? std::string{}
+          : descriptor.label.length == WGPU_STRLEN ? std::string{descriptor.label.data}
+                                                   : std::string{descriptor.label.data, descriptor.label.length})
+  , layout(descriptor.layout)
+  , entries(reinterpret_cast<const wgpu::BindGroupEntry*>(descriptor.entries),
+            reinterpret_cast<const wgpu::BindGroupEntry*>(descriptor.entries) + descriptor.entryCount) {}
+
+  wgpu::BindGroup make() const {
+    const wgpu::BindGroupDescriptor descriptor{
+        .label = label.c_str(),
+        .layout = layout,
+        .entryCount = entries.size(),
+        .entries = entries.data(),
+    };
+    return webgpu::g_device.CreateBindGroup(&descriptor);
+  }
+
+  std::string label;
+  wgpu::BindGroupLayout layout;
+  std::vector<wgpu::BindGroupEntry> entries;
+};
+
+// Dawn's Direct3D 12 backend keeps the sets of samplers in use in a table without a lock, and changes it
+// whenever a bind group with samplers is made or its last reference goes. Texture copies make theirs on the
+// render worker, and command buffers and expired groups are dropped there; the game's thread, recording, made
+// its own at the same time, and the program could fail in that table as it grew (webgpu_dawn.dll, from
+// tex_copy_conv::execute, at the title a few seconds after a start). So the game's thread only describes a
+// group, and the worker makes it the first time a pass binds it: every bind group lives on one thread.
 struct CachedBindGroup {
   wgpu::BindGroup bindGroup;
+  std::unique_ptr<const BindGroupParts> parts;
   uint32_t lastUsedFrame = 0;
 };
 
@@ -86,9 +121,8 @@ BindGroupRef bind_group_ref(const WGPUBindGroupDescriptor& descriptor) {
   std::lock_guard lock{g_bindGroupCacheMutex};
   const auto it = g_cachedBindGroups.find(id);
   if (it == g_cachedBindGroups.end()) {
-    auto bindGroup = wgpu::BindGroup::Acquire(wgpuDeviceCreateBindGroup(webgpu::g_device.Get(), &descriptor));
     g_cachedBindGroups.emplace(id, CachedBindGroup{
-                                       .bindGroup = std::move(bindGroup),
+                                       .parts = std::make_unique<const BindGroupParts>(descriptor),
                                        .lastUsedFrame = current_frame(),
                                    });
   } else {
@@ -101,7 +135,12 @@ wgpu::BindGroup find_bind_group(BindGroupRef id) {
   std::lock_guard lock{g_bindGroupCacheMutex};
   const auto it = g_cachedBindGroups.find(id);
   CHECK(it != g_cachedBindGroups.end(), "get_bind_group: failed to locate {:x}", id);
-  return it->second.bindGroup;
+  auto& cached = it->second;
+  if (cached.parts) {
+    cached.bindGroup = cached.parts->make();
+    cached.parts.reset();
+  }
+  return cached.bindGroup;
 }
 
 wgpu::Sampler sampler_ref(const wgpu::SamplerDescriptor& descriptor) {

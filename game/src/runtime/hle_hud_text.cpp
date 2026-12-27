@@ -1,5 +1,6 @@
 // The game module: the Options screen's PC SETTINGS and the HUD's words in the chosen language.
 #include "hle_game_internal.h"
+#include "scene_sound.h"
 
 namespace rt {
 
@@ -948,8 +949,11 @@ bool koFontLoad(const std::string& mod) {
 }
 }  // namespace hle
 
+// On the Japanese and the Korean discs the language comes with the save: as it loads, a command of the stage's script puts
+// it in the byte, and as the stage starts the script engine takes its own copy (language << 24, at +8 of its state),
+// which picks the Codec's and the cutscenes' routines. A save brought from another edition says that edition's
+// language: the byte came back within a frame, the copy did not, and the text stayed in English.
 void textLangTick() {
-    // (none on the Korean build: the patch's own module and letters)
     static const u32 kTextLang = gameSym("TextLanguage");
     static const bool on = kTextLang && (!rt::envGet("MGSTT_TEXT_LANG") || atoi(rt::envGet("MGSTT_TEXT_LANG")) != 0);
     if (!on) return;
@@ -958,6 +962,10 @@ void textLangTick() {
     const std::string l = settings::languageNow();
 #if defined(MGSTT_REGION_PAL)
     if (l != "ja" && l != "ko") return;  // (the European languages: the disc's own choice)
+#elif defined(MGSTT_REGION_KOREAN)
+    // (the menus in another language: the text stays the disc's or the save's - but not with the Brazilian translation's
+    // files, which have no Korean: in Japanese's place they have Japanese)
+    if (l != "ko" && l != "pt-br") return;
 #endif
     const u8 want = l == "fr"                     ? 2
                     : l == "de"                   ? 3
@@ -965,6 +973,9 @@ void textLangTick() {
                     : (l == "es" || l == "pt-br") ? 5
                     : (l == "ja" || l == "ko")    ? 7
                                                   : 1;
+#if defined(MGSTT_REGION_KOREAN)  // (Korean there: the patch's own text and letters, in Japanese's place)
+    if (l == "pt-br" && filemods::replacedBy(discNumber(), "stage.dat").rfind("lang-", 0) != 0) return;
+#else
     if (l == "pt-br" || l == "ko") {
         const std::string mod = filemods::replacedBy(discNumber(), "stage.dat");
         if (mod.rfind("lang-", 0) != 0) return;
@@ -975,9 +986,15 @@ void textLangTick() {
             if (!(s_koFont = koFontLoad(mod))) return;
         }
     }
+#endif
+    static u32 s_logged = 0;
+    static const u32 kGcl = gameSym("GclState");
+    if (const u32 had = kGcl ? rd32(kGcl + 8) : 0; had >> 24 >= 1 && had >> 24 <= 7 && had != u32(want) << 24) {
+        wr32(kGcl + 8, u32(want) << 24);
+        if (s_logged++ < 8) logf("lang", "the scripts' language: %u -> %u (%s)", had >> 24, want, l.c_str());
+    }
     if (now == want) return;
     wr8(kTextLang, want);
-    static u32 s_logged = 0;
     if (s_logged++ < 8) logf("lang", "codec and cutscene text: language %u -> %u (%s)", now, want, l.c_str());
 }
 
@@ -988,6 +1005,10 @@ void textLangTick() {
 void hle_GlyphAddr(Ctx& c) {
     static const GuestFn orig = lookupOrig(gameSym("GlyphAddr"));
     if (!orig) fatal("hle_GlyphAddr: GlyphAddr is not hooked at its symbols.txt address");
+    if (const u32 own = sceneCaptionLetter(c.r[3] & 0xFFFFu)) {  // (a cutscene's caption with the PlayStation's words)
+        c.r[3] = own;
+        return;
+    }
     const u32 code = c.r[3] & ~0x6000u;
     orig(c);
     if (!s_koFont) return;

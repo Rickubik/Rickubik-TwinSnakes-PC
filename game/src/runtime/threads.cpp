@@ -355,6 +355,16 @@ void threadsRun(u32 entry) {
     }
 }
 
+#if defined(__ANDROID__)
+void onSystemStack(const std::function<void()>& call) {
+    static const std::function<void()>* s_call = nullptr;
+    const u64 here = u64(__builtin_frame_address(0)), stacks = u64(fiberStackRegion());
+    if (here < stacks || here >= stacks + u64(kMaxFibers) * kFiberStackSize) return call();
+    s_call = &call;
+    threadsYieldToRoot([] { (*s_call)(); });
+}
+#endif
+
 void threadsYieldToRoot(void (*fn)()) {
     s_rootFn = fn;
     switchToRoot(&s_cur->jb);

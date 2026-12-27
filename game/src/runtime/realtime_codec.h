@@ -9,6 +9,10 @@ bool realtimeCodecEnabled();
 bool realtimeCodecOwnsCall();
 bool realtimeCodecHudActive();
 bool realtimeCodecToggleView();
+// L3 + R3 and F8 are the codec's: during a call of its, as one is about to open and for a moment after it
+bool realtimeCodecTakesKeys();
+// a conversation is under way and its view can be switched: not on the tuner, nor while the call asks something
+bool realtimeCodecTalks();
 u32 realtimeCodecSchedulerMask(u32 pauseMask);
 // the actors run under the call (the scheduler released after the call's first voice read)
 bool realtimeCodecLive();
@@ -22,6 +26,11 @@ bool realtimeCodecHudLayout();
 bool realtimeCodecSchedulerBegin(u32 address);
 constexpr int kCodecSchedulerGroups = 5;  // level 0, level 1 (the game's actors), level 1 (the call's), 2-10, 11
 void realtimeCodecSchedulerGroup(int group);  // before each pass (0..kCodecSchedulerGroups - 1)
+// the pass itself, each actor with its side's pause; false: the game's own scheduler runs it (MGSTT_CODEC_LIVE_PLAYMASK=0)
+bool realtimeCodecSchedulerPass(Ctx& c, int group);
+// cpu.cpp fnEntry, the game's mail between actors: true = the radio's pause bit is off for this call (End puts it back)
+bool realtimeCodecMailBegin(u32 address);
+void realtimeCodecMailEnd();
 void realtimeCodecPlayLevel1();  // (a frame of play, no codec: level 1's actors noted)
 void realtimeCodecSchedulerEnd();
 // gx_bridge: the incoming call's CALL prompt texture loaded; input.cpp: the game's pad (START + A down)
@@ -30,8 +39,15 @@ void realtimeCodecPad(bool startA);
 bool realtimeCodecTracksFunction(u32 address);
 void realtimeCodecFunctionEntry(u32 address, const Ctx& context);
 bool realtimeCodecSkipsFunction(u32 address, const Ctx& context);  // the codec opening's packet free kept out
-void realtimeCodecOpened(u32 caller, u32 background, bool black);
+// black: the codec asks for no background; lit: how much of the game's last picture is not black, in thousandths
+void realtimeCodecOpened(u32 caller, u32 background, bool black, u32 lit);
 void realtimeCodecClosed();
+// codec_lines.cpp: whose caption is on, or was the last one on in this call: 0 the caller's side, 1 Snake's, -1 not known
+int codecSpeaker();
+void codecSpeakerForget();
+// a save state was loaded: none is saved during a call that has a live view, so there is none now
+void realtimeCodecStateLoaded();
+void codecFlagsApply();  // cpu.cpp: fnEntry sees the functions followed here
 void realtimeCodecDiscRead(u64 offset, u32 bytes, u32 destination);
 void realtimeCodecTexture(u32 address, u32 format, u32 width, u32 height, u64 hash);
 

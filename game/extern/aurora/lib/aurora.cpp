@@ -14,6 +14,8 @@
 #include "gx/texture.hpp"
 #include "imgui.hpp"
 #include "webgpu/gpu.hpp"
+#include "webgpu/framegen.hpp"
+#include "webgpu/hdr.hpp"
 #include "webgpu/gpu_prof.hpp"
 #include <webgpu/webgpu_cpp.h>
 #endif
@@ -182,6 +184,10 @@ AuroraInfo initialize(int argc, char* argv[], const AuroraConfig& config) noexce
   bool initialized = selectedBackend != BACKEND_AUTO && tryBackend(selectedBackend);
   if (!initialized) {
     for (const auto backend : PreferredBackendOrder) {
+      // (the Null backend draws nothing: a window on screen never falls back to it unless software is allowed)
+      if (backend == BACKEND_NULL && managedWindow && !config.allowCpuAdapter) {
+        continue;
+      }
       selectedBackend = backend;
       if (tryBackend(backend)) {
         initialized = true;
@@ -189,7 +195,10 @@ AuroraInfo initialize(int argc, char* argv[], const AuroraConfig& config) noexce
       }
     }
   }
-  AURORA_ASSERT(initialized, "Error initializing graphics for surface type {}", static_cast<int>(config.surface.type));
+  AURORA_ASSERT(initialized,
+                "No graphics card driver with Vulkan support was found (surface type {}); a software renderer is "
+                "only used with MGSTT_SOFTWARE_GPU=1",
+                static_cast<int>(config.surface.type));
 
   // Initialize SDL_Renderer for ImGui when we can't use a Dawn backend
   if (managedWindow && webgpu::g_backendType == wgpu::BackendType::Null) {
@@ -363,6 +372,7 @@ bool aurora_begin_frame() { return aurora::begin_frame(); }
 void aurora_end_frame() { aurora::end_frame(); }
 SDL_Window* aurora_get_window() { return aurora::window::get_sdl_window(); }
 AuroraWindowSize aurora_get_window_size() { return aurora::window::get_window_size(); }
+bool aurora_is_software_adapter() { return aurora::webgpu::g_softwareAdapter; }
 
 void aurora_set_surface_size(uint32_t width, uint32_t height, float scale) {
 #ifdef AURORA_ENABLE_GX
@@ -417,6 +427,34 @@ void aurora_set_resampler(AuroraSampler sampler) {
   aurora::webgpu::set_resampler(sampler);
 #else
   (void)sampler;
+#endif
+}
+void aurora_set_resampler_sharpness(float sharpness) {
+#ifdef AURORA_ENABLE_GX
+  aurora::webgpu::set_resampler_sharpness(sharpness);
+#else
+  (void)sharpness;
+#endif
+}
+void aurora_set_frame_generation(bool enabled) {
+#ifdef AURORA_ENABLE_GX
+  aurora::webgpu::framegen::set_enabled(enabled);
+#else
+  (void)enabled;
+#endif
+}
+void aurora_set_hdr(bool enabled, float paperWhite, float peak, float highlights) {
+#ifdef AURORA_ENABLE_GX
+  aurora::webgpu::hdr::set({.enabled = enabled, .paperWhite = paperWhite, .peak = peak, .highlights = highlights});
+#else
+  (void)enabled, (void)paperWhite, (void)peak, (void)highlights;
+#endif
+}
+bool aurora_hdr_supported() {
+#ifdef AURORA_ENABLE_GX
+  return aurora::webgpu::hdr::supported();
+#else
+  return false;
 #endif
 }
 void aurora_set_timescale(float scale) { aurora::time::set_scale(scale); }

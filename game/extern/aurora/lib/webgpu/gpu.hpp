@@ -54,6 +54,7 @@ extern TextureWithSampler g_depthBuffer;
 extern TextureWithSampler g_normalBuffer;
 extern wgpu::Instance g_instance;
 extern wgpu::AdapterInfo g_adapterInfo;
+extern bool g_softwareAdapter;  // the adapter in use draws on the processor
 extern bool g_hasCoreFeatures;
 extern bool g_bcTexturesSupported;
 extern bool g_astcTexturesSupported;
@@ -67,6 +68,7 @@ TextureWithSampler create_render_texture(uint32_t width, uint32_t height, bool m
 bool enable_normal_buffer();
 wgpu::BindGroup create_copy_bind_group(const TextureWithSampler& source);
 void set_resampler(AuroraSampler sampler) noexcept;
+void set_resampler_sharpness(float sharpness) noexcept;
 AuroraSampler get_resampler() noexcept;
 Viewport calculate_present_viewport(uint32_t surface_width, uint32_t surface_height, uint32_t content_width,
                                     uint32_t content_height) noexcept;
@@ -75,6 +77,8 @@ struct ResampleUniformBlock {
   float frameWidth = 0.f;
   float frameHeight = 0.f;
   float colorCorrection = 0.f; // CRT gamma correction strength: 0 off, 1 full
+  float sharpness = 0.f; // FSR 1's second pass: 1 the most, halved for each stop less
+  float padding[3]{};
 };
 ResampleUniformBlock resample_uniform(uint32_t width, uint32_t height) noexcept;
 void resample(const wgpu::CommandEncoder& encoder, const TextureWithSampler& source,

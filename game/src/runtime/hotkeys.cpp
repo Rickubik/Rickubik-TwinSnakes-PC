@@ -6,7 +6,8 @@
 // straight from SDL (any gamepad, like the settings menu). A modifier - a button of a
 // combination that plays no GameCube control, Back by default - mutes the game's buttons and
 // triggers while it is held, and so does a combination that fired until it is let go: Back + RB
-// must not also press what RB plays in the game.
+// must not also press what RB plays in the game. Save states are off until the player wants them (GAME > SAVES AND
+// STATES): their hotkeys then say so, and pressed again they turn them on and go on.
 #include "hotkeys.h"
 
 #include <aurora/binding.hpp>
@@ -19,11 +20,17 @@
 #include <algorithm>
 #include <vector>
 
+#include "gfx/lang.h"
 #include "hw/gx_fifo.h"
 #include "mods.h"
+#include "realtime_codec.h"
 #include "runtime.h"
 #include "savestate.h"
 #include "settings.h"
+
+namespace rt::input {
+bool scriptedKey(int scancode);  // (a key an automated run holds: input.cpp)
+}
 
 namespace rt::hotkeys {
 namespace {
@@ -120,8 +127,9 @@ Set heldKeys() {
     Set s;
     int n = 0;
     const bool* k = SDL_GetKeyboardState(&n);
+    const bool lab = automated();
     for (int i = 0; k && i < n; i++)
-        if (k[i]) s.push_back(i);
+        if (k[i] || (lab && input::scriptedKey(i))) s.push_back(i);
     return s;
 }
 
@@ -180,6 +188,8 @@ void refreshModifiers() {
     const u32 actions = input::padActionButtons();
     for (int x = 0; x < SDL_GAMEPAD_BUTTON_COUNT; x++)
         if (actions & (1u << x)) bound.push_back(x);
+    if (actions & (1u << input::kPadLeftTrigger)) bound.push_back(kAxis + int(SDL_GAMEPAD_AXIS_LEFT_TRIGGER));
+    if (actions & (1u << input::kPadRightTrigger)) bound.push_back(kAxis + int(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER));
     if (st.lowerWeapon & 1) bound.push_back(SDL_GAMEPAD_BUTTON_LEFT_STICK);
     if (st.lowerWeapon & 2) bound.push_back(SDL_GAMEPAD_BUTTON_RIGHT_STICK);
     s_modifiers.clear();
@@ -196,24 +206,41 @@ void refreshModifiers() {
     logf("hotkey", "modifiers (the game's buttons are muted while held):%s", names.empty() ? " none" : names.c_str());
 }
 
+// save states on, or turned on by the same hotkey pressed twice
+bool statesOn(int action) {
+    settings::Settings& s = settings::get();
+    static int asked = -1;
+    static u64 since = 0;
+    const u64 now = tbNow();
+    if (!s.saveStates && !(asked == action && now - since < 6 * kTbClock)) {
+        asked = action, since = now;
+        logf("hotkey", "save states are off: pressed again it turns them on");
+        gfx::toast("SAVE STATES ARE OFF: PRESS AGAIN TO TURN THEM ON", 5.0);
+        return false;
+    }
+    if (!s.saveStates) {
+        s.saveStates = true;
+        settings::save();
+        logf("hotkey", "save states on");
+    }
+    asked = -1;
+    return true;
+}
+
 void fire(int action) {
     settings::Settings& s = settings::get();
+    if (action <= settings::HkPrevSlot && !statesOn(action)) return;
     switch (action) {
-    // save states are the secret menu's: off, their hotkeys do nothing
-    case settings::HkSaveState:
-        if (s.saveStates) state::request(state::Op::Save, s.stateSlot);
-        break;
-    case settings::HkLoadState:
-        if (s.saveStates) state::request(state::Op::Load, s.stateSlot);
-        break;
+    case settings::HkSaveState: state::saveAsked(s.stateSlot); break;
+    case settings::HkLoadState: state::request(state::Op::Load, s.stateSlot); break;
     case settings::HkNextSlot:
     case settings::HkPrevSlot: {
         s.stateSlot = action == settings::HkNextSlot ? s.stateSlot % state::kSlots + 1
                                                      : (s.stateSlot + state::kSlots - 2) % state::kSlots + 1;
         settings::save();
         const std::string info = state::slotInfo(s.stateSlot);
-        char buf[64];
-        snprintf(buf, sizeof buf, "SLOT %d  %s", s.stateSlot, info.empty() ? "(EMPTY)" : info.c_str());
+        char buf[256];
+        snprintf(buf, sizeof buf, lang::t("SLOT %d   %s"), s.stateSlot, info.empty() ? lang::t("EMPTY") : info.c_str());
         gfx::toast(buf);
         break;
     }
@@ -348,7 +375,13 @@ void tick() {
     selfTest();
     refreshModifiers();
     const bool enabled = !gfx::menuOpen() && !s_cap.active && (!automated() || test);
-    const Set held[kDevices] = {enabled ? heldPad() : Set{}, enabled ? heldKeys() : Set{}};
+    Set held[kDevices] = {enabled ? heldPad() : Set{}, enabled ? heldKeys() : Set{}};
+    // (L3 and R3 are the codec's during its call: here as input.cpp decided them, a retrace ago)
+    if (const auto sticks = input::callSticks(); enabled && sticks.decided) {
+        std::erase_if(held[0], [](int x) { return x == SDL_GAMEPAD_BUTTON_LEFT_STICK || x == SDL_GAMEPAD_BUTTON_RIGHT_STICK; });
+        if (sticks.left) held[0].push_back(SDL_GAMEPAD_BUTTON_LEFT_STICK);
+        if (sticks.right) held[0].push_back(SDL_GAMEPAD_BUTTON_RIGHT_STICK);
+    }
     bool sat[settings::HkCount][kDevices] = {};
     for (int d = 0; d < kDevices; d++)
         for (int a = 0; a < settings::HkCount; a++) sat[a][d] = !combo(a, d).empty() && contains(held[d], combo(a, d));
@@ -360,6 +393,8 @@ void tick() {
                 covered = o != a && sat[o][d] && combo(o, d).size() > combo(a, d).size() &&
                           contains(combo(o, d), combo(a, d));
             if (covered) continue;
+            // (F8 is the codec's switch of view during a call that has one, gfx/menu_letters.cpp: not a load as well)
+            if (d == 1 && realtimeCodecTakesKeys() && combo(a, d) == Set{int(SDL_SCANCODE_F8)}) continue;
             logf("hotkey", "%s: %s", label(a, d == 0).c_str(),
                  a == settings::HkSaveState        ? "save state"
                  : a == settings::HkLoadState      ? "load state"
@@ -381,6 +416,11 @@ void tick() {
 }
 
 bool muteGame() { return s_mute; }
+bool aloneOn(int button) {
+    for (int a = 0; a < settings::HkCount; a++)
+        if (combo(a, 0) == Set{button}) return true;
+    return false;
+}
 
 std::string label(int action, bool pad) {
     const Set& c = combo(action, pad ? 0 : 1);

@@ -16,8 +16,16 @@
 // read it). The password is never logged or stored, and is overwritten once handed to rcheevos.
 #include "achievements.h"
 
+#if defined(_WIN32)
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#else
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/select.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -36,9 +44,15 @@
 namespace rt::ra {
 namespace {
 
+#if defined(_WIN32)
 using Sock = SOCKET;
 const Sock kNoSock = INVALID_SOCKET;
 void closeSock(Sock s) { closesocket(s); }
+#else
+using Sock = int;
+const Sock kNoSock = -1;
+void closeSock(Sock s) { close(s); }
+#endif
 
 using Clock = std::chrono::steady_clock;
 constexpr auto kLifetime = std::chrono::minutes(10);
@@ -298,7 +312,11 @@ void respondJson(Sock c, int code, const char* state, const std::string& message
 }
 
 void handle(Sock c) {
-    DWORD tv = 5000;
+#if defined(_WIN32)
+    const DWORD tv = 5000;
+#else
+    const timeval tv{5, 0};
+#endif
     setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&tv), sizeof tv);
     std::string req;
     char buf[4096];
@@ -428,6 +446,7 @@ bool webLoginStart(std::string& url, std::string& error) {
         return true;
     }
     if (s_thread.joinable()) s_thread.join();  // (the last one ended by itself)
+#if defined(_WIN32)
     static bool wsa = [] {
         WSADATA d;
         return WSAStartup(MAKEWORD(2, 2), &d) == 0;
@@ -436,6 +455,7 @@ bool webLoginStart(std::string& url, std::string& error) {
         error = "Could not open the sign-in page (no network support).";
         return false;
     }
+#endif
     const Sock ls = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (ls == kNoSock) {
         error = "Could not open the sign-in page (no socket).";
@@ -445,10 +465,12 @@ bool webLoginStart(std::string& url, std::string& error) {
     a.sin_family = AF_INET;
     a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);  // this computer only
     a.sin_port = htons(kPreferredPort);  // the same address every time (saved logins match)
-    {  // (no other program may share it)
+#if defined(_WIN32)
+    {  // (no other program may share it; elsewhere that is how a port already works)
         const BOOL on = TRUE;
         setsockopt(ls, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, reinterpret_cast<const char*>(&on), sizeof on);
     }
+#endif
     if (bind(ls, reinterpret_cast<sockaddr*>(&a), sizeof a) != 0) {
         a.sin_port = 0;  // taken: any free port (a saved login is then not offered by itself)
         logf("ra", "port %d is taken: the sign-in page gets another one", int(kPreferredPort));

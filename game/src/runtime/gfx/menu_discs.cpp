@@ -67,6 +67,7 @@ void discPageClose() {
     s_browseLeft = true;  // (DISPLAY's own rows again next frame)
     s_rowSel[Game] = s_discReturnRow;
     s_scrollToSel = true;
+    if (s_launcher && discReady()) contentOfferOnce();  // (the first start: the extras next)
 }
 
 std::string trimPath(std::string p) {

@@ -8,6 +8,11 @@
 #include <zlib.h>
 #include <zstd.h>
 
+#if defined(__ANDROID__)
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
 
 #include <algorithm>
 #include <cstdlib>
@@ -21,6 +26,11 @@
 namespace disc {
 
 namespace {
+
+#if !defined(_WIN32)
+int _fseeki64(FILE* f, int64_t off, int whence) { return fseeko(f, off_t(off), whence); }
+int64_t _ftelli64(FILE* f) { return int64_t(ftello(f)); }
+#endif
 
 uint32_t be32(const uint8_t* p) { return uint32_t(p[0]) << 24 | uint32_t(p[1]) << 16 | uint32_t(p[2]) << 8 | p[3]; }
 uint64_t be64(const uint8_t* p) { return uint64_t(be32(p)) << 32 | be32(p + 4); }
@@ -424,7 +434,13 @@ private:
 // layout (sys/boot.bin, bi2.bin, apploader.img, main.dol, fst.bin; files/...) or GCRebuilder's
 // (&&systemdata/ISO.hdr, AppLoader.ldr, Start.dol, Game.toc; the files beside it). The header gives
 // where the DOL and the file table go; the file table gives each file's place; the rest reads as zeros.
-FILE* openPath(const std::filesystem::path& p) { return _wfopen(p.c_str(), L"rb"); }
+FILE* openPath(const std::filesystem::path& p) {
+#if defined(_WIN32)
+    return _wfopen(p.c_str(), L"rb");
+#else
+    return fopen(p.c_str(), "rb");
+#endif
+}
 
 class Folder final : public Image {
 public:
@@ -567,6 +583,48 @@ private:
 
 }  // namespace
 
+namespace {
+
+#if defined(__ANDROID__)
+// "fd:<n>": a document picked in the system's own browser, which has no path. Each reader keeps a place of its own in it
+struct Document {
+    int fd;
+    off64_t at = 0;
+};
+
+FILE* openDocument(int fd) {
+    return funopen64(
+        new Document{fd},
+        [](void* from, char* to, int size) {
+            auto& d = *static_cast<Document*>(from);
+            const ssize_t got = pread64(d.fd, to, size_t(size), d.at);
+            if (got > 0) d.at += got;
+            return int(got);
+        },
+        nullptr,
+        [](void* from, fpos64_t to, int whence) -> fpos64_t {
+            auto& d = *static_cast<Document*>(from);
+            struct stat64 info {};
+            if (whence == SEEK_CUR) to += d.at;
+            else if (whence == SEEK_END) to += fstat64(d.fd, &info) == 0 ? info.st_size : 0;
+            return d.at = to;
+        },
+        [](void* from) {
+            delete static_cast<Document*>(from);
+            return 0;
+        });
+}
+#endif
+
+FILE* openImage(const std::string& path) {
+#if defined(__ANDROID__)
+    if (!path.compare(0, 3, "fd:")) return openDocument(atoi(path.c_str() + 3));
+#endif
+    return fopen(path.c_str(), "rb");
+}
+
+}  // namespace
+
 std::unique_ptr<Image> open(const std::string& path, std::string& error) {
     {  // an extracted disc: its folder, or its sys/boot.bin or &&systemdata/ISO.hdr
         namespace fs = std::filesystem;
@@ -581,8 +639,7 @@ std::unique_ptr<Image> open(const std::string& path, std::string& error) {
             return d;
         }
     }
-    FILE* f = nullptr;
-    f = fopen(path.c_str(), "rb");
+    FILE* f = openImage(path);
     if (!f) {
         error = "cannot open " + path;
         return nullptr;
@@ -636,7 +693,7 @@ bool readDol(Image& img, std::string& out, std::string& error) {
     return true;
 }
 
-bool readFile(Image& img, const std::string& path, std::string& out, std::string& error) {
+bool findFile(Image& img, const std::string& path, uint64_t& offset, uint64_t& size, std::string& error) {
     uint8_t hdr[0x440];
     if (!img.read(0, hdr, sizeof hdr) || be32(hdr + 0x1C) != 0xC2339F3D) {
         error = "not a GameCube disc (no disc magic)";
@@ -668,17 +725,24 @@ bool readFile(Image& img, const std::string& path, std::string& out, std::string
         if (e[0]) {
             dirs.push_back({full + "/", be32(e + 8)});
         } else if (full == path) {
-            const uint32_t off = be32(e + 4), size = be32(e + 8);
-            out.resize(size);
-            if (!img.read(off, out.data(), size)) {
-                error = "cannot read " + path;
-                return false;
-            }
+            offset = be32(e + 4);
+            size = be32(e + 8);
             return true;
         }
     }
     error = path + " is not on the disc";
     return false;
+}
+
+bool readFile(Image& img, const std::string& path, std::string& out, std::string& error) {
+    uint64_t offset = 0, size = 0;
+    if (!findFile(img, path, offset, size, error)) return false;
+    out.resize(size_t(size));
+    if (!img.read(offset, out.data(), uint32_t(size))) {
+        error = "cannot read " + path;
+        return false;
+    }
+    return true;
 }
 
 }  // namespace disc

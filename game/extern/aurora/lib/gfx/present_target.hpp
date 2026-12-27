@@ -31,6 +31,7 @@ struct Request {
   wgpu::BindGroup rmlBindGroup;
   bool rmlOverlay = false;
   bool primary = false;
+  bool generated = false;  // a picture between two of the game's (webgpu/framegen): drawn as the primary one, not counted
   imgui::DrawData imguiDrawData;
 };
 

@@ -1,5 +1,6 @@
 // The game module: the mod camera's ceilings, the PSX title and Game Over, the alert radar.
 #include "hle_game_internal.h"
+#include "camera.h"
 
 namespace rt {
 
@@ -40,9 +41,11 @@ bool roofOn() {
 // The mod camera drives the view (the gates)
 bool modCameraDriving() {
     if (!s_inPlay || codecOpen()) return false;
-    if (rd32(0x80004D8C) || rd32(0x80004D94)) return false;  // the mod's own off / script switches
+    // the mod's own off / script switches (on its way back to the game's camera the picture is still not the game's)
+    if ((rd32(0x80004D8C) || rd32(0x80004D94)) && !cameraPassing()) return false;
     const u32 core = 0x80004C20;
-    if (rd32(core) != 0x4D475322u || !rd32(core + 0xC) || rd32(core + 0x88) != 0x3F4CCCCDu) return false;
+    // (+0x88: its field of view while it drives, 1.0 while not - 0.8 as it comes, camera_fov / aiming change it)
+    if (rd32(core) != 0x4D475322u || !rd32(core + 0xC) || rd32(core + 0x88) == 0x3F800000u) return false;
     if (rd32(kRoof.view) == 0x22) return false;  // first person
     if (rd32(kRoof.codec)) return false;
     return true;
@@ -163,7 +166,7 @@ void roofWiden() {
         const char* e = rt::envGet("MGSTT_CAM_FOV");
         return !(e && e[0] == '0' && !e[1]);
     }();
-    if (!on || rd32(0x80004D8C) || rd32(0x80004D94)) return;
+    if (!on || ((rd32(0x80004D8C) || rd32(0x80004D94)) && !cameraPassing())) return;
     roofWidenSlot(kRoof.camRec, 0);
     roofWidenSlot(kRoof.camRec + 0x3B4, 1);
 }

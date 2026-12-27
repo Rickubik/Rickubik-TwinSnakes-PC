@@ -226,7 +226,7 @@ static int sdl_vfs_open(sqlite3_vfs*, sqlite3_filename name, sqlite3_file* file,
     return SQLITE_CANTOPEN;
   }
 
-  vfsFile->io = SDL_IOFromFile(name, "rb");
+  vfsFile->io = SDL_IOFromFile(io::sdl_path(name).c_str(), "rb");
   if (vfsFile->io == nullptr) {
     return SQLITE_CANTOPEN;
   }
@@ -249,7 +249,7 @@ static int sdl_vfs_access(sqlite3_vfs*, const char* name, int flags, int* result
     return SQLITE_OK;
   }
 
-  auto* io = SDL_IOFromFile(name, "rb");
+  auto* io = SDL_IOFromFile(aurora::io::sdl_path(name).c_str(), "rb");
   *result = io != nullptr ? 1 : 0;
   if (io != nullptr) {
     SDL_CloseIO(io);

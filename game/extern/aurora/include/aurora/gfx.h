@@ -2,6 +2,7 @@
 #define AURORA_GFX_H
 
 #ifdef __cplusplus
+#include <cstddef>
 #include <cstdint>
 
 extern "C" {
@@ -34,6 +35,11 @@ const AuroraStats* aurora_get_stats();
 float aurora_get_fps();
 
 void aurora_enable_vsync(bool enabled);
+
+// (our fork) A small copy of the game's own picture, before ImGui goes over it: asked for, drawn from the next picture
+// sent to the display, taken once (RGBA, width * height * 4 bytes; false: not there yet).
+void aurora_picture_ask(uint32_t width, uint32_t height);
+bool aurora_picture_take(uint8_t* rgba, size_t size);
 
 #ifdef __cplusplus
 }

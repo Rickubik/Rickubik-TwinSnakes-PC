@@ -176,8 +176,14 @@ uint32_t controller_count() noexcept { return g_GameControllers.size(); }
 void initialize() noexcept {
   /* Make sure we initialize everything input related now, this will automatically add all of the connected controllers
    * as expected */
-  AURORA_ASSERT(SDL_Init(SDL_INIT_HAPTIC | SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD | SDL_INIT_SENSOR),
-                "Failed to initialize SDL subsystems: {}", SDL_GetError());
+  AURORA_ASSERT(SDL_Init(SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD), "Failed to initialize SDL subsystems: {}",
+                SDL_GetError());
+  // A device's own vibration and motion sensors: not on every system, and a controller's are not these
+  for (const SDL_InitFlags extra : {SDL_INIT_HAPTIC, SDL_INIT_SENSOR}) {
+    if (!SDL_Init(extra)) {
+      Log.warn("No vibration or motion sensors: {}", SDL_GetError());
+    }
+  }
 }
 
 struct MouseScrollStatus {

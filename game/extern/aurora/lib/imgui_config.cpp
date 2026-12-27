@@ -1,5 +1,7 @@
 #include <aurora/imgui_config.h>
 
+#include "io.hpp"
+
 #include <SDL3/SDL_iostream.h>
 
 #include <cstdint>
@@ -8,7 +10,7 @@ ImFileHandle ImFileOpen(const char* filename, const char* mode) {
   if (filename == nullptr || mode == nullptr) {
     return nullptr;
   }
-  return SDL_IOFromFile(filename, mode);
+  return SDL_IOFromFile(aurora::io::sdl_path(filename).c_str(), mode);
 }
 
 bool ImFileClose(ImFileHandle file) { return file == nullptr || SDL_CloseIO(file); }

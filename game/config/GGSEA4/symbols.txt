@@ -101,6 +101,18 @@
 # game flag 16 or 128 is set, else the phase - into the radar + 0xA4, and 7F2ED0DC (called only from it)
 # reads the phase too.
 7F2ED5A8 RadarUpdate             # (the radar object r3, every frame in play)
+7F38944C GuardBrainUpdate        # an enemy soldier's brain: the act function of its 0x32E0-byte actor (position +0x30)
+7F12C12C GuardSight              # (the senses, a target's slot): how a soldier sees it - 0 not, 1 a wall between, 2 far off, 3 seen (guards.cpp)
+7F129B3C WallBetween             # (the map, two points): a wall that blocks sight between them
+7F293A8C SnakeWallProbe          # (his work): the wall the stick pushes him into, every frame before his state (cover.cpp)
+7F290920 SnakeStateSet           # (his work, a state's function): from the next frame on
+7F29E364 SnakeStand              # his states' functions (his work, frames in it): standing
+7F29E874 SnakeRun                # running
+7F29E7F4 SnakeRunEnds            # (his work): what running leaves when another state takes over
+7F2A01F0 SnakeCrouch             # crouched
+7F2A1FD8 SnakeWall               # flat against a wall
+7F2A29A4 SnakeWallLow            # the same, crouched; then the steps along it
+7F2A41E4 SnakeWallEnd            # the first function that is none of the wall's
 805724C0 AlertManager            # (bss) the alert manager: +0x20 the alert level (s32)
 
 # The Options screen (the title menu's OPTIONS): its update, help line and the
@@ -149,6 +161,14 @@
 801E8018 TextLanguage            # the codec and cutscene text language byte (1 EN .. 7 JA)
 805ACC24 CullFlags               # the static map models' hide flags (the roof fix)
 8059915C CameraRecord            # camera record 0 (+0x3B4 the next; +0x3AC its id)
+8056B448 MapList                 # (bss) -> -> the area's map: its rooms, their cells and floors (stair_flights.h)
+7F1A11E0 SetWeapon               # (r3: a slot) the weapon in his hand, as the weapon window has it (weapon_wheel.cpp)
+7F28F1FC WeaponMayHold           # (r3: a slot) 0: he may have it in his hand, here and with the item he has; else 1
+7F46FEF4 WeaponNames             # 22 pointers: the names on the weapons' cards
+7F46FF4C WeaponFlags             # 22 words: 0x4000 may be held empty, 0x8000 no count on its card
+80573674 WeaponIcons             # (bss) 22 records of 52 bytes: a GXTexObj and the GXTlutObj of each weapon's picture
+80557610 CameraManager           # (bss) -> the cameras: record 0 at +0x20, the one in use at +0x8CC of it (its level +0x98, 0 above all; 6 the area's own)
+805AC920 StickBack               # (bss) s32, 4096 a turn: the way the stick pulled down points (the camera in use sets it: its yaw)
 80580B1C ViewMode                # the view mode word (0x22 first person)
 805732D8 DemoStreamPlayer        # the demo stream player's object (non-zero while a stream plays)
 8059F260 ZoneMask                # the camera's zone mask
@@ -170,6 +190,9 @@
 7F3C897C PauseClear              # pause mask &= ~r3
 7F18E970 CodecReleaseLR          # return address of the codec's own PauseClear(1)
 8004C934 CodecSnapshotLR         # XfbToTexture's caller when the codec takes its background
+7F3B0E68 FreePackets             # frees every object's draw packets
+7F190B1C CodecOpening            # the codec's opening
+7F19102C CodecOpeningEnd         # the codec's opening: its end
 805A1600 GclState                # the script interpreter's state (0xF8 bytes)
 7F493700 PadTables               # the game's two tables of 4 controllers
 8058A898 DrawStop                # the draw trigger the codec's opening swaps

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="preparing">Wird vorbereitet…</string>
+    <string name="no_room">Zu wenig freier Speicher zum Entpacken der Spieldateien.</string>
+    <string name="choose">Auswählen</string>
+    <string name="play">Spielen</string>
+    <string name="disc">Disc %1$d: %2$s</string>
+    <string name="none">noch nicht ausgewählt</string>
+    <string name="refused">diese Datei eignet sich nicht (%1$s)</string>
+    <string name="mixed">Die beiden Discs gehören zu verschiedenen Ausgaben.</string>
+    <string name="folder">Wähle die Images deiner Discs oder kopiere sie nach %1$s.</string>
+    <string name="usa">USA</string>
+    <string name="europe">Europa</string>
+    <string name="japan">Japan</string>
+    <string name="korea">Korea</string>
+    <string name="download_both">Beide herunterladen</string>
+    <string name="downloading">Disc %1$d wird geladen: %2$d %% (Teil %3$s, %4$s)</string>
+    <string name="download_failed">Der Download wurde unterbrochen (%1$s). Erneut drücken: Er macht dort weiter, wo er war.</string>
+    <string name="joining">Disc %1$d wird zusammengesetzt…</string>
+    <string name="damaged">ein Teil kam beschädigt an; alle werden neu geladen</string>
+</resources>

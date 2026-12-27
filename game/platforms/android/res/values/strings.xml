@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">MGS: The Twin Snakes</string>
+    <string name="preparing">Preparing…</string>
+    <string name="no_room">There is not enough free space to unpack the game\'s files.</string>
+    <string name="choose">Choose</string>
+    <string name="play">Play</string>
+    <string name="disc">Disc %1$d: %2$s</string>
+    <string name="none">not chosen yet</string>
+    <string name="refused">this file will not do (%1$s)</string>
+    <string name="mixed">The two discs are of different editions.</string>
+    <string name="folder">Choose your own disc images, or copy them to %1$s.</string>
+    <string name="usa">USA</string>
+    <string name="europe">Europe</string>
+    <string name="japan">Japan</string>
+    <string name="korea">Korea</string>
+    <string name="download_both">Download both</string>
+    <string name="downloading">Downloading disc %1$d: %2$d%% (part %3$s, %4$s)</string>
+    <string name="download_failed">The download stopped (%1$s). Press again: it goes on from where it was.</string>
+    <string name="joining">Joining disc %1$d…</string>
+    <string name="damaged">a part arrived damaged; all of them come down again</string>
+</resources>

@@ -61,16 +61,19 @@ enum KbmId : int {
     KbmCamDown,
     KbmCamLeft,
     KbmCamRight,
+    KbmCover,
+    KbmWheel,
     kKbmActionCount
 };
 inline constexpr const char* kKbmActionKeys[kKbmActionCount] = {
     "up",     "down",      "left",         "right",       "walk",        "crawl", "punch",
     "action", "weapon",    "first_person", "items",       "weapons",     "pause", "codec",
-    "lower",  "corner_up", "corner_down",  "corner_left", "corner_right"};
+    "lower",  "corner_up", "corner_down",  "corner_left", "corner_right", "cover", "wheel"};
 // The controller's actions in the MGS2 layout (input.cpp mgs2Layout): each plays the player's
 // own buttons (settings pad_<name>: SDL's gamepad button names, two with a comma; "" = the layout's,
-// "none" = nothing). The triggers stay the items and weapons; in menus the face buttons confirm and
-// cancel by position.
+// "none" = nothing; the triggers are "lefttrigger" and "righttrigger"). Items and weapons left at ""
+// follow the controller's own L / R bindings (the triggers, unless the player moved them). In menus
+// the face buttons confirm and cancel by position.
 enum PadId : int {
     PadWeapon,
     PadPunch,
@@ -80,10 +83,20 @@ enum PadId : int {
     PadAimMove,
     PadPause,
     PadCodec,
+    PadAim,
+    PadItems,
+    PadWeapons,
+    PadCover,
+    PadWheel,
     kPadActionCount
 };
 inline constexpr const char* kPadActionKeys[kPadActionCount] = {"weapon",       "punch",    "crawl", "action",
-                                                                "first_person", "aim_move", "pause", "codec"};
+                                                                "first_person", "aim_move", "pause", "codec",
+                                                                "aim",          "items",    "weapons", "cover",
+                                                                "wheel"};
+// what a direction of the D-pad does in play (DpadKeys::Does)
+inline constexpr const char* kDpadDoes[] = {"none", "items", "weapons", "codec", "camera", "shoulder", "cover", "map"};
+inline constexpr int kDpadDoesCount = 8;
 inline constexpr const char* kMantisCardNames[] = {"card", "melee", "sunshine", "windwaker", "eternaldarkness",
                                                    "all",  "none"};
 inline constexpr int kMantisCardCount = 7;
@@ -102,15 +115,29 @@ struct Settings {
     // into the game. Off: the game opens straight away and is set up in its own menu
     // (the pause menu's SETTINGS); the launcher is the separate shortcut's (--launcher), on the same
     // settings.ini. --launcher / MGSTT_LAUNCHER=1 show it anyway.
+#if defined(_WIN32)
     bool launcher = false;
+#else
+    bool launcher = true;  // (no separate launcher there: this one is the game's own, with the extra content)
+#endif
+    bool contentOffered = false;  // the extra content page opened by itself once (menu_content.cpp)
     // At start, ask GitHub whether a newer release is out (update.cpp); the menu offers it.
+#if defined(__linux__) && !defined(__ANDROID__)
+    bool checkUpdates = true;  // (an AppImage updates itself; other copies never ask)
+#else
     bool checkUpdates = false;
+#endif
     // Discord Rich Presence (discord_presence.cpp): the player's Discord profile shows the area
     // Snake is in, through the Discord app on this computer. Off: nothing goes to Discord.
     bool discordPresence = true;
     // Disc 1's image chosen in the launcher (its disc page): used at every start unless --disc
     // gives another; empty or unusable: found next to the program, else asked for.
     std::string discPath;
+    // The memory card kept the same on several computers through a folder the player chose (save_sync.h); off until then
+    bool saveSync = false;
+    std::string saveSyncFolder;
+    // Who is played in Snake's place (characters.h Who): from the next start of the game
+    int character = 0;
     // Disc 2's image chosen on the launcher's disc page (any folder). Empty or unusable: the one next
     // to disc 1, else one in the usual folders (main.cpp discFindSecondFor).
     std::string disc2Path;
@@ -121,6 +148,17 @@ struct Settings {
     // (and saves the player's choice). fullscreenNow is what the window does.
     bool fullscreenSession = false;
     Resolution resolution = Resolution::Window;
+    // AMD FSR 1.0: the game drawn smaller than the window and enlarged. 0 off; 1 ultra quality, 2 quality, 3 balanced,
+    // 4 performance (upscalerRatio). The resolution above does not count then
+    int upscaler = 0;
+    int upscalerSharpness = 80;  // 0 to 100
+    // Frame generation (BETA, Aurora's webgpu/framegen): a picture between each two of the game's. Works only with
+    // V-Sync on a display of at least 1.9x the game's rate (applyDisplaySettings); off by itself otherwise
+    bool frameGen = false;
+    // HDR output, on a display in HDR mode: white in nits, the peak in nits (0 the display's own) and how far the
+    // brightest parts of the game's picture go to it, in percent
+    bool hdr = false;
+    int hdrPaperWhite = 200, hdrPeak = 0, hdrHighlights = 40;
     Aspect aspect = Aspect::R4_3;
     bool hudEdges = true;  // widescreen: the flight HUD at the screen edges
     // A controller's buttons (input.cpp): 0 as in Metal Gear Solid 2 (Master Collection) - in play A
@@ -150,6 +188,8 @@ struct Settings {
     int fps = 60;  // 30 or 60: the game's frame rate (its cadence divisor; the retrace is 60)
     bool showFps = false;
     int fpsCorner = 0;  // the frame rate counter: 0 top right (our port's), 1 top left
+    int inputOverlay = 0;  // the buttons being pressed (gfx/input_overlay.cpp): 0 off, 1 at the top, 2 at the bottom
+    int inputOverlaySize = 1;  // 0 small, 1 normal, 2 large
     // The game holds still while the port's menu is open in play (gx_bridge.cpp
     // pauseWhileMenuOpen): no time passes for it, as on the console's own pause
     bool pauseInMenu = true;
@@ -206,17 +246,59 @@ struct Settings {
     int bezel = 0;  // 4:3 side art: 0 off, 1.. the themes (menu.cpp bezelDraw)
     int icon = 1;  // the program icon: icons/<n>-*.png / .ico (menu.cpp iconApply)
     int deathCallMix = 100;  // (100: always) a death call mod's share of the deaths, in percent (100: always)
-    bool codecHud = false;  // the development Codec on the HUD (realtime_codec.cpp), PAL, next start
-    bool codecMissionNative = false;  // with codec_live: the mission's calls in the original window
+    bool codecHud = false;  // the live Codec: calls while the game goes on (realtime_codec.cpp)
     bool skin1998 = false;  // Snake's 1998 suit: our edit of the 1998 Homage pack (the suit only)
     bool pliskinFace = false;  // the Solid Pliskin face texture mod over every pack (mods.cpp loadTexMods)
     int codecFaces = 0;  // the Codec's faces: 0 the game's, 1 CODEC 4K (upscaled)
+    // The camera mod's free camera, reshaped (camera_style.cpp): its style (0 classic, 1 dynamic third person, 2 over
+    // the shoulder, 3 first person), aiming over the shoulder with the weapon raised, the shoulder (0 right, 1 left),
+    // the field of view, distance and height, the right stick's speed, the smoothing and keeping out of walls
+    int cameraStyle = 0;
+    bool cameraAim = true;
+    // the FAMAS with the camera mod's camera (input.cpp, camera_style.cpp): the aim button over the shoulder (walking,
+    // the shots where the camera looks) in place of the first person view
+    bool famasShoulderAim = true;
+    int cameraShoulder = 0;
+    int cameraFov = 100;  // percent: 70..130
+    // The game's own camera's field of view (hle_controls.cpp hle_MakeProjection), percent, 100 = the game's (off):
+    // in play and in cutscenes apart; more is wider. Not with the camera mod's camera (cameraFov is its own)
+    int gameFov = 100;  // 80..130
+    int sceneFov = 100;  // 80..130
+    int cameraDistance = 100;  // percent: 50..200
+    int cameraHeight = 0;  // -100..100 (a tenth of a step each)
+    int cameraSensitivity = 100;  // percent: 25..300
+    int cameraSmoothing = 50;  // 0..100
+    bool cameraCollision = true;
+    // cover with the camera mod's cameras (cover.cpp): 0 on its button (LB / L1, Left Ctrl), 1 the game's own way (pushed
+    // into the wall), as with the game's own cameras always
+    int modCover = 0;
+    // crouching and lying down (posture.cpp): 0 the game's own way, 1 modern (a tap crouches, held he lies down, the stick
+    // walks him crouched)
+    int posture = 0;
+    // The D-pad in play, in the MGS2 layout (dpad_keys.h, input.cpp dpadDecide): 0 the game's own, it walks Snake; 1 each
+    // direction is a shortcut, one of kDpadDoes - up has two, with the camera over his shoulder and with any other
+    int dpad = 0;
+    int dpadUp = 0, dpadUpShoulder = 5, dpadDown = 3, dpadLeft = 1, dpadRight = 2;
+    // What switches a Codec call between the game's screen and the live one: 0 L3 + R3, 1 the D-pad down, 2 no button
+    // (F8 on the keyboard with any of them)
+    int codecSwitch = 0;
+    // The weapon wheel (weapon_wheel.cpp): on the D-pad's weapons held, its own button (pad_wheel) and key (kbm_wheel); and
+    // the weapons' order round it (their numbers in the game's record, "" the game's own order)
+    bool weaponWheel = false;
+    std::string wheelOrder;
+    int enemySight = 0;  // the guards' sight (guards.cpp): 0 the game's, 1 adaptive (with the camera mod on), 2 sharp
     bool devSaves = false;  // exclusive read-only DEV fixtures in title Load Game
     bool autosave = false;  // (roadmap 10) a save state on entering each area, quiet, into slots 9-11
-    bool saveStates = false;  // save states on (the secret menu): their rows in the pause menu, their hotkeys
+    bool saveStates = false;  // save states on (GAME > SAVES AND STATES, or their hotkey pressed twice)
+    bool menuFlashes = true;  // the menus' quick flashes (EXIT's red pulse, the one as the VR Missions open); off: steady light
     bool debugMode = false;  // the debug overlay (the secret menu): frame times, the stage, the renderer
     int backend = 0;  // the graphics API: 0 automatic, 1 Direct3D 12, 2 Vulkan (next start)
     bool skipLogos = false;  // boot straight to the title screen (past the logos and the intro)
+    // The remake's over-the-top cutscene moments: 0 as the remake made them, 1 cut (cut_trim.cpp: those stretches run
+    // unseen and silent at the skip's speed, the game's own code playing them through), 2 with the PlayStation game's
+    // direction (scene_remake.h: the scenes its pack has), 3 each scene as sceneModes has it (kept while another is on)
+    int exaggeratedScenes = 0;
+    int sceneModes[12] = {};  // by scene_remake.h's list: 0, 1 or 2, as above
     // The GameCube port the player's controller (and keyboard) is plugged into, 1-4: Psycho Mantis
     // reads the mind of a player on port 1 (the game's own hint: move it to port 2). Not saved: every
     // start is on port 1.
@@ -285,9 +367,13 @@ struct Settings {
     // pt-br is the Spanish slot with the lang-pt-br file mod over it), ja, ko. File mods named
     // lang-<code> are on only while their language is chosen; the port's menus follow it too.
     std::string language;
-    // the dub: "" the game's own (English: every disc, the Japanese one too), else a dub mod's
-    // code (mods folder voice-<code>, e.g. voice-es: the PlayStation game's Spanish dub)
+    // the voices: "en" the game's own (English: every disc, the Japanese one too), "en-psx" the PlayStation game's
+    // English ones for everybody (mods folder ps1-voices, voice_pack.h), "" each character's as ps1Voices has it; else a
+    // dub mod's code (mods folder voice-<code>, e.g. voice-es: the PlayStation game's Spanish dub)
     std::string voiceLanguage;
+    // the characters with the PlayStation game's voice while voiceLanguage is "", '|' between their keys (naomi|ninja)
+    std::string ps1Voices;
+    bool ps1Effects = false;  // the PlayStation game's sound effects, everywhere (audio_source.h)
     // controls
     ButtonPrompts buttonPrompts = ButtonPrompts::Auto;  // the game's on-screen button prompts (gfx/button_icons.cpp)
     // Controller sticks (input.cpp shapeStick): a round deadzone in % of the stick's travel that
@@ -363,10 +449,14 @@ enum HotkeyAction : int {
 const char* hotkeyDefault(int action, bool pad);
 
 Settings& get();
-extern int g_applyPresetOnce;  // the launcher's apply_preset=N, one shot (menuDraw)
+extern int g_applyPresetOnce;  // the launcher's apply_preset=N, one shot (menuDraw); -1: apply_preset=custom
 void load();  // once at startup, before anything reads the settings
 bool save();  // after a change in the menu (no-op for automated runs); false: the file could not be written
 bool saveTo(const std::string& path);  // into another file (the installer: the installed copy's)
+bool saveTo(const std::string& path, const Settings& s);
+bool readFrom(const std::string& path, Settings& s);  // a settings file over s; the settings in use are not touched
+const std::string& filePath();                        // settings.ini's own ("": an automated run without one)
+bool handheld();                                      // a Steam Deck or a phone
 inline bool fullscreenNow() { return get().fullscreen || get().fullscreenSession; }
 std::string summary();  // every setting on one line (the session log)
 
@@ -379,6 +469,7 @@ const char* gyroModeName(GyroMode m);
 const char* speakersName(Speakers s);  // as settings.ini writes it
 const char* stickCurveName(StickCurve c);  // as settings.ini writes it
 inline constexpr int kGyroSpeedMin = 10, kGyroSpeedMax = 400;
+float upscalerRatio(int mode);  // the window's size over the game's (1 off)
 float resolutionScale(Resolution r);  // Aurora frame buffer scale; 0 = the window's own size
 float aspectValue(Aspect a);  // width / height (4:3 = the game's own); -1 = the window's
 // 30 or 60: the game's own cadence (its

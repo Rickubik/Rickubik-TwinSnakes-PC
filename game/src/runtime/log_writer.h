@@ -16,5 +16,9 @@ void sync(int timeoutMs = 2000);
 // The last line (code, the session's length), then sync: a log without it ended in a crash or a
 // killed process.
 void finish(int code);
+#if !defined(_WIN32) && !defined(__ANDROID__)
+// Before this process goes on as another program (execv): stderr as it was found, the open files left behind
+void handOver();
+#endif
 
 }  // namespace rt::logw

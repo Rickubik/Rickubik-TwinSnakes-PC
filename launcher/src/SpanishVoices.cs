@@ -272,28 +272,6 @@ static class SpanishVoices
         File.Delete(Pending(root));
     }
 
-    // a new version over an older one: the scene as the player already had it there, with the lines in Spanish
-    public static void Keep(string oldRoot, string newRoot, string region)
-    {
-        try
-        {
-            if (region != "PAL" || Check(oldRoot, region) != State.Done || Check(newRoot, region) != State.Ready) return;
-            using (var from = new FileStream(Core.Placed(oldRoot, Target), FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-            using (var to = new FileStream(Core.Placed(newRoot, Target), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-            {
-                var a = DemoScene.Pieces(from, SceneSector);
-                var b = DemoScene.Pieces(to, SceneSector);
-                if (!a.Select(x => (x.At, x.Room, x.Time)).SequenceEqual(b.Select(x => (x.At, x.Room, x.Time)))) return;
-                DemoScene.Write(to, b, DemoScene.Read(from, a));
-                to.Flush(true);
-            }
-        }
-        catch (Exception ignored)
-        {
-            Err.Ignore(ignored);  // (the player can take them from the disc again)
-        }
-    }
-
     // the lines of the player's disc into the mod; progress 0..1
     public static void Import(string root, string region, string image, Action<double> progress)
     {

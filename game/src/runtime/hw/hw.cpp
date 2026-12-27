@@ -16,18 +16,24 @@
 #include <set>
 #include <filesystem>
 #include <string>
+#include <thread>
 #include <vector>
 #include <unordered_map>
 
 #include "../code_patch.h"
+#include "../os.h"
 #include "../mods.h"
 #include "../achievements.h"
+#include "../camera.h"
 #include "../realtime_codec.h"
 #include "../runtime.h"
 #include "../file_mods.h"
 #include "../settings.h"
 #include "../file_mods.h"
 #include "../card_image.h"
+#include "../save_sync.h"
+#include "../scene_sound.h"
+#include "../vr/vr.h"
 #include <SDL3/SDL_filesystem.h>
 #include "gx_fifo.h"
 #include "ax_dsp.h"
@@ -44,6 +50,7 @@ namespace {
 
 void siPollAll();
 void cardFlushAll();
+void cardSyncTick();
 void cardDevTick();
 
 bool s_logIo = false;
@@ -211,12 +218,14 @@ void onVi() {
         if (hi & 0x1000) hi |= 0x8000;
     }
     viUpdateIrq();
+    rt::cameraRetrace();  // (the player's camera or the game's, before the stick is read for it: hle_controls.cpp)
     siPollAll();
     cardDevTick();
     cardFlushAll();
+    cardSyncTick();
     mods::codesFrame();  // Gecko / Action Replay codes and patches, like Dolphin once per field
     codepatch::retrace();  // game code changed by them: compared, a slice every retrace
-    filemods::vrMissionsRetrace();  // (VR Missions) the VR journal to the profile
+    vr::recordsTick();  // (VR Missions) the records to the profile
     gameStateTick();     // [state] lines (hle_game.cpp)
     if (s_discChosen.exchange(false)) startDiscChange();  // (disc 2 chosen in the menu meanwhile)
     ra::frame();         // RetroAchievements: server replies, then this frame's checks (Dolphin: once per field too)
@@ -333,6 +342,7 @@ void onDi() {
             fatal("DVD read past the disc: %llX + %X", (unsigned long long)off, s_diOp.len);
         markRamAudio(s_diOp.mar, s_diOp.len, filemods::lastReadAudioKind());  // (the separate volumes)
         cut60Transfer(off, dst, s_diOp.len);
+        sceneSoundDiscRead(off, dst, s_diOp.len);  // (the PSX voices of a cutscene)
         realtimeCodecDiscRead(off, s_diOp.len, s_diOp.mar);  // (the live Codec waits for its first voice read)
         watchHost(s_diOp.mar, s_diOp.len, "DVD read");
         di[DIMAR] = s_diOp.mar + s_diOp.len;
@@ -536,8 +546,29 @@ void siUpdateIrq() {
     piSetIrq(PI_SI, on);
 }
 
+// START, B and X held for a second: the console's way to start over. The game counts 60 frames of it and asks the
+// console's system, which is not there (it stopped with an error): the port's own reset, the pause menu's way back to
+// the title, comes just before
+void startOver(int ch, PadState& p) {
+    constexpr u32 kKeys = 0x1600, kHeld = 54;
+    static u32 since[4] = {};
+    if ((p.buttons & kKeys) != kKeys) {
+        since[ch] = 0;
+        return;
+    }
+    const u32 now = std::max(viRetraceCount(), 1u);
+    if (!since[ch]) since[ch] = now;
+    if (now - since[ch] < kHeld) return;
+    logf("input", "START, B and X held: the game starts over, at the title screen");
+    resetGame(false, true);
+    since[ch] = now;  // (no new program: the game does not get to ask)
+    p.buttons &= ~0x1000;
+}
+
 void siPollResponse(int ch, u32& hi, u32& lo) {
-    const PadState& p = s_pad[ch];
+    PadState p = s_pad[ch];
+    vr::labPad(ch, p);  // (the VR Missions' test runs)
+    startOver(ch, p);
     hi = (u32(p.buttons) << 16) | (u32(p.stickX) << 8) | p.stickY;
     lo = (u32(p.substickX) << 24) | (u32(p.substickY) << 16) | (u32(p.triggerL) << 8) | p.triggerR;
 }
@@ -741,8 +772,8 @@ u8 iplReadByte() {
         time_t now = time(nullptr);
         static const bool utc = rt::envGet("MGSTT_RTC_UTC") && atoi(rt::envGet("MGSTT_RTC_UTC")) == 1;
         if (!utc) {
-            tm lt{};
-            if (localtime_s(&lt, &now) == 0) now = _mkgmtime(&lt);
+            tm lt = rt::os::localTime(now);
+            now = rt::os::utcSeconds(lt);
         }
         const u32 secs = u32(now - 946684800);
         v = u8(secs >> (24 - 8 * (s_ipl.pos & 3)));
@@ -814,6 +845,78 @@ void cardFlush(MemCard& m) {
 void cardFlushAll() {
     for (auto& m : s_card)
         if (m.present) cardFlush(m);
+}
+
+// --- the card on several computers (save_sync.h) ---
+// Received or joined before the game opens it, sent three seconds after the game's last write to it, on its own thread
+// (the folder may be a slow share), and once more when the game closes. Only the player's own card: not one given by
+// MGSTT_CARD_A, not the DEV view, not a card a save was imported into.
+constexpr u32 kSyncIdle = 180;  // retraces
+std::mutex s_syncMutex;
+std::string s_syncStatus;
+std::thread s_syncThread;
+std::atomic<bool> s_syncBusy{false};
+u64 s_syncSent = 0, s_syncSeen = 0;  // the card's generation last sent / last looked at
+u32 s_syncStill = 0;  // retraces it has not been written to
+
+bool cardSyncOn() {
+    const auto& s = settings::get();
+    const char* other = rt::envGet("MGSTT_CARD_A");
+    return s.saveSync && !s.saveSyncFolder.empty() && !(other && *other);
+}
+void cardSyncSay(savesync::Result r, const std::string& detail) {
+    logf("card", "save sync: %s%s%s", savesync::name(r), detail.empty() ? "" : ": ", detail.c_str());
+    const char* text = r == savesync::Result::Failed     ? "THE FOLDER CANNOT BE USED"
+                       : r == savesync::Result::Waiting  ? "WAITING FOR THE OTHER COMPUTER'S CARD"
+                       : r == savesync::Result::Conflict ? "THE TWO CARDS DO NOT FIT IN ONE"
+                                                         : "UP TO DATE";
+    std::lock_guard lock(s_syncMutex);
+    s_syncStatus = text;
+}
+void cardSyncStart(const std::string& path) {
+    if (!cardSyncOn()) return;
+    std::string detail;
+    const auto r = savesync::start(path, settings::get().saveSyncFolder, detail);
+    cardSyncSay(r, detail);
+}
+bool cardSyncPending() {
+    const MemCard& m = s_card[0];
+    return cardSyncOn() && m.present && !m.detached && !s_devFiles && m.generation != s_syncSent &&
+           m.dirtyLo >= m.dirtyHi;
+}
+// (the file itself: the image in memory may hold a stamp the file does not, cardRestampTts)
+std::vector<u8> cardSyncImage(const MemCard& m) {
+    std::vector<u8> image(m.data.size());
+    FILE* f = fopen(m.path.c_str(), "rb");
+    if (!f || fread(image.data(), 1, image.size(), f) != image.size()) image.clear();
+    if (f) fclose(f);
+    return image;
+}
+void cardSyncSend() {
+    const MemCard& m = s_card[0];
+    std::string detail;
+    const auto r = savesync::send(m.path, cardSyncImage(m), settings::get().saveSyncFolder, detail);
+    s_syncSent = m.generation;
+    cardSyncSay(r, detail);
+}
+void cardSyncTick() {
+    const MemCard& m = s_card[0];
+    if (m.generation != s_syncSeen) s_syncSeen = m.generation, s_syncStill = 0;
+    else if (s_syncStill < kSyncIdle) ++s_syncStill;
+    if (s_syncStill < kSyncIdle || s_syncBusy.load() || !cardSyncPending()) return;
+    if (s_syncThread.joinable()) s_syncThread.join();
+    s_syncBusy.store(true);
+    s_syncSent = m.generation;
+    s_syncThread = std::thread([path = m.path, image = cardSyncImage(m), folder = settings::get().saveSyncFolder] {
+        std::string detail;
+        const auto r = savesync::send(path, image, folder, detail);
+        cardSyncSay(r, detail);
+        s_syncBusy.store(false);
+    });
+}
+void cardSyncEnd() {
+    if (s_syncThread.joinable()) s_syncThread.join();
+    if (cardSyncPending()) cardSyncSend();
 }
 
 // A new card is made formatted and empty, as Dolphin makes its new cards: a fresh
@@ -1028,9 +1131,9 @@ std::string cardImagePath(int slot) {
     const char* env = rt::envGet("MGSTT_CARD_A");
     if (env && *env) return env;
     // a data folder given (--data, the launcher's {data}): its saves folder, whatever the platform
-    if (mods::dataDirGiven()) { return mods::userDir() + "saves\\" MGSTT_CARD_FILE; }
+    if (mods::dataDirGiven()) return mods::userDir() + "saves" MGSTT_SLASH MGSTT_CARD_FILE;
     // Windows: the portable user folder's (else saves\ of the working folder, as before)
-    if (mods::portable()) return mods::userDir() + "saves\\" MGSTT_CARD_FILE;
+    if (mods::portable()) return mods::userDir() + "saves" MGSTT_SLASH MGSTT_CARD_FILE;
     return "saves/" MGSTT_CARD_FILE;
 }
 
@@ -1115,7 +1218,14 @@ void cardDetach(int slot) {
     }
 }
 
-void cardFlushNow() { cardFlushAll(); }
+void cardFlushNow() {
+    cardFlushAll();
+    cardSyncEnd();
+}
+std::string cardSyncStatus() {
+    std::lock_guard lock(s_syncMutex);
+    return s_syncStatus;
+}
 
 // Commands the game has sent to a memory card (Skip intro logos ends its fast-forward at the
 // game's first: the card check after the logos, which may ask the player something).
@@ -1653,11 +1763,12 @@ void onAi() {
     // command list and gives the DMA the other output buffer (AXOutNewFrame -> AIInitDMA). Taken
     // late (the guest thread busy with a heavy frame: underwater at the dock), the boundary
     // replayed the block just played - a step at every such 5 ms seam, clicking.
-    if (s_audioSpeed == 1.0 && (dspCsr() & CSR_AIDMSK) && s_aiDue && now - s_aiDue < kAiWaitMax &&
+    // (A scene of the DEMO THEATER at x2 or x4 is heard too: its boundaries wait as well, looking again sooner.)
+    if (!s_audioMute && (dspCsr() & CSR_AIDMSK) && s_aiDue && now - s_aiDue < kAiWaitMax &&
         (musyxPlaying() || axDspActive())) {
         const u32 next = ((u32(dsp[0x30 / 2]) << 16) | dsp[0x32 / 2]) & 0x03FFFFE0;
         if ((dspCsr() & CSR_AIDINT) || next == s_aiDma.addr || musyxFrameBusy()) {
-            schedule(EV_AI, now + kTbClock / 2000);
+            schedule(EV_AI, now + u64(double(kTbClock) / (2000.0 * s_audioSpeed)));
             return;
         }
     }
@@ -1686,7 +1797,10 @@ void onAi() {
     // Skipping shortens the blocks: MusyX (synthesis, sequencer, streams) keeps pace.
     u64& due = s_aiDue;
     const u64 period = u64(double(samples) * double(kTbClock) / (double(rate) * s_audioSpeed));
-    due = (due && now - due < 4 * period) ? due + period : now + period;
+    // (At x2 and x4 four blocks are 10 and 5 ms, a heavy picture's time: the clock began again at each, and the scene,
+    // which follows it, ran at x1.8 and x3.5. A stall is 40 ms there.)
+    const u64 stall = s_audioSpeed > 1.0 && !s_audioMute ? std::max<u64>(4 * period, kTbClock / 25) : 4 * period;
+    due = (due && now - due < stall) ? due + period : now + period;
     schedule(EV_AI, due);
 }
 
@@ -1897,6 +2011,7 @@ void hwInit() {
         std::error_code ec;
         const auto dir = std::filesystem::path(path).parent_path();
         if (!dir.empty()) std::filesystem::create_directories(dir, ec);
+        cardSyncStart(path);
         cardInit(0, path);
         cardSyncSram(0);
     }

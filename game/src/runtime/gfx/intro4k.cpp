@@ -18,6 +18,7 @@
 // 60 Hz clock from the game movie's first picture; black until its first picture is decoded, the last good one held
 // when the decoder is late and after its last one - the game's own movie never shows in between. The other languages
 // get the game's own intro, as there (no remake in them). Without the remake's files: the 4K one above.
+#include "../scene_library.h"
 #include "../file_mods.h"
 #include "../mods.h"  // (userDir, disc-media.ini)
 #include "../runtime.h"
@@ -46,9 +47,11 @@
 #include <thread>
 #include <vector>
 
+#if defined(_WIN32)
 #include <windows.h>  // (NOMINMAX, WIN32_LEAN_AND_MEAN: the build's)
 #include <mfidl.h>
 #include <mfreadwrite.h>
+#endif
 
 namespace rt::gfx {
 namespace {
@@ -120,6 +123,7 @@ void nv12ToRgba(const u8* nv12, int w, int h, u8* out) {
     for (auto& t : parts) t.join();
 }
 
+#if defined(_WIN32)
 const GUID kMajor = {0x48eba18e, 0xf8c9, 0x4687, {0xbf, 0x11, 0x0a, 0x74, 0xc9, 0xf9, 0x6a, 0x8f}};
 const GUID kSubtype = {0xf7e34c9a, 0x42e8, 0x4714, {0xb7, 0x4b, 0xcb, 0x29, 0xd7, 0x2c, 0x35, 0xe5}};
 const GUID kFrameSize = {0x1652c33d, 0xd6b2, 0x4012, {0xb8, 0x34, 0x72, 0x03, 0x08, 0x49, 0xa3, 0x7d}};
@@ -273,6 +277,19 @@ struct Reader {
         }
     }
 };
+#else
+// No decoder on this system yet: the disc's own movies play, as when the files are missing
+struct Reader {
+    int w = 0, h = 0;
+    std::vector<u8> nv12;
+    bool open(const std::filesystem::path&) {
+        logf("gfx", "4K intro: no video decoder on this system: the game's own intro");
+        return false;
+    }
+    bool rewind() { return false; }
+    int next(bool) { return -1; }
+};
+#endif
 
 void decoder(std::filesystem::path file) {
     Reader r;
@@ -492,6 +509,13 @@ void bootRemakeKonamiSeen() {
 }
 
 namespace {
+// a sound file's whole path (Android: SDL looks for a relative one in the app's own storage, not the working folder)
+std::string wholePath(const std::filesystem::path& file) {
+    std::error_code ec;
+    const auto whole = std::filesystem::absolute(file, ec);
+    return (ec ? file : whole).string();
+}
+
 // the self-timed remake starts: its sound (intro-4k/intro-boot.wav, the PAL boot movie's) queued, on screen from now
 u32 bootSelfStart(u64 now) {
     u32 ms = 15000;  // (the remake: 900 pictures at 60 a second)
@@ -499,7 +523,7 @@ u32 bootSelfStart(u64 now) {
     Uint8* pcm = nullptr;
     Uint32 bytes = 0;
     const std::filesystem::path wav = modDir() / "intro-boot.wav";
-    if (SDL_LoadWAV(wav.string().c_str(), &spec, &pcm, &bytes) && spec.freq > 0) {
+    if (SDL_LoadWAV(wholePath(wav).c_str(), &spec, &pcm, &bytes) && spec.freq > 0) {
         const settings::Settings& st = settings::get();
         if (!rt::envGet("MGSTT_NO_AUDIO") && st.volume > 0 && SDL_InitSubSystem(SDL_INIT_AUDIO)) {
             if (s_bootAudio) SDL_DestroyAudioStream(s_bootAudio);
@@ -675,6 +699,7 @@ const char* discMediaResolved() {
 }
 
 u32 discChangeVideoStart() {
+    if (sceneLibHidden()) return 0;  // (the DEMO THEATER's cards go to a part on the other disc unseen)
     if (rt::envGet("MGSTT_DISC_VIDEO") && atoi(rt::envGet("MGSTT_DISC_VIDEO")) == 0) return 0;
     const std::filesystem::path dir = modDir().parent_path() / "disc-change";
     bool on = false;
@@ -699,7 +724,7 @@ u32 discChangeVideoStart() {
     SDL_AudioSpec spec{};
     Uint8* pcm = nullptr;
     Uint32 bytes = 0;
-    if (SDL_LoadWAV(wav.string().c_str(), &spec, &pcm, &bytes) && spec.freq > 0) {
+    if (SDL_LoadWAV(wholePath(wav).c_str(), &spec, &pcm, &bytes) && spec.freq > 0) {
         ms = u32(u64(bytes) * 1000 / (u64(spec.freq) * u64(spec.channels) * u64(SDL_AUDIO_BYTESIZE(spec.format))));
         const settings::Settings& st = settings::get();
         if (!rt::envGet("MGSTT_NO_AUDIO") && st.volume > 0 && SDL_InitSubSystem(SDL_INIT_AUDIO)) {

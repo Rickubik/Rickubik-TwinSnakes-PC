@@ -109,6 +109,65 @@ float textWidth(ImFont* font, float px, const char* text, float tracking) {
     return font->CalcTextSizeA(px, FLT_MAX, 0.f, text).x + tracking * float(n > 0 ? n - 1 : 0);
 }
 
+// a text on lines of a width: between words (Korean's too) and, in Japanese, which has none, between letters. There a
+// line never begins with a mark that closes (comma, stop, bracket, long vowel, small kana) nor ends with one that opens
+std::vector<std::string> wrapText(const std::string& text, float px, float room, float tracking) {
+    static const std::string kClose =
+        "\xE3\x80\x81 \xE3\x80\x82 \xE3\x80\x8D \xE3\x80\x8F \xE3\x83\xBB \xE3\x83\xBC "
+        "\xEF\xBC\x81 \xEF\xBC\x89 \xEF\xBC\x8C \xEF\xBC\x9A \xEF\xBC\x9F "
+        "\xE3\x81\x81 \xE3\x81\x83 \xE3\x81\x85 \xE3\x81\x87 \xE3\x81\x89 \xE3\x81\xA3 "
+        "\xE3\x82\x83 \xE3\x82\x85 \xE3\x82\x87 \xE3\x82\xA1 \xE3\x82\xA3 \xE3\x82\xA5 "
+        "\xE3\x82\xA7 \xE3\x82\xA9 \xE3\x83\x83 \xE3\x83\xA3 \xE3\x83\xA5 \xE3\x83\xA7 ";
+    static const std::string kOpen = "\xEF\xBC\x88 \xE3\x80\x8C \xE3\x80\x8E ";
+    const auto size = [&](size_t at) {
+        const unsigned char c = static_cast<unsigned char>(text[at]);
+        return size_t(c < 0x80 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4);
+    };
+    const auto oneOf = [&](const std::string& set, size_t at) {
+        return size(at) == 3 && set.find(text.substr(at, 3) + " ") != std::string::npos;
+    };
+    const auto japanese = [&](size_t at) {
+        const unsigned char c = static_cast<unsigned char>(text[at]);
+        return c >= 0xE3 && c <= 0xE9;
+    };
+    const auto closes = [&](size_t at) { return oneOf(kClose, at) || (text[at] && std::strchr(").,:;!?%]", text[at])); };
+    std::vector<std::string> lines;
+    std::string cur;
+    for (size_t i = 0; i < text.size();) {
+        size_t n = i;  // the end of the next piece: a word, or a letter with its marks, and the spaces after it
+        for (bool open = true; open && n < text.size() && text[n] != ' ';) {
+            open = oneOf(kOpen, n);
+            if (open || japanese(n)) {
+                n += size(n);
+            } else {
+                while (n < text.size() && text[n] != ' ' && !japanese(n) && !oneOf(kOpen, n)) {
+                    open = text[n] == '(';
+                    n += size(n);
+                }
+            }
+        }
+        while (n < text.size() && closes(n)) n += size(n);
+        while (n < text.size() && text[n] == ' ') n++;
+        while (n < text.size() && n > i && text[n - 1] == ' ' && std::strchr(":;!?", text[n]) &&
+               (n + 1 == text.size() || text[n + 1] == ' '))  // (French: a space before these)
+            for (n++; n < text.size() && text[n] == ' ';) n++;
+        const std::string piece = text.substr(i, n - i);
+        std::string trial = cur + piece;
+        while (!trial.empty() && trial.back() == ' ') trial.pop_back();
+        if (!cur.empty() && textWidth(s_font, px, trial.c_str(), tracking) > room) {
+            while (!cur.empty() && cur.back() == ' ') cur.pop_back();
+            lines.push_back(cur);
+            cur = piece;
+        } else {
+            cur += piece;
+        }
+        i = n;
+    }
+    while (!cur.empty() && cur.back() == ' ') cur.pop_back();
+    if (!cur.empty()) lines.push_back(cur);
+    return lines;
+}
+
 // a panel with two cut corners (top-left, bottom-right), a vertical gradient and a glowing edge
 void panel(ImDrawList* dl, ImVec2 a, ImVec2 b, float cut, ImU32 top, ImU32 bottom, ImU32 edge, float thick) {
     const ImVec2 pts[6] = {ImVec2(a.x + cut, a.y), ImVec2(b.x, a.y), ImVec2(b.x, b.y - cut),
@@ -239,6 +298,7 @@ void launcherOpen() {
     s_pause = false;  // (the launcher is the full menu)
     if (!s_install && (!discReady() || !discSecondFound()))
         discPageOpen();  // (a disc missing: that first; Start game on top)
+    else contentOfferOnce();
 }
 
 void launcherSetDisc(const std::string& path, const std::string& note) { discSet(path, note); }

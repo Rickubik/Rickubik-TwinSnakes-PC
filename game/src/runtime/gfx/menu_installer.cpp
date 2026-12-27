@@ -1,6 +1,9 @@
 // The settings menu: the installer.
 #include "art_pack.h"
 #include "menu_internal.h"
+#include "../cover.h"
+#include "../dpad_keys.h"
+#include "../weapon_wheel.h"
 
 // --- The installer (--install: "Instalar MGS Twin Snakes.exe") ----------------------
 // Installer requirements: vanilla GC / Next Gen / mix presets, any supported dump (compressed, or an
@@ -376,7 +379,7 @@ void pageInstall(settings::Settings& s) {
     if (test && *test && s_inst.state == 0 && discReady()) {
         s_inst.dest = test;
         s_inst.desktop = s_inst.startMenu = false;
-        if (const char* p = rt::envGet("MGSTT_INSTALL_PRESET")) s_inst.preset = std::clamp(atoi(p), 1, 3);
+        if (const char* p = rt::envGet("MGSTT_INSTALL_PRESET")) s_inst.preset = std::clamp(atoi(p), 1, 5);
         if (const char* a = rt::envGet("MGSTT_INSTALL_ARCHIVE")) s_inst.archive[0] = a;
         s_inst.state = 1;
         std::thread(installWork, installSource(), u8path(s_inst.dest)).detach();
@@ -530,6 +533,14 @@ bool menuStepBack() {
         browseClose();
         return true;
     }
+    if (contentPageShown()) {
+        contentPageClose();
+        return true;
+    }
+    if (scenePageShown()) {
+        scenePageClose();
+        return true;
+    }
     if (s_discPage && (!s_launcher || discReady())) {
         discPageClose();
         return true;
@@ -631,6 +642,64 @@ void modsPoll() {
     s_dolphinStale = true;  // (now up to date)
 }
 
+// GAME > GAMEPLAY: the guards' sight, the pause, the loading
+void playRows(settings::Settings& s) {
+    {  // the guards' sight (guards.cpp)
+        static const char* const kSights[] = {"ORIGINAL", "ADAPTIVE", "SHARP"};
+        const char* text = lang::t("Enemy sight");
+        const bool sel = rowBegin(
+            text, lang::t("How the guards see Snake. ORIGINAL: the game's own. ADAPTIVE: with the camera mod on, in "
+                          "any camera, they see farther, notice from the corner of the eye, take a moment to be sure "
+                          "and search longer. SHARP: more of it, with or without the camera mod."));
+        const int cur = std::clamp(s.enemySight, 0, 2);
+        const int next = choiceStep(cur, 3, selector(text, lang::t(kSights[cur]), cur > 0, cur < 2, sel), sel);
+        if (next != cur) {
+            s.enemySight = next;
+            s_changed = true;
+        }
+    }
+    if (toggleRow(
+            lang::t("Pause in this menu"), s.pauseInMenu,
+            lang::t("The game holds still while this menu is open in play: no time passes for it, sound stops, and it "
+                    "goes on where it was when the menu closes. Off: the game keeps running behind the menu.")))
+        s_changed = true;
+    if (toggleRow(
+            lang::t("Fast loading"), s.fastDisc,
+            lang::t("Disc reads at SSD speed instead of the GameCube drive's 3 MB/s: areas load sooner. What the game "
+                    "streams as it plays (cutscenes, the credits' movie, music and voices) still comes at the drive's "
+                    "speed: the game is timed for it (faster, it crashed in the credits).")))
+        s_changed = true;
+}
+// GAME > CINEMATICS: the PlayStation's boot, title and change of discs
+void cinemaModRows() {
+    ourModRow(
+        "intro-4k", lang::t("PSX boot"),
+        lang::t("The PlayStation game's boot, remade at 60 a second (Brazilian Portuguese or English; other languages: "
+                "the game's own)."));
+    ourModRow("ps1-title", lang::t("PSX title screen"),
+              lang::t("The PlayStation title screen redrawn in HD in place of The Twin Snakes' own."));
+    ourModRow("disc-change", lang::t("Disc change animation"),
+              lang::t("The PlayStation disc change, the disc turning, in place of the game's own screen."));
+    {  // the disc change's media (intro4k.cpp discMedia, disc-media.ini)
+        const bool sel =
+            rowBegin(lang::t("Disc change media"),
+                     lang::t("The discs in the disc change animation (HD textures on). Automatic: your game's "
+                             "region. Premium Package: the silver Japanese limited edition, only when chosen."));
+        static const char* const kNames[] = {
+            "AUTOMATIC", "USA", "EUROPE", "JAPAN",
+            "PREMIUM PACKAGE"};  // (the silver one is the Japanese Premium Package, DOL-S-PLQGS; never automatic)
+        const int cur = std::clamp(discMedia(), 0, 4);
+        const int next = choiceStep(cur, 5, selector("discmedia", kNames[cur], cur > 0, cur < 4, sel), sel);
+        if (next != cur) setDiscMedia(next);
+        // the animation
+        // of the media above, played over this menu (intro4k.cpp discChangePreview); any press ends it
+        if (buttonRow(lang::t("Disc change preview"), "PREVIEW",
+                      lang::t("Plays the disc change animation with the media chosen above, with its sound. Any button "
+                              "ends it.")))
+            if (discChangePreview()) s_previewFrame = ImGui::GetFrameCount();
+    }
+}
+
 void pageMods(settings::Settings& s) {
     modsPoll();
     if (s_browsing && s_browseMode == BrowseMode::Textures) {
@@ -714,49 +783,76 @@ void pageMods(settings::Settings& s) {
         s_changed = true;
         mods::reloadTexMods();
     }
-    // (every mod in MODS, in its place) gameplay, cinematics, the PSX sounds
-    heading(lang::t("GAMEPLAY"));
+    // (its look and its cover are the controls' and this group's; what else changes the play: GAME > GAMEPLAY)
+    heading(lang::t("CAMERA"));
     ourModRow(
         "camera", lang::t("Camera mod"),
         lang::t("A free camera behind Snake in place of the game's fixed views. While playing, R3 (V on the keyboard) "
                 "switches between it and the game's own."));
-    if (toggleRow(
-            lang::t("Pause in this menu"), s.pauseInMenu,
-            lang::t("The game holds still while this menu is open in play: no time passes for it, sound stops, and it "
-                    "goes on where it was when the menu closes. Off: the game keeps running behind the menu.")))
+    if (s_launcher ? ourModState("camera") == 0 : !input::cameraModOn() && ourModState("camera") >= 0)
+        ImGui::TextDisabled("%s", lang::t("The camera mod is off: the settings below need it."));
+    {  // the camera mod's camera reshaped (camera_style.cpp)
+        static const char* const kStyles[] = {"CLASSIC", "DYNAMIC", "OVER THE SHOULDER", "FIRST PERSON"};
+        const char* text = lang::t("Camera style");
+        const bool sel = rowBegin(
+            text, lang::t("How the camera mod's camera follows Snake. CLASSIC: the mod's own. DYNAMIC: nearer standing "
+                          "still, farther running, turning behind him as he runs. OVER THE SHOULDER: near, beside his "
+                          "shoulder. FIRST PERSON: at his eyes, the right stick looks around. Needs the camera mod."));
+        const int cur = std::clamp(s.cameraStyle, 0, 3);
+        const int next = choiceStep(cur, 4, selector(text, lang::t(kStyles[cur]), cur > 0, cur < 3, sel), sel);
+        if (next != cur) {
+            s.cameraStyle = next;
+            s_changed = true;
+            if (!s_launcher) cameraPick(kCameraMod, "camera style");  // (the one chosen is the one seen)
+        }
+    }
+    if (toggleRow(lang::t("Aim over the shoulder"), s.cameraAim,
+                  lang::t("With the weapon raised (its button held) the camera goes over Snake's shoulder and narrows "
+                          "a little. Needs the camera mod.")))
         s_changed = true;
-    if (toggleRow(
-            lang::t("Fast loading"), s.fastDisc,
-            lang::t("Disc reads at SSD speed instead of the GameCube drive's 3 MB/s: areas load sooner. What the game "
-                    "streams as it plays (cutscenes, the credits' movie, music and voices) still comes at the drive's "
-                    "speed: the game is timed for it (faster, it crashed in the credits).")))
+    if (toggleRow(lang::t("FAMAS: aim over the shoulder"), s.famasShoulderAim,
+                  lang::t("With the FAMAS, holding the aim button brings the camera in behind Snake's shoulder: he "
+                          "still walks, faces where the camera looks and the Weapon button fires. Off: the aim button "
+                          "is the first person view. Needs the camera mod's camera; with the game's camera it is "
+                          "always the first person view.")))
         s_changed = true;
-    heading(lang::t("CINEMATICS"));
-    ourModRow(
-        "intro-4k", lang::t("PSX boot"),
-        lang::t("The PlayStation game's boot, remade at 60 a second (Brazilian Portuguese or English; other languages: "
-                "the game's own)."));
-    ourModRow("ps1-title", lang::t("PSX title screen"),
-              lang::t("The PlayStation title screen redrawn in HD in place of The Twin Snakes' own."));
-    ourModRow("disc-change", lang::t("Disc change animation"),
-              lang::t("The PlayStation disc change, the disc turning, in place of the game's own screen."));
-    {  // the disc change's media (intro4k.cpp discMedia, disc-media.ini)
+    {
+        static const char* const kSides[] = {"RIGHT", "LEFT"};
+        const char* text = lang::t("Shoulder");
         const bool sel =
-            rowBegin(lang::t("Disc change media"),
-                     lang::t("The discs in the disc change animation (HD textures on). Automatic: your game's "
-                             "region. Premium Package: the silver Japanese limited edition, only when chosen."));
-        static const char* const kNames[] = {
-            "AUTOMATIC", "USA", "EUROPE", "JAPAN",
-            "PREMIUM PACKAGE"};  // (the silver one is the Japanese Premium Package, DOL-S-PLQGS; never automatic)
-        const int cur = std::clamp(discMedia(), 0, 4);
-        const int next = choiceStep(cur, 5, selector("discmedia", kNames[cur], cur > 0, cur < 4, sel), sel);
-        if (next != cur) setDiscMedia(next);
-        // the animation
-        // of the media above, played over this menu (intro4k.cpp discChangePreview); any press ends it
-        if (buttonRow(lang::t("Disc change preview"), "PREVIEW",
-                      lang::t("Plays the disc change animation with the media chosen above, with its sound. Any button "
-                              "ends it.")))
-            if (discChangePreview()) s_previewFrame = ImGui::GetFrameCount();
+            rowBegin(text, lang::t("The shoulder the camera looks over. While playing, L3 (with the weapon "
+                                   "down) or X on the keyboard switches it."));
+        const int cur = std::clamp(s.cameraShoulder, 0, 1);
+        const int next = choiceStep(cur, 2, selector(text, lang::t(kSides[cur]), cur > 0, cur < 1, sel), sel);
+        if (next != cur) {
+            s.cameraShoulder = next;
+            s_changed = true;
+        }
+    }
+    if (percentRow(lang::t("Field of view"), s.cameraFov, lang::t("How wide the camera mod's camera sees."), 70, 130,
+                   5))
+        s_changed = true;
+    if (percentRow(lang::t("Camera distance"), s.cameraDistance, lang::t("How far the camera stays from Snake."), 50,
+                   200, 10))
+        s_changed = true;
+    if (percentRow(lang::t("Camera height"), s.cameraHeight, lang::t("The camera higher or lower around Snake."), -100,
+                   100, 10))
+        s_changed = true;
+    if (percentRow(lang::t("Camera speed"), s.cameraSensitivity, lang::t("How fast the right stick turns the camera."),
+                   25, 300, 25))
+        s_changed = true;
+    if (percentRow(lang::t("Camera smoothing"), s.cameraSmoothing,
+                   lang::t("How softly the camera follows Snake. 0: no smoothing."), 0, 100, 10))
+        s_changed = true;
+    if (toggleRow(lang::t("Keep out of walls"), s.cameraCollision,
+                  lang::t("The camera stops at the walls instead of going through them, and goes back as there is "
+                          "room again.")))
+        s_changed = true;
+    if (ourModState("vr-missions") >= 0) {
+        heading(lang::t("VR MISSIONS"));
+        ourModRow("vr-missions", lang::t("VR Missions"),
+                  lang::t("The PlayStation game's 300 VR Missions, in the title menu, with Snake, Gray Fox, Ocelot and Psycho "
+                          "Mantis. Off: the title menu without them."));
     }
     // the mods folder's other mods (none of ours: shown only when there are)
     {
@@ -765,7 +861,7 @@ void pageMods(settings::Settings& s) {
         bool headed = false;
         for (size_t i = 0; i < fm.size(); i++) {
             const filemods::Mod& m = fm[i];
-            {  // shown elsewhere: the dubs (AUDIO > VOICES), the PSX Codec and Ninja voices (secret menu)
+            {  // shown elsewhere: the dubs and the PSX voices (AUDIO)
                 std::string l = m.name;
                 for (char& ch : l) ch = char(std::tolower(static_cast<unsigned char>(ch)));
                 if (l.rfind("voice-", 0) == 0 || l.rfind("ps1-codec-", 0) == 0 || l == "ps1-ninja-voices") continue;
@@ -847,6 +943,129 @@ void pageTouch() {
         if (!st.touchLayout.empty()) {
             touchLayoutReset();
             toast(lang::t("TOUCH CONTROLS: THE DEFAULT LAYOUT"));
+        }
+    }
+}
+
+// The weapon wheel, and which weapon has which place on it (weapon_wheel.h)
+void wheelRows() {
+    settings::Settings& st = settings::get();
+    if (toggleRow(lang::t("Weapon wheel"), st.weaponWheel,
+                  lang::t("The weapons on a wheel instead of in the game's window, with the game in slow motion behind it. "
+                          "Hold the D-pad direction that has WEAPONS, or the wheel's own button or key; point with the "
+                          "right stick or the mouse, then let the stick go back or let go of what you hold. A hit closes "
+                          "it. OFF: the game's own window.")))
+        s_changed = true;
+    if (!st.weaponWheel) return;
+    static bool shown = false;
+    if (buttonRow(lang::t("The wheel's order"), lang::t(shown ? "HIDE" : "SHOW"),
+                  lang::t("Which weapon has which place, clockwise from the top. Only the weapons Snake has are on the "
+                          "wheel.")))
+        shown = !shown;
+    if (!shown) return;
+    wheel::Order order = wheel::order();
+    for (int i = 0; i < wheel::kPlaces; i++) {
+        char label[64];
+        snprintf(label, sizeof label, lang::t("Place %d"), i + 1);
+        const bool sel = rowBegin(label, lang::t("Left and right choose the weapon for this place; the one that was here "
+                                                 "goes where that one was."));
+        const int cur = int(std::find(wheel::kUsual.begin(), wheel::kUsual.end(), order[size_t(i)]) - wheel::kUsual.begin());
+        const char* name = "";
+        for (const auto& w : cheats::kWeapons)
+            if (w.slot == order[size_t(i)]) name = w.label;
+        const int next = choiceStep(cur, wheel::kPlaces, selector(label, lang::t(name), cur > 0, cur < wheel::kPlaces - 1, sel), sel);
+        if (next != cur) {
+            std::swap(order[size_t(i)], *std::find(order.begin(), order.end(), wheel::kUsual[size_t(next)]));
+            wheel::setOrder(order);
+            s_changed = true;
+        }
+    }
+    if (!st.wheelOrder.empty() && buttonRow(lang::t("Usual order"), lang::t("RESET"), lang::t("Back to the order of the game's own window."))) {
+        st.wheelOrder.clear();
+        s_changed = true;
+    }
+}
+
+// The D-pad in play and what switches a call's view (dpad_keys.h, input.cpp dpadDecide)
+void dpadRows() {
+    settings::Settings& st = settings::get();
+    heading(lang::t("D-PAD"));
+    const bool mgs2 = st.buttonLayout == 0;
+    if (!mgs2) {
+        infoRow(lang::t("The D-pad in play"), lang::t("WALKS"),
+                lang::t("Its shortcuts are for the MGS2 controller layout (Controller layout, above)."), kDim);
+    } else {
+        const bool sel = rowBegin(
+            lang::t("The D-pad in play"),
+            lang::t("WALKS: it moves Snake, as on the GameCube. SHORTCUTS: each direction does what its row below says "
+                    "while you play. In menus, in lists and on the Codec's frequencies it chooses, as always."));
+        static const char* const kNames[] = {"WALKS", "SHORTCUTS"};
+        const int cur = std::clamp(st.dpad, 0, 1);
+        const int next = choiceStep(cur, 2, selector("dpad", lang::t(kNames[cur]), cur > 0, cur < 1, sel), sel);
+        if (next != cur) {
+            st.dpad = next;
+            s_changed = true;
+        }
+    }
+    if (mgs2 && st.dpad == 1) {
+        struct Row {
+            const char *label, *help;
+            int direction;
+            int settings::Settings::* does;
+        };
+        static const char* const kHelp =
+            "What this direction does while you play. ITEMS and WEAPONS: a tap takes the item or the weapon off or puts "
+            "it back on; held, the window opens and the right stick chooses.";
+        static const Row kRows[] = {
+            {"D-pad left", kHelp, 2, &settings::Settings::dpadLeft},
+            {"D-pad right", kHelp, 3, &settings::Settings::dpadRight},
+            {"D-pad down", kHelp, 1, &settings::Settings::dpadDown},
+            {"D-pad up: camera over the shoulder",
+             "What it does while the camera on the screen is over Snake's shoulder. With any other camera the row below "
+             "counts.",
+             0, &settings::Settings::dpadUpShoulder},
+            {"D-pad up: other cameras", "What it does with any camera that is not over Snake's shoulder.", 0,
+             &settings::Settings::dpadUp}};
+        static const char* const kDoes[settings::kDpadDoesCount] = {
+            "NOTHING", "ITEMS", "WEAPONS", "CODEC", "CHANGE CAMERA", "CHANGE SHOULDER", "COVER", "PAUSE"};
+        for (const Row& row : kRows) {
+            const bool taken = input::dpadTaken(row.direction);
+            std::string help = lang::t(row.help);
+            if (taken) help = std::string(lang::t("Another action or hotkey of yours has this direction, and it comes first. ")) + help;
+            else if (row.direction == 1 && st.codecSwitch == 1)
+                help += lang::t(" During a call it switches the Codec (Live Codec switch, below).");
+            const bool sel = rowBegin(lang::t(row.label), help.c_str());
+            int& does = st.*row.does;
+            // (the shoulder is not changed where the camera is not over it)
+            const auto offered = [&](int d) { return d != 5 || row.does != &settings::Settings::dpadUp; };
+            int list[settings::kDpadDoesCount], n = 0, cur = 0;
+            for (int d = 0; d < settings::kDpadDoesCount; d++)
+                if (offered(d)) {
+                    if (d == does) cur = n;
+                    list[n++] = d;
+                }
+            std::string text = lang::t(kDoes[list[cur]]);
+            if (taken) text += std::string("  ") + lang::t("(TAKEN)");
+            const int next = choiceStep(cur, n, selector(row.label, text.c_str(), cur > 0, cur < n - 1, sel), sel);
+            if (next != cur) {
+                does = list[next];
+                s_changed = true;
+            }
+        }
+    }
+    wheelRows();
+    {
+        const bool sel = rowBegin(
+            lang::t("Live Codec switch"),
+            lang::t("What switches a call between the classic and the live Codec; on the keyboard F8 always does. "
+                    "L3 + R3: both sticks pressed in. D-PAD DOWN: while they talk; on the frequencies and at a question "
+                    "it chooses, as always. OFF: no button."));
+        static const char* const kNames[] = {"L3 + R3", "D-PAD DOWN", "OFF"};
+        const int cur = std::clamp(st.codecSwitch, 0, 2);
+        const int next = choiceStep(cur, 3, selector("codecswitch", lang::t(kNames[cur]), cur > 0, cur < 2, sel), sel);
+        if (next != cur) {
+            st.codecSwitch = next;
+            s_changed = true;
         }
     }
 }
@@ -933,6 +1152,38 @@ void pageControls() {
         const int next = choiceStep(cur, 4, selector("camkey", kNames[cur], cur > 0, cur < 3, sel), sel);
         if (next != cur) input::setCameraButton(input::cameraButton(), next);
     }
+    {  // flat against a wall with the camera mod's cameras (cover.cpp)
+        settings::Settings& st = settings::get();
+        const bool sel = rowBegin(
+            lang::t("Cover with the mod's cameras"),
+            lang::t("With one of the camera mod's cameras. MANUAL: next to a wall, the Cover button (LB or L1, "
+                    "Left Ctrl on the keyboard; its own row below changes it) puts Snake flat against it, and he "
+                    "stays there; press it again or walk away to leave. Walking into a wall only stops him. "
+                    "AUTOMATIC: he goes against a wall when he is pushed into it, as he always does with the "
+                    "game's own cameras."));
+        static const char* const kNames[] = {"MANUAL", "AUTOMATIC"};
+        const int cur = std::clamp(st.modCover, 0, 1);
+        const int next = choiceStep(cur, 2, selector("modcover", lang::t(kNames[cur]), cur > 0, cur < 1, sel), sel);
+        if (next != cur) {
+            st.modCover = next;
+            s_changed = true;
+        }
+    }
+    {  // (posture.cpp)
+        settings::Settings& st = settings::get();
+        const bool sel = rowBegin(
+            lang::t("Crouch and lie down"),
+            lang::t("CLASSIC: the Crawl button crouches Snake, the stick then lies him down and he crawls, and the "
+                    "button gets him up. MODERN: a tap crouches him, and the stick walks him crouched; held, he lies "
+                    "down and crawls. Lying down, a tap brings him back to a crouch; held, he stands up."));
+        static const char* const kNames[] = {"CLASSIC", "MODERN"};
+        const int cur = std::clamp(st.posture, 0, 1);
+        const int next = choiceStep(cur, 2, selector("posture", lang::t(kNames[cur]), cur > 0, cur < 1, sel), sel);
+        if (next != cur) {
+            st.posture = next;
+            s_changed = true;
+        }
+    }
     {
         settings::Settings& st = settings::get();
         const bool sel = rowBegin(
@@ -978,6 +1229,7 @@ void pageControls() {
                     "and eases in, like a controller.")))
             s_changed = true;
     }
+    dpadRows();
     heading(lang::t("CONTROL STICK"));
     {
         settings::Settings& st = settings::get();
@@ -1095,7 +1347,7 @@ void pageControls() {
             }
         const char* label = eff >= 0 ? gyro::kButtons[eff].label : st.gyroButton.c_str();  // (one set in settings.ini)
         const int cur = std::max(shown, 0);
-        const int next = n ? choiceStep(cur, n, selector("gyrobutton", label, cur > 0, cur < n - 1, sel), sel) : cur;
+        const int next = n ? choiceStep(cur, n, selector("gyrobutton", lang::t(label), cur > 0, cur < n - 1, sel), sel) : cur;
         if (n && (next != cur || (shown < 0 && sel && (s_in.dx || s_in.accept)))) {
             st.gyroButton = gyro::kButtons[list[next]].sdlName;
             s_changed = true;
@@ -1118,40 +1370,6 @@ void pageControls() {
                   lang::t("DualShock 4 and DualSense: the light bar shows the game's state - teal sneaking, yellow "
                           "caution, orange evasion, pulsing red alert, green during a Codec call. Off: plain blue.")))
         s_changed = true;
-    heading(lang::t("SAVE STATES"));
-    {
-        settings::Settings& st = settings::get();
-        const bool sel = rowBegin(lang::t("State slot"),
-                                  lang::t("The slot the save state hotkeys use (the next / previous slot hotkeys "
-                                          "change it too). States are kept in your MGSTT folder, states."));
-        const std::string info = state::slotInfo(st.stateSlot);
-        char buf[64];
-        snprintf(buf, sizeof buf, lang::t("SLOT %d   %s"), st.stateSlot,
-                 info.empty() ? lang::t("EMPTY") : info.c_str());
-        const int cur = st.stateSlot - 1;
-        const int next =
-            choiceStep(cur, state::kSlots, selector("slot", buf, cur > 0, cur < state::kSlots - 1, sel), sel);
-        if (next != cur) {
-            st.stateSlot = next + 1;
-            s_changed = true;
-        }
-    }
-    if (buttonRow(lang::t("Save state now"), lang::t("SAVE"),
-                  lang::t("Saves the game as it is right now into the slot.")))
-        state::request(state::Op::Save, settings::get().stateSlot);
-    if (buttonRow(lang::t("Load state now"), lang::t("LOAD"),
-                  lang::t("Puts the game back the way it was saved in the slot.")))
-        state::request(state::Op::Load, settings::get().stateSlot);
-    {  // both devices' hotkeys at a glance (the HOTKEYS rows below show and change one device's)
-        const std::string padSave = hotkeys::label(settings::HkSaveState, true),
-                          padLoad = hotkeys::label(settings::HkLoadState, true),
-                          keySave = hotkeys::label(settings::HkSaveState, false),
-                          keyLoad = hotkeys::label(settings::HkLoadState, false);
-        ImGui::PushStyleColor(ImGuiCol_Text, vec(kHolo));
-        ImGui::Text(lang::t("   Controller: %s saves, %s loads        Keyboard: %s saves, %s loads"), padSave.c_str(),
-                    padLoad.c_str(), keySave.c_str(), keyLoad.c_str());
-        ImGui::PopStyleColor();
-    }
     heading(lang::t("INPUT DEVICE"));
     {
         const bool sel = rowBegin(lang::t("Remap"), lang::t("Which device's bindings this page shows and changes."));
@@ -1165,11 +1383,8 @@ void pageControls() {
     const bool noPad = s_padDevice && !aurora::pad::port_controller(0);
     if (buttonRow(lang::t("Reset to defaults"), lang::t("RESET"),
                   lang::t("Puts back the original bindings and hotkeys of the device shown.")) &&
-        !noPad) {
-        aurora::pad::reset_to_defaults(profileTarget());
-        aurora::pad::save_profiles();
-        hotkeys::resetDefaults(s_padDevice);
-    }
+        !noPad)
+        resetControls();
     if (noPad) {
         ImGui::TextDisabled("%s", lang::t("No controller connected."));
         return;
@@ -1204,6 +1419,46 @@ void pageControls() {
             hotkeys::clear(a, s_padDevice);
         ImGui::PopID();
     }
+    // an action of the keyboard and mouse: its row, with its keys to be changed
+    const auto kbmRow = [&](int i) {
+        const settings::Settings& st = settings::get();
+        ImGui::PushID(1000 + i);
+        const bool capturing = s_kbmCaptureRow == i || s_kbmPending == i;
+        std::string text;
+        if (capturing) {
+            text = lang::t("PRESS A KEY OR MOUSE BUTTON...");
+        } else {
+            for (int c : input::kbmInputs(i)) text += (text.empty() ? "" : " / ") + input::kbmInputLabel(c);
+            if (text.empty()) text = "-";
+        }
+        const bool taken = i == settings::KbmCover && !capturing && input::coverTaken(false);
+        if (taken) text += std::string("  ") + lang::t("(TAKEN)");
+        const std::string what =
+            taken ? lang::t("The camera mod's own switch (above) or another control has this button or key, and it comes "
+                            "first: choose another one here. ")
+            : i == settings::KbmCover
+                ? lang::t("Next to a wall, with one of the camera mod's cameras: flat against it, and away from it "
+                          "again. ")
+                : "";
+        const std::string help =
+            what + lang::t("Enter or A (or a click), then the new key or mouse button. Delete or a "
+                           "right-click on the row: nothing. Esc cancels.");
+        const bool own = !st.kbmBinds[size_t(i)].empty();
+        const bool idle = !rebindingNow();
+        const bool pressed =
+            buttonRow(lang::t(input::kbmActionLabel(i)), text.c_str(), help.c_str(),
+                      capturing ? kGold
+                      : taken   ? kAmber
+                      : own     ? kAmber
+                                : kText);
+        const bool sel = s_rowSel[s_section] == s_row - 1;
+        if (pressed && idle) s_kbmPending = i;  // listens once the click / A / Enter is let go
+        if (idle && (ImGui::IsItemClicked(ImGuiMouseButton_Right) || (sel && s_in.clear))) {
+            input::kbmBind(i, 0);
+            s_changed = true;
+        }
+        ImGui::PopID();
+    };
     if (!s_padDevice && settings::get().keyboardLayout != 2) {
         // the Master Collection layouts (Konami's keys) with the player's own keys on top (input.cpp)
         settings::Settings& st = settings::get();
@@ -1213,37 +1468,11 @@ void pageControls() {
                 lang::t("Aim with the right mouse button"), st.aimMouse,
                 lang::t("As in Metal Gear Solid V: hold the right mouse button to raise the weapon, click the left "
                         "one to fire; let go of the right button without firing to put the weapon down. The left "
-                        "button alone punches. Off: the Weapon key below (hold to aim, let go to fire).")))
+                        "button alone punches. With the FAMAS the right button holds the first person view and the "
+                        "left one fires (held). Off: the Weapon key below (hold to aim, let go to fire).")))
             s_changed = true;
-        const int count = settings::kKbmActionCount;
-        for (int i = 0; i < count; i++) {
-            if (st.aimMouse && (i == settings::KbmWeapon || i == settings::KbmLower)) continue;  // (the mouse has them)
-            ImGui::PushID(1000 + i);
-            const bool capturing = s_kbmCaptureRow == i || s_kbmPending == i;
-            std::string text;
-            if (capturing) {
-                text = lang::t("PRESS A KEY OR MOUSE BUTTON...");
-            } else {
-                for (int c : input::kbmInputs(i)) text += (text.empty() ? "" : " / ") + input::kbmInputLabel(c);
-                if (text.empty()) text = "-";
-            }
-            const bool own = !st.kbmBinds[size_t(i)].empty();
-            const bool idle = !rebindingNow();
-            const bool pressed =
-                buttonRow(lang::t(input::kbmActionLabel(i)), text.c_str(),
-                          lang::t("Enter or A (or a click), then the new key or mouse button. Delete or a "
-                                  "right-click on the row: nothing. Esc cancels."),
-                          capturing ? kGold
-                          : own     ? kAmber
-                                    : kText);
-            const bool sel = s_rowSel[s_section] == s_row - 1;
-            if (pressed && idle) s_kbmPending = i;  // listens once the click / A / Enter is let go
-            if (idle && (ImGui::IsItemClicked(ImGuiMouseButton_Right) || (sel && s_in.clear))) {
-                input::kbmBind(i, 0);
-                s_changed = true;
-            }
-            ImGui::PopID();
-        }
+        for (int i = 0; i < settings::kKbmActionCount; i++)
+            if (!st.aimMouse || (i != settings::KbmWeapon && i != settings::KbmLower)) kbmRow(i);  // (the mouse has them)
         infoRow(
             lang::t("Menus: confirm / cancel"), lang::t("H, ENTER / SPACE, BACKSPACE"),
             lang::t("In menus, the title and the codec these keys always confirm and cancel; the pause and codec keys "
@@ -1259,9 +1488,17 @@ void pageControls() {
     // the controller in the MGS2 layout: a row per action (its A, B, X, Y, Z and Start rows below are
     // the layout's, so they are left out there)
     const bool mgs2Pad = s_padDevice && settings::get().buttonLayout == 0;
-    if (mgs2Pad) {
-        heading(lang::t("CONTROLLER: MGS2 LAYOUT"));
-        for (int i = 0; i < settings::kPadActionCount; i++) {
+    if (!mgs2Pad) heading(lang::t("GAMECUBE CONTROLLER"));
+    if (!s_padDevice) kbmRow(settings::KbmCover);
+    if (s_padDevice) {
+        if (mgs2Pad) heading(lang::t("CONTROLLER: MGS2 LAYOUT"));
+        static constexpr int kOrder[] = {
+            settings::PadWeapon, settings::PadAim,   settings::PadAimMove, settings::PadPunch,
+            settings::PadCrawl,  settings::PadAction, settings::PadFirst,  settings::PadItems,
+            settings::PadWeapons, settings::PadCover, settings::PadPause, settings::PadCodec, settings::PadWheel};
+        static_assert(std::size(kOrder) == size_t(settings::kPadActionCount));
+        for (const int i : kOrder) {
+            if (!mgs2Pad && i != settings::PadCover) continue;  // (the GameCube layout's own rows are below)
             ImGui::PushID(2000 + i);
             const bool capturing = s_padCaptureRow == i || s_padPending == i;
             std::string text;
@@ -1271,13 +1508,30 @@ void pageControls() {
                 for (int b : input::padButtons(i)) text += (text.empty() ? "" : " / ") + padButtonLabel(b);
                 if (text.empty()) text = "-";
             }
+            const bool taken = i == settings::PadCover && !capturing && input::coverTaken(true);
+            if (taken) text += std::string("  ") + lang::t("(TAKEN)");
             const bool own = !settings::get().padBinds[size_t(i)].empty();
             const bool idle = !rebindingNow();
+            const std::string what =
+                i == settings::PadAim
+                    ? lang::t("With the M9 and the SOCOM: held, it keeps the weapon up and the Weapon button fires at "
+                              "once; let go without firing to put it down. With the FAMAS: held, it is the first "
+                              "person view, where the Weapon button (held) fires. The other weapons use the Weapon "
+                              "button alone. ")
+                : i == settings::PadItems || i == settings::PadWeapons
+                    ? lang::t("A tap switches the item / weapon, holding opens the window; against a wall it peeks "
+                              "around the corner. ")
+                : taken ? lang::t("The camera mod's own switch (above) or another control has this button or key, and it comes "
+                                  "first: choose another one here. ")
+                : i == settings::PadCover
+                    ? lang::t("Next to a wall, with one of the camera mod's cameras: flat against it, and away from it "
+                              "again. It may share its button with Move with the weapon up: that one is with the weapon "
+                              "raised, this one without. ")
+                    : "";
             const std::string help =
-                std::string(lang::t("Press ")) + padName("A", lang::t("Cross")) +
-                lang::t(
-                    " (or click), then the button for it - any button, the sticks and triggers aside. A "
-                    "button bound here leaves the action that had it. ") +
+                what + lang::t("Press ") + padName("A", lang::t("Cross")) +
+                lang::t(" (or click), then the button or trigger for it. One bound here leaves the action that had "
+                        "it. ") +
                 padName("X", lang::t("Square")) + lang::t(" or a right-click: nothing. Esc cancels.");
             const bool pressed = buttonRow(lang::t(input::padActionLabel(i)), text.c_str(), help.c_str(),
                                            capturing ? kGold
@@ -1291,11 +1545,8 @@ void pageControls() {
             }
             ImGui::PopID();
         }
-        infoRow(
-            lang::t("Items / weapons"), padName("LT / RT", "L2 / R2"),
-            lang::t("The triggers: a tap switches the item / weapon, holding opens the window (Quick change on taps "
-                    "above); against a wall they peek around its corner. The trigger rows below bind them."),
-            kText);
+    }
+    if (mgs2Pad) {
         infoRow(lang::t("Lower the weapon"),
                 settings::get().lowerWeapon == 0 ? std::string(lang::t("OFF")) : std::string(lang::t("STICK CLICK")),
                 lang::t("Lower weapon above."), kText);
@@ -1308,13 +1559,13 @@ void pageControls() {
                                                 lang::t("Back to the Master Collection layout's own buttons.")))
             input::padResetBindings(), s_changed = true;
     }
-    heading(mgs2Pad ? lang::t("GAMECUBE CONTROLLER: STICKS, D-PAD, TRIGGERS") : lang::t("GAMECUBE CONTROLLER"));
+    if (mgs2Pad) heading(lang::t("GAMECUBE CONTROLLER: STICKS, D-PAD"));
     // what each GameCube button does in play (the GameCube layout and the keyboard's GameCube keys)
     static const char* const kRowActions[] = {
         "WEAPON", "PUNCH", "CRAWL", "ACTION", "FIRST PERSON", "+ B PAUSE, + A CODEC", "ITEMS", "WEAPONS"};
     for (int i = 0; i < int(rows.size()); i++) {
         const ControlRow& row = rows[size_t(i)];
-        if (mgs2Pad && i < 6) continue;  // (A, B, X, Y, Z, Start: the actions above)
+        if (mgs2Pad && i < 8) continue;  // (A, B, X, Y, Z, Start, L, R: the actions above)
         ImGui::PushID(i);
         const std::string rowName = i < int(std::size(kRowActions))
                                         ? std::string(row.name) + "  (" + lang::t(kRowActions[i]) + ")"

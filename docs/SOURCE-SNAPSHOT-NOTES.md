@@ -1,0 +1,3 @@
+# RC1 source snapshot
+
+This branch publishes the sanitized source snapshot for the VR24 / 2.1.11 development milestone. It includes the launcher, installer, game runtime, VR systems, camera/movement work, tests, platform integrations and third-party notices. Local builds, disc images, profiles, lab logs and unreviewed documentation screenshots are excluded. Generic project icons are used in place of the unreviewed artwork. This is a source-code publication, not a binary release. See CHANGELOG.md for the feature and test summary. Optional content remains subject to its own license and distribution terms.

@@ -41,6 +41,19 @@ std::string fs_path_to_string(const std::filesystem::path& path) {
   return {reinterpret_cast<const char*>(utf8.data()), utf8.size()};
 }
 
+std::string sdl_path(std::string path) {
+#if defined(__ANDROID__)
+  if (!path.empty() && path[0] != '/' && path.rfind("content://", 0) != 0) {
+    std::error_code ec;
+    const auto whole = std::filesystem::absolute(fs_path_from_string(path), ec);
+    if (!ec) {
+      return fs_path_to_string(whole);
+    }
+  }
+#endif
+  return path;
+}
+
 std::filesystem::path fs_path_from_string(std::string_view path) {
   std::u8string utf8(path.size(), u8'\0');
   std::memcpy(utf8.data(), path.data(), path.size());
@@ -51,7 +64,7 @@ void StreamDeleter::operator()(SDL_IOStream* stream) const noexcept { SDL_CloseI
 
 Stream open_file(const std::filesystem::path& path, const char* mode) {
   const auto pathString = fs_path_to_string(path);
-  return Stream{SDL_IOFromFile(pathString.c_str(), mode)};
+  return Stream{SDL_IOFromFile(sdl_path(pathString).c_str(), mode)};
 }
 
 bool read_exact(SDL_IOStream* stream, void* dst, size_t size) noexcept {
@@ -250,7 +263,7 @@ AtomicFileWriter open_atomic_file(const std::filesystem::path& path, AtomicFileM
       const uint64_t suffix = (static_cast<uint64_t>(SDL_rand_bits()) << 32) ^
                               s_temporaryFileCounter.fetch_add(1, std::memory_order_relaxed);
       temporaryPath = targetPath + ".tmp-" + std::to_string(suffix);
-      stream.reset(SDL_IOFromFile(temporaryPath.c_str(), "wb+x"));
+      stream.reset(SDL_IOFromFile(sdl_path(temporaryPath).c_str(), "wb+x"));
     }
     if (!stream) {
       return {};

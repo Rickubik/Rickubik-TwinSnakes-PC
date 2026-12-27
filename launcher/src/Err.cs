@@ -122,10 +122,6 @@ static class Err
             return "installation damaged or incomplete";
         case 207:
             return "the game is already open";
-        case 208:
-            return "a part of the game's data is missing (next to the installer, or on the server)";
-        case 209:
-            return "the game's data found is not the one this installer was made for";
         case 301:
             return "not a Twin Snakes save";
         case 302:

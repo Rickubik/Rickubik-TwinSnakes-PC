@@ -1,6 +1,5 @@
 // The installer's packs over a bad connection: a local server that cuts every answer short or resets it, one that gives no
 // resume, one that is gone, a part that arrives different, and what an install that did not finish leaves for the next one.
-// Then what a release asks for: its own manifest and no other, every part, and the packs that are only the player's to have.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -26,7 +25,7 @@ class PacksTest
     {
         readonly TcpListener l = new TcpListener(IPAddress.Loopback, 0);
         public byte[] Data;
-        public int Cut, Spoil, Refuse;  // Refuse: the status it answers with instead
+        public int Cut, Spoil;
         public bool Ranges = true, Dead, Reset;
         public long Sent;
         public readonly List<long> From = new List<long>();
@@ -59,13 +58,6 @@ class PacksTest
                     for (int b; !sb.ToString().EndsWith("\r\n\r\n", StringComparison.Ordinal) && (b = s.ReadByte()) >= 0;)
                         sb.Append((char)b);
                     if (Dead) return;
-                    if (Refuse > 0)
-                    {
-                        From.Add(-1);
-                        var no = Encoding.ASCII.GetBytes("HTTP/1.1 " + Refuse + " No\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-                        s.Write(no, 0, no.Length);
-                        return;
-                    }
                     var m = Regex.Match(sb.ToString(), @"Range: bytes=(\d+)-");
                     long from = m.Success && Ranges ? long.Parse(m.Groups[1].Value) : 0;
                     From.Add(from);
@@ -239,115 +231,8 @@ class PacksTest
             told = e.Code + " " + e.Message;
         }
         Is(told != null && told.StartsWith("205 ") && told.Contains("Config/a.bin"), "wrong for good: " + told);
-        Release(args[0], packs, raw, pack, one, dl);
         Console.WriteLine("PASS: " + checks +
-                          " checks: cuts, resets, no resume, different part, spoiled part, no network, next install, wrong once, missing parts, the release's own manifest, local packs");
+                          " checks: cuts, resets, no resume, different part, spoiled part, no network, next install, wrong once");
         return 0;
-    }
-
-    static string Why(Action a)
-    {
-        try
-        {
-            a();
-            return "nothing";
-        }
-        catch (Exception e)
-        {
-            return Core.Friendly(e);
-        }
-    }
-    static void Release(string work, string packs, byte[] raw, Pack pack, DataManifest one, string dl)
-    {
-        var none = CancellationToken.None;
-        string payload = Path.Combine(Core.Root, "payload"), beside = Path.Combine(Core.Root, "pacotes");
-        Directory.CreateDirectory(payload);
-        Directory.CreateDirectory(beside);
-        try
-        {
-            // a part that is not there is named, next to the installer and on the server
-            var lost = new PackPart { file = "vr.003.rkz", bytes = 5, sha256 = Sha(new byte[5]) };
-            string why = Why(() => DataPacks.Fetch(packs, lost, dl, new Progress(), none));
-            Is(why.StartsWith("E208") && why.Contains("vr.003.rkz"), "a missing part is named: " + why);
-            using (var s = new Server { Data = raw, Refuse = 404 })
-            {
-                why = Why(() => DataPacks.Fetch(s.Url, lost, dl, new Progress(), none));
-                Is(why.StartsWith("E208") && why.Contains("vr.003.rkz") && why.Contains("404") && s.From.Count == 2, "not on the server: " + why);
-                Is(Why(() => DataPacks.Load(s.Url)).StartsWith("E208"), "no manifest on the server");
-                // a part the player already has is not downloaded
-                File.WriteAllBytes(Path.Combine(beside, "arte.000.rkz"), raw);
-                s.From.Clear();
-                Is(DataPacks.Fetch(s.Url, pack.parts[0], dl, new Progress(), none) == Path.Combine(beside, "arte.000.rkz") && s.From.Count == 0,
-                   "a part next to the installer is not downloaded");
-                File.Delete(Path.Combine(beside, "arte.000.rkz"));
-            }
-
-            // an entry this installer does not know is not left out in silence
-            string plain = Path.Combine(beside, "dados.json");
-            File.WriteAllText(plain, "{\"version\":\"1\",\"packs\":[],\"patches\":[]}");
-            Is(DataPacks.Source() == beside.TrimEnd('\\') && DataPacks.Load(beside).packs.Count == 0, "an older bundle's manifest");
-            File.WriteAllText(plain, "{\"version\":\"1\",\"packs\":[],\"patches\":[],\"fixes\":[]}");
-            Is(Why(() => DataPacks.Load(beside)).StartsWith("E209"), "an unknown entry is refused");
-
-            // the release's own manifest: its name, its SHA-256, and no other
-            string mine = "{\"version\":\"2\",\"packs\":[],\"patches\":[]}", pin = Path.Combine(payload, "dados-manifesto.txt");
-            File.WriteAllText(pin, "dados-teste.json\r\n" + Sha(Encoding.UTF8.GetBytes(mine)) + "\r\n");
-            Is(Why(() => DataPacks.Source()).StartsWith("E208"), "never an install without its data: the other dados.json is not taken");
-            File.WriteAllText(Path.Combine(beside, "dados-teste.json"), mine);
-            Is(DataPacks.Source() == beside.TrimEnd('\\') && DataPacks.Load(beside).version == "2", "the release's own manifest");
-            File.WriteAllText(Path.Combine(beside, "dados-teste.json"), mine + " ");
-            Is(Why(() => DataPacks.Load(beside)).StartsWith("E209"), "a changed manifest is refused");
-            File.Delete(Path.Combine(beside, "dados-teste.json"));
-            using (var s = new Server { Data = Encoding.UTF8.GetBytes(mine) })
-            {
-                File.WriteAllText(Path.Combine(Core.Root, "dados-url.txt"), s.Url + "/");
-                Is(DataPacks.Source() == s.Url && DataPacks.Load(s.Url).version == "2", "another address, the same manifest");
-                s.Data = Encoding.UTF8.GetBytes(mine.Replace("2", "3"));
-                Is(Why(() => DataPacks.Load(s.Url)).StartsWith("E209"), "another address, another manifest: refused");
-                File.Delete(Path.Combine(Core.Root, "dados-url.txt"));
-            }
-            File.WriteAllText(Path.Combine(payload, "dados-url.txt"), "http://example.com/x");
-            Is(Why(() => DataPacks.Source()).StartsWith("E205"), "only https");
-            File.WriteAllText(pin, "..\\x.json\r\n" + new string('0', 64));
-            Is(Why(() => DataPacks.Source()).StartsWith("E205"), "a name, not a path");
-            File.WriteAllText(pin, "dados-teste.json");
-            Is(Why(() => DataPacks.Source()).StartsWith("E204"), "a pin cut short");
-
-            // a pack that is not ours to give away: in only when the player has it, whole
-            var own = new Pack { name = "vozes", label = "PS1 voices", local = true, files = new List<PackFile>(),
-                                 parts = new List<PackPart> { new PackPart { file = "vozes.000.rkz", bytes = raw.Length, sha256 = Sha(raw) }, lost } };
-            var two = new DataManifest { patches = new List<PatchEntry>(), packs = new List<Pack> { pack, own } };
-            Is(DataPacks.For(two, "USA").Single() == pack && DataPacks.Without(two, "USA").Single() == "PS1 voices", "a local pack left out, and said");
-            File.WriteAllBytes(Path.Combine(beside, "vozes.000.rkz"), raw);
-            Is(DataPacks.For(two, "USA").Count() == 2 && DataPacks.Without(two, "USA").Count == 0, "a local pack that is here");
-            using (var s = new Server { Data = raw })
-            {
-                string stage = Path.Combine(work, "MGSTT3.stage-1");
-                Directory.CreateDirectory(stage);
-                pack.files[0].sha256 = Sha(raw.Skip(raw.Length - 3000000).ToArray());
-                why = Why(() => DataPacks.Install(s.Url, two, "USA", stage, new Progress(), none));
-                Is(why.StartsWith("E208") && why.Contains("vr.003.rkz"), "a local pack here in part: never asked of the server: " + why);
-                var other = Encoding.UTF8.GetBytes("RKPK1\n{\"p\":\"Config/b.bin\",\"n\":3000000}\n").Concat(raw.Skip(raw.Length - 3000000)).ToArray();
-                File.WriteAllBytes(Path.Combine(beside, "vozes.000.rkz"), other);
-                own.parts = new List<PackPart> { new PackPart { file = "vozes.000.rkz", bytes = other.Length, sha256 = Sha(other) } };
-                own.codec = "none";
-                own.files = new List<PackFile> { new PackFile { path = "Config/b.bin", bytes = 3000000, sha256 = pack.files[0].sha256 } };
-                Is(DataPacks.Install(s.Url, two, "USA", stage, new Progress(), none).Count == 2, "one downloaded, one from the player");
-            }
-
-            // each of them said in the player's language
-            foreach (string code in Lang.Codes)
-            {
-                Lang.Code = code;
-                foreach (string x in new[] { DataPacks.NoPart, DataPacks.NotThere, DataPacks.OtherData, Core.OldNewer, Core.OldOther, Core.OldOpen, Core.Busy })
-                    Is(code == "pt-br" || Lang.S(x) != x, code + ": " + x);
-            }
-            Lang.Code = "pt-br";
-        }
-        finally
-        {
-            Directory.Delete(payload, true);
-            Directory.Delete(beside, true);
-        }
     }
 }

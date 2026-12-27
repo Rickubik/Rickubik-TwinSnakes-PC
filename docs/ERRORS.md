@@ -36,14 +36,12 @@ Ranges: 1xx discs · 2xx installation · 3xx saves · 4xx updates · 9xx Windows
 | Code | What happened | What to do |
 |---|---|---|
 | E201 | No destination folder chosen | Choose where to install |
-| E202 | The destination folder already exists and has no older version of this edition | Choose a new folder: nothing that exists is overwritten |
+| E202 | The destination folder already exists | Choose a new folder: nothing that exists is overwritten |
 | E203 | Not enough free space | Free space or choose another drive |
 | E204 | Installer file damaged or missing | Extract the zip again (incomplete download, or the antivirus removed something) |
 | E205 | Installer package damaged | Download the installer again |
 | E206 | Installation damaged or incomplete | Install again in a new folder |
 | E207 | The game is already open | Close it first |
-| E208 | A part of the game's data is missing | Next to the installer: copy the part it names to the `pacotes` folder again. On the server: tell us on GitHub (what was downloaded is kept) |
-| E209 | The data found is not the one this installer was made for | Download the newest installer |
 
 ## 3xx — saves
 

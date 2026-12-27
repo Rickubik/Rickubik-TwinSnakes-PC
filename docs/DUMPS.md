@@ -22,7 +22,7 @@ jogo nunca lê além do fim do arquivo.
 O instalador **recusa**:
 
 - arquivos **compactados** (`.zip`, `.7z`, `.rar`): extraia a imagem de dentro deles primeiro;
-- ISO **modificada**: tradução de fãs, patch, mod ou hack, como os mods de trilha sonora que trocam arquivos no disco.
+- ISO **modificada** (menos o patch coreano, versões 1.11 e 1.12): tradução de fãs, patch, mod ou hack, como os mods de trilha sonora que trocam arquivos no disco.
   Use o dump limpo; os mods do MGSTT já vêm na instalação;
 - disco **danificado** ou download incompleto. Um disco 2 mal dumpado já travou a luta com o Vulcan Raven no Dolphin,
   e o instalador barra isso antes;
@@ -39,7 +39,7 @@ idiomas do MGSTT, inclusive o português (Brasil).
 | USA | GGSEA4 | inglês |
 | Europa (PAL) | GGSPA4 | inglês, francês, alemão, espanhol, italiano |
 | Japão | GGSJA4 | inglês, japonês |
-| Coreia (patch coreano dos discos japoneses) | GGSJA4 | coreano |
+| Coreia (patch coreano 1.11 ou 1.12 dos discos japoneses) | GGSJA4 | coreano |
 
 ### Como conferir o seu dump
 
@@ -70,7 +70,7 @@ game never reads past the end of the file.
 The installer **refuses**:
 
 - **archives** (`.zip`, `.7z`, `.rar`): extract the image inside them first;
-- a **modified** ISO: fan translation, patch, mod or hack, such as soundtrack mods that replace files on the disc. Use
+- a **modified** ISO (other than the Korean patch, versions 1.11 and 1.12): fan translation, patch, mod or hack, such as soundtrack mods that replace files on the disc. Use
   the clean dump; MGSTT's own mods come with the installation;
 - a **damaged** disc or an incomplete download. A badly dumped disc 2 is known to freeze the Vulcan Raven fight in
   Dolphin, and the installer stops it first;
@@ -87,7 +87,7 @@ MGSTT's languages, Brazilian Portuguese included.
 | USA | GGSEA4 | English |
 | Europe (PAL) | GGSPA4 | English, French, German, Spanish, Italian |
 | Japan | GGSJA4 | English, Japanese |
-| Korea (Korean patch of the Japanese discs) | GGSJA4 | Korean |
+| Korea (Korean patch 1.11 or 1.12 of the Japanese discs) | GGSJA4 | Korean |
 
 ### How to check your dump
 

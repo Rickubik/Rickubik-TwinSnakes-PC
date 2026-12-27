@@ -8,6 +8,9 @@
 // pair of two editions, then loads that edition's module and runs it in this process (R2ModuleMain: the region
 // program's own main, with this command line).
 //
+// mgstt_<config>_base.dll is the same module compiled for any x86-64 processor: it is loaded where AVX2 and the
+// rest of x86-64-v3 are missing (or MGSTT_DEV=1 with MGSTT_CPU_BASE=1), or when it is the only one there.
+//
 // Without a disc on the command line the USA module starts: it finds the disc as before (the one chosen before,
 // the folders, its launcher) and, for another edition's disc, starts MGSTT.exe again with it (main.cpp
 // relaunchForRegion; regionProgram is this program in a module, MGSTT_UNIFIED_MODULE).
@@ -21,6 +24,7 @@
 #include <string>
 #include <vector>
 
+#include "../common/cpu_level.h"
 #include "../common/disc_image.h"
 
 namespace {
@@ -201,7 +205,18 @@ int main(int argc, char** argv) {
     }
 
     if (identify && d1.empty() && d2.empty()) return refuse(2, "Nenhum disco indicado (--disc / --disc2).");
-    const std::wstring module = selfDir() + L"mgstt_" + wide(config) + L".dll";
+    std::wstring module = selfDir() + L"mgstt_" + wide(config) + L".dll";
+    {
+        const auto there = [](const std::wstring& p) { return GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES; };
+        const std::wstring base = selfDir() + L"mgstt_" + wide(config) + L"_base.dll";
+        wchar_t missing[128];
+        cpuMissingV3(missing);
+        const bool asked = envOn("MGSTT_DEV") && envOn("MGSTT_CPU_BASE");
+        if ((missing[0] || asked || !there(module)) && there(base)) {
+            module = base;
+            why += missing[0] ? "; processador sem " + utf8(missing) : std::string("; módulo para qualquer x86-64");
+        }
+    }
     say("edição " + config + " (" + editionName(config) + "), " + why + "; módulo " + utf8(module));
     if (GetFileAttributesW(module.c_str()) == INVALID_FILE_ATTRIBUTES)
         return refuse(4, std::string("Falta o módulo da edição ") + editionName(config) + " (" + utf8(module) +

@@ -1,3 +1,4 @@
+#include "../os.h"
 #include "png_file.h"
 
 #include <SDL3/SDL_filesystem.h>
@@ -9,7 +10,7 @@ namespace rt::gfx {
 
 bool readPng(const std::filesystem::path& file, std::vector<unsigned char>& rgba, int& w, int& h) {
     std::vector<unsigned char> bytes;
-    if (FILE* fp = _wfopen(file.c_str(), L"rb")) {
+    if (FILE* fp = rt::os::openFile(file, "rb")) {
         fseek(fp, 0, SEEK_END);
         const long size = ftell(fp);
         fseek(fp, 0, SEEK_SET);

@@ -4,15 +4,21 @@
 // high-resolution waitable timer) until the earliest scheduled event and then raises
 // g_irqPending; the guest polls it at loop
 // back-edges (safepoint), runs due events there and takes interrupts if enabled.
+#if defined(_WIN32)
 #include <windows.h>
 #include <timeapi.h>
+#else
+#include <time.h>
+#endif
 
 #include <atomic>
+#include <condition_variable>
 #include <chrono>
 #include <limits>
 #include <mutex>
 #include <thread>
 
+#include "weapon_wheel.h"
 #include "runtime.h"
 
 namespace rt {
@@ -22,7 +28,16 @@ u64 g_timerFlags = 0;  // times the timer thread raised g_irqPending (MGSTT_GX_L
 volatile u32 g_irqLine = 0;
 
 namespace {
+#if defined(_WIN32)
 LARGE_INTEGER s_qpcFreq, s_qpcStart;
+#else
+u64 s_clockStart = 0;  // nanoseconds
+u64 clockNs() {
+    timespec t{};
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return u64(t.tv_sec) * 1000000000ull + u64(t.tv_nsec);
+}
+#endif
 u64 s_due[EV_COUNT];  // 0 = not scheduled
 std::mutex s_mu;
 std::atomic<u64> s_earliest{~0ull};
@@ -42,6 +57,7 @@ void recomputeEarliest() {
 // variables, Sleep) follow the system tick, and Windows 11 ignores timeBeginPeriod(1) for
 // processes without a visible window (headless runs, windows behind others): retraces then
 // fired a 15.6 ms tick late while the game idled waiting for them (the intro ran at ~1/3 speed).
+#if defined(_WIN32)
 HANDLE s_timer = nullptr;   // high-resolution waitable timer
 HANDLE s_wakeEv = nullptr;  // schedule changed the earliest event
 HANDLE s_guestEv = nullptr; // g_irqPending was raised (wakes an idle guest)
@@ -63,6 +79,42 @@ void sleepUs(u64 us, bool wakeable) {
     if (WaitForMultipleObjects(wakeable ? 2 : 1, hs, FALSE, INFINITE) == WAIT_FAILED)
         fatal("cannot wait for the guest event timer: %lu", GetLastError());
 }
+#else
+// A flag another thread raises, taken by the wait that sees it (an auto-reset event)
+struct Signal {
+    std::mutex m;
+    std::condition_variable cv;
+    bool raised = false;
+    void set() {
+        {
+            std::lock_guard lock(m);
+            raised = true;
+        }
+        cv.notify_one();
+    }
+    void wait(u64 us) {
+        std::unique_lock lock(m);
+        cv.wait_for(lock, std::chrono::microseconds(us), [this] { return raised; });
+        raised = false;
+    }
+} s_wakeEv, s_guestEv;
+
+void wakeTimer() { s_wakeEv.set(); }
+void signalGuest() { s_guestEv.set(); }
+void waitGuest(u32 ms) { s_guestEv.wait(u64(ms) * 1000); }
+void cpuRelax() {
+#if defined(__x86_64__)
+    __builtin_ia32_pause();
+#else
+    asm volatile("yield");
+#endif
+}
+
+void sleepUs(u64 us, bool wakeable) {
+    if (wakeable) s_wakeEv.wait(std::min<u64>(us, 3600000000ull));
+    else std::this_thread::sleep_for(std::chrono::microseconds(us));
+}
+#endif
 
 void raisePending() {
     g_irqPending = 1;
@@ -92,6 +144,17 @@ void timerThread() {
 }
 }  // namespace
 
+#if !defined(_WIN32)
+u64 tbNow() {
+    const u64 d = clockNs() - s_clockStart;
+    return (d / 1000000000ull) * kTbClock + (d % 1000000000ull) * kTbClock / 1000000000ull;
+}
+
+void eventsInit() {
+    s_clockStart = clockNs();
+    std::thread(timerThread).detach();
+}
+#else
 u64 tbNow() {
     LARGE_INTEGER t;
     QueryPerformanceCounter(&t);
@@ -114,6 +177,7 @@ void eventsInit() {
     if (!s_guestEv) fatal("cannot create the guest wake signal: %lu", GetLastError());
     std::thread(timerThread).detach();
 }
+#endif
 
 void schedule(int id, u64 at) {
     if (unsigned(id) >= EV_COUNT) fatal("schedule: invalid event id %d", id);
@@ -144,6 +208,7 @@ u64 g_idleWaits = 0;  // MGSTT_GX_LOG statistics
 void idleWait(Ctx& c, u32 pc) {
     if (!g_irqPending && !g_irqLine) {
         g_idleWaits++;
+        if (wheel::slowed()) gfx::wheelPicture();  // (one of the wheel's own, when it is due)
         // The timer thread signals when an event is due; the timeout only bounds a missed wake.
         const u64 t0 = tbNow();
         waitGuest(4);

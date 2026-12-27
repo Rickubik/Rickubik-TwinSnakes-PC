@@ -23,6 +23,9 @@ std::unique_ptr<Image> open(const std::string& path, std::string& error);
 // main.dol from a disc image (the header's DOL offset; size from the DOL's own sections).
 bool readDol(Image& img, std::string& out, std::string& error);
 
+// Where a file of the disc's file system is, by its path ("shared/mgso.rel").
+bool findFile(Image& img, const std::string& path, uint64_t& offset, uint64_t& size, std::string& error);
+
 // A file of the disc's file system by its path ("shared/mgso.rel").
 bool readFile(Image& img, const std::string& path, std::string& out, std::string& error);
 

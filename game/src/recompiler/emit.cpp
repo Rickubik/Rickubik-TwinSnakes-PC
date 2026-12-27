@@ -12,7 +12,8 @@
 // exception frame below c.r[1] - so r1 is written through to the Ctx at every assignment. The
 // fault saves and restores the whole Ctx around the pager, so the other registers' older values
 // there do no harm. Functions that call a returns-twice function (OSSaveContext: setjmp) keep
-// the Ctx throughout. --no-regcache (CMake MGSTT_REGCACHE=OFF) turns caching off everywhere.
+// the Ctx throughout. Which registers each marker needs is worked out in regflow.cpp.
+// --no-regcache (CMake MGSTT_REGCACHE=OFF) turns caching off everywhere.
 // The emitters below write "@F@" (flush) and "@R@" (reload) markers; function expands them.
 #include "emit.h"
 
@@ -25,6 +26,7 @@
 #include <fstream>
 
 #include "ppc.h"
+#include "regflow.h"
 
 using namespace ppc;
 
@@ -120,19 +122,20 @@ int regClass(char local) {
     }
 }
 
-// Copy ordinary spans in bulk; only inspect potential cache markers.
-std::string expandMarkers(const std::string& body, const std::string& flush, const std::string& reload,
-                          size_t reserve) {
+// Copy ordinary spans in bulk; only inspect potential cache markers. mark(writeBack, index): the
+// text for the marker, the index counting both kinds.
+template <typename Mark>
+std::string expandMarkers(const std::string& body, size_t reserve, Mark&& mark) {
     std::string out;
     out.reserve(reserve);
-    size_t start = 0, scan = 0;
+    size_t start = 0, scan = 0, index = 0;
     while ((scan = body.find('@', scan)) != std::string::npos) {
         if (body.compare(scan, 3, "@F@") != 0 && body.compare(scan, 3, "@R@") != 0) {
             ++scan;
             continue;
         }
         out.append(body, start, scan - start);
-        out += body[scan + 1] == 'F' ? flush : reload;
+        out += mark(body[scan + 1] == 'F', index++);
         scan += 3;
         if (scan < body.size() && body[scan] == ' ') ++scan;
         start = scan;
@@ -145,7 +148,7 @@ std::string expandMarkers(const std::string& body, const std::string& flush, con
 // Expands a function body's @F@ / @R@ markers with its registers in locals (see the top):
 // c.r[N] becomes rN (c.f[N] fN, c.ps1[N] pN), declared in decl and loaded from the Ctx at the
 // function's entry.
-std::string Emitter::cacheRegisters(const std::string& body, std::string& decl) {
+std::string Emitter::cacheRegisters(const std::string& body, const std::string& start, std::string& decl) const {
     std::bitset<32> used[kClasses], written[kClasses];
     // c.r[N] -> rN, c.f[N] -> fN, c.ps1[N] -> pN
     std::string b;
@@ -199,27 +202,60 @@ std::string Emitter::cacheRegisters(const std::string& body, std::string& decl) 
         }
         w += b[i++];
     }
-    std::string flush, reload;
+    regflow::Regs all, changed;  // read or assigned here; assigned here (r1 is never behind: see above)
+    for (int k = 0; k < kClasses; k++)
+        for (u32 n = 0; n < 32; n++) {
+            if (used[k][n]) all.add(k, n);
+            if (written[k][n] && !(k == 0 && n == 1)) changed.add(k, n);
+        }
+    // what each marker hands over (regflow.h); all of it where the analysis does not follow the code
+    regflow::Plan plan;
+    const bool planned = regflow::plan(w, start, plan);
+    if (!planned) unplanned_++;
+    const auto list = [](const regflow::Regs& regs, auto&& item) {
+        std::string text;
+        for (int k = 0; k < kClasses; k++)
+            for (u32 n = 0; n < 32; n++)
+                if (regs.has(k, n)) text += item(kRegClasses[k], n);
+        return text;
+    };
+    const auto store = [](const RegClass& rc, u32 n) { return fmt("%s%u] = %c%u; ", rc.ctx, n, rc.local, n); };
+    const auto load = [](const RegClass& rc, u32 n) { return fmt("%c%u = %s%u]; ", rc.local, n, rc.ctx, n); };
+    const auto same = [](const RegClass& rc, u32 n) { return fmt("regSame(%s%u], %c%u); ", rc.ctx, n, rc.local, n); };
+    const auto poison = [](const RegClass& rc, u32 n) {
+        return fmt("%c%u = %s; ", rc.local, n, rc.local == 'r' ? "kRegPoison" : "kFprPoison");
+    };
     decl.clear();
     for (int k = 0; k < kClasses; k++) {
         const RegClass& rc = kRegClasses[k];
         std::string d;
         for (u32 n = 0; n < 32; n++) {
-            if (written[k][n] && !(k == 0 && n == 1)) flush += fmt("%s%u] = %c%u; ", rc.ctx, n, rc.local, n);
-            if (used[k][n]) {
-                reload += fmt("%c%u = %s%u]; ", rc.local, n, rc.ctx, n);
-                d += fmt("%s%c%u = %s%u]", d.empty() ? "" : ", ", rc.local, n, rc.ctx, n);
-            }
+            if (!used[k][n]) continue;
+            d += fmt("%s%c%u", d.empty() ? "" : ", ", rc.local, n);
+            if (!planned || regCheck_ == RegCheck::Changed || plan.entry.has(k, n)) d += fmt(" = %s%u]", rc.ctx, n);
+            else if (regCheck_ == RegCheck::Needed) d += rc.local == 'r' ? " = kRegPoison" : " = kFprPoison";
         }
         if (!d.empty()) decl += fmt("    %s %s;\n", rc.type, d.c_str());
     }
-    // markers
-    return expandMarkers(w, flush, reload, w.size() + w.size() / 4);
+    return expandMarkers(w, w.size() + w.size() / 4, [&](bool writeBack, size_t index) {
+        if (!planned || index >= plan.marks.size()) return writeBack ? list(changed, store) : list(all, load);
+        const regflow::Regs& regs = plan.marks[index];
+        if (writeBack) {
+            handed_ += size_t(regs.count()), full_ += size_t(changed.count());
+            // (every local is right then: what is left out has to match the Ctx already)
+            return (regCheck_ == RegCheck::Changed ? list(changed.without(regs), same) : std::string{}) + list(regs, store);
+        }
+        handed_ += size_t(regs.count()), full_ += size_t(all.count());
+        if (regCheck_ == RegCheck::Changed) return list(all, load);
+        return list(regs, load) + (regCheck_ == RegCheck::Needed ? list(all.without(regs), poison) : std::string{});
+    });
 }
 
 namespace {
 // The markers left out: the Ctx throughout (--no-regcache, or a function with a jump buffer)
-std::string stripMarkers(const std::string& body) { return expandMarkers(body, {}, {}, body.size()); }
+std::string stripMarkers(const std::string& body) {
+    return expandMarkers(body, body.size(), [](bool, size_t) { return std::string{}; });
+}
 }  // namespace
 
 // Branch condition for BO/BI (CTR decrement emitted separately).
@@ -936,7 +972,8 @@ void Emitter::function(const Function& f, std::string& o, const std::string& nam
     body += "    @F@\n";  // (falling off the end: a return)
     std::string decl;
     // A jump buffer (OSSaveContext's caller) keeps the Ctx: locals would not survive its second return.
-    body = regCache_ && !usesJb ? cacheRegisters(body, decl) : stripMarkers(body);
+    const std::string start = needEntryGoto ? fmt("L_%08X", f.entry) : std::string{};
+    body = regCache_ && !usesJb ? cacheRegisters(body, start, decl) : stripMarkers(body);
     o += "void " + name + "(Ctx& c) {\n";
     // the function's flag (g_fnFlags, its index in the table): traced (MGSTT_TRACE, MGSTT_LOGFN, the
     // watchdog) or its code changed by a mod or on the disc (code_patch.cpp) - then the runtime
@@ -977,6 +1014,7 @@ bool Emitter::write(const std::string& outDir, int files) {
     auto flush = [&]() -> bool {
         if (o.empty()) return true;
         std::string full = "// Generated by mgsrecomp. Do not edit.\n#include \"funcs.h\"\n";
+        if (regCheck_ != RegCheck::Off) full += "#include \"regcheck.h\"\n";
         for (auto& h : cfg_.includes) full += "#include \"" + h + "\"\n";
         full += "\nnamespace rt {\n\n" + o + "}  // namespace rt\n";
         o.clear();
@@ -1007,6 +1045,9 @@ bool Emitter::write(const std::string& outDir, int files) {
             return false;
         }
     }
+    if (full_)
+        printf("  registers handed over at calls and returns: %zu of %zu (%.1f%%), %d functions not followed\n", handed_,
+               full_, 100.0 * double(handed_) / double(full_), unplanned_);
     for (; file < files; file++)  // keep the file set stable for the build system
         if (!writeFile(outDir + fmt("/code_%03d.cpp", file), "// empty\n")) return false;
 

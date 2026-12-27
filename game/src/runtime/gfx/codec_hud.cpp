@@ -114,7 +114,8 @@ struct LiveWords {
         u16 x0, x1, y0, y1;
         u16 line;
         u16 gapBefore;
-    };  // (gapBefore: its gap in its own line; 0xFFFF first)
+        s16 drop;
+    };  // (gapBefore: its gap in its own line; 0xFFFF first. drop: how far under its line's top the ink begins)
     std::vector<Word> words;
     float lineH = 0, pitch = 0, space = 0, letterGap = 1;
     bool spaced = true;  // (the picture has spaces between its words; Japanese has none)
@@ -122,7 +123,7 @@ struct LiveWords {
 struct LiveCard {
     u64 seenAt = 0;
     int side = 0;
-    float x0 = 0, y0 = 0, x1 = 0, y1 = 0, stripY = 0, aspect = 16.f / 9.f;
+    float x0 = 0, y0 = 0, x1 = 0, y1 = 0, stripY = 0, aspect = 16.f / 9.f, inner = 0.17f;
 };
 LiveWords s_liveWords;
 LiveCard s_liveCard;
@@ -130,7 +131,8 @@ std::mutex s_liveMutex;
 }  // namespace
 
 namespace {
-void findWords(const std::vector<u8>& ink, u32 cw, u32 ch, LiveWords& w) {
+// (top: the picture's row the ink's first one is)
+void findWords(const std::vector<u8>& ink, u32 cw, u32 ch, int top, LiveWords& w) {
     w.words.clear();
     const auto on = [&](u32 x, u32 y) { return ink[(size_t(y) * cw + x) * 4 + 3] > 24; };
     struct Run {
@@ -211,18 +213,30 @@ void findWords(const std::vector<u8>& ink, u32 cw, u32 ch, LiveWords& w) {
             }
         }
         for (size_t i = 0; i < words.size(); ++i)
-            w.words.push_back({u16(words[i].a), u16(words[i].b + 1), u16(r.a), u16(r.b + 1), u16(li), before[i]});
+            w.words.push_back({u16(words[i].a), u16(words[i].b + 1), u16(r.a), u16(r.b + 1), u16(li), before[i], 0});
     }
     const auto median = [](std::vector<u32> v, float none) {
         if (v.empty()) return none;
         std::nth_element(v.begin(), v.begin() + v.size() / 2, v.end());
         return float(v[v.size() / 2]);
     };
-    std::vector<u32> tops;
-    for (size_t i = 1; i < rows.size(); ++i) tops.push_back(rows[i].a - rows[i - 1].a);
-    w.lineH = float(tall);
-    w.pitch = std::max(median(tops, tall * 1.45f), float(tall) * 1.1f);
-    w.space = median(spaces, tall * 0.4f);
+    // The size of the words and the place of a line are the font's, not the ink's: measured on the ink alone each caption
+    // came in a size of its own, and one of nothing but dots ("...") as big as the band. The game writes its lines at rows
+    // 6, 34, 62 of the picture with Latin letters (the ink 23 tall, accents above) and at 12, 48, 84 with Japanese and
+    // Korean ones (22). A line of small letters alone does not say which: as the last one that did.
+    static bool wide = false;
+    const int first = top + int(rows.front().a), last = top + int(rows.back().b);
+    if (first <= 9) wide = false;
+    else if (rows.size() > 1) wide = top + int(rows[1].a) >= 44;
+    else if (last >= 31) wide = true;
+    const int begin = wide ? 12 : 6, step = wide ? 36 : 28;
+    w.lineH = std::max(float(tall), 22.f);
+    w.pitch = float(step);
+    w.space = median(spaces, 12.f);
+    for (auto& word : w.words) {
+        const int y = top + int(word.y0), line = std::max(0, (y - begin + step / 3) / step);
+        word.drop = s16(y - begin - line * step);
+    }
     std::vector<u32> small;
     for (const u32 g : gaps)
         if (g < split) small.push_back(g);
@@ -233,6 +247,12 @@ void findWords(const std::vector<u8>& ink, u32 cw, u32 ch, LiveWords& w) {
 }
 }  // namespace
 
+float codecLiveTextReading() {  // (165 texels of ink a second: some 16 Latin letters, 8 Japanese ones)
+    std::lock_guard lock(s_liveMutex);
+    float ink = 0.f;
+    for (const auto& word : s_liveWords.words) ink += float(word.x1 - word.x0);
+    return std::clamp(0.8f + ink / 165.f, 2.f, 8.f);
+}
 void codecLiveText(const u8* i4, u32 width, u32 height) {
     const u64 hash = XXH64(i4, size_t(width) * height / 2, 0);
     const bool hd = settings::get().subtitles == 1;
@@ -265,7 +285,19 @@ void codecLiveText(const u8* i4, u32 width, u32 height) {
             ink[(size_t(y) * cw + x) * 4 + 3] = edge ? 0 : rgba[(size_t(minY + y - 1) * width + minX + x - 1) * 4 + 3];
         }
     w.inkW = cw, w.inkH = ch;
-    findWords(ink, cw, ch, w);
+    findWords(ink, cw, ch, int(minY) - 1, w);
+    if (realtimeCodecTracing()) {  // (the lab: where the lines of each language's font stand in the picture)
+        std::string rows;
+        int line = -1;
+        for (const auto& word : w.words)
+            if (int(word.line) != line) {
+                line = word.line;
+                char b[32];
+                snprintf(b, sizeof b, " %u-%u", minY + word.y0 - 1, minY + word.y1 - 2);
+                rows += b;
+            }
+        logf("codec", "words: rows%s, line %.0f pitch %.0f space %.0f", rows.c_str(), w.lineH, w.pitch, w.space);
+    }
     if (hd) {
         subtitlesUpscaleMask(ink, cw, ch, w.rgba);
         for (size_t i = 0; i + 3 < w.rgba.size(); i += 4) w.rgba[i] = w.rgba[i + 1] = w.rgba[i + 2] = 255;
@@ -289,9 +321,9 @@ bool codecCenteredWordsShown() {
     return SDL_GetTicks() - s_centeredBand.seenAt < 150;
 }
 
-void codecLiveCard(int side, float x0, float y0, float x1, float y1, float stripY, float aspect) {
+void codecLiveCard(int side, float x0, float y0, float x1, float y1, float stripY, float aspect, float inner) {
     std::lock_guard lock(s_liveMutex);
-    s_liveCard = {SDL_GetTicks(), side, x0, y0, x1, y1, stripY, aspect};
+    s_liveCard = {SDL_GetTicks(), side, x0, y0, x1, y1, stripY, aspect, inner};
 }
 
 namespace {
@@ -357,7 +389,7 @@ void liveDraw() {
     if (reflow && !w.words.empty() && w.lineH > 0) {
         const auto& c = s_liveCard;
         const bool card = c.x1 > c.x0;
-        const float inner = !card ? 0.17f : c.side ? 1.f - c.x0 : c.x1;  // (the card's inner edge, on the left)
+        const float inner = !card ? 0.17f : c.inner;  // (the card's inner edge, on the left)
         float rx0 = fx + (inner + 0.012f) * fw, rx1 = fx + (1.f - inner - 0.012f) * fw;
         float ry0 = fy + ((card ? c.y1 : 0.68f) + 0.012f) * fh, ry1 = fy + 0.945f * fh;
         if (const auto& cb = s_centeredBand; now - cb.seenAt < 150) {  // (the centered Codec: under its panel)
@@ -413,7 +445,7 @@ void liveDraw() {
                 // (a texel round each word: its edge's filtering; the gap to the next word is wider)
                 const float wx0 = float(word.x0) - 1.f, wx1 = float(word.x1) + 1.f;
                 const float wy0 = float(word.y0) - 1.f, wy1 = float(word.y1) + 1.f;
-                const float px = x0 + pl.x - t, py = y0 + float(pl.line) * w.pitch * t - t;
+                const float px = x0 + pl.x - t, py = y0 + (float(pl.line) * w.pitch + float(word.drop)) * t - t;
                 const ImVec2 a{px, py}, b{px + (wx1 - wx0) * t, py + (wy1 - wy0) * t};
                 const ImVec2 uv0{wx0 / iw, wy0 / ih}, uv1{wx1 / iw, wy1 / ih};
                 draw->AddImage(tex.id, {a.x + sh, a.y + sh}, {b.x + sh, b.y + sh}, uv0, uv1, IM_COL32(0, 0, 0, 179));
@@ -441,7 +473,7 @@ void liveDraw() {
 }  // namespace
 
 bool codecHudPreviewEnabled() {
-    // every edition, the secret menu's switch read in the game (realtimeCodecEnabled)
+    // every edition, the choice in the options read in the game (realtimeCodecEnabled)
     static const bool preview = envFlag("MGSTT_CODEC_HUD_PREVIEW");
     return preview || realtimeCodecEnabled();
 }
@@ -461,8 +493,7 @@ void codecHudBegin() {
     s.active = true;
 }
 
-void codecHudEnd() {
-    if (!codecHudPreviewEnabled()) return;
+void codecHudEnd() {  // (also when it was switched off under the call)
     auto& s = scene();
     std::lock_guard lock(s.mutex);
     s.active = false;

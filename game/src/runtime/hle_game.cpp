@@ -73,6 +73,8 @@ bool s_hide = false;  // nothing drawn (the boot is being skipped)
 bool s_fast = false;  // retraces, sound and disc at kSkipHz
 bool s_mute = false;
 bool cinematicSkip() { return s_hide; }
+int s_pace = 1;  // x1, x2, x4 (cinematicSpeed, below)
+int cinematicPace() { return s_hide || s_fast ? 1 : s_pace; }
 bool bootToTitle() {
     static const bool on = rt::envGet("MGSTT_BOOT_TO_TITLE") && !strcmp(rt::envGet("MGSTT_BOOT_TO_TITLE"), "1");
     return on;
@@ -92,6 +94,33 @@ void bootShow(const char* why) {
     bootApply();
     s_boot = BootSkip::Done;
     logf("skip", "%s", why);
+}
+
+// The cut of the remake's over-the-top moments (cut_trim.cpp): the same unseen, silent run at kSkipHz, never while
+// the boot is being skipped
+bool cinematicFastForward(bool on) {
+    if (s_boot != BootSkip::Done && s_boot != BootSkip::Unset) return false;
+    if (s_hide == on && s_fast == on && s_mute == on) return true;
+    s_hide = s_fast = s_mute = on;
+    bootApply();
+    return true;
+}
+
+// The scene library's x1 / x2 / x4 (scene_library.cpp): the retraces, the sound's clock and the disc together, so the
+// demo's clock (it follows the sound), its subtitles and its pictures keep in step - seen and heard, only while a
+// library scene plays (0: back to the game's own rate). Never while the boot is skipped or a cut runs.
+bool cinematicSpeed(int speed) {
+    s_pace = 1;
+    if (s_boot != BootSkip::Done && s_boot != BootSkip::Unset) return false;
+    if (s_fast || s_hide) return false;
+    const int k = speed == 2 || speed == 4 ? speed : 1;
+    const int base = settings::appliedFps(settings::get().fps);
+    viSetRate(speed == 0 || k == 1 ? base : base * k);
+    setAudioSpeed(k == 1 ? 1.0 : double(k), false);
+    setDvdBoost(k == 1 ? 1.0 : double(k));
+    s_pace = k;
+    logf("scenes", "speed x%d", k);
+    return true;
 }
 
 namespace gfx {
@@ -229,7 +258,16 @@ const char* stageKind(const std::string& n) {
 // --- save states ----------------------------------------------------------------------------
 #include "savestate.h"
 namespace rt {
-void hleSaveState(state::Writer& w) { w.section("HLE "); }
-void hleLoadState(state::Reader& r) { r.section("HLE "); }
+void hleSaveState(state::Writer& w) {
+    w.section("HLE ");
+    w.pod(u32(s_codec));
+    w.pod(viRetraceCount() - s_codecAt);
+}
+void hleLoadState(state::Reader& r) {
+    r.section("HLE ");
+    s_codec = r.get<u32>() != 0;
+    s_codecAt = viRetraceCount() - r.get<u32>();  // (the retraces are the state's own already: hwLoadState)
+    realtimeCodecStateLoaded();
+}
 void hleAfterLoad() {}
 }  // namespace rt

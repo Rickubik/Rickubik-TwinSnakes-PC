@@ -14,6 +14,7 @@
 // The old code drew with SDL_Renderer on premultiplied atlases; here the atlases are un-premultiplied at
 // load and drawn through ImGui's draw list (straight alpha), which gives the same result: colour (r,g,b) at
 // opacity a over the screen.
+#include "../os.h"
 #include "loading_scene.h"
 
 #include "../runtime.h"
@@ -28,6 +29,7 @@
 #include <imgui.h>
 #include <png.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -93,7 +95,7 @@ bool decodePng(const unsigned char* data, size_t n, std::vector<unsigned char>& 
 
 std::vector<unsigned char> readFile(const std::filesystem::path& p) {
     std::vector<unsigned char> d;
-    FILE* f = _wfopen(p.c_str(), L"rb");
+    FILE* f = os::openFile(p, "rb");
     if (!f) return d;
     fseek(f, 0, SEEK_END);
     const long n = ftell(f);
@@ -140,7 +142,7 @@ void timesLoad() {
 void timesSave(float ms) {
     if (ms < 500.f || ms > 120000.f) return;
     const float keep = 0.35f * s_expectMs + 0.65f * ms;  // (weighted toward this start)
-    FILE* f = _wfopen(timesFile().c_str(), L"wb");
+    FILE* f = os::openFile(timesFile(), "wb");
     if (!f) return;
     fprintf(f, "ms=%.0f\n", keep);
     fclose(f);

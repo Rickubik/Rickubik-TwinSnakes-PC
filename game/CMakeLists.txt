@@ -1,13 +1,29 @@
 cmake_minimum_required(VERSION 3.25)
-project(MGSTT LANGUAGES C CXX RC)
+project(MGSTT LANGUAGES C CXX)
+if(WIN32)
+    enable_language(RC)
+endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(MGSTT_DEFS _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
 set(MGSTT_UNIFIED_BUILD ON CACHE BOOL "Universal host and region modules" FORCE)
-if(NOT WIN32 OR NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
-    message(FATAL_ERROR "Unified build requires Windows x64 MSVC ABI")
+if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8 OR (WIN32 AND NOT MSVC))
+    message(FATAL_ERROR "MGSTT builds for 64-bit Windows (clang-cl) and Linux (clang)")
+endif()
+if(NOT WIN32 AND NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    message(FATAL_ERROR "The recompiled code needs clang: -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++")
+endif()
+# Linux: programs at a fixed address, as on Windows (save states keep return addresses, savestate.h)
+if(ANDROID)
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)  # (a library there: android/start.cpp gives it its address)
+    add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fexperimental-library>)  # (std::jthread in its C++ library)
+    add_link_options(-fexperimental-library)
+elseif(NOT WIN32)
+    set(CMAKE_POSITION_INDEPENDENT_CODE OFF)
+    add_compile_options(-fno-pie)
+    add_link_options(-no-pie)
 endif()
 # CMake's RelWithDebInfo for MSVC-style compilers inlines only functions marked inline (/Ob1):
 # the bridge's small helpers (vertexSize, isPalette, cmdLength, ...) and Aurora's stayed calls
@@ -48,13 +64,16 @@ add_executable(mgsrecomp
     src/recompiler/main.cpp
     src/recompiler/analysis.cpp
     src/recompiler/emit.cpp
+    src/recompiler/regflow.cpp
     src/recompiler/ppc.cpp
     src/common/disc_image.cpp)
 target_compile_definitions(mgsrecomp PRIVATE ${MGSTT_DEFS})
 target_link_libraries(mgsrecomp PRIVATE zstd::libzstd ZLIB::ZLIB)
-add_custom_command(TARGET mgsrecomp POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:mgsrecomp> $<TARGET_FILE_DIR:mgsrecomp>
-    COMMAND_EXPAND_LISTS VERBATIM)
+if(WIN32)
+    add_custom_command(TARGET mgsrecomp POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:mgsrecomp> $<TARGET_FILE_DIR:mgsrecomp>
+        COMMAND_EXPAND_LISTS VERBATIM)
+endif()
 
 # disc_compare <a> <b>: check the disc image reader (not built by default)
 add_executable(disc_compare EXCLUDE_FROM_ALL src/common/disc_compare.cpp src/common/disc_image.cpp)
@@ -88,12 +107,23 @@ elseif(MGSTT_GAME_ID STREQUAL "GGSPA4")
 endif()
 set(_mgstt_recomp mgsrecomp)
 set(_mgstt_recomp_dep mgsrecomp)
+# Building for another system: the recompiler of a build for this one
+set(MGSTT_RECOMPILER "" CACHE FILEPATH "mgsrecomp built for this computer (empty: the one of this build)")
+if(MGSTT_RECOMPILER)
+    set(_mgstt_recomp "${MGSTT_RECOMPILER}")
+    set(_mgstt_recomp_dep "${MGSTT_RECOMPILER}")
+endif()
 # Guest registers kept in each translated function's locals (src/recompiler/emit.cpp); OFF keeps
 # them in the Ctx throughout, as before (a comparison when something behaves differently)
 option(MGSTT_REGCACHE "Recompiled functions keep guest registers in locals" ON)
 set(_mgstt_recomp_args)
 if(NOT MGSTT_REGCACHE)
     list(APPEND _mgstt_recomp_args --no-regcache)
+endif()
+# A test build of the register analysis (src/recompiler/regflow.h): changed or needed, slow
+set(MGSTT_REGCHECK "" CACHE STRING "check the register analysis while the game runs: changed, needed (empty: no)")
+if(MGSTT_REGCHECK)
+    list(APPEND _mgstt_recomp_args --regcheck ${MGSTT_REGCHECK})
 endif()
 add_custom_command(
     OUTPUT ${GEN_SOURCES} "${GEN_DIR}/funcs.h"
@@ -107,8 +137,17 @@ set_target_properties(mgstt_game PROPERTIES JOB_POOL_COMPILE mgstt_gen)
 target_compile_definitions(mgstt_game PRIVATE ${MGSTT_DEFS})
 target_include_directories(mgstt_game PUBLIC src/runtime "${GEN_DIR}")
 # clang-cl: generated code is huge and full of labels
-target_compile_options(mgstt_game PRIVATE /O2 -Wno-unused-label -Wno-unused-variable -Wno-unused-but-set-variable
-    -fno-strict-aliasing /GS-)
+if(MSVC)
+    set(_mgstt_o2 /O2)
+    set(_mgstt_no_cookies /GS-)
+    set(_mgstt_clang "/clang:")  # (clang-cl takes clang's own options behind /clang:; without it they are ignored)
+else()
+    set(_mgstt_o2 -O2)
+    set(_mgstt_no_cookies -fno-stack-protector)
+    set(_mgstt_clang "")
+endif()
+target_compile_options(mgstt_game PRIVATE ${_mgstt_o2} -Wno-unused-label -Wno-unused-variable -Wno-unused-but-set-variable
+    -fno-strict-aliasing ${_mgstt_no_cookies})
 # MGSTT_ARCH: the x86-64 level the game and runtime code are compiled for. x86-64-v3 (Haswell /
 # Zen and later: AVX2, FMA, MOVBE, BMI2, LZCNT) makes the PowerPC's fused multiply-adds one
 # instruction instead of a call into the C library and big-endian loads/stores one MOVBE.
@@ -120,10 +159,9 @@ else()
     set(MGSTT_ARCH "" CACHE STRING "x86-64 level for the game and runtime code (empty: baseline)")
 endif()
 if(MGSTT_ARCH)
-    set(_mgstt_arch "/clang:-march=${MGSTT_ARCH}")
+    set(_mgstt_arch "${_mgstt_clang}-march=${MGSTT_ARCH}")
 endif()
-# (clang-cl takes clang's own options behind /clang:; without it the option was ignored)
-set(_mgstt_fp "/clang:-ffp-contract=off")
+set(_mgstt_fp "${_mgstt_clang}-ffp-contract=off")
 target_compile_options(mgstt_game PRIVATE ${_mgstt_arch} ${_mgstt_fp})
 
 # --- rcheevos (RetroAchievements client): extern/rcheevos, MIT ------------------------------
@@ -149,10 +187,10 @@ set(MGSTT_RUNTIME_SOURCES
     src/runtime/sjlj.cpp
     src/runtime/vm.cpp
     src/runtime/interp.cpp
-    src/runtime/profiler.cpp
     src/runtime/audio.cpp
     src/runtime/realtime_codec.cpp
     src/runtime/realtime_codec_core.c
+    src/runtime/codec_lines.cpp
     src/runtime/hle_musyx.cpp
     src/common/disc_image.cpp
     src/runtime/hw/musyx_dsp.cpp
@@ -171,9 +209,11 @@ set(MGSTT_RUNTIME_SOURCES
     src/runtime/gfx/gx_menu_backgrounds.cpp
     src/runtime/gfx/gx_night_sky.cpp
     src/runtime/gfx/gx_ambient_occlusion.cpp
+    src/runtime/gfx/gx_scene_picture.cpp
     src/runtime/gfx/gx_menus.cpp
     src/runtime/gfx/gx_commands.cpp
     src/runtime/gfx/codec_hud.cpp
+    src/runtime/gfx/wheel_draw.cpp
     src/runtime/gfx/tex_dump.cpp
     src/runtime/gfx/button_icons.cpp
     src/runtime/gfx/prompt_text.cpp
@@ -188,11 +228,19 @@ set(MGSTT_RUNTIME_SOURCES
     src/runtime/hle_memory_card.cpp
     src/runtime/hle_title_camera.cpp
     src/runtime/hle_controls.cpp
+    src/runtime/camera_style.cpp
+    src/runtime/posture.cpp
+    src/runtime/weapon_wheel.cpp
+    src/runtime/cover.cpp
+    src/runtime/guards.cpp
     src/runtime/mods.cpp
     src/runtime/codes.cpp
     src/runtime/code_patch.cpp
     src/runtime/file_mods.cpp
+    src/runtime/voice_pack.cpp
+    src/runtime/characters.cpp
     src/runtime/card_image.cpp
+    src/runtime/save_sync.cpp
     src/runtime/dolphin_import.cpp
     src/runtime/gfx/menu.cpp
     src/runtime/gfx/menu_input.cpp
@@ -201,43 +249,103 @@ set(MGSTT_RUNTIME_SOURCES
     src/runtime/gfx/menu_presets.cpp
     src/runtime/gfx/case_viewer.cpp
     src/runtime/gfx/art_pack.cpp
+    src/runtime/gfx/menu_content.cpp
+    src/runtime/content/content.cpp
+    src/runtime/content/json.cpp
+    src/runtime/content/pack_streams.cpp
+    src/runtime/content/vcdiff.cpp
+    src/runtime/content/xz_stream.cpp
     src/runtime/gfx/menu_pages.cpp
     src/runtime/gfx/menu_achievements.cpp
+    src/runtime/gfx/menu_theater.cpp
     src/runtime/gfx/menu_mods.cpp
     src/runtime/gfx/menu_discs.cpp
     src/runtime/gfx/menu_installer.cpp
     src/runtime/gfx/menu_window.cpp
     src/runtime/gfx/menu_exit.cpp
     src/runtime/gfx/menu_letters.cpp
-    src/runtime/gfx/case_web.cpp
-    src/runtime/gfx/menu_music.cpp
+    src/runtime/gfx/input_overlay.cpp
     src/runtime/gfx/loading_scene.cpp
     src/runtime/gfx/menu_labels.cpp
     src/runtime/gfx/psx_gameover.cpp
     src/runtime/gfx/psx_title.cpp
-    src/runtime/gfx/installer_win.cpp
-    src/runtime/gfx/intro4k.cpp
-    src/runtime/shortcut_icons.cpp
+    src/runtime/gfx/vr_title.cpp
+    src/runtime/gfx/vr_pause.cpp
     src/runtime/gfx/lang.cpp
     src/runtime/gfx/touch.cpp
     src/runtime/savestate.cpp
+    src/runtime/stage_pack.cpp
+    src/runtime/vr/vr_core.cpp
+    src/runtime/vr/vr_data.cpp
+    src/runtime/vr/vr_giant.cpp
+    src/runtime/vr/vr_lab.cpp
+    src/runtime/vr/vr_menu.cpp
+    src/runtime/vr/vr_music.cpp
+    src/runtime/vr/vr_people.cpp
+    src/runtime/vr/vr_powers.cpp
+    src/runtime/vr/vr_sound.cpp
+    src/runtime/vr/vr_things.cpp
+    src/runtime/vr/vr_records.cpp
+    src/runtime/vr/vr_script.cpp
+    src/runtime/vr/vr_stage.cpp
+    src/runtime/vr/vr_targets.cpp
     src/runtime/hotkeys.cpp
     src/runtime/achievements.cpp
+    src/runtime/achievements_vr.cpp
     src/runtime/cpu_speed.cpp
     src/runtime/stage_area.cpp
+    src/runtime/cut_trim.cpp
+    src/runtime/audio_source.cpp
+    src/runtime/effect_sound.cpp
+    src/runtime/scene_remake.cpp
+    src/runtime/scene_sound.cpp
+    src/runtime/scene_library.cpp
     src/runtime/discord_presence.cpp
     src/runtime/ra_web_login.cpp
     src/runtime/http.cpp
-    src/runtime/update.cpp)
-# one module per edition (mgstt_<config>.dll); the USA configuration also builds the executable that loads them
-add_library(mgstt_runtime SHARED ${MGSTT_RUNTIME_SOURCES} src/unified/module_entry.cpp)
-set_target_properties(mgstt_runtime PROPERTIES OUTPUT_NAME "mgstt_${MGSTT_CONFIG_NAME}")
-target_compile_definitions(mgstt_runtime PRIVATE MGSTT_UNIFIED_MODULE=1)
+    src/runtime/update.cpp
+    src/runtime/profiler.cpp
+    src/runtime/gfx/intro4k.cpp)
+# one module per edition (mgstt_<config>.dll); the USA configuration also builds the executable that loads them.
+# On Linux each edition is a program of its own, mgstt_<config>, which MGSTT starts: only a program has a fixed address
+if(WIN32)
+    list(APPEND MGSTT_RUNTIME_SOURCES
+        src/runtime/shortcut_icons.cpp
+        src/runtime/gfx/case_web.cpp
+        src/runtime/gfx/menu_music.cpp
+        src/runtime/gfx/installer_win.cpp)
+    add_library(mgstt_runtime SHARED ${MGSTT_RUNTIME_SOURCES} src/unified/module_entry.cpp)
+elseif(ANDROID)
+    add_library(mgstt_runtime SHARED ${MGSTT_RUNTIME_SOURCES} src/runtime/platform_linux.cpp src/android/app.cpp)
+    target_link_options(mgstt_runtime PRIVATE -Wl,-Bsymbolic -Wl,-z,max-page-size=16384)
+    # (what the start screen needs before it, the same for every edition)
+    add_library(mgstt_start SHARED src/android/start.cpp src/common/disc_image.cpp)
+    target_link_libraries(mgstt_start PRIVATE zstd::libzstd ZLIB::ZLIB android)
+    target_link_options(mgstt_start PRIVATE -Wl,-z,max-page-size=16384)
+else()
+    list(APPEND MGSTT_RUNTIME_SOURCES
+        src/runtime/platform_linux.cpp)
+    add_executable(mgstt_runtime ${MGSTT_RUNTIME_SOURCES})
+endif()
+# (compiled for any x86-64, MGSTT_ARCH empty: _base, which MGSTT.exe loads on a processor without AVX2)
+if(MGSTT_ARCH OR NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+    set_target_properties(mgstt_runtime PROPERTIES OUTPUT_NAME "mgstt_${MGSTT_CONFIG_NAME}")
+else()
+    set_target_properties(mgstt_runtime PROPERTIES OUTPUT_NAME "mgstt_${MGSTT_CONFIG_NAME}_base")
+endif()
+if(WIN32)
+    target_compile_definitions(mgstt_runtime PRIVATE MGSTT_UNIFIED_MODULE=1)
+endif()
 target_include_directories(mgstt_runtime PRIVATE src/runtime/hw src/runtime/gfx)
 if(MGSTT_CONFIG_NAME STREQUAL "GGSPA4")
     target_sources(mgstt_runtime PRIVATE src/runtime/cut60_route.cpp src/runtime/pal_timing.cpp)
 endif()
-if(MGSTT_CONFIG_NAME STREQUAL "GGSEA4")
+if(ANDROID)
+elseif(MGSTT_CONFIG_NAME STREQUAL "GGSEA4" AND NOT WIN32)
+    add_executable(mgstt_host src/unified/host_linux.cpp src/common/disc_image.cpp)
+    set_target_properties(mgstt_host PROPERTIES OUTPUT_NAME MGSTT)
+    target_link_libraries(mgstt_host PRIVATE zstd::libzstd ZLIB::ZLIB)
+elseif(MGSTT_CONFIG_NAME STREQUAL "GGSEA4")
     add_executable(mgstt_host WIN32 src/unified/host.cpp src/common/disc_image.cpp res/mgstt.manifest)
     set_target_properties(mgstt_host PROPERTIES OUTPUT_NAME MGSTT)
     target_compile_definitions(mgstt_host PRIVATE ${MGSTT_DEFS})
@@ -273,6 +381,11 @@ add_dependencies(mgstt_runtime mgstt_build_info)
 target_include_directories(mgstt_runtime PRIVATE "${MGSTT_BUILD_INFO_DIR}")
 # The product version comes from VERSION
 file(STRINGS "${CMAKE_SOURCE_DIR}/VERSION" MGSTT_VERSION LIMIT_COUNT 1)
+# (the Windows files' version resource, res/mgstt.rc.in: 2.1.9 -> 2,1,9,0)
+string(REGEX MATCHALL "[0-9]+" _mgstt_version_parts "${MGSTT_VERSION}")
+list(APPEND _mgstt_version_parts 0 0 0 0)
+list(SUBLIST _mgstt_version_parts 0 4 _mgstt_version_parts)
+string(REPLACE ";" "," MGSTT_VERSION_RC "${_mgstt_version_parts}")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/VERSION")
 set_source_files_properties(src/runtime/update.cpp PROPERTIES COMPILE_DEFINITIONS "MGSTT_VERSION=\"${MGSTT_VERSION}\"")
 # Discord Rich Presence (discord_presence.cpp): the MGSTT application's ID from Discord's developer
@@ -310,18 +423,30 @@ target_compile_definitions(mgstt_runtime PRIVATE ${MGSTT_DEFS})
 target_compile_options(mgstt_runtime PRIVATE ${_mgstt_arch} ${_mgstt_fp})
 target_link_libraries(mgstt_runtime PRIVATE mgstt_game aurora::core aurora::gx aurora::vi aurora::pad xxHash::xxhash zstd::libzstd
     ZLIB::ZLIB rcheevos PNG::PNG nlohmann_json::nlohmann_json)
-target_link_libraries(mgstt_runtime PRIVATE winmm dbghelp winhttp ws2_32 dxgi ole32 uuid shell32)
+if(WIN32)
+    target_link_libraries(mgstt_runtime PRIVATE winmm dbghelp winhttp ws2_32 dxgi ole32 uuid shell32)
+else()
+    find_package(Threads REQUIRED)
+    target_link_libraries(mgstt_runtime PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+endif()
+if(ANDROID)
+    target_link_libraries(mgstt_runtime PRIVATE android log mediandk)
+endif()
 # /GS-: save states keep the guest threads' host stacks, also into a later session, whose
 # stack cookies differ (the generated code is built without them too)
-target_compile_options(mgstt_runtime PRIVATE -fno-strict-aliasing /GS-)
+target_compile_options(mgstt_runtime PRIVATE -fno-strict-aliasing ${_mgstt_no_cookies})
 # No ASLR: those stacks hold return addresses into the module (savestate.h)
-target_link_options(mgstt_runtime PRIVATE /DYNAMICBASE:NO /BASE:0x140000000 /Brepro)
+if(WIN32)
+    target_link_options(mgstt_runtime PRIVATE /DYNAMICBASE:NO /BASE:0x140000000 /Brepro)
+endif()
 # UTF-8 as the process code page (Windows 10 1903+): fopen and the A functions take the
 # UTF-8 paths SDL gives (the program's folder, which may be anywhere: portable user folder)
-target_sources(mgstt_runtime PRIVATE res/mgstt.manifest)
+if(WIN32)
+    target_sources(mgstt_runtime PRIVATE res/mgstt.manifest)
+endif()
 # A CPU without MGSTT_ARCH's instructions gets a message box instead of a silent crash: the check
 # is compiled for the baseline and runs before anything else (cpu_check.cpp)
-if(MGSTT_ARCH AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+if(WIN32 AND MGSTT_ARCH AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
     target_sources(mgstt_runtime PRIVATE src/runtime/cpu_check.cpp)
     set_source_files_properties(src/runtime/cpu_check.cpp PROPERTIES
         COMPILE_OPTIONS "/clang:-march=x86-64" COMPILE_DEFINITIONS MGSTT_CPU_CHECK=1)
@@ -329,8 +454,10 @@ if(MGSTT_ARCH AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
 endif()
 
 # Dawn and SDL3 are DLLs on Windows: copy them next to the executable
+if(WIN32)
 include(extern/aurora/cmake/AuroraCopyRuntimeDLLs.cmake)
 aurora_copy_runtime_dlls(mgstt_runtime)
 if(TARGET mgstt_host)
     aurora_copy_runtime_dlls(mgstt_host)
+endif()
 endif()

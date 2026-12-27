@@ -209,12 +209,11 @@ static class Program
                     return 5;
                 }
             }
-            // --install-local <folder> <disc 1> <disc 2> [--upgrade]   (--upgrade: over the older version in that folder)
-            if ((args.Length == 4 || args.Length == 5 && args[4] == "--upgrade") && args[0] == "--install-local")
+            if (args.Length == 4 && args[0] == "--install-local")
             {
                 var pr = new Progress();
                 Lang.Code = Lang.Saved(null) ?? "pt-br";
-                var t = Task.Run(() => Core.Install(args[1], args[2], args[3], pr, CancellationToken.None, args.Length == 5));
+                var t = Task.Run(() => Core.Install(args[1], args[2], args[3], pr, CancellationToken.None));
                 try
                 {
                     while (!t.Wait(2000)) Console.Error.WriteLine($"{pr.Phase} {pr.Fraction * 100:0}%");
@@ -225,25 +224,9 @@ static class Program
                     return 5;
                 }
                 foreach (string line in pr.Times) Console.Out.WriteLine(line);  // (how long each stage took)
-                foreach (string p in pr.Without) Console.Out.WriteLine("without " + p);
-                if (pr.Kept != null) Console.Out.WriteLine("kept " + pr.Kept);
                 Console.Out.WriteLine("ok " + t.Result.region);
                 return 0;
             }
-            // (tests) --import-voices <installation> <disc image>: Otacon's lines from the player's own disc, without the window
-            if (args.Length == 3 && args[0] == "--import-voices")
-                try
-                {
-                    string region = Core.VerifyLayout(args[1]).region;
-                    SpanishVoices.Import(args[1], region, args[2], null);
-                    Console.Out.WriteLine("ok " + SpanishVoices.Check(args[1], region));
-                    return 0;
-                }
-                catch (Exception e)
-                {
-                    Console.Out.WriteLine(Core.Friendly(e));
-                    return 5;
-                }
             if (args.Length >= 4 && args[0] == "--snapshot")
             {
                 // (tests) uninstall: the uninstaller's window for the installation given after the seconds

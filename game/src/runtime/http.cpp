@@ -6,12 +6,20 @@
 #include <memory>
 #include <vector>
 
+#if defined(_WIN32)
 #include <windows.h>
 #include <winhttp.h>
+#elif defined(__ANDROID__)
+#include "../android/app.h"
+#else
+#include <curl/curl.h>
+#include <dlfcn.h>
+#endif
 
 namespace rt::http {
 namespace {
 
+#if defined(_WIN32)
 // Owns a WinHTTP handle and closes it when its request scope ends.
 struct WinHttpCloser {
     void operator()(HINTERNET handle) const noexcept {
@@ -19,6 +27,7 @@ struct WinHttpCloser {
     }
 };
 using WinHttpHandle = std::unique_ptr<void, WinHttpCloser>;
+#endif
 
 // The body as it arrives: into the response or the file, with the progress callback.
 struct Sink {
@@ -43,6 +52,107 @@ struct Sink {
 
 }  // namespace
 
+#if defined(__ANDROID__)
+Response fetch(const Request& r) {
+    Response out;
+    Sink sink{r, out};
+    out.status = android::fetch(r, [&](const char* data, size_t size, u64 total) {
+        sink.total = total;
+        return sink.write(data, size);
+    });
+    out.ok = out.status != 0;
+    return out;
+}
+#elif !defined(_WIN32)
+namespace {
+
+// The system's libcurl, loaded at the first request: without it the game runs, offline.
+struct Curl {
+    decltype(&curl_easy_init) init = nullptr;
+    decltype(&curl_easy_setopt) setopt = nullptr;
+    decltype(&curl_easy_perform) perform = nullptr;
+    decltype(&curl_easy_getinfo) getinfo = nullptr;
+    decltype(&curl_easy_cleanup) cleanup = nullptr;
+    decltype(&curl_slist_append) append = nullptr;
+    decltype(&curl_slist_free_all) freeList = nullptr;
+    bool ready = false;
+
+    Curl() {
+        void* lib = nullptr;
+        for (const char* name : {"libcurl.so.4", "libcurl-gnutls.so.4"})
+            if (!lib) lib = dlopen(name, RTLD_NOW | RTLD_LOCAL);
+        if (!lib) {
+            logf("net", "libcurl is not installed: no updates and no RetroAchievements");
+            return;
+        }
+        const auto get = [&](auto& f, const char* name) {
+            f = reinterpret_cast<std::remove_reference_t<decltype(f)>>(dlsym(lib, name));
+            return f != nullptr;
+        };
+        ready = get(init, "curl_easy_init") && get(setopt, "curl_easy_setopt") && get(perform, "curl_easy_perform") &&
+                get(getinfo, "curl_easy_getinfo") && get(cleanup, "curl_easy_cleanup") &&
+                get(append, "curl_slist_append") && get(freeList, "curl_slist_free_all");
+    }
+};
+
+}  // namespace
+
+Response fetch(const Request& r) {
+    static const Curl curl;
+    Response out;
+    if (!curl.ready) return out;
+    const std::unique_ptr<CURL, decltype(curl.cleanup)> easy(curl.init(), curl.cleanup);
+    if (!easy) return out;
+
+    Sink sink{r, out};
+    std::unique_ptr<curl_slist, decltype(curl.freeList)> headers(nullptr, curl.freeList);
+    const auto header = [&](const std::string& line) {
+        if (curl_slist* longer = curl.append(headers.get(), line.c_str())) {
+            (void)headers.release();
+            headers.reset(longer);
+        }
+    };
+    if (!r.post.empty())
+        header("Content-Type: " + (r.contentType.empty() ? "application/x-www-form-urlencoded" : r.contentType));
+    for (const std::string& line : r.headers) header(line);
+
+    const auto set = [&](CURLoption option, auto value) { curl.setopt(easy.get(), option, value); };
+    set(CURLOPT_URL, r.url.c_str());
+    set(CURLOPT_USERAGENT, r.userAgent.c_str());
+    set(CURLOPT_FOLLOWLOCATION, 1L);
+    set(CURLOPT_PROTOCOLS_STR, "https,http");
+    set(CURLOPT_REDIR_PROTOCOLS_STR, "https,http");
+    set(CURLOPT_NOSIGNAL, 1L);
+    set(CURLOPT_CONNECTTIMEOUT, 10L);
+    set(CURLOPT_LOW_SPEED_LIMIT, 1L);  // (nothing at all for 30 s ends it)
+    set(CURLOPT_LOW_SPEED_TIME, 30L);
+    if (r.timeoutSeconds > 0) set(CURLOPT_TIMEOUT, long(r.timeoutSeconds));
+    if (headers) set(CURLOPT_HTTPHEADER, headers.get());
+    if (!r.post.empty()) {
+        set(CURLOPT_POSTFIELDSIZE_LARGE, curl_off_t(r.post.size()));
+        set(CURLOPT_POSTFIELDS, r.post.c_str());
+    }
+    struct Transfer {
+        const Curl& curl;
+        CURL* easy;
+        Sink& sink;
+    } transfer{curl, easy.get(), sink};
+    set(CURLOPT_WRITEDATA, &transfer);
+    set(CURLOPT_WRITEFUNCTION, +[](char* data, size_t one, size_t count, void* to) -> size_t {
+        auto& t = *static_cast<Transfer*>(to);
+        curl_off_t total = -1;
+        t.curl.getinfo(t.easy, CURLINFO_CONTENT_LENGTH_DOWNLOAD_T, &total);
+        t.sink.total = total > 0 ? u64(total) : 0;
+        return t.sink.write(data, one * count) ? one * count : 0;
+    });
+    const CURLcode result = curl.perform(easy.get());
+    long code = 0;
+    curl.getinfo(easy.get(), CURLINFO_RESPONSE_CODE, &code);
+    out.status = int(code);
+    out.ok = result == CURLE_OK;
+    return out;
+}
+#else
 namespace {
 std::wstring widen(const std::string& s) {
     const int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), int(s.size()), nullptr, 0);
@@ -136,6 +246,6 @@ Response fetch(const Request& r) {
     out.ok = complete;
     return out;
 }
-
+#endif
 
 }  // namespace rt::http

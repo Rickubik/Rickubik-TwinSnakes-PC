@@ -1,5 +1,9 @@
 // The settings menu: the window, the pause menu and the footer.
 #include "menu_internal.h"
+#include "../audio_source.h"
+#include "../effect_sound.h"
+
+#include <set>
 
 // ---------------------------------------------------------------------------------------
 // the window
@@ -115,7 +119,6 @@ double s_secretT0 = -10.0;  // when the code was accepted (the animation)
 KonamiSequence s_konamiKeys;
 std::map<SDL_JoystickID, KonamiPad> s_konamiPads;
 
-bool s_pauseCamFlip = false;  // (the CAMERA row: the camera mod's switch, sent when the menu closes)
 bool s_codecAsked = false;  // (the CODEC row: the codec, sent when the menu closes)
 bool s_mapAsked = false;  // (the MAP row, the game's map - Start + B - sent when the menu closes)
 double s_mapTransitionAt = -100.0;  // (when the MAP row sent the map: its opening transition, screenTransitionDraw)
@@ -144,14 +147,27 @@ const settings::Settings& bootSettings() {
     static const settings::Settings b = settings::get();
     return b;
 }
+// the folders of file mods switched off, in no order (off and on again only moves a name to the end); the Spanish dub's
+// (voice-es) counts while that dub is the one chosen: it is not used otherwise
+std::set<std::string> modsSwitchedOff(const settings::Settings& s) {
+    std::set<std::string> off;
+    for (size_t at = 0; at < s.modsOff.size();) {
+        const size_t end = std::min(s.modsOff.find('|', at), s.modsOff.size());
+        const std::string name = s.modsOff.substr(at, end - at);
+        if (!name.empty() && (name != "voice-es" || s.voiceLanguage == "es")) off.insert(name);
+        at = end + 1;
+    }
+    return off;
+}
 // a change that applies only at the next start: the 4x MSAA's 2x supersampling, the graphics API, the shaders
-// compiled up front, the file mods, the language (the game's own text comes from the disc's files), the dub, the
+// compiled up front, the file mods, the language (the game's own text comes from the disc's files), the Spanish dub, the
 // disc it starts from, the texture packs loaded up front
 bool restartBound() {
     const settings::Settings &s = settings::get(), &b = bootSettings();
     return (s.msaa >= 4) != (b.msaa >= 4) || s.backend != b.backend || s.precompileShaders != b.precompileShaders ||
-           s.modsOff != b.modsOff || s.language != b.language || s.voiceLanguage != b.voiceLanguage ||
-           s.startDisc != b.startDisc || s.prefetchTextures != b.prefetchTextures || s.codecHud != b.codecHud;
+           (s.modsOff != b.modsOff && modsSwitchedOff(s) != modsSwitchedOff(b)) || s.language != b.language ||
+           (s.voiceLanguage == "es") != (b.voiceLanguage == "es") ||
+           s.startDisc != b.startDisc || s.prefetchTextures != b.prefetchTextures;
 }
 void secretSaveNow(settings::Settings& s) {
     settings::save();
@@ -189,6 +205,8 @@ void settingsDefaults(settings::Settings& s) {
     d.disc2Path = s.disc2Path;
     d.language = s.language;
     d.voiceLanguage = s.voiceLanguage;
+    d.ps1Voices = s.ps1Voices;
+    d.ps1Effects = s.ps1Effects;
     d.launcher = s.launcher;
     d.skipLogos = s.skipLogos;
     d.startDisc = s.startDisc;
@@ -197,6 +215,12 @@ void settingsDefaults(settings::Settings& s) {
     d.raToken = s.raToken;
     d.mantisCard = s.mantisCard;
     d.mantisSaves = s.mantisSaves;
+    // (the player's saves: where the memory card goes to other computers, and the save states' rows)
+    d.saveSync = s.saveSync;
+    d.saveSyncFolder = s.saveSyncFolder;
+    d.saveStates = s.saveStates;
+    d.stateSlot = s.stateSlot;
+    d.contentOffered = s.contentOffered;
     d.preset = s.preset;
     if (s.preset >= 1) applyPreset(d, s.preset);
     s = d;
@@ -361,6 +385,7 @@ void alertPreload() {
 
 // The exit dialog's PSX sounds with the ps1-menu-se mod on:
 // the PlayStation game's "!" (SE 83) as it opens, its gunshot (SE 102) on OK. false: not there (the game's own then).
+// With PSX SOUND EFFECTS on (effect_sound.h) the "!" is that game's too, the mod or no mod.
 std::vector<int16_t> s_psxSe[2];
 int s_psxSeState = 0;  // 0 not tried, 1 ready, 2 off or missing
 SDL_AudioStream* s_psxSeStream = nullptr;
@@ -371,7 +396,11 @@ bool psxSePlay(int which) {
             s_psxSeState = 1;
         logf("menu", "exit dialog: PSX sounds %s", s_psxSeState == 1 ? "ready" : "off");
     }
-    if (s_psxSeState != 1) return false;
+    std::vector<int16_t> alert;
+    if (which == 0 && audiosource::effects())
+        if (const EffectSound* e = effectSoundNumber(83))
+            for (const s16 x : e->samples) alert.insert(alert.end(), 2, x);
+    if (s_psxSeState != 1 && alert.empty()) return false;
     if (envFlag("MGSTT_NO_AUDIO")) return true;  // (tests: silent)
     if (!s_psxSeStream) {
         SDL_AudioSpec spec{SDL_AUDIO_S16, 2, 32000};
@@ -382,13 +411,15 @@ bool psxSePlay(int which) {
     const float v = float(std::clamp(settings::get().volume, 0, 100)) / 100.f;
     SDL_SetAudioStreamGain(s_psxSeStream, v * v);
     SDL_ClearAudioStream(s_psxSeStream);
-    SDL_PutAudioStreamData(s_psxSeStream, s_psxSe[which].data(), int(s_psxSe[which].size() * sizeof(int16_t)));
+    const std::vector<int16_t>& play = alert.empty() ? s_psxSe[which] : alert;
+    SDL_PutAudioStreamData(s_psxSeStream, play.data(), int(play.size() * sizeof(int16_t)));
     return true;
 }
 
 // the game's own menu sounds on our menus' actions: bank001 196 = cursor (moves, tabs, values),
 // 195 = back, 197 = confirm, read from the disc like the "!"; with the ps1-menu-se mod on, the PlayStation cursor and back
-// in place of 196/195 - exactly what the game's title menus do then (hw/ax_dsp.cpp psxse). MGSTT_MENU_SE=0: silent as before.
+// in place of 196/195 - exactly what the game's title menus do then (hw/ax_dsp.cpp psxse). With PSX SOUND EFFECTS on, all
+// three are the PlayStation's, from that moment on. MGSTT_MENU_SE=0: silent as before.
 enum MenuSe { SeCursor, SeBack, SeConfirm, SeCount };
 struct MenuSePcm {
     std::vector<int16_t> pcm;  // interleaved when stereo
@@ -454,9 +485,13 @@ bool menuSeReady() {
 
 void menuSePlay(MenuSe which) {
     if (!menuSeReady()) return;
-    const MenuSePcm& p = s_menuSe[which];
-    if (p.pcm.empty() || p.rate <= 0) return;
-    const SDL_AudioSpec spec{SDL_AUDIO_S16, p.channels, p.rate};
+    static constexpr int kTheirs[SeCount] = {31, 33, 32};  // the PlayStation's cursor, exit and select
+    const EffectSound* const theirs = audiosource::effects() ? effectSoundNumber(kTheirs[which]) : nullptr;
+    const MenuSePcm& own = s_menuSe[which];
+    const std::vector<int16_t>& pcm = theirs ? theirs->samples : own.pcm;
+    const int rate = theirs ? 32000 : own.rate, channels = theirs ? 1 : own.channels;
+    if (pcm.empty() || rate <= 0) return;
+    const SDL_AudioSpec spec{SDL_AUDIO_S16, channels, rate};
     if (!s_menuSeStream) {
         s_menuSeStream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
         if (!s_menuSeStream) {
@@ -472,7 +507,7 @@ void menuSePlay(MenuSe which) {
     SDL_ClearAudioStream(s_menuSeStream);  // (a new move cuts the last one short, as the game's menus do)
     SDL_SetAudioStreamFormat(s_menuSeStream, &spec, nullptr);
     SDL_SetAudioStreamGain(s_menuSeStream, v * v * e * e);
-    SDL_PutAudioStreamData(s_menuSeStream, p.pcm.data(), int(p.pcm.size() * sizeof(int16_t)));
+    SDL_PutAudioStreamData(s_menuSeStream, pcm.data(), int(pcm.size() * sizeof(int16_t)));
 }
 
 // this frame's menu actions -> their sound (after pollNav). confirm=false: the caller has its own (the exit dialog)
@@ -531,6 +566,7 @@ void oldText(ImDrawList* dl, float k, ImVec2 o, float x, float y, float h, const
 // tracks, the hint 16 tall). Its rows are the old ones this port has (no brightness, fog or VSYNC here), plus the
 // save states (when on) and SETTINGS (the full menu). QUIT GAME opens the exit dialog, as it did. Returns false
 // when it closed.
+int s_pauseTold = -100;  // (automated runs) the frame the panel was last drawn in
 bool drawPause(settings::Settings& s, float t) {
     const ImGuiIO& io = ImGui::GetIO();
     const ImVec2 disp = io.DisplaySize;
@@ -607,6 +643,12 @@ bool drawPause(settings::Settings& s, float t) {
     if (s_nav[NavUp] || s_nav[NavDown]) {
         s_pauseSel = (s_pauseSel + (s_nav[NavUp] ? n - 1 : 1)) % n;
         s_pauseConfirm = -1;
+    }
+    if (automatedRun()) {  // (the lab's scripts go by the row's name)
+        static std::string told;
+        const std::string now = std::string(rows[size_t(s_pauseSel)].label) + (s_pauseConfirm == s_pauseSel ? ", asked again" : "");
+        if (told != now || frame - s_pauseTold > 2) logf("menu", "pause: on %s", now.c_str()), told = now;
+        s_pauseTold = frame;
     }
 
     // the panel: as tall as its rows (the hint never meets the last one), centred; it rises 10 px as it opens
@@ -716,8 +758,7 @@ bool drawPause(settings::Settings& s, float t) {
             break;
         case PSubs: v = std::string("< ") + onoff[s.subtitlesVisible ? 1 : 0] + " >"; break;
         case PCamera:
-            v = std::string("< ") +
-                (input::cameraModActive() != s_pauseCamFlip ? lang::t("FREE (MOD)") : lang::t("ORIGINAL")) + " >";
+            v = std::string("< ") + lang::t(cameraPickName(cameraPicked())) + " >";
             break;
         case PFps:
             v = std::string("< ") + (!s.showFps ? onoff[0] : lang::t(s.fpsCorner == 1 ? "TOP LEFT" : "TOP RIGHT")) +
@@ -726,7 +767,14 @@ bool drawPause(settings::Settings& s, float t) {
         case PBezel:
             v = std::string("< ") + lang::t(kBezelNames[std::clamp(s.bezel, 0, kBezelCount - 1)]) + " >";
             break;
-        case PSlot: v = std::string("< ") + std::to_string(s.stateSlot) + " >"; break;
+        case PSave:
+            if (on && s_pauseConfirm == i) v = lang::t("A: CONFIRM");
+            break;
+        case PSlot: {
+            const std::string holds = state::slotInfo(s.stateSlot);
+            v = "< " + std::to_string(s.stateSlot) + "   " + (holds.empty() ? std::string(lang::t("EMPTY")) : holds) + " >";
+            break;
+        }
         case PPort: {
             static const char* const kPorts[] = {"PORT 1", "PORT 2", "PORT 3", "PORT 4"};
             v = std::string("< ") + lang::t(kPorts[std::clamp(s.controllerPort, 1, 4) - 1]) + " >";
@@ -764,7 +812,8 @@ bool drawPause(settings::Settings& s, float t) {
     }
     {
         const char* hint =
-            s_pauseConfirm >= 0 ? lang::t("UNSAVED PROGRESS IS LOST")
+            s_pauseConfirm >= 0 && rows[size_t(s_pauseSel)].id == PSave ? lang::t("THE STATE IN THIS SLOT IS REPLACED")
+            : s_pauseConfirm >= 0 ? lang::t("UNSAVED PROGRESS IS LOST")
             : rows[size_t(s_pauseSel)].id == PReport ? lang::t("A: SAVES THIS MOMENT AND OPENS THE REPORT (BETA)")
                                                      : lang::t("A: OK   B: BACK   < >: ADJUST");
         const float hh = 16.f, hw = oldWidth(hh, hint), hf = hw > pw - 60.f ? (pw - 60.f) / hw : 1.f;
@@ -805,6 +854,11 @@ bool drawPause(settings::Settings& s, float t) {
         break;
     case PSave:
         if (press) {
+            if (state::slotTaken(s.stateSlot) && s_pauseConfirm != s_pauseSel) {
+                s_pauseConfirm = s_pauseSel;
+                break;
+            }
+            s_pauseConfirm = -1;
             state::request(state::Op::Save, s.stateSlot);
             return false;
         }
@@ -846,8 +900,8 @@ bool drawPause(settings::Settings& s, float t) {
             s_changed = true;
         }
         break;
-    case PCamera:  // (the camera mod's own switch, sent when the menu closes: the game is held meanwhile)
-        if (dx || press) s_pauseCamFlip = !s_pauseCamFlip;
+    case PCamera:  // (seen as the game goes on: it is held meanwhile)
+        if (dx || press) cameraPick(cameraBeside(cameraPicked(), dx < 0 ? -1 : 1), "pause menu");
         break;
     case PFps:  // off, top right, top left
         if (dx || press) {

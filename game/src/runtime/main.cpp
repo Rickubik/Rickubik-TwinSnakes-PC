@@ -5,11 +5,27 @@
 // Environment: MGSTT_IO_LOG=1 (every hardware register access), MGSTT_DVD_LOG=1, MGSTT_DSP_LOG=1,
 // MGSTT_ARAM_LOG=1, MGSTT_TRACE=1 (record guest function entries; ring dumped on fatal errors).
 #include "game_id.h"
+#if defined(_WIN32)
 #include <windows.h>
 #include <shellapi.h>  // (CommandLineToArgvW, the region relaunch)
 #include <io.h>
 #include <dbghelp.h>
 #pragma comment(lib, "shell32.lib")
+#else
+#include <dlfcn.h>
+#if defined(__ANDROID__)
+#include <unwind.h>
+
+#include "../android/app.h"
+#else
+#include <execinfo.h>
+#endif
+#include <signal.h>
+#include <sys/prctl.h>
+#include <sys/wait.h>
+#include <ucontext.h>
+#include <unistd.h>
+#endif
 
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_messagebox.h>
@@ -35,6 +51,7 @@
 #include "hw/gx_fifo.h"
 #include "mods.h"
 #include "achievements.h"
+#include "content/content.h"
 #include "cpu_speed.h"
 #include "discord_presence.h"
 #include "runtime.h"
@@ -43,6 +60,7 @@
 #include "../common/disc_image.h"
 #include "hw/ax_dsp.h"
 #include "log_writer.h"
+#include "os.h"
 #include "sysinfo.h"
 #include "hw/musyx_dsp.h"
 #include "savestate.h"
@@ -93,10 +111,25 @@ void quit(int code) {
     if (code == 0) rt::gfx::msaaCheckCleanExit();  // (no freeze at the game's first pictures)
     if (logw::active()) logw::finish(code);  // the last line ("exit <code> after h:mm:ss"), all of it in the file
     fflush(stderr);
+#if defined(_WIN32)
     TerminateProcess(GetCurrentProcess(), UINT(code));
     __assume(false);  // (terminating this process does not return)
+#else
+#if defined(__ANDROID__)
+    if (code == 0) android::leave();
+#endif
+    _exit(code);
+#endif
 }
 
+
+#if !defined(_WIN32)
+static std::vector<std::string> s_commandLine;
+static std::filesystem::path selfPath() {
+    std::error_code ec;
+    return std::filesystem::read_symlink("/proc/self/exe", ec);
+}
+#endif
 
 static std::string s_restartProgram;  // an update put a new program in place: restart into it
 void setRestartProgram(const std::string& path) { s_restartProgram = path; }
@@ -112,10 +145,26 @@ void quitToDesktop() {
 // arguments, same working folder) takes over and this one quits.
 void restartGame(bool toLauncher, bool toTitle) {
     // the new instance: straight into the game (a reset, a save import) or to the launcher
-    _putenv(toLauncher ? "MGSTT_LAUNCHER=1" : "MGSTT_LAUNCHER=0");
+    os::setEnv("MGSTT_LAUNCHER", toLauncher ? "1" : "0");
     // (the pause menu's "back to the main menu" went through the loading bar again) toTitle: the
     // new instance goes past the loading scene, the logos and the intro to the title screen (hle_game.cpp bootSkipTick)
-    _putenv(toTitle ? "MGSTT_BOOT_TO_TITLE=1" : "MGSTT_BOOT_TO_TITLE=0");
+    os::setEnv("MGSTT_BOOT_TO_TITLE", toTitle ? "1" : "0");
+#if defined(__ANDROID__)
+    logf("main", "restarting");
+    android::restart(toTitle, toLauncher);
+    logf("main", "restart failed");
+#elif !defined(_WIN32)
+    const std::string program = s_restartProgram.empty() ? selfPath().string() : s_restartProgram;
+    std::vector<char*> args;
+    for (std::string& a : s_commandLine) args.push_back(a.data());
+    args.push_back(nullptr);
+    logf("main", "restarting");
+    if (logw::active()) logw::finish(0);
+    logw::handOver();
+    cpuspeed::restore(true);  // (SteamOS: the new instance asks again)
+    execv(program.c_str(), args.data());  // (the same process goes on as the new instance)
+    logf("main", "restart failed (%s)", strerror(errno));
+#else
     wchar_t exe[MAX_PATH];
     if (!GetModuleFileNameW(nullptr, exe, MAX_PATH)) return;
     if (!s_restartProgram.empty())  // (an update: the new MGSTT.exe; this one is now MGSTT.exe.old)
@@ -132,6 +181,7 @@ void restartGame(bool toLauncher, bool toTitle) {
     CloseHandle(pi.hProcess);
     logf("main", "restarting");
     quit(0);
+#endif
 }
 
 // The menu's reset, like the console's reset button: the game starts over from the boot screen
@@ -143,6 +193,49 @@ void resetGame(bool toLauncher, bool toTitle) {
     restartGame(toLauncher, toTitle);
 }
 
+#if !defined(_WIN32)
+#if defined(__ANDROID__)
+static int backtrace(void** frames, int room) {
+    struct Walk {
+        void** at;
+        void** end;
+    } walk{frames, frames + room};
+    _Unwind_Backtrace(
+        [](_Unwind_Context* context, void* to) {
+            auto& w = *static_cast<Walk*>(to);
+            if (w.at == w.end) return _URC_END_OF_STACK;
+            *w.at++ = reinterpret_cast<void*>(_Unwind_GetIP(context));
+            return _URC_NO_REASON;
+        },
+        &walk);
+    return int(walk.at - frames);
+}
+#endif
+
+void printHostStack(FILE* f, int skip) {
+    void* frames[48];
+    const int n = backtrace(frames, 48);
+    fprintf(f, "host call stack (thread %d):\n", int(gettid()));
+    for (int i = skip + 1; i < n; i++) {
+        Dl_info at{};
+        if (dladdr(frames[i], &at) && at.dli_fname) {
+            const char* file = strrchr(at.dli_fname, '/');
+            fprintf(f, "  %s [%s+0x%llx]\n", at.dli_sname ? at.dli_sname : "?", file ? file + 1 : at.dli_fname,
+                    (unsigned long long)(uintptr_t(frames[i]) - uintptr_t(at.dli_fbase)));
+        } else {
+            fprintf(f, "  %p\n", frames[i]);
+        }
+    }
+}
+
+static void onHostCrash(int sig, siginfo_t* info, void*) {
+    signal(sig, SIG_DFL);
+    fprintf(stderr, "\nFATAL: host signal %d (%s) at %p\n", sig, strsignal(sig), info->si_addr);
+    printHostStack(stderr, 1);
+    if (g_trace) printTraceRing(stderr, 40);
+    quit(3);
+}
+#else
 // An address as module + offset ("MGSTT.exe+0x1a2b3c"): what a crash log can be read with when
 // the PDB is not next to the program (the release downloads leave it out; each release's is kept)
 static std::string moduleOffset(const void* a) {
@@ -194,10 +287,12 @@ void printHostStack(FILE* f, int skip) {
 static LONG WINAPI onHostCrash(EXCEPTION_POINTERS* ep) {
     fprintf(stderr, "\nFATAL: host exception %08lX at %p (%s)\n", ep->ExceptionRecord->ExceptionCode,
             ep->ExceptionRecord->ExceptionAddress, moduleOffset(ep->ExceptionRecord->ExceptionAddress).c_str());
+    printHostStack(stderr, 1);  // (who called: this filter runs on the thread that failed)
     if (g_trace) printTraceRing(stderr, 40);
     quit(3);
     return EXCEPTION_EXECUTE_HANDLER;
 }
+#endif
 
 // abort (Aurora's and the C++ library's last resort, std::terminate) ends the process through
 // __fastfail, past the unhandled-exception filter: say where it came from first.
@@ -545,7 +640,7 @@ static std::string discConfigName(disc::Image& image, const u8* hdr) {
     if (disc::readDol(image, dol, err)) {
         u64 h = 0xCBF29CE484222325ull;
         for (const char ch : dol) h = (h ^ u8(ch)) * 0x100000001B3ull;
-        // Korean patch v1.11 is identified by its main.dol.
+        // The Korean patch (v1.11 and v1.12: the same one) is identified by its main.dol.
         if (h == 0x27F71E462A5E1335ull) return "GGSJA4-KO";
     }
     return id;
@@ -561,6 +656,17 @@ static std::string discConfigName(const std::string& path) {
 // MGSTT_<config>(.exe) next to this program, empty if it is not there
 static std::filesystem::path regionProgram(const std::string& config) {
     namespace fs = std::filesystem;
+#if defined(__ANDROID__)
+    (void)config;  // (the start screen loads the edition the disc needs)
+    return {};
+#elif !defined(_WIN32)
+    std::error_code found;
+    for (const char* kind : {"", "_base"})  // (the second: any x86-64 processor's, host_linux.cpp)
+        if (const fs::path other = selfPath().parent_path() / ("mgstt_" + config + kind);
+            fs::is_regular_file(other, found))
+            return other;
+    return {};
+#else
     wchar_t self[MAX_PATH];
     if (!GetModuleFileNameW(nullptr, self, MAX_PATH)) return {};
     const fs::path p = fs::path(self).parent_path() / fs::path("MGSTT_" + config + ".exe");
@@ -568,11 +674,13 @@ static std::filesystem::path regionProgram(const std::string& config) {
 #if defined(MGSTT_UNIFIED_MODULE) && defined(_WIN32)
     // this code is a region module (mgstt_<config>.dll) inside MGSTT.exe: another region's
     // disc starts MGSTT.exe again with that disc, and it loads that region's module (when it is next to it)
-    if (fs::is_regular_file(fs::path(self).parent_path() / fs::path("mgstt_" + config + ".dll"), ec))
-        return fs::path(self);
+    for (const char* kind : {".dll", "_base.dll"})  // (the second: any x86-64 processor's, host.cpp)
+        if (fs::is_regular_file(fs::path(self).parent_path() / fs::path("mgstt_" + config + kind), ec))
+            return fs::path(self);
     return fs::path();
 #endif
     return fs::is_regular_file(p, ec) ? p : fs::path();
+#endif
 }
 
 static int relaunchDepth() {
@@ -606,7 +714,23 @@ static void relaunchForRegion(const std::string& disc, bool play) {
     logf("disc", "%s is Twin Snakes %s: starting %s", disc.c_str(), config.c_str(),
          std::string(u8prog.begin(), u8prog.end()).c_str());
     const std::string depth = std::to_string(relaunchDepth() + 1);
-    _putenv_s("MGSTT_RELAUNCHED", depth.c_str());  // (the CRT's and the process's environment: the new program's)
+    os::setEnv("MGSTT_RELAUNCHED", depth.c_str());  // (the CRT's and the process's environment: the new program's)
+#if defined(__ANDROID__)
+    (void)play;
+#elif !defined(_WIN32)
+    std::vector<std::string> line = s_commandLine;
+    line[0] = prog.string();
+    line.insert(line.end(), {"--disc", disc});
+    if (play) line.push_back("--play");
+    std::vector<char*> args;
+    for (std::string& a : line) args.push_back(a.data());
+    args.push_back(nullptr);
+    rt::logw::handOver();
+    cpuspeed::restore(true);
+    execv(prog.c_str(), args.data());  // (this process goes on as that edition's program)
+    logf("disc", "starting it failed (%s): it runs here", strerror(errno));
+    os::setEnv("MGSTT_RELAUNCHED", "");
+#else
     const auto quote = [](const std::wstring& s) {
         std::wstring q = L"\"";
         for (size_t i = 0; i < s.size(); i++) {
@@ -684,6 +808,7 @@ static void relaunchForRegion(const std::string& disc, bool play) {
         code = 0;
     }
     quit(int(code));
+#endif
 }
 
 std::string discProblem(const std::string& path, std::string* what, int* number) {
@@ -831,6 +956,7 @@ static void loadFst() {
         logf("disc", "debug file index skipped: unreadable or malformed FST");
         return;
     }
+    for (auto& f : s_files) f.size = filemods::fileLength(s_discNow, f.path, f.size);
     s_filesOrdered = orderDiscFiles(s_files);
 }
 
@@ -852,6 +978,7 @@ bool discReadFileData(const std::string& path, std::string& out, std::string& er
 }
 
 std::string discFileAt(u64 off) {
+    if (std::string f = filemods::voiceFileAt(s_discNow, off); !f.empty()) return f;  // (the PSX voices' places)
     const auto* file = lookupDiscFile(s_files, s_filesOrdered, off);
     if (!file) return {};
     char suffix[32];
@@ -1057,6 +1184,7 @@ void viFrameHook() {
              (unsigned long long)g_timerFlags, (unsigned long long)g_idleWaits);
         g_safepoints = g_timerFlags = g_idleWaits = 0;
         logf("gx", "dsp: %s", axDspActive() ? axDspStats().c_str() : musyxDspStats().c_str());
+#if defined(_WIN32)
         static const bool memLog = envFlag("MGSTT_MEM_LOG");
         if (memLog) {  // large committed regions of this process
             MEMORY_BASIC_INFORMATION mbi;
@@ -1075,6 +1203,7 @@ void viFrameHook() {
             }
             logf("mem", "committed private total %llu MiB", (unsigned long long)(privTotal >> 20));
         }
+#endif
     }
 }
 
@@ -1171,7 +1300,7 @@ static u32 bootDisc() {
         if (modDol.size() < sizeof dh) fatal("the mod's main.dol header is cut short");
         logf("mods", "main.dol from the mod %s (%zu bytes)", modName.c_str(), modDol.size());
         memcpy(dh, modDol.data(), sizeof dh);
-        filemods::setBootDol(modName);
+        filemods::setBootDol(modName, modDol);
     } else if (!discRead(dolOff, dh, sizeof dh)) {
         fatal("cannot read DOL header");
     }
@@ -1179,8 +1308,9 @@ static u32 bootDisc() {
     // FST at the top of MEM1, as the apploader puts it
     // (VR Missions) the VR Missions need more than 24 MiB (on the GameCube line, Dolphin's 48): with the mod on the
     // game is told 32 MiB, which the port maps anyway (runtime.h kMem1Mapped). MGSTT_VR_MEM32=0: 24 MiB.
-    const u32 memTop = filemods::vrMissionsMem32() ? 0x82000000u : 0x81800000u;
-    if (memTop != 0x81800000u) logf("vr", "VR Missions: the game told 32 MiB of memory");
+    // With a playable character too, 27.5: the last 4.5 are theirs (cpu.cpp residentRoom).
+    const u32 memTop = !filemods::vrMissionsMem32() ? 0x81800000u : filemods::characterOn() ? 0x81B80000u : 0x82000000u;
+    if (memTop != 0x81800000u) logf("vr", "VR Missions: the game told %.1f MiB of memory", (memTop - 0x80000000u) / 1048576.);
     u32 fstAddr = 0, bi2Addr = 0;
     if (!bootFstLayout(memTop, fstSize, fstMax, fstAddr, bi2Addr)) fatal("invalid FST memory layout");
 
@@ -1240,6 +1370,8 @@ static bool automatedRun() {
 }
 
 static void setupLogOutput(int argc, char** argv) {
+    namespace fs = std::filesystem;
+#if defined(_WIN32)
     bool console = false;
     for (int i = 1; i < argc; i++)
         if (!strcmp(argv[i], "--console")) console = true;
@@ -1248,37 +1380,37 @@ static void setupLogOutput(int argc, char** argv) {
         freopen("CONOUT$", "w", stderr);
         SetStdHandle(STD_ERROR_HANDLE, HANDLE(_get_osfhandle(_fileno(stderr))));
     }
+#else
+    (void)argc, (void)argv;
+#endif
+    std::error_code ec;
     if (rt::envGet("MGSTT_LOG_STDERR")) return;
     std::string dir;
     if (const char* d = rt::envGet("MGSTT_LOG_DIR"); d && *d) {
         dir = d;
-        CreateDirectoryA(dir.c_str(), nullptr);
+        fs::create_directory(dir, ec);
     } else if (automatedRun()) {
         return;
     } else if (const std::string u = rt::mods::userDir(); !u.empty()) {  // (the portable folder or %APPDATA%\MGSTT)
         dir = u + "logs";
-        CreateDirectoryA(dir.c_str(), nullptr);
-        if (GetFileAttributesA(dir.c_str()) == INVALID_FILE_ATTRIBUTES) dir.clear();
+        fs::create_directory(dir, ec);
+        if (!fs::is_directory(dir, ec)) dir.clear();
     }
     if (dir.empty()) {
         s_sessionLog = "MGSTT.log";
     } else {
         // keep the newest 9 old ones, 10 with this one (names sort by time)
-        std::vector<std::string> old;
-        WIN32_FIND_DATAA fd;
-        if (HANDLE f = FindFirstFileA((dir + "\\MGSTT_*.log").c_str(), &fd); f != INVALID_HANDLE_VALUE) {
-            do old.push_back(fd.cFileName);
-            while (FindNextFileA(f, &fd));
-            FindClose(f);
+        std::vector<fs::path> old;
+        for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+            const std::string file = it->path().filename().string();
+            if (file.starts_with("MGSTT_") && file.ends_with(".log")) old.push_back(it->path());
         }
         std::sort(old.begin(), old.end());
-        for (size_t i = 0; i + 9 < old.size(); i++) DeleteFileA((dir + "\\" + old[i]).c_str());
-        SYSTEMTIME st;
-        GetLocalTime(&st);
+        for (size_t i = 0; i + 9 < old.size(); i++) fs::remove(old[i], ec);
+        const tm now = rt::os::localTime(time(nullptr));
         char name[64];
-        snprintf(name, sizeof name, "\\MGSTT_%04u-%02u-%02u_%02u-%02u-%02u.log", st.wYear, st.wMonth, st.wDay, st.wHour,
-                 st.wMinute, st.wSecond);
-        s_sessionLog = dir + name;
+        strftime(name, sizeof name, "MGSTT_%Y-%m-%d_%H-%M-%S.log", &now);
+        s_sessionLog = (fs::path(dir) / name).string();
     }
     rt::logw::start(s_sessionLog);
 }
@@ -1290,6 +1422,26 @@ extern "C" IMAGE_DOS_HEADER __ImageBase;  // this region module
 // follow from settings::load).
 static void logSessionHeader(int argc, char** argv) {
     using rt::logf;
+#if !defined(_WIN32)
+    const auto stamp = [](time_t t) {
+        const tm at = rt::os::localTime(t);
+        char b[32];
+        strftime(b, sizeof b, "%Y-%m-%d %H:%M:%S", &at);
+        return std::string(b);
+    };
+    const std::filesystem::path program = rt::selfPath();
+    std::error_code ec;
+    const auto written = std::chrono::file_clock::to_sys(std::filesystem::last_write_time(program, ec));
+    std::string line;
+    for (int i = 1; i < argc; i++) line += std::string(" ") + argv[i];
+    logf("session", "MGSTT %s started %s; program %s (file written %s)%s", rt::update::version(),
+         stamp(time(nullptr)).c_str(), program.c_str(),
+         ec ? "?" : stamp(std::chrono::system_clock::to_time_t(
+                              std::chrono::time_point_cast<std::chrono::system_clock::duration>(written))).c_str(),
+         line.c_str());
+    logf("session", "working directory %s%s%s", std::filesystem::current_path(ec).c_str(),
+         s_sessionLog.empty() ? "" : "; log ", s_sessionLog.c_str());
+#else
     char exe[MAX_PATH] = "";
     GetModuleFileNameA(nullptr, exe, sizeof exe);
     std::string built = "?";
@@ -1319,6 +1471,7 @@ static void logSessionHeader(int argc, char** argv) {
         GetModuleFileNameA(reinterpret_cast<HMODULE>(&__ImageBase), mod, sizeof mod);
         logf("session", "unified MGSTT: region module %s (%s)", mod, rt::kConfigName);
     }
+#endif
 #endif
 }
 
@@ -1463,8 +1616,15 @@ static LaunchOptions parseLaunchOptions(int argc, char** argv, SetData&& setData
     return options;
 }
 
+#if defined(__ANDROID__)
+int mgsttMain(int argc, char** argv) {  // (SDL_main, android/app.cpp, calls it)
+#else
 int main(int argc, char** argv) {
+#endif
     using namespace rt;
+#if !defined(_WIN32)
+    s_commandLine.assign(argv, argv + argc);
+#endif
     // The command line: --disc <path> (or --disc1, --disc=, --disc1=: disc 1 for this start),
     // --disc2 <path> (disc 2), --play (straight into the game: the launcher's Play,
     // gx_bridge launcherWanted), --prepare (the launcher's setup step, above), --data <folder>
@@ -1477,6 +1637,18 @@ int main(int argc, char** argv) {
     s_disc2Given = std::move(options.disc2);
     if (!prepare) setupLogOutput(argc, argv);  // (the setup step: its lines go to MGSTT Launcher only)
     if (envFlag("MGSTT_TRACE")) g_trace = true;
+#if !defined(_WIN32)
+    {
+        struct sigaction crash {};
+        crash.sa_sigaction = onHostCrash;
+        crash.sa_flags = SA_SIGINFO | SA_ONSTACK;
+        for (const int sig : {SIGSEGV, SIGBUS, SIGILL, SIGFPE}) sigaction(sig, &crash, nullptr);
+        struct sigaction stop {};
+        stop.sa_handler = [](int) { quit(0); };
+        for (const int sig : {SIGINT, SIGTERM, SIGHUP}) sigaction(sig, &stop, nullptr);
+        prctl(PR_SET_TIMERSLACK, 50000);  // (50 us: the pacing and the guest's timer wake on time)
+    }
+#else
     // A crash must end the process, not wait behind an error-reporting dialog.
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
     // A game: no EcoQoS. Windows 11 otherwise throttles the process (efficiency cores, coarse
@@ -1489,15 +1661,20 @@ int main(int argc, char** argv) {
         SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &pt, sizeof pt);
     }
     SetUnhandledExceptionFilter(onHostCrash);
+#endif
     signal(SIGABRT, onAbort);
+#if defined(_WIN32)
     _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+#endif
     std::set_terminate([] { onAbort(SIGABRT); });
+#if defined(_WIN32)
     SetConsoleCtrlHandler(
         [](DWORD) -> BOOL {
             quit(0);
             return TRUE;
         },
         TRUE);  // Ctrl+C / console closed
+#endif
     debugInit();
     if (const char* w = rt::envGet("MGSTT_WATCHDOG")) {
         const int secs = atoi(w) > 0 ? atoi(w) : 2;
@@ -1516,6 +1693,7 @@ int main(int argc, char** argv) {
     logSessionHeader(argc, argv);
     rt::sysinfo::logStart();
     settings::load();  // after eventsInit: logging needs the time base
+    content::init();  // (Linux, Android: the controller mappings the extra content brought)
     // --import-dolphin[=saves,textures,codes]: bring this game's things over from Dolphin, exit
     for (int i = 1; i < argc; i++) {
         if (!strncmp(argv[i], "--import-dolphin", 16) && (argv[i][16] == 0 || argv[i][16] == '='))
@@ -1596,7 +1774,7 @@ int main(int argc, char** argv) {
     Ctx& c = *boot;
     const u32 entry = bootDisc();
     if (envFlag("MGSTT_RESTART_TEST")) {  // the save importer's restart, once (the new instance runs on)
-        _putenv("MGSTT_RESTART_TEST=");
+        os::setEnv("MGSTT_RESTART_TEST", "");
         restartGame();
     }
     audio::init();

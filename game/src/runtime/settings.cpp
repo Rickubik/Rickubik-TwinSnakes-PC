@@ -9,11 +9,14 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <string>
 #include <string_view>
 
+#include "characters.h"
 #include "mods.h"
 #include "runtime.h"
+#include "scene_remake.h"
 
 namespace rt::settings {
 int g_applyPresetOnce = 0;  // (see set: apply_preset)
@@ -50,6 +53,12 @@ const char* const kHotkeyNames[HkCount] = {"save_state",    "load_state",      "
 
 bool parseBool(const std::string& v) { return v == "1" || v == "true" || v == "on" || v == "yes"; }
 
+int dpadDoes(const std::string& v, int otherwise) {
+    for (int i = 0; i < kDpadDoesCount; i++)
+        if (v == kDpadDoes[i]) return i;
+    return otherwise;
+}
+
 // cheat_items= / cheat_weapons=: keys from cheat_list.h, comma-separated -> bit i for entry i
 template <size_t N>
 unsigned long long parseNames(const std::string& v, const cheats::Give (&list)[N]) {
@@ -80,19 +89,37 @@ std::string namesOf(unsigned long long bits, const cheats::Give (&list)[N]) {
 // way: Valve's Jupiter (LCD) and Galileo (OLED).
 bool steamDeck() {
     if (const char* deck = rt::envGet("SteamDeck"); deck && !strcmp(deck, "1")) return true;
+#if defined(__linux__) && !defined(__ANDROID__)
+    std::string product;
+    std::ifstream("/sys/devices/virtual/dmi/id/product_name") >> product;
+    return product == "Jupiter" || product == "Galileo";  // (LCD, OLED)
+#else
     return false;
+#endif
 }
 
 bool s_perfDefaultsSeen = false;  // perf_defaults in settings.ini
 // apply_preset=N from the launcher: the menu applies the whole preset once (applyPreset:
 // vanilla rest, mods, bezel...) instead of only the 9 keys the launcher writes; never saved back (one shot)
+Settings* s_into = &s_settings;  // where a line of a settings file goes (readFrom)
 void set(const std::string& key, const std::string& value) {
-    Settings& s = s_settings;
+    Settings& s = *s_into;
     const int n = atoi(value.c_str());
     if (key == "launcher") s.launcher = parseBool(value);
+    else if (key == "content_offered") s.contentOffered = parseBool(value);
     else if (key == "disc_path") s.discPath = value;
+    else if (key == "save_sync") s.saveSync = parseBool(value);
+    else if (key == "save_sync_folder") s.saveSyncFolder = value;
+    else if (key == "character") s.character = std::clamp(n, 0, characters::kCount - 1);
     else if (key == "disc2_path") s.disc2Path = value;
     else if (key == "fullscreen") s.fullscreen = parseBool(value);
+    else if (key == "hdr") s.hdr = parseBool(value);
+    else if (key == "hdr_paper_white") s.hdrPaperWhite = std::clamp(n, 80, 500);
+    else if (key == "hdr_peak") s.hdrPeak = n <= 0 ? 0 : std::clamp(n, 400, 4000);
+    else if (key == "hdr_highlights") s.hdrHighlights = std::clamp(n, 0, 100);
+    else if (key == "upscaler") s.upscaler = std::clamp(n, 0, 4);
+    else if (key == "upscaler_sharpness") s.upscalerSharpness = std::clamp(n, 0, 100);
+    else if (key == "frame_generation") s.frameGen = parseBool(value);
     else if (key == "resolution") {
         if (n >= 0 && n < int(Resolution::Count)) s.resolution = Resolution(n);
     } else if (key == "msaa")
@@ -108,6 +135,8 @@ void set(const std::string& key, const std::string& value) {
             if (f == n) s.fps = n;
     } else if (key == "show_fps") s.showFps = parseBool(value);
     else if (key == "fps_corner") s.fpsCorner = std::clamp(n, 0, 1);
+    else if (key == "input_overlay") s.inputOverlay = std::clamp(n, 0, 2);
+    else if (key == "input_overlay_size") s.inputOverlaySize = std::clamp(n, 0, 2);
     else if (key == "vsync") s.vsync = parseBool(value);
     else if (key == "pause_in_menu") s.pauseInMenu = parseBool(value);
     else if (key == "ubershaders") s.ubershaders = parseBool(value);
@@ -122,26 +151,50 @@ void set(const std::string& key, const std::string& value) {
     else if (key == "dark_sky") s.darkSky = parseBool(value);
     else if (key == "shadows") s.shadows = std::clamp(n, 0, 2);
     else if (key == "preset") s.preset = std::clamp(n, 0, 5);  // (4 = PSX HD, 5 = VANILLA HD)
-    else if (key == "apply_preset") g_applyPresetOnce = std::clamp(n, 0, 5);
+    else if (key == "apply_preset") g_applyPresetOnce = value == "custom" ? -1 : std::clamp(n, 0, 5);
     else if (key == "bezel") s.bezel = std::clamp(n, 0, 63);
     else if (key == "icon")
         s.icon = (n == 2 || n == 5) ? 1 : std::clamp(n, 1, 64);  // (helix and radar gone -> PC Port)
     else if (key == "face_pliskin") s.pliskinFace = parseBool(value);
     else if (key == "codec_faces") s.codecFaces = std::clamp(n, 0, 1);
+    else if (key == "camera_style") s.cameraStyle = std::clamp(n, 0, 3);
+    else if (key == "camera_aim") s.cameraAim = parseBool(value);
+    else if (key == "famas_shoulder_aim") s.famasShoulderAim = parseBool(value);
+    else if (key == "camera_shoulder") s.cameraShoulder = std::clamp(n, 0, 1);
+    else if (key == "camera_fov") s.cameraFov = std::clamp(n, 70, 130);
+    else if (key == "game_fov") s.gameFov = std::clamp(n, 80, 130);
+    else if (key == "scene_fov") s.sceneFov = std::clamp(n, 80, 130);
+    else if (key == "camera_distance") s.cameraDistance = std::clamp(n, 50, 200);
+    else if (key == "camera_height") s.cameraHeight = std::clamp(n, -100, 100);
+    else if (key == "camera_sensitivity") s.cameraSensitivity = std::clamp(n, 25, 300);
+    else if (key == "camera_smoothing") s.cameraSmoothing = std::clamp(n, 0, 100);
+    else if (key == "camera_collision") s.cameraCollision = parseBool(value);
+    else if (key == "mod_cover") s.modCover = value == "auto" ? 1 : 0;
+    else if (key == "posture") s.posture = value == "modern" ? 1 : 0;
+    else if (key == "dpad") s.dpad = value == "shortcuts" ? 1 : 0;
+    else if (key == "dpad_up") s.dpadUp = dpadDoes(value, s.dpadUp);
+    else if (key == "dpad_up_shoulder") s.dpadUpShoulder = dpadDoes(value, s.dpadUpShoulder);
+    else if (key == "dpad_down") s.dpadDown = dpadDoes(value, s.dpadDown);
+    else if (key == "dpad_left") s.dpadLeft = dpadDoes(value, s.dpadLeft);
+    else if (key == "dpad_right") s.dpadRight = dpadDoes(value, s.dpadRight);
+    else if (key == "codec_switch") s.codecSwitch = value == "dpad" ? 1 : value == "none" ? 2 : 0;
+    else if (key == "weapon_wheel") s.weaponWheel = parseBool(value);
+    else if (key == "wheel_order") s.wheelOrder = value;
+    else if (key == "enemy_sight") s.enemySight = std::clamp(n, 0, 2);
     else if (key == "snake_1998") s.skin1998 = parseBool(value);
     // the live Codec is IN DEVELOPMENT: a saved codec_hud=1 no longer switches it on (MGSTT_CODEC_HUD_DEV=1: development)
     else if (key == "codec_hud")
         s.codecHud = s.codecHud || (parseBool(value) && rt::envGet("MGSTT_CODEC_HUD_DEV") &&
                                     *rt::envGet("MGSTT_CODEC_HUD_DEV") == '1');
-    // the secret menu's switch under its own key: the old codec_hud=1 of earlier
-    // profiles (the ones had it on) never switches it on; off by default until it is proven in play
+    // GAME > GAMEPLAY's choice, under a key of its own: the old codec_hud=1 of earlier profiles never switches it on
     else if (key == "codec_live") s.codecHud = parseBool(value);
-    else if (key == "codec_live_mission_native") s.codecMissionNative = parseBool(value);
+    else if (key == "codec_live_mission_native") return;  // (no longer an option: the mission's calls are live with it)
     // (the Game Over without its effect and the PS1 voices half the time) the same rule: always the
     // PlayStation calls (with the effect in front). The old key (50) is left unread; death_call_mix2 is the share now.
     else if (key == "death_call_mix2") s.deathCallMix = std::clamp(n, 0, 100);
     else if (key == "dev_saves") s.devSaves = parseBool(value);
     else if (key == "save_states") s.saveStates = parseBool(value);
+    else if (key == "menu_flashes") s.menuFlashes = parseBool(value);
     else if (key == "debug_mode") s.debugMode = parseBool(value);
     else if (key == "subtitles") s.subtitles = std::clamp(n, 0, 1);
     else if (key == "subtitles_visible") s.subtitlesVisible = parseBool(value);
@@ -187,6 +240,16 @@ void set(const std::string& key, const std::string& value) {
         for (int i = 0; i < int(Speakers::Count); i++)
             if (value == speakersName(Speakers(i))) s.speakers = Speakers(i);
     } else if (key == "skip_logos") s.skipLogos = parseBool(value);
+    else if (key == "exaggerated_scenes") s.exaggeratedScenes = std::clamp(atoi(value.c_str()), 0, 3);
+    else if (key == "scene_modes") {  // "<scene>:<0, 1 or 2>|...": a scene that is not in it is as the remake made it
+        static_assert(std::size(decltype(s.sceneModes){}) == kSceneChoices);
+        for (int i = 0; i < kSceneChoices; i++) {
+            const std::string name = std::string("|") + kSceneList[i].key + ":";
+            const size_t at = ("|" + value).find(name);
+            const char mode = at == std::string::npos ? '0' : ("|" + value + "0")[at + name.size()];
+            s.sceneModes[i] = mode == '1' || mode == '2' ? mode - '0' : 0;
+        }
+    }
     else if (key == "fast_disc") s.fastDisc = parseBool(value);
     else if (key == "skip_cutscenes") {
     }  // (retired: the game skips its own cutscenes on Start)
@@ -229,6 +292,12 @@ void set(const std::string& key, const std::string& value) {
             value.size() <= 8 && value.find_first_not_of("abcdefghijklmnopqrstuvwxyz-") == std::string::npos
                 ? value
                 : std::string();
+    else if (key == "ps1_voices")
+        s.ps1Voices =
+            value.size() <= 400 && value.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_|") == std::string::npos
+                ? value
+                : std::string();
+    else if (key == "ps1_effects") s.ps1Effects = parseBool(value);
     else if (key == "button_prompts") {
         for (int i = 0; i < int(ButtonPrompts::Count); i++)
             if (value == buttonPromptsName(ButtonPrompts(i))) s.buttonPrompts = ButtonPrompts(i);
@@ -298,6 +367,8 @@ void load() {
     if (const std::string note = mods::userDirNote(); !note.empty()) logf("config", "%s", note.c_str());
     if (!automated) {
         if (const std::string dir = mods::userDir(); !dir.empty()) s_path = dir + "settings.ini";
+    } else if (const char* f = rt::envGet("MGSTT_SETTINGS_FILE")) {
+        s_path = f;  // (a test of what a restart keeps: automated runs read and write no settings otherwise)
     }
     if (!s_path.empty()) {
         if (FILE* f = fopen(s_path.c_str(), "r")) {
@@ -321,9 +392,10 @@ void load() {
             s_settings.fullscreen = true;
             s_settings.aspect = Aspect::Window;
             s_settings.prefetchTextures = false;
+            s_settings.shadows = 0;  // (the GPU's room goes to a steady 60)
             s_settings.ubershaders = false;  // (a faster start: they take long to compile there)
             logf("config",
-                 "first start on a Steam Deck: fullscreen, aspect of the screen, no texture prefetch, no ubershaders");
+                 "first start on a Steam Deck: fullscreen, aspect of the screen, no texture prefetch, no ubershaders, no added shadows");
         } else {
         }
     }
@@ -338,6 +410,8 @@ void load() {
             start = end + 1;
         }
     }
+    // nobody chosen character by character: the game's own voices, by their name
+    if (s_settings.voiceLanguage.empty() && s_settings.ps1Voices.empty()) s_settings.voiceLanguage = "en";
     // the launcher's Big Picture mode (a TV, a controller): fullscreen for this session, the
     // player's own window setting kept
     logf("config", "settings: %s", summary().c_str());
@@ -354,7 +428,7 @@ std::string summary() {
     snprintf(
         b, sizeof b,
         "disc_path=%s disc2_path=%s launcher=%d check_updates=%d discord_presence=%d fullscreen=%d resolution=%s msaa=%d anisotropy=%d aspect=%s fps=%d ubershaders=%d precompile_shaders=%d full_cpu_speed=%d hud_edges=%d tile_menus=%d game_dither=%d crt_gamma=%d "
-        "show_fps=%d vsync=%d pause_in_menu=%d volume=%d background_audio=%d speakers=%s no_letterbox=%d crawl_shade=%d start_disc=%d controller_port=%d mantis_card=%s mantis_saves=%s skip_logos=%d fast_disc=%d invincible=%d pass_torture=%d "
+        "show_fps=%d vsync=%d pause_in_menu=%d volume=%d background_audio=%d speakers=%s no_letterbox=%d crawl_shade=%d start_disc=%d controller_port=%d mantis_card=%s mantis_saves=%s skip_logos=%d exaggerated_scenes=%d fast_disc=%d invincible=%d pass_torture=%d "
         "infinite_ammo=%d infinite_o2=%d infinite_grip=%d no_reload=%d stealth_suit=%d bandana=%d custom_textures=%d prefetch_textures=%d "
         "textures_folder=%s button_layout=%s keyboard_layout=%s lower_weapon=%s mouse_speed=%d mouse_raw=%d aim_mouse=%d kbm_own=%d pad_own=%d trigger_quick=%d button_prompts=%s stick_deadzone=%d stick_sensitivity=%d stick_curve=%s cstick_deadzone=%d cstick_sensitivity=%d invert_y=%d diagonal_run=%d gyro=%s gyro_button=%s gyro_speed=%d/%d gyro_invert_y=%d touch_controls=%d touch_size=%d touch_opacity=%d touch_layout=%s state_slot=%d achievements=%d ra_account=%s ra_notifications=%d ra_encore=%d",
         s.discPath.empty() ? "-" : s.discPath.c_str(), s.disc2Path.empty() ? "-" : s.disc2Path.c_str(), s.launcher,
@@ -363,7 +437,7 @@ std::string summary() {
         s.gameDither, s.crtGamma, s.showFps, s.vsync, s.pauseInMenu, s.volume, s.backgroundAudio,
         speakersName(s.speakers), s.noLetterbox, s.crawlShade, s.startDisc, s.controllerPort,
         kMantisCardNames[std::clamp(s.mantisCard, -1, kMantisCardCount - 2) + 1],
-        kMantisSavesNames[std::clamp(s.mantisSaves, -1, 1) + 1], s.skipLogos, s.fastDisc, s.invincible, s.passTorture,
+        kMantisSavesNames[std::clamp(s.mantisSaves, -1, 1) + 1], s.skipLogos, s.exaggeratedScenes, s.fastDisc, s.invincible, s.passTorture,
         s.infiniteAmmo, s.infiniteO2, s.infiniteGrip, s.noReload, s.stealthSuit, s.bandana, s.customTextures,
         s.prefetchTextures, s.texturesFolder.empty() ? "-" : s.texturesFolder.c_str(),
         s.buttonLayout ? "gamecube" : "mgs2", keyboardLayoutName(s.keyboardLayout), lowerWeaponName(s.lowerWeapon),
@@ -395,9 +469,27 @@ bool save() {
 }
 
 // the settings into another file (the installer: the installed copy's settings.ini)
-bool saveTo(const std::string& path) {
+bool saveTo(const std::string& path) { return saveTo(path, s_settings); }
+const std::string& filePath() { return s_path; }
+bool handheld() {
+#if defined(__ANDROID__)
+    return true;
+#else
+    return steamDeck();
+#endif
+}
+bool readFrom(const std::string& path, Settings& s) {
+    FILE* f = path.empty() ? nullptr : fopen(path.c_str(), "r");
+    if (!f) return false;
+    s_into = &s;
+    char buf[4096];
+    while (fgets(buf, sizeof buf, f)) parseLine(buf);
+    s_into = &s_settings;
+    fclose(f);
+    return true;
+}
+bool saveTo(const std::string& path, const Settings& s) {
     if (path.empty()) return false;
-    const Settings& s = s_settings;
     FILE* f = fopen(path.c_str(), "w");
     if (!f) {
         logf("config", "cannot write %s", path.c_str());
@@ -406,13 +498,30 @@ bool saveTo(const std::string& path) {
     fprintf(f, "# MGSTT settings (also editable in game: F1 or the controller's Back/Select button)\n");
     fprintf(f, "# your Twin Snakes disc 1 image (chosen in the launcher); empty: one next to MGSTT, else it asks\n");
     fprintf(f, "disc_path=%s\n", s.discPath.c_str());
+    fprintf(f, "# the memory card kept the same on several computers, through a folder one of your own programs syncs\n");
+    fprintf(f, "save_sync=%d\n", s.saveSync);
+    fprintf(f, "save_sync_folder=%s\n", s.saveSyncFolder.c_str());
+    fprintf(f, "# who is played in Snake's place: 0 Snake, 1 Snake in the tuxedo, 2 Meryl, 3 Gray Fox, 4 Sniper Wolf, 5 Ocelot,\n");
+    fprintf(f, "# 6 Liquid, 7 Mantis, 8 Raven, 9 a Genome soldier\n");
+    fprintf(f, "character=%d\n", s.character);
     fprintf(f, "# your disc 2 image (chosen in the launcher; any folder); empty: the one next to disc 1\n");
     fprintf(f, "disc2_path=%s\n", s.disc2Path.c_str());
     fprintf(f, "# the launcher (these settings before the game starts); 0: straight into the game\n");
     fprintf(f, "launcher=%d\n", s.launcher);
+    fprintf(f, "content_offered=%d\n", s.contentOffered);
     fprintf(f, "fullscreen=%d\n", s.fullscreen);
     fprintf(f, "# 0 window size, 1 480p, 2 960p, 3 1440p, 4 2160p (4K)\n");
     fprintf(f, "resolution=%d\n", int(s.resolution));
+    fprintf(f, "# AMD FSR 1.0, the game drawn smaller and enlarged: 0 off, 1 ultra quality, 2 quality, 3 balanced, 4 performance\n");
+    fprintf(f, "upscaler=%d\n", s.upscaler);
+    fprintf(f, "upscaler_sharpness=%d\n", s.upscalerSharpness);
+    fprintf(f, "# frame generation (BETA): a picture between each two of the game's, with V-Sync on a display of 100 Hz or more\n");
+    fprintf(f, "frame_generation=%d\n", s.frameGen);
+    fprintf(f, "# HDR, on a display in HDR mode: white and peak in nits (peak 0: the display's), highlights in percent\n");
+    fprintf(f, "hdr=%d\n", s.hdr);
+    fprintf(f, "hdr_paper_white=%d\n", s.hdrPaperWhite);
+    fprintf(f, "hdr_peak=%d\n", s.hdrPeak);
+    fprintf(f, "hdr_highlights=%d\n", s.hdrHighlights);
     fprintf(f, "# multisample anti-aliasing: 1 off, 4 (4x); from the next start\n");
     fprintf(f, "msaa=%d\n", s.msaa);
     fprintf(f, "# anisotropic filtering forced on: 1 off (the game's own), 2, 4, 8, 16\n");
@@ -422,6 +531,9 @@ bool saveTo(const std::string& path) {
     fprintf(f, "fps=%d\n", s.fps);
     fprintf(f, "show_fps=%d\n", s.showFps);
     fprintf(f, "fps_corner=%d\n", s.fpsCorner);
+    fprintf(f, "# the buttons being pressed, over the picture: 0 off, 1 at the top, 2 at the bottom; size 0 to 2\n");
+    fprintf(f, "input_overlay=%d\n", s.inputOverlay);
+    fprintf(f, "input_overlay_size=%d\n", s.inputOverlaySize);
     fprintf(f, "# V-Sync: frames wait for the display's refresh (0: shown as soon as they are ready)\n");
     fprintf(f, "vsync=%d\n", s.vsync);
     fprintf(f, "# the game holds still while this menu is open in play\n");
@@ -451,20 +563,47 @@ bool saveTo(const std::string& path) {
     fprintf(f, "shadows=%d\n", s.shadows);
     fprintf(
         f,
-        "# (MGSTT) the GRAPHICS preset: 0 custom, 1 original GameCube, 2 next gen, 3 mix; 4:3 side art 0 off, 1-14; the program icon 1-12 (icons/)\n");
+        "# (MGSTT) the GRAPHICS preset: 0 custom, 1 original GameCube, 2 next gen, 3 mix, 4 PSX HD, 5 Vanilla HD; 4:3 side art 0 off, 1-14; the program icon 1-12 (icons/)\n");
     fprintf(f, "preset=%d\n", s.preset);
     fprintf(f, "bezel=%d\n", s.bezel);
     fprintf(f, "icon=%d\n", s.icon);
     fprintf(f, "face_pliskin=%d\n", s.pliskinFace);
     fprintf(f, "# the Codec's faces: 0 the game's, 1 CODEC 4K (the originals upscaled)\n");
     fprintf(f, "codec_faces=%d\n", s.codecFaces);
+    fprintf(
+        f,
+        "# the camera mod's camera: style 0 classic, 1 dynamic third person, 2 over the shoulder, 3 first person;\n");
+    fprintf(f,
+            "# aim over the shoulder with the weapon raised; shoulder 0 right, 1 left; field of view, distance and\n");
+    fprintf(f, "# right stick speed in percent; height -100..100; smoothing 0..100; collision keeps it out of walls\n");
+    fprintf(f, "camera_style=%d\n", s.cameraStyle);
+    fprintf(f, "camera_aim=%d\n", s.cameraAim);
+    fprintf(f, "famas_shoulder_aim=%d\n", s.famasShoulderAim);
+    fprintf(f, "camera_shoulder=%d\n", s.cameraShoulder);
+    fprintf(f, "camera_fov=%d\n", s.cameraFov);
+    fprintf(f, "game_fov=%d\n", s.gameFov);
+    fprintf(f, "scene_fov=%d\n", s.sceneFov);
+    fprintf(f, "camera_distance=%d\n", s.cameraDistance);
+    fprintf(f, "camera_height=%d\n", s.cameraHeight);
+    fprintf(f, "camera_sensitivity=%d\n", s.cameraSensitivity);
+    fprintf(f, "camera_smoothing=%d\n", s.cameraSmoothing);
+    fprintf(f, "camera_collision=%d\n", s.cameraCollision);
+    fprintf(f, "# flat against a wall with the camera mod's cameras: manual (the Cover button) or auto (pushed into it)\n");
+    fprintf(f, "mod_cover=%s\n", s.modCover ? "auto" : "manual");
+    fprintf(f, "posture=%s\n", s.posture ? "modern" : "classic");
+    fprintf(f, "dpad=%s\n", s.dpad ? "shortcuts" : "walk");
+    fprintf(f, "dpad_up=%s\ndpad_up_shoulder=%s\n", kDpadDoes[s.dpadUp], kDpadDoes[s.dpadUpShoulder]);
+    fprintf(f, "dpad_down=%s\ndpad_left=%s\ndpad_right=%s\n", kDpadDoes[s.dpadDown], kDpadDoes[s.dpadLeft], kDpadDoes[s.dpadRight]);
+    fprintf(f, "codec_switch=%s\n", s.codecSwitch == 1 ? "dpad" : s.codecSwitch == 2 ? "none" : "sticks");
+    fprintf(f, "weapon_wheel=%d\n", s.weaponWheel);
+    fprintf(f, "wheel_order=%s\n", s.wheelOrder.c_str());
+    fprintf(f, "# the guards' sight: 0 the game's, 1 adaptive (farther with the camera mod on), 2 sharp\n");
+    fprintf(f, "enemy_sight=%d\n", s.enemySight);
     fprintf(f,
             "# Snake's 1998 suit (our edit of the 1998 Homage texture pack: the suit only, his hair and face kept)\n");
     fprintf(f, "snake_1998=%d\n", s.skin1998);
-    fprintf(f, "# the codec on the HUD during a call (a preview; PAL disc; F8 switches to the original window)\n");
+    fprintf(f, "# the Codec: 0 the game's own screen, 1 live, while the game goes on (L3 + R3 or F8: the other for a call)\n");
     fprintf(f, "codec_live=%d\n", s.codecHud);
-    fprintf(f, "# with codec_live: the mission's calls in the original Codec window (0: in the game)\n");
-    fprintf(f, "codec_live_mission_native=%d\n", s.codecMissionNative);
     fprintf(
         f,
         "# with the PlayStation Game Over mod: the share of deaths whose codec call is its recording, in percent (the rest\n"
@@ -472,6 +611,8 @@ bool saveTo(const std::string& path) {
     fprintf(f, "death_call_mix2=%d\n", s.deathCallMix);
     fprintf(f, "dev_saves=%d\n", s.devSaves);
     fprintf(f, "save_states=%d\n", s.saveStates);
+    fprintf(f, "# the menus' quick flashes (EXIT's red pulse, the one as the VR Missions open); 0: a steady light\n");
+    fprintf(f, "menu_flashes=%d\n", s.menuFlashes);
     fprintf(f, "debug_mode=%d\n", s.debugMode);
     fprintf(f, "subtitles=%d\n", s.subtitles);
     fprintf(f, "subtitles_visible=%d\n", s.subtitlesVisible);
@@ -540,6 +681,14 @@ bool saveTo(const std::string& path) {
     fprintf(f, "speakers=%s\n", speakersName(s.speakers));
     fprintf(f, "# start on the title screen (the logos and the intro movie skipped)\n");
     fprintf(f, "skip_logos=%d\n", s.skipLogos);
+    fprintf(f, "# the remake's over-the-top cutscene moments: 0 as made, 1 cut (played through unseen), 2 with the PlayStation\n"
+               "# game's direction (the scenes-1998 pack), 3 each scene as scene_modes has it (<scene>:<0, 1 or 2>|...)\n");
+    fprintf(f, "exaggerated_scenes=%d\n", s.exaggeratedScenes);
+    std::string modes;
+    for (int i = 0; i < kSceneChoices; i++)
+        if (s.sceneModes[i])
+            modes += (modes.empty() ? "" : "|") + std::string(kSceneList[i].key) + ":" + std::to_string(s.sceneModes[i]);
+    fprintf(f, "scene_modes=%s\n", modes.c_str());
     fprintf(f, "# disc reads at SSD speed rather than the GameCube drive's 3 MB/s (shorter loading)\n");
     fprintf(f, "fast_disc=%d\n", s.fastDisc);
     fprintf(f, "# cheats: Snake's life kept full, every weapon's ammo kept at its most, the O2 gauge kept full\n");
@@ -584,7 +733,12 @@ bool saveTo(const std::string& path) {
     fprintf(
         f, "# language: empty the disc's own; en fr de it es pt-br (Europe), ja, ko - the game's text and the menus\n");
     fprintf(f, "language=%s\n", s.language.c_str());
+    fprintf(f, "# voices: en the game's own English; en-psx the PlayStation game's English; es its Spanish dub; empty: each character's, below\n");
     fprintf(f, "voice_language=%s\n", s.voiceLanguage.c_str());
+    fprintf(f, "# with voice_language empty: the characters who have the PlayStation game's voice, | between them (naomi|ninja)\n");
+    fprintf(f, "ps1_voices=%s\n", s.ps1Voices.c_str());
+    fprintf(f, "# the PlayStation game's sound effects in place of The Twin Snakes' (voices and music have their own)\n");
+    fprintf(f, "ps1_effects=%d\n", s.ps1Effects);
     fprintf(
         f,
         "# on-screen button prompts: auto (PlayStation symbols for a PlayStation controller, else Xbox), xbox, playstation, gamecube\n");
@@ -727,6 +881,10 @@ const char* gyroModeName(GyroMode m) {
     }
 }
 
+float upscalerRatio(int mode) {
+    constexpr float kRatios[] = {1.f, 1.3f, 1.5f, 1.7f, 2.f};
+    return kRatios[std::clamp(mode, 0, 4)];
+}
 float resolutionScale(Resolution r) {
     switch (r) {
     case Resolution::X1: return 1.f;

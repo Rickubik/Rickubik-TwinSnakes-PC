@@ -7,8 +7,10 @@
 // draws, how busy the game thread was), and stall reports - when no frame is presented for
 // 250 ms, a watchdog samples the game thread's call stack every 5 ms until frames come again
 // (or every 10 s while they do not) and logs where it was.
+#if defined(_WIN32)
 #include <windows.h>
 #include <dbghelp.h>
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -41,6 +43,9 @@ unsigned levelByte() {
     return a ? (peekGuest32(a & ~3u) >> (24 - 8 * (a & 3))) & 0xFF : 0;
 }
 
+std::atomic<u64> s_lastPresent{0};  // time base of the last presented frame (0: none yet)
+
+#if defined(_WIN32)
 struct Sym {
     std::string name;
     u64 start = 0;
@@ -218,7 +223,6 @@ HANDLE gameThreadHandle() {
 }
 
 // --- stall reports ------------------------------------------------------------------------
-std::atomic<u64> s_lastPresent{0};  // time base of the last presented frame (0: none yet)
 constexpr int kStallDepth = 14;
 struct StallSample {
     u64 f[kStallDepth];
@@ -273,6 +277,7 @@ void stallWatchdog(HANDLE thread) {
         if (!samples.empty()) stallReport(samples, double(next - last) * 1000.0 / double(kTbClock), false);
     }
 }
+#endif
 
 // --- the 30-second perf line ---------------------------------------------------------------
 struct PerfWindow {
@@ -306,7 +311,11 @@ const char* presentModeName(u32 mode) {  // (WGPUPresentMode)
 u64 g_idleTb = 0;  // events.cpp idleWait: time the game thread spent waiting for the next event
 u64 g_auroraWaitTb = 0;
 
+#if defined(_WIN32)
 void diagStart() { std::thread(stallWatchdog, gameThreadHandle()).detach(); }
+#else
+void diagStart() {}  // (stall reports read another thread's stack: Windows only)
+#endif
 
 void diagPause(bool paused) {
     if (paused) {
@@ -355,6 +364,9 @@ void diagFramePresented(u32 draws, u64 presentTb) {
     perfWindowStart(w, now);
 }
 
+#if !defined(_WIN32)
+void profilerStart() {}  // (perf does this on Linux)
+#else
 void profilerStart() {
     const char* env = rt::envGet("MGSTT_PROFILE");
     if (!env || !*env) return;
@@ -390,5 +402,6 @@ void profilerStart() {
     }).detach();
     logf("prof", "sampling every 1 ms, report every %d s", secs);
 }
+#endif
 
 }  // namespace rt

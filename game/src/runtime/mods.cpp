@@ -7,7 +7,11 @@
 #include "game_id.h"
 #include "mods.h"
 
+#if defined(_WIN32)
 #include <windows.h>
+#endif
+
+#include "os.h"
 
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_stdinc.h>
@@ -25,6 +29,7 @@
 
 #include "runtime.h"
 #include "settings.h"
+#include "vr/vr.h"
 
 // Aurora internals (lib/gx/texture.hpp, which needs Aurora's private include paths): the same
 // definition, so the replacement counters can be logged.
@@ -105,8 +110,13 @@ void unload() {
     s_packs.clear();
 }
 
+extern std::vector<aurora::texture::ReplacementGroup> s_texMods;
+
 void load() {
     unload();
+    // (the texture mods come back right after, loadTexMods(): the packs' prefetch must not read them all too)
+    for (auto& g : s_texMods) aurora::texture::unregister_replacements(g);
+    s_texMods.clear();
     // MGSTT's own textures folder (Dolphin's rules), then the folder chosen in the menu
     std::vector<std::pair<std::string, bool>> dirs;  // pack folder, chosen
     if (const std::string root = texturesRoot(); !root.empty())
@@ -133,9 +143,14 @@ void load() {
     // a texture then appears sharp the first time it is used (no preview while it loads from disk).
     // The game waits for it at startup (gx_bridge.cpp precompileShaders).
     if (settings::get().prefetchTextures && !s_packs.empty()) {
+#if defined(_WIN32)
         MEMORYSTATUSEX ms{};
         ms.dwLength = sizeof ms;
         const u64 budget = GlobalMemoryStatusEx(&ms) ? ms.ullTotalPhys / 2 : (u64(4) << 30);
+#else
+        const long pages = sysconf(_SC_PHYS_PAGES), pageSize = sysconf(_SC_PAGESIZE);
+        const u64 budget = pages > 0 && pageSize > 0 ? u64(pages) * u64(pageSize) / 2 : (u64(4) << 30);
+#endif
         aurora::texture::prefetch_replacements(budget);
     }
 }
@@ -310,6 +325,22 @@ void loadTexMods() {
                           ? "hd-anim"
                           : "native-anim"));
     }
+    // VR Missions' own (the converter's vr/textures): what has no words in it, in HD, shown and hidden with the packs; and its
+    // words and briefings in the language now, HD or at the disc's size
+    if (const std::string v = vr::folder(); !v.empty()) {
+        const auto put = [&](const fs::path& dir, int priority) {
+            std::error_code ec;
+            if (!fs::is_directory(dir, ec)) return;
+            aurora::texture::ReplacementOptions o;
+            o.priority = priority;
+            auto g = aurora::texture::load_replacement_directory(dir, o);
+            logf("mods", "VR Missions' textures (%s): %zu", str(dir.lexically_relative(u8(v))).c_str(), g.registrations.size());
+            s_texMods.push_back(std::move(g));
+        };
+        const fs::path base = u8(v) / "textures";
+        if (st.customTextures) put(base / "hd", 0);
+        put(base / settings::languageNow() / (st.customTextures ? "hd" : "native"), 100);
+    }
     const char* basePath = SDL_GetBasePath();
     if (!basePath) return;
     const fs::path art = u8(basePath) / "ui-reference";
@@ -412,7 +443,7 @@ std::string givenDataDir() {
         s_dataNote = "user folder: cannot make " + d + " (" + from + "): the usual one instead";
         return {};
     }
-    if (d.back() != '\\' && d.back() != '/') d += '\\';
+    if (d.back() != '\\' && d.back() != '/') d += MGSTT_SLASH;
     s_dataNote = "user folder: " + d + " (" + from + ")";
     s_dataGiven = true;
     return d;
@@ -447,7 +478,7 @@ void migrate(const fs::path& user, const fs::path& appData, const fs::path& base
     auto note = [&](const char* what) { copied += copied.empty() ? what : std::string(", ") + what; };
     if (!fs::exists(user / "settings.ini", ec) && fs::exists(appData / "settings.ini", ec)) {
         std::string text;
-        if (FILE* f = _wfopen((appData / "settings.ini").c_str(), L"rb")) {
+        if (FILE* f = os::openFile(appData / "settings.ini", "rb")) {
             char buf[4096];
             for (size_t n; (n = fread(buf, 1, sizeof buf, f)) > 0;) text.append(buf, n);
             fclose(f);
@@ -462,7 +493,7 @@ void migrate(const fs::path& user, const fs::path& appData, const fs::path& base
                 note("texture packs (left in place)");
             }
         }
-        if (FILE* f = _wfopen((user / "settings.ini").c_str(), L"wb")) {
+        if (FILE* f = os::openFile(user / "settings.ini", "wb")) {
             fwrite(text.data(), 1, text.size(), f);
             fclose(f);
             note("settings");
@@ -495,7 +526,20 @@ std::string portableDir() {
     const fs::path base = u8path(baseUtf8);
     const fs::path user = base / "user";
     fs::path appData;
+#if defined(_WIN32)
     if (const wchar_t* a = _wgetenv(L"APPDATA"); a && *a) appData = fs::path(a) / "MGSTT";
+#else
+    if (const char* a = getenv("XDG_DATA_HOME"); a && *a) appData = fs::path(a) / "MGSTT";
+    else if (const char* h = getenv("HOME"); h && *h) appData = fs::path(h) / ".local/share/MGSTT";
+#endif
+#if !defined(_WIN32)
+    // an AppImage: its folder is read-only, or a fresh copy each start (--appimage-extract-and-run): the player's
+    // folder, always
+    if (const char* image = getenv("APPIMAGE"); image && *image) {
+        s_userDirNote = "user folder: " + utf8(appData) + " (AppImage)";
+        return {};
+    }
+#endif
     std::error_code ec;
     bool fresh = false;
     if (!fs::is_directory(user, ec)) {
@@ -513,7 +557,7 @@ std::string portableDir() {
     s_portable = true;
     s_userDirNote = "user folder: " + utf8(user) + " (portable)";
     if (!appData.empty() && (fresh || !fs::exists(user / "settings.ini", ec))) migrate(user, appData, base);
-    return utf8(user) + "\\";
+    return utf8(user) + MGSTT_SLASH;
 }
 }  // namespace
 
@@ -542,7 +586,7 @@ std::string userDir() {
 
 std::string texturesDir() {
     const std::string u = userDir();
-    return u.empty() ? std::string("textures\\") : u + "textures\\";
+    return u + "textures" MGSTT_SLASH;
 }
 
 std::vector<std::string> packFolders(const std::string& root) {
@@ -663,6 +707,7 @@ u64 s_hits = 0, s_published = 0, s_publishedBytes = 0, s_pending = 0;
 
 void textureFrame(bool ended) {
     if (!ended) tickTexAnims();
+    if (!ended && vr::folderIsNew()) loadTexMods();  // (the disc, and VR Missions with it, is mounted after the textures' start)
     if (s_packs.empty()) return;
     const auto& st = aurora::gx::texture_stats();  // (the GX thread is drained by now)
     if (!ended) {

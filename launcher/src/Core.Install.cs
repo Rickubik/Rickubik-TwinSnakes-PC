@@ -140,118 +140,14 @@ static partial class Core
             }
     }
 
-    // The finished folder gets its name. Windows refuses that while any other program has a single file of it open, and an
-    // antivirus or the search index reads new files for a moment: asked again for a minute before the install is given up.
-    public const string Busy = "Outro programa está usando a pasta {0} (um antivírus, talvez). Feche-o e tente de novo: o que foi baixado fica guardado.";
-    static void GiveItsName(string from, string to, CancellationToken ct)
-    {
-        for (int tries = 0;; tries++)
-            try
-            {
-                Directory.Move(from, to);
-                return;
-            }
-            catch (Exception e) when ((e is IOException || e is UnauthorizedAccessException) && Directory.Exists(from) &&
-                                      !Directory.Exists(to))
-            {
-                Err.Ignore(e);
-                ct.ThrowIfCancellationRequested();
-                if (tries >= 120) throw Err.E(905, Lang.F(Busy, from));
-                Thread.Sleep(500);
-            }
-    }
-
-    // ---------- the new version over an older one ----------
-    // It is made whole beside the old folder, like any install; then it takes a copy of the player's Profile (saves, save
-    // states, settings, achievements), and only then the two folders change names. The old version stays next to it, as
-    // "<folder> (<version>)": nothing in it is changed or deleted, and to go back is to give it its name again.
-    public const string OldNewer = "Essa pasta tem uma versão mais nova ({0}). Escolha uma pasta nova.";
-    public const string OldOther = "Essa pasta tem a edição {0} e os discos são de outra edição. Escolha uma pasta nova.";
-    public const string OldOpen = "Feche o jogo e o launcher dessa pasta antes de atualizar.";
-    public static Installed InstalledAt(string dest)
-    {
-        try
-        {
-            return !string.IsNullOrWhiteSpace(dest) && File.Exists(Path.Combine(dest, "installation.json")) ? VerifyLayout(dest) : null;
-        }
-        catch (Exception ignored)
-        {
-            Err.Ignore(ignored);
-            return null;
-        }
-    }
-    // (from the launcher there: a folder never updated has no record of its version)
-    static string VersionAt(string dest)
-    {
-        string v = null;
-        try
-        {
-            v = FileVersionInfo.GetVersionInfo(Safe(dest, "MGSTT.exe")).FileVersion;
-        }
-        catch (FileNotFoundException ignored)
-        {
-            Err.Ignore(ignored);
-        }
-        v = new string((v ?? "").Trim().Where(c => char.IsLetterOrDigit(c) || c == '.' || c == '-').ToArray());
-        if (v.Split('.').Length == 4 && v.EndsWith(".0", StringComparison.Ordinal)) v = v.Substring(0, v.Length - 2);
-        return v == "" ? "2.1" : v;
-    }
-    static void MayReplace(string dest, Installed old)
-    {
-        string v = VersionAt(dest);
-        if (Updater.Compare(v, Updater.CurrentVersion) > 0) throw Err.E(202, Lang.F(OldNewer, v));
-        foreach (string f in new[] { "MGSTT.exe", old.exe })
-            try
-            {
-                if (File.Exists(Safe(dest, f)))
-                    using (new FileStream(Safe(dest, f), FileMode.Open, FileAccess.Read, FileShare.None)) {}
-            }
-            catch (IOException)
-            {
-                throw Err.E(207, Lang.S(OldOpen));
-            }
-    }
-    static void TakeProfile(string dest, Installed old, string stage, CancellationToken ct)
-    {
-        string Sum(string p)
-        {
-            using (var s = Sha()) using (var i = File.OpenRead(p)) return BitConverter.ToString(s.ComputeHash(i));
-        }
-        string from = Safe(dest, old.profile), to = Safe(stage, "Profile");
-        foreach (string f in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
-        {
-            string rel = f.Substring(from.Length + 1);
-            if (rel.Equals("logs\\install-times.txt", StringComparison.OrdinalIgnoreCase)) continue;  // (this install's own)
-            string dst = Path.Combine(to, rel);
-            Directory.CreateDirectory(Path.GetDirectoryName(dst));
-            ct.ThrowIfCancellationRequested();
-            File.Copy(f, dst, true);
-            if (Sum(f) != Sum(dst))  // (once more, as with the packs: a bit that flips on its way)
-            {
-                File.Copy(f, dst, true);
-                if (Sum(f) != Sum(dst)) throw Err.E(205, "Montagem conferida falhou: Profile\\" + rel);
-            }
-        }
-        SpanishVoices.Keep(dest, stage, old.region);
-    }
-    static string KeptAs(string dest)
-    {
-        string name = dest + " (" + VersionAt(dest) + ")", free = name;
-        for (int i = 2; Directory.Exists(free) || File.Exists(free); i++) free = name + " " + i;
-        return free;
-    }
-
-    public static Installed Install(string dest, string d1, string d2, Progress pr, CancellationToken ct, bool upgrade = false)
+    public static Installed Install(string dest, string d1, string d2, Progress pr, CancellationToken ct)
     {
         var b = LoadBundle();
         if (b.status != "private-review" && b.status != "beta") throw Err.E(205, "Pacote não suportado");
         if (string.IsNullOrWhiteSpace(dest)) throw Err.E(201, Lang.S("Escolha a pasta de destino"));
         dest = Path.GetFullPath(dest);
-        dest = dest.TrimEnd('\\');
-        var old = upgrade ? InstalledAt(dest) : null;
-        if (old == null && (Directory.Exists(dest) || File.Exists(dest)))
+        if (Directory.Exists(dest) || File.Exists(dest))
             throw Err.E(202, Lang.S("Escolha uma pasta nova: nada existente é sobrescrito (os saves ficam seguros)"));
-        if (old != null) MayReplace(dest, old);
         var cands = Candidates(b, d1, d2);
         DiscCheck.Inspect(d1);
         DiscCheck.Inspect(d2);
@@ -302,8 +198,6 @@ static partial class Core
                     if (same.Count == 0) throw Err.E(113, DiscCheck.Mismatch(n, to));
                 }
                 cands = same;
-                if (old != null && !cands.Any(x => x.region == old.region))
-                    throw Err.E(202, Lang.F(OldOther, DiscCheck.RegionName(old.region)));
                 // a trimmed image (NKit, scrubbed, cut after the last file) is made whole again: the game's reads
                 // are rounded up to the drive's blocks, and a read past the end of the file is the dvdfs "out of file" FATAL
                 if (new FileInfo(to).Length < DiscImage.GcSize)
@@ -357,8 +251,6 @@ static partial class Core
                               "language=" + Lang.Code + "\nbackend=1\ncheck_updates=0\n",
                               new UTF8Encoding(false));
             Lang.SetIni(Safe(stage, "Profile"), "ui_language", Lang.Code);
-            if (old != null) TakeProfile(dest, old, stage, ct);
-            pr.Without = DataPacks.Without(data, r.region);
             var inst = new Installed { version = "2.1",
                                        region = r.region,
                                        exe = r.exe,
@@ -373,28 +265,7 @@ static partial class Core
             Directory.CreateDirectory(Safe(stage, "Profile\\logs"));
             File.WriteAllLines(Safe(stage, "Profile\\logs\\install-times.txt"), pr.Times);
             mark.Dispose();
-            if (old != null)
-            {
-                // (the new folder shows first that nothing holds it: the old one leaves its place only for the moment
-                // between two names. ".old": what SweepStages clears, should the power go right here)
-                GiveItsName(stage, stage + ".old", ct);
-                stage += ".old";
-                string kept = KeptAs(dest);
-                GiveItsName(dest, kept, ct);
-                try
-                {
-                    GiveItsName(stage, dest, CancellationToken.None);
-                }
-                catch
-                {
-                    GiveItsName(kept, dest, CancellationToken.None);  // (the old version where it was)
-                    throw;
-                }
-                pr.Kept = kept;
-            }
-            else
-                GiveItsName(stage, dest, ct);
-            DataPacks.DropDownloads(dest);
+            Directory.Move(stage, dest);
             Tidy(dest);  // (2.1.3) the README; nothing hidden
             pr.Phase = "Instalação concluída";
             return inst;

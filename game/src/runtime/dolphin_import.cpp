@@ -20,8 +20,12 @@
 // other platform: the user folder is ~/Library/Application Support/Dolphin (Config inside); Sys is in the
 // app, Dolphin.app/Contents/Resources/Sys.
 #include "game_id.h"
+#if defined(_WIN32)
 #include <windows.h>
 #include <shlobj.h>
+#endif
+
+#include "os.h"
 
 #include <algorithm>
 #include <cctype>
@@ -52,10 +56,10 @@ std::string str(const fs::path& p) {
 }
 std::string narrow(const std::wstring& w) { return str(fs::path(w)); }
 
-FILE* openFile(const fs::path& p, const char* mode) { return _wfopen(p.c_str(), mode[0] == 'w' ? L"wb" : L"rb"); }
+FILE* openFile(const fs::path& p, const char* mode) { return os::openFile(p, mode); }
 
 bool readFile(const fs::path& p, std::vector<uint8_t>& out) {
-    std::unique_ptr<FILE, decltype(&fclose)> file(_wfopen(p.c_str(), L"rb"), fclose);
+    std::unique_ptr<FILE, decltype(&fclose)> file(os::openFile(p, "rb"), fclose);
     if (!file) return false;
 
     out.clear();
@@ -81,6 +85,9 @@ std::string lower(std::string s) {
 
 fs::path configDirOf(const fs::path& user) { return user / "Config"; }
 
+#if !defined(_WIN32)
+std::vector<fs::path> dolphinExeDirs() { return {}; }  // (the user folder has a fixed place, below)
+#else
 // --- registry ---------------------------------------------------------------------------
 std::wstring regString(HKEY root, const wchar_t* key, const wchar_t* value) {
     wchar_t buf[2048];
@@ -130,6 +137,7 @@ std::vector<fs::path> dolphinExeDirs() {
     });
     return dirs;
 }
+#endif
 
 std::vector<fs::path> dolphinUserDirs(const std::vector<fs::path>& exeDirs) {
     std::vector<fs::path> out;
@@ -149,6 +157,17 @@ std::vector<fs::path> dolphinUserDirs(const std::vector<fs::path>& exeDirs) {
         std::error_code ec;
         if (fs::exists(e / "portable.txt", ec)) add(e / "User");
     }
+#if !defined(_WIN32)
+    // the system's package, Flatpak's and EmuDeck's
+    const char* home = getenv("HOME");
+    const char* data = getenv("XDG_DATA_HOME");
+    if (data && *data) add(u8p(data) / "dolphin-emu");
+    if (home && *home) {
+        add(u8p(home) / ".local/share/dolphin-emu");
+        add(u8p(home) / ".dolphin-emu");
+        add(u8p(home) / ".var/app/org.DolphinEmu.dolphin-emu/data/dolphin-emu");
+    }
+#else
     const std::wstring reg = regString(HKEY_CURRENT_USER, L"Software\\Dolphin Emulator", L"UserConfigPath");
     if (!reg.empty()) add(fs::path(reg));
     wchar_t* docs = nullptr;
@@ -158,6 +177,7 @@ std::vector<fs::path> dolphinUserDirs(const std::vector<fs::path>& exeDirs) {
     if (SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr, &appdata) == S_OK)
         add(fs::path(appdata) / "Dolphin Emulator");
     CoTaskMemFree(appdata);
+#endif
     for (const auto& e : exeDirs) add(e / "User");  // portable builds whose portable.txt went missing
     return out;
 }
@@ -191,8 +211,7 @@ std::map<std::string, std::string> readIni(const fs::path& p) {
 
 std::string modTimeText(uint32_t secs) {
     const time_t t = time_t(secs) + 946684800;  // 2000-01-01
-    tm tmv{};
-    gmtime_s(&tmv, &t);  // GameCube times are local times already
+    const tm tmv = os::utcTime(t);  // GameCube times are local times already
     char b[32];
     strftime(b, sizeof b, "%Y-%m-%d %H:%M", &tmv);
     return b;
@@ -406,8 +425,7 @@ bool importSave(const DolphinSave& save, std::string& message) {
         fs::create_directories(dir, ec);
         char stamp[32];
         const time_t now = time(nullptr);
-        tm lt{};
-        localtime_s(&lt, &now);
+        const tm lt = os::localTime(now);
         strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%S", &lt);
         const fs::path b = dir / u8p(str(path.stem()) + "-" + stamp + str(path.extension()));
         if (FILE* f = openFile(b, "wb")) {
