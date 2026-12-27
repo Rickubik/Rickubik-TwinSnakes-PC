@@ -96,7 +96,7 @@ On a Steam Deck the game asks SteamOS for the CPU's full speed while it runs (`s
 ## Extra content (Linux, Android)
 
 Where there is no Windows installer, the launcher's GAME page has **Extra content**: the same packs from the same
-server as the installer (`dados.json`), chosen one by one, downloaded with resume, checked by SHA-256 and placed in
+server as the installer (`dados-2.1.11-vr24-rc1-full.json`, held to its SHA-256), chosen one by one, downloaded with resume, checked by SHA-256 and placed in
 the user folder. The language mods are made from the player's own disc files and the server's patches (VCDIFF).
 The readers are the game's own: `runtime/content/` (xz with LZMA2, zstd, VCDIFF, the packs' stream). The page opens
 by itself on the first start. `MGSTT_CONTENT_TEST=<item>[,<item>]` (with `MGSTT_DEV=1`) installs those by itself and

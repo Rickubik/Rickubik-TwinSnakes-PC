@@ -7,12 +7,14 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 
 #include "../../common/disc_image.h"
 #include "../file_mods.h"
@@ -31,6 +33,9 @@ namespace {
 namespace fs = std::filesystem;
 
 constexpr const char* kServer = "https://pub-10c9057c482d4cf6b14bb340a2b75caf.r2.dev";  // (the Windows installer's)
+// The list this version was made with, and its checksum: no other is taken, as in the launcher (Data/Config/content.json)
+constexpr const char* kList = "dados-2.1.11-vr24-rc1-full.json";
+constexpr const char* kListSha = "791e1225c69297bec6dbb30b95f26de5c8e53b455352520559c7169690add80a";
 
 struct Part {
     std::string file, sha;
@@ -51,8 +56,7 @@ struct Patch {
     uint64_t bytes = 0;
     int disc = 0;
 };
-// What the player chooses, and the server's packs it is made of. Not here: the 3D case (a web page, Windows' WebView)
-// and the PT-BR cutscenes posed at 60 (the game no longer uses them: its own 60 does).
+// What the player chooses, and the server's packs it is made of. Not here: the 3D case (a web page, Windows' WebView).
 struct Choice {
     const char* id;
     std::vector<std::string> packs;
@@ -68,11 +72,13 @@ const char* region() {
 }
 
 const std::vector<Choice>& choices() {
-    static const std::vector<Choice> list = {{"textures", {"hd"}, false},
-                                             {"mods", {"base", std::string("patch-") + region()}, true},
-                                             {"audio", {"audio"}, false},
-                                             {"faces", {"codec-hd"}, false},
-                                             {"art", {"arte"}, false}};
+    static const std::string cam = std::string("patch-cam-") + region(), pt = std::string("patch-pt-") + region();
+    static const std::vector<Choice> list = {
+        {"textures", {"hd"}, false},
+        {"mods", {"rc1-base", "rc1-ps1", "rc1-roupas", "rc1-videos", "vr24-scenes-1998", "vr24-vr-missions", cam, pt}, true},
+        {"audio", {"vr24-soundtrack", "vr24-ps1-voices", "vr24-voice-es"}, false},
+        {"faces", {"codec-hd"}, false},
+        {"art", {"arte"}, false}};
     return list;
 }
 
@@ -111,6 +117,12 @@ fs::path destination(const std::string& path) {
     if (under("arte/")) return user() / "arte" / rest(5);
     if (under("Config/")) return user() / "Config" / rest(7);
     return {};
+}
+
+// a placed file as the records have it: from the user folder, with "/" on every system
+std::string inRecord(const fs::path& to) {
+    const std::u8string s = to.lexically_relative(user()).generic_u8string();
+    return std::string(s.begin(), s.end());
 }
 
 std::string version(const Choice& c) {  // (the parts' checksums: a new pack is a new version)
@@ -158,7 +170,7 @@ bool placeFile(const fs::path& from, const fs::path& to) {
 
 bool readList(std::string& why) {
     http::Request rq;
-    rq.url = server() + "/dados.json";
+    rq.url = server() + "/" + kList;
     rq.userAgent = "MGSTT";
     rq.timeoutSeconds = 60;
     const http::Response res = http::fetch(rq);
@@ -167,7 +179,9 @@ bool readList(std::string& why) {
         why = "The list of downloads could not be read: check the internet connection.";
         return false;
     }
-    if (!Json::parse(res.body, list) || list["packs"].kind != Json::List) {
+    Sha256 sha;
+    sha.add(res.body.data(), res.body.size());
+    if (sha.hex() != kListSha || !Json::parse(res.body, list) || list["packs"].kind != Json::List) {
         why = "The server's list of downloads is damaged.";
         return false;
     }
@@ -294,7 +308,7 @@ bool unpack(const Pack& pack, const fs::path& patchFolder, std::vector<std::stri
             logf("content", "pack %s: %s does not check out", pack.name.c_str(), path.c_str());
             return false;
         }
-        if (!patch) placed.push_back(str(to.lexically_relative(user()))), count++;
+        if (!patch) placed.push_back(inRecord(to)), count++;
     }
     if (s_stop) return why = "Stopped.", false;
     if (reader.damaged() || count != pack.files.size()) {
@@ -323,8 +337,9 @@ bool makeFromDiscs(const fs::path& patchFolder, std::vector<std::string>& placed
             }
         }
         uint64_t at = 0, size = 0;
-        std::string error;
-        if (!disc::findFile(*images[n], p.base, at, size, error)) {
+        std::string error, program;
+        const bool dol = p.base == "main.dol";  // (the disc's program: not in its file table)
+        if (dol ? !disc::readDol(*images[n], program, error) : !disc::findFile(*images[n], p.base, at, size, error)) {
             why = "Your disc is not the one these mods are made from: is the image a full, unchanged dump?";
             logf("content", "%s not on disc %d", p.base.c_str(), n + 1);
             return false;
@@ -338,6 +353,7 @@ bool makeFromDiscs(const fs::path& patchFolder, std::vector<std::string>& placed
             logf("content", "patch %s missing", p.patch.c_str());
             return false;
         }
+        if (dol) size = program.size();
         fs::create_directories(to.parent_path(), ec);
         Sha256 sha;
         uint64_t written = 0;
@@ -346,7 +362,9 @@ bool makeFromDiscs(const fs::path& patchFolder, std::vector<std::string>& placed
             std::ofstream out(partial, std::ios::binary | std::ios::trunc);
             disc::Image& image = *images[n];
             ok = applyPatch([&](uint64_t offset, void* into, size_t bytes) {
-                return image.read(at + offset, into, uint32_t(bytes));
+                if (!dol) return image.read(at + offset, into, uint32_t(bytes));
+                if (offset > program.size() || bytes > program.size() - offset) return false;
+                return memcpy(into, program.data() + offset, bytes), true;
             },
                             size, patch, fs::file_size(patchFile, ec),
                             [&](const uint8_t* data, size_t bytes) {
@@ -368,9 +386,45 @@ bool makeFromDiscs(const fs::path& patchFolder, std::vector<std::string>& placed
             }
             return false;
         }
-        placed.push_back(str(to.lexically_relative(user())));
+        placed.push_back(inRecord(to));
     }
     return true;
+}
+
+// files an item put in place (its record, or what it no longer has), and the folders they leave empty
+void drop(const std::vector<std::string>& files) {
+    std::error_code ec;
+    for (const auto& file : files) {
+        if (!safeRelative(file) || !fs::remove(user() / u8p(file), ec)) continue;
+        for (fs::path folder = u8p(file).parent_path(); folder.has_parent_path(); folder = folder.parent_path())
+            if (!fs::remove(user() / folder, ec)) break;  // (one that still has something stays)
+    }
+}
+
+std::vector<std::string> placedBefore(const std::string& id) {
+    std::vector<std::string> files;
+    std::ifstream in(records() / (id + ".txt"));
+    std::string line;
+    std::getline(in, line);
+    while (std::getline(in, line)) {
+#if defined(_WIN32)
+        std::replace(line.begin(), line.end(), '\\', '/');  // (as Windows' records had them before 2.1.13)
+#endif
+        files.push_back(line);
+    }
+    return files;
+}
+
+// what the item's last version put in place and the packs no longer have: a renamed mod would stay next to its new self
+std::vector<std::string> outOfDate(const Choice& c, const std::vector<std::string>& placed) {
+    std::unordered_set<std::string> now(placed.begin(), placed.end());
+    for (const auto& [name, pack] : s_packs)  // (a file that is another item's now stays)
+        for (const auto& [path, expected] : pack.files) now.insert(inRecord(destination(path)));
+    for (const auto& p : s_patches) now.insert(inRecord(destination(p.path)));
+    std::vector<std::string> old;
+    for (auto& file : placedBefore(c.id))
+        if (!now.count(file)) old.push_back(std::move(file));
+    return old;
 }
 
 bool install(const Choice& c, std::string& why) {
@@ -393,6 +447,7 @@ bool install(const Choice& c, std::string& why) {
     fs::remove_all(patchFolder, ec);
     for (const auto& name : c.packs)  // (kept until the whole item is in: a failure later does not download them again)
         for (const auto& part : s_packs.at(name).parts) fs::remove(downloads() / u8p(part.file), ec);
+    drop(outOfDate(c, placed));
     std::ofstream record(records() / (std::string(c.id) + ".txt"), std::ios::trunc);
     record << version(c) << '\n';
     for (const auto& p : placed) record << p << '\n';
@@ -533,13 +588,14 @@ void cancel() { s_stop = true; }
 
 void remove(const std::string& id) {
     if (s_busy) return;
-    std::ifstream in(records() / (id + ".txt"));
-    std::string line;
-    std::getline(in, line);
+    std::unordered_set<std::string> others;  // (the packs were dealt out anew in 2.1.13: an old record may list a file of these)
+    for (const auto& c : choices())
+        if (c.id != id)
+            for (auto& file : placedBefore(c.id)) others.insert(std::move(file));
+    std::vector<std::string> files = placedBefore(id);
+    std::erase_if(files, [&](const std::string& file) { return others.count(file) > 0; });
+    drop(files);
     std::error_code ec;
-    while (std::getline(in, line))
-        if (safeRelative(line)) fs::remove(user() / u8p(line), ec);
-    in.close();
     fs::remove(records() / (id + ".txt"), ec);
     logf("content", "%s removed", id.c_str());
     std::lock_guard lock(s_mutex);

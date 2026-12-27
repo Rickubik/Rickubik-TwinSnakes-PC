@@ -13,7 +13,7 @@ int s_returnRow = 0;
 const char* title(const std::string& id) {
     return id == "textures" ? lang::t("HD textures")
            : id == "mods"   ? lang::t("Translations and PS1 extras")
-           : id == "audio"  ? lang::t("PS1 soundtrack and Spanish voices")
+           : id == "audio"  ? lang::t("PS1 soundtrack and voices")
            : id == "faces"  ? lang::t("Codec faces in 4K")
                             : lang::t("Box covers and side art");
 }
@@ -21,9 +21,11 @@ const char* title(const std::string& id) {
 const char* about(const std::string& id) {
     return id == "textures" ? lang::t("The game's textures redrawn in high resolution.")
            : id == "mods"
-               ? lang::t("Brazilian Portuguese, the PS1 music, menu sounds, Codec voices and title screen, the 4K opening "
-                         "and the camera mods. The language mods are made from your own discs.")
-           : id == "audio" ? lang::t("The PS1 soundtrack and the Spanish dub of the PS1 version, for the Voice option.")
+               ? lang::t("Brazilian Portuguese, the VR Missions, the 1998 scenes and suit, the PS1 title screen, game over "
+                         "and menu sounds, the 4K opening and the camera mod. Portuguese and the camera mod are made from "
+                         "your own discs.")
+           : id == "audio" ? lang::t("The PS1 soundtrack, and the English voices and the Spanish dub of the PS1 version, "
+                                     "for the Voice option.")
            : id == "faces" ? lang::t("The Codec's portraits redrawn in 4K from the original art.")
                            : lang::t("The box covers and the side art around a 4:3 picture.");
 }
