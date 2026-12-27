@@ -6,6 +6,9 @@
 // tools\libzstd.dll, tools\xzdec.exe + tools\liblzma-5.dll, tools\xdelta.exe (their licenses in LICENCAS).
 // a pack says its codec ("xz" or "zstd", none = zstd); "joins" rebuild a file from one already placed (its
 // first prefix_bytes) plus a tail shipped in a pack: the CG60 demo.dat = the PT-BR demo.dat + the 60-pose scenes.
+// Each release names its own manifest (payload\dados-manifesto.txt: the file's name and its SHA-256), so the server can
+// keep the ones older installers read, and nothing but what this release was tested with is ever installed. A pack marked
+// "local" is never on a server: it is installed only when the player has it in the "pacotes" folder.
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -40,6 +43,7 @@ class Pack
     public List<PackFile> files { get; set; }
     public long unpacked { get; set; }
     public bool optional { get; set; }  // the player chooses it (the art: issue #7)
+    public bool local { get; set; }     // not ours to give away: only from the player's own "pacotes" folder
     public string label { get; set; }
 }
 class PatchFrom
@@ -49,6 +53,7 @@ class PatchFrom
     public string @base { get; set; }
     public string base_sha256 { get; set; }
     public string patch { get; set; }
+    public string pack { get; set; }  // the pack the patch comes in, when that one may be left out
     public long bytes { get; set; }
 }
 class PatchEntry
@@ -70,6 +75,7 @@ class JoinEntry
 class DataManifest
 {
     public string version { get; set; }
+    public string note { get; set; }
     public List<Pack> packs { get; set; }
     public List<PatchEntry> patches { get; set; }
     public List<JoinEntry> joins { get; set; }
@@ -80,21 +86,47 @@ static class DataPacks
     static string LocalDir => Path.Combine(Core.Root, "pacotes");
     static string UrlFile => Path.Combine(Core.Root, "payload", "dados-url.txt");
 
-    // where the packs come from, or null when this installer carries the data itself (older bundles)
+    // The manifest this installer was made for: its file's name and SHA-256. Without that file (older bundles, a test's):
+    // dados.json, whatever it holds.
+    static string PinFile => Path.Combine(Core.Root, "payload", "dados-manifesto.txt");
+    static void Expected(out string name, out string sha)
+    {
+        name = "dados.json";
+        sha = null;
+        if (!File.Exists(PinFile)) return;
+        var l = File.ReadAllLines(PinFile).Select(x => x.Trim()).Where(x => x.Length > 0).ToArray();
+        if (l.Length != 2 || l[1].Length != 64 || l[1].Any(c => !Uri.IsHexDigit(c)))
+            throw Err.E(204, Lang.F("Arquivo do instalador corrompido ou faltando: {0}. Extraia o zip de novo (download incompleto, ou o antivírus apagou algo).",
+                                    "payload\\dados-manifesto.txt"));
+        SafePart(LocalDir, l[0]);
+        name = l[0];
+        sha = l[1].ToLowerInvariant();
+    }
+
+    // where the packs come from, or null when this installer carries the data itself (older bundles). The address can be
+    // another one (dados-url.txt next to the installer, for a private test): what comes from it is held to the same SHA-256
     public static string Source()
     {
-        if (File.Exists(Path.Combine(LocalDir, "dados.json"))) return LocalDir;
-        if (File.Exists(UrlFile))
-        {
-            string u = File.ReadAllText(UrlFile).Trim();
-            if (u.Length > 0)
+        Expected(out string name, out string sha);
+        if (File.Exists(Path.Combine(LocalDir, name))) return LocalDir;
+        foreach (string f in sha == null ? new[] { UrlFile } : new[] { Path.Combine(Core.Root, "dados-url.txt"), UrlFile })
+            if (File.Exists(f))
             {
-                RequireHttps(u);
-                return u.TrimEnd('/');
+                string u = File.ReadAllText(f).Trim();
+                if (u.Length > 0)
+                {
+                    RequireHttps(u);
+                    return u.TrimEnd('/');
+                }
             }
-        }
+        // (never an install without the game's data, in silence)
+        if (sha != null) throw Err.E(208, Lang.F(NoPart, "pacotes\\" + name));
         return null;
     }
+    // the keys of Lang.cs
+    public const string NoPart = "Falta uma parte dos dados do jogo: {0}. Copie-a de novo para a pasta \"pacotes\" ao lado do instalador.";
+    public const string NotThere = "O servidor não tem esta parte dos dados do jogo: {0} (HTTP {1}). Avise no GitHub; o que já foi baixado fica guardado.";
+    public const string OtherData = "Os dados encontrados não são os desta versão do instalador. Nada foi instalado. Baixe o instalador mais novo no GitHub.";
     static bool IsUrl(string s) => s.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
                                    s.StartsWith("http://", StringComparison.OrdinalIgnoreCase);
 
@@ -145,17 +177,39 @@ static class DataPacks
         throw Err.E(205, "Too many download redirects.");
     }
 
+    // what a server says when it does not have a file, as opposed to a line that drops
+    static bool Absent(Exception e) => (e as WebException)?.Response is HttpWebResponse r &&
+                                       new[] { 401, 403, 404, 410 }.Contains((int)r.StatusCode);
+    static MgsError Said(Exception e, string file) =>
+        Err.E(208, Lang.F(NotThere, file, (int)((HttpWebResponse)((WebException)e).Response).StatusCode));
+
+    static readonly string[] Known = { "version", "note", "packs", "patches", "joins" };
     public static DataManifest Load(string src)
     {
-        string text;
+        Expected(out string name, out string sha);
+        byte[] raw;
         if (IsUrl(src))
-        {
-            using var response = OpenHttps(src + "/dados.json");
-            using var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8);
-            text = reader.ReadToEnd();
-        }
+            try
+            {
+                using var response = OpenHttps(src + "/" + Uri.EscapeDataString(name));
+                using var body = response.GetResponseStream();
+                using var all = new MemoryStream();
+                body.CopyTo(all);
+                raw = all.ToArray();
+            }
+            catch (WebException e) when (Absent(e))
+            {
+                throw Said(e, name);
+            }
         else
-            text = File.ReadAllText(Path.Combine(src, "dados.json"));
+            raw = File.ReadAllBytes(Path.Combine(src, name));
+        if (sha != null)
+            using (var s = Core.Sha())
+                if (Hex(s.ComputeHash(raw)) != sha) throw Err.E(209, Lang.S(OtherData));
+        string text = Encoding.UTF8.GetString(raw).TrimStart('\uFEFF');
+        // an entry this installer does not know is data it would leave out in silence: refused
+        if (Core.Json.DeserializeObject(text) is Dictionary<string, object> d && d.Keys.Any(k => !Known.Contains(k)))
+            throw Err.E(209, Lang.S(OtherData));
         var m = Core.Json.Deserialize<DataManifest>(text);
         if (m?.packs == null || m.patches == null) throw Err.E(205, "Manifesto de dados inválido");
         return m;
@@ -166,18 +220,39 @@ static class DataPacks
     // in a manifest written before the flag.
     public static bool WithOptional = true;
     public static bool IsOptional(Pack p) => p.optional || p.name == "caixa3d" || p.name == "arte";
-    public static IEnumerable<Pack> For(DataManifest m, string region) =>
+    // a local pack that is not here is left out; one that is here in part is not: its missing part is told
+    static bool LeftOut(Pack p) => p.local && !p.parts.Any((PackPart x) => File.Exists(SafePart(LocalDir, x.file)));
+    static IEnumerable<Pack> Of(DataManifest m, string region) =>
         m.packs.Where((Pack p) =>
                           (string.IsNullOrEmpty(p.region) || p.region == region) && (WithOptional || !IsOptional(p)));
+    public static IEnumerable<Pack> For(DataManifest m, string region) => Of(m, region).Where((Pack p) => !LeftOut(p));
+    public static List<string> Without(DataManifest m, string region) =>
+        m == null ? new List<string>() : Of(m, region).Where((Pack p) => LeftOut(p)).Select(p => p.label ?? p.name).ToList();
+    // (a patch whose pack is one of those left out is left out with it)
+    static bool Gone(DataManifest m, PatchFrom f) =>
+        f.pack != null && m.packs.Any((Pack p) => p.name == f.pack && (LeftOut(p) || !WithOptional && IsOptional(p)));
     public static long DownloadBytes(DataManifest m,
                                      string region) => For(m, region).Sum(p => p.parts.Sum(x => x.bytes));
     public static long UnpackedBytes(DataManifest m, string region) =>
         For(m, region).Sum(p => p.unpacked) +
-        m.patches.Where(e => e.from.Any(f => f.region == region)).Sum(e => e.bytes) +
+        m.patches.Where(e => e.from.Any(f => f.region == region && !Gone(m, f))).Sum(e => e.bytes) +
         (m.joins ?? new List<JoinEntry>()).Sum(j => j.prefix_bytes);
 
     // where the packs of an install are downloaded, next to its destination; what one that did not finish left there
     static string DownloadDir(string dest) => dest + ".baixando";
+    // what was downloaded goes once the install has its name: until then a failure must not cost the download again
+    internal static void DropDownloads(string dest)
+    {
+        string dl = DownloadDir(dest);
+        try
+        {
+            if (Directory.Exists(dl)) Directory.Delete(dl, true);
+        }
+        catch (Exception ignored)
+        {
+            Err.Ignore(ignored);
+        }
+    }
     public static long Downloaded(string src, DataManifest m, string region, string dest)
     {
         string dl = DownloadDir(dest);
@@ -188,7 +263,7 @@ static class DataPacks
             return f.Exists ? Math.Min(f.Length, most) : 0;
         }
         long n = 0;
-        foreach (var p in For(m, region).SelectMany(x => x.parts))
+        foreach (var p in For(m, region).Where((Pack x) => !x.local).SelectMany(x => x.parts))
             n += Math.Max(Has(p.file, p.bytes), Has(p.file + ".baixando", p.bytes));
         return n;
     }
@@ -211,10 +286,18 @@ static class DataPacks
         if (!IsUrl(src))
         {
             string p = SafePart(src, part.file);
+            if (!File.Exists(p)) throw Err.E(208, Lang.F(NoPart, part.file));
             if (new FileInfo(p).Length != part.bytes || ShaFile(p) != part.sha256)
                 throw Err.E(204, "Pacote local corrompido: " + part.file);
             Interlocked.Add(ref pr.Done, part.bytes);
             return p;
+        }
+        // (a part the player already has next to the installer is not downloaded)
+        string near = SafePart(LocalDir, part.file);
+        if (File.Exists(near) && new FileInfo(near).Length == part.bytes && ShaFile(near) == part.sha256)
+        {
+            Interlocked.Add(ref pr.Done, part.bytes);
+            return near;
         }
         Directory.CreateDirectory(dl);
         string dst = SafePart(dl, part.file), tmp = dst + ".baixando";
@@ -281,6 +364,11 @@ static class DataPacks
                 }
                 File.Move(tmp, dst);
                 return dst;
+            }
+            catch (Exception e) when (Absent(e) && attempt > 0)  // (asked twice: the server does not have it)
+            {
+                Count(-counted);
+                throw Said(e, part.file);
             }
             catch (Exception e) when (!(e is OperationCanceledException) && (attempt < 6 || Grew()))
             {
@@ -576,6 +664,15 @@ static class DataPacks
             var b = ReadExact(f, 4);
             return (uint)(b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]);
         }
+        if (rel == "main.dol")  // (the game's own program: its place is in the disc's header, not in the file table)
+        {
+            long at = U32(0x420), len = 0x100;
+            for (int i = 0; i < 18; i++) len = Math.Max(len, (long)U32(at + i * 4) + U32(at + 0x90 + i * 4));
+            if (at == 0 || len > 16 << 20 || at + len > f.Length) throw Err.E(108, "Arquivo do disco não encontrado: " + rel);
+            f.Position = at;
+            File.WriteAllBytes(dst, ReadExact(f, (int)len));
+            return;
+        }
         long fo = U32(0x424), fsz = U32(0x428);
         f.Position = fo;
         var fst = ReadExact(f, (int)fsz);
@@ -635,7 +732,7 @@ static class DataPacks
         Directory.CreateDirectory(work);
         var bases = new ConcurrentDictionary<string, Lazy<string>>();
         var todo = m.patches.Select(e => new { e, f = e.from.FirstOrDefault(x => x.region == region) })
-                       .Where(x => x.f != null)
+                       .Where(x => x.f != null && !Gone(m, x.f))
                        .OrderByDescending(x => lanes > 1 ? x.e.bytes : 0)  // (the longest first; one at a time, as listed)
                        .ToList();
         int next = 0;
@@ -780,6 +877,7 @@ static class DataPacks
         packs = !early ? packs.OrderBy(p => Patches(p) ? 1 : 0).ToList()
                            : packs.OrderByDescending(p => Patches(p)).ThenByDescending(p => p.codec == "xz")
                                  .ThenByDescending(p => p.unpacked).ToList();
+        int toOpen = packs.Count(Patches);  // (the mods are made when the last of the patch packs is open)
         void Mods()
         {
             pr.Phase = "Montando os mods a partir dos seus discos";
@@ -792,16 +890,17 @@ static class DataPacks
         }
         void One(Pack pack)
         {
-            pr.Phase = (IsUrl(src) ? "Baixando " : "Lendo ") + "o pacote " + pack.name;
+            string at = pack.local ? LocalDir : src;
+            pr.Phase = (IsUrl(at) ? "Baixando " : "Lendo ") + "o pacote " + pack.name;
             var clock = Stopwatch.StartNew();
-            var parts = pack.parts.Select(p => Fetch(src, p, dl, pr, ct)).ToList();
-            pr.Note("  pack " + pack.name + (IsUrl(src) ? ": downloaded" : ": checked"), pack.parts.Sum(p => p.bytes), clock.Elapsed.TotalSeconds);
+            var parts = pack.parts.Select(p => Fetch(at, p, dl, pr, ct)).ToList();
+            pr.Note("  pack " + pack.name + (IsUrl(at) ? ": downloaded" : ": checked"), pack.parts.Sum(p => p.bytes), clock.Elapsed.TotalSeconds);
             pr.Phase = "Descompactando " + pack.name;
             clock.Restart();
             Twice("  pack " + pack.name, pr, ct, again =>
             {
                 // (the second time its parts are checked again, and it is opened one block at a time)
-                if (again) parts = pack.parts.Select(p => Fetch(src, p, dl, new Progress(), ct)).ToList();
+                if (again) parts = pack.parts.Select(p => Fetch(at, p, dl, new Progress(), ct)).ToList();
                 Unpack(pack, parts, stage, patchDir, pr, ct, again);
             });
             pr.Note("  pack " + pack.name + ": unpacked", pack.unpacked, clock.Elapsed.TotalSeconds);
@@ -809,7 +908,7 @@ static class DataPacks
                 foreach (var f in pack.files)
                     placed.Add(new FileEntry { path = DataPath(f.path), sha256 = f.sha256, region = pack.region ?? "",
                                                bytes = f.bytes });
-            if (early && Patches(pack)) Mods();
+            if (early && Patches(pack) && Interlocked.Decrement(ref toOpen) == 0) Mods();
         }
         try
         {
@@ -828,14 +927,6 @@ static class DataPacks
             {
                 Err.Ignore(ignored);
             }
-        }
-        try
-        {
-            if (Directory.Exists(dl)) Directory.Delete(dl, true);
-        }
-        catch (Exception ignored)
-        {
-            Err.Ignore(ignored);
         }
         placed.Sort((a, b) => string.CompareOrdinal(a.path, b.path));  // (the same record whatever finished first)
         return placed;
