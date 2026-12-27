@@ -36,12 +36,14 @@ Ranges: 1xx discs · 2xx installation · 3xx saves · 4xx updates · 9xx Windows
 | Code | What happened | What to do |
 |---|---|---|
 | E201 | No destination folder chosen | Choose where to install |
-| E202 | The destination folder already exists | Choose a new folder: nothing that exists is overwritten |
+| E202 | The destination folder already exists and has no older version of this edition | Choose a new folder: nothing that exists is overwritten |
 | E203 | Not enough free space | Free space or choose another drive |
 | E204 | Installer file damaged or missing | Extract the zip again (incomplete download, or the antivirus removed something) |
 | E205 | Installer package damaged | Download the installer again |
 | E206 | Installation damaged or incomplete | Install again in a new folder |
 | E207 | The game is already open | Close it first |
+| E208 | A part of the game's data is missing | Next to the installer: copy the part it names to the `pacotes` folder again. On the server: tell us on GitHub (what was downloaded is kept) |
+| E209 | The data found is not the one this installer was made for | Download the newest installer |
 
 ## 3xx — saves
 
@@ -59,6 +61,21 @@ Ranges: 1xx discs · 2xx installation · 3xx saves · 4xx updates · 9xx Windows
 | Code | What happened | What to do |
 |---|---|---|
 | E401 | Update address not trusted | Nothing was changed; send a report |
+
+## 5xx — dubs / dublagens
+
+| Code | What happened | What to do |
+|---|---|---|
+| E501 | Not a full PlayStation disc image | Pick the .cue or .bin of the dump (an .iso leaves the sound out) |
+| E502 | Not disc 1 of the Spanish Metal Gear Solid | Pick disc 1 of the Spanish edition (SLES-01734) |
+| E503 | PlayStation disc image damaged | Dump the disc again |
+| E504 | The Spanish dub mod (voice-es) is missing or was changed | Install the game's data again |
+| E505 | This edition's cutscenes do not use the Spanish dub | Only the European edition does |
+| E506 | The lines could not be made | Nothing was changed; send a report |
+| E507 | Not a valid fan dub package | The message says which part is wrong; see [FANDUB.md](FANDUB.md) |
+| E508 | The fan dub is for another edition of the game | Use the package made for your edition |
+| E509 | A line of the fan dub does not fit in its scene | Its author must shorten or move that line |
+| E510 | A fan dub is already installed | Remove it first |
 
 ## 9xx — Windows
 

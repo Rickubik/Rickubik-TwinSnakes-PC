@@ -23,6 +23,61 @@ static partial class Core
     public static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
     public static readonly string[] Regions = { "PAL", "USA", "JAP", "KO" };
 
+    // SHA-256 by Windows' own library, which has the processor's instructions for it where there are any. The .NET one
+    // (SHA256.Create) is several times slower, and an install puts every byte through it once or twice.
+    public static SHA256 Sha()
+    {
+        try
+        {
+            return new SHA256Cng();
+        }
+        catch (Exception ignored)
+        {
+            Err.Ignore(ignored);
+            return SHA256.Create();
+        }
+    }
+
+    // Whether the disk a path is on has to seek (a hard disk): there one thing at a time is the fastest. An SSD takes
+    // several. When Windows cannot tell, as a hard disk.
+    [StructLayout(LayoutKind.Sequential)]
+    struct PropertyQuery
+    {
+        public int Id, Type;
+        public byte More;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    struct SeekPenalty
+    {
+        public uint Version, Size;
+        [MarshalAs(UnmanagedType.U1)] public bool Seeks;
+    }
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security,
+                                                                         uint disposition, uint flags, IntPtr template);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool DeviceIoControl(Microsoft.Win32.SafeHandles.SafeFileHandle device, uint code, ref PropertyQuery query,
+                                       int querySize, ref SeekPenalty answer, int answerSize, out int got, IntPtr overlapped);
+    public static bool Seeks(string path)
+    {
+        string forced = Environment.GetEnvironmentVariable("MGSTT_INSTALL_LANES");  // (the lab: 1 as on a hard disk)
+        if (!string.IsNullOrEmpty(forced)) return forced == "1";
+        try
+        {
+            string root = Path.GetPathRoot(Path.GetFullPath(path)).TrimEnd('\\');
+            using var h = CreateFileW("\\\\.\\" + root, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+            if (h.IsInvalid) return true;
+            var q = new PropertyQuery { Id = 7 };  // StorageDeviceSeekPenaltyProperty
+            var a = new SeekPenalty();
+            return !DeviceIoControl(h, 0x2D1400, ref q, Marshal.SizeOf(q), ref a, Marshal.SizeOf(a), out _, IntPtr.Zero) || a.Seeks;
+        }
+        catch (Exception ignored)
+        {
+            Err.Ignore(ignored);
+            return true;
+        }
+    }
+
     static void RejectReparsePoint(string path)
     {
         FileAttributes attributes;

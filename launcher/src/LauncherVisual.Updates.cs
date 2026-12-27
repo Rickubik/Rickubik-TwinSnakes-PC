@@ -85,14 +85,14 @@ partial class LauncherVisual
         if (!askLang) return;
         askLang = false;
         PickLocale(j);
-        Lang.SetIni(profDir, "ui_language", codes[j]);
+        SaveLanguage(codes[j]);
         UiSound.Play(UiSound.Kind.Choose);
         RefreshSection();
         ShowReportNotice();
     }
     void ApplyUpdate()
     {
-        if (pendingUpdate == null || updating || installation == null) return;
+        if (pendingUpdate == null || updating || importingVoices || installation == null) return;
         if (running)
         {
             message = Lang.S("FECHE O JOGO ANTES DE ATUALIZAR");

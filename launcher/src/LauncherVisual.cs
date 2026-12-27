@@ -176,52 +176,70 @@ partial class LauncherVisual : Form
         play.ShapeCircle();
         Invalidate();
     }
+    // CUSTOM's own choices: what settings.ini has while no preset is on, else what was kept when one was chosen
+    // (settings-custom.ini, by the game's menu or by this launcher: Core.KeepCustom). null: nothing kept
+    int[] ownValues = null;
+    bool presetOn = false;  // settings.ini has a preset on
+
     void CycleGfx(int i)
     {
         values[i] = (values[i] + 1) % gfxOptions[i].Length;
         gfxChanged = true;
         dirty[i] = true;
-        if (i == 0 && values[0] != 0)
+        if (i == 0)
         {
             int p = values[0];
-            int w = values[5], vs = values[6], sh = values[7];
-            values = p == 1   ? new[] { 1, 1, 0, 0, 0, w, vs, sh, 0, 0 }
-                     : p == 3 ? new[] { 3, 4, 3, 4, 1, w, 1, sh, 1, 0 }
-                     : p == 4 ? new[] { 4, 4, 2, 4, 1, w, vs, sh, 1, 1 }
-                              : new[] { 2, 4, 2, 4, 1, w, vs, sh, 1, 1 };
-            foreach (int j in new[] { 1, 2, 3, 4, 8, 9 }) dirty[j] = true;
+            int w = values[5], vs = values[6], sh = values[7];  // (no preset sets the window, V-Sync or the shaders)
+            if (p != 0 || ownValues != null)
+                values = p == 0   ? new[] { 0, ownValues[1], ownValues[2], ownValues[3], ownValues[4],
+                                            w, vs, sh, ownValues[8], ownValues[9] }
+                         : p == 1 ? new[] { 1, 1, 0, 0, 0, w, vs, sh, 0, 0 }
+                         : p == 3 ? new[] { 3, 4, 3, 4, 1, w, vs, sh, 1, 0 }
+                         : p == 4 ? new[] { 4, 4, 2, 4, 1, w, vs, sh, 1, 1 }
+                                  : new[] { 2, 4, 2, 4, 1, w, vs, sh, 1, 1 };
+            // (all the way round to CUSTOM: the last preset's numbers are not the player's)
+            foreach (int j in new[] { 1, 2, 3, 4, 8, 9 }) dirty[j] = p != 0 || ownValues == null;
         }
-        else if (i != 0 && i != 5 && i != 6 && i != 7)
+        else if (i != 5 && i != 6 && i != 7)
             values[0] = 0;
         PlaySound();
         RefreshSection();
+    }
+    static int IniInt(System.Collections.Generic.Dictionary<string, string> d, string key, int fallback)
+    {
+        string q;
+        int n;
+        return d.TryGetValue(key, out q) && int.TryParse(q, out n) ? n : fallback;
+    }
+    // the page's options as a settings file has them
+    static int[] GraphicsOf(System.Collections.Generic.Dictionary<string, string> d)
+    {
+        int preset = IniInt(d, "preset", 0), msaa = IniInt(d, "msaa", 4), aspect = IniInt(d, "aspect", 1);
+        return new[] { preset == 1 || preset == 2 ? preset
+                       : preset == 4 ? 3
+                       : preset == 5 ? 4
+                                     : 0,  // (preset 4 = PSX HD, option 3; 5 = VANILLA HD, option 4)
+                       Math.Max(0, Math.Min(4, IniInt(d, "resolution", 4))),
+                       msaa >= 8 ? 3 : msaa >= 4 ? 2 : msaa >= 2 ? 1 : 0,
+                       Math.Max(0, Array.IndexOf(new[] { 1, 2, 4, 8, 16 }, IniInt(d, "anisotropy", 16))),
+                       IniInt(d, "fps", 60) == 30 ? 0 : 1,
+                       IniInt(d, "fullscreen", 0) != 0 ? 5 : 0,
+                       IniInt(d, "vsync", 1) != 0 ? 1 : 0,
+                       IniInt(d, "precompile_shaders", 1) != 0 ? 1 : 0,
+                       IniInt(d, "custom_textures", 1) != 0 && IniInt(d, "prefetch_textures", 1) != 0 ? 1 : 0,
+                       aspect == 0 ? 0 : aspect == 5 ? 2 : 1 };
     }
     void LoadGraphics()
     {
         if (installation == null) return;
         try
         {
-            var d = new System.Collections.Generic.Dictionary<string, string>();
-            foreach (var line in File.ReadAllLines(Core.Safe(Core.Root, installation.profile + "\\settings.ini")))
-            {
-                int i = line.IndexOf('=');
-                if (i > 0) d[line.Substring(0, i).Trim()] = line.Substring(i + 1).Trim();
-            }
-            Func<string, int, int> get = (key, fallback) =>
-            {
-                string q;
-                int n;
-                return d.TryGetValue(key, out q) && int.TryParse(q, out n) ? n : fallback;
-            };
-            values[0] = get("preset", 0) == 1 || get("preset", 0) == 2 ? get("preset", 0)
-                        : get("preset", 0) == 4                        ? 3
-                        : get("preset", 0) == 5 ? 4
-                                                : 0;  // (preset 4 = PSX HD, option 3; 5 = VANILLA HD, option 4)
-            values[1] = Math.Max(0, Math.Min(4, get("resolution", 4)));
-            values[2] = get("msaa", 4) >= 8 ? 3 : get("msaa", 4) >= 4 ? 2 : get("msaa", 4) >= 2 ? 1 : 0;
-            values[3] = Math.Max(0, Array.IndexOf(new[] { 1, 2, 4, 8, 16 }, get("anisotropy", 16)));
-            values[4] = get("fps", 60) == 30 ? 0 : 1;
-            values[5] = get("fullscreen", 0) != 0 ? 5 : 0;
+            string ini = Core.Safe(Core.Root, installation.profile + "\\settings.ini");
+            var d = Core.ReadIni(ini);
+            values = GraphicsOf(d);
+            presetOn = values[0] != 0;
+            var kept = presetOn ? Core.ReadIni(Core.CustomPath(ini)) : d;
+            ownValues = kept.Count > 0 ? GraphicsOf(kept) : null;
             if (values[5] == 0) try
                 {
                     foreach (var l in File.ReadAllLines(Core.Safe(Core.Root, installation.profile + "\\launcher.ini")))
@@ -235,16 +253,13 @@ partial class LauncherVisual : Form
                 {
                     Err.Ignore(ignored);
                 }
-            values[6] = get("vsync", 1) != 0 ? 1 : 0;
-            values[7] = get("precompile_shaders", 1) != 0 ? 1 : 0;
-            values[8] = get("custom_textures", 1) != 0 && get("prefetch_textures", 1) != 0 ? 1 : 0;
-            values[9] = get("aspect", 1) == 0 ? 0 : get("aspect", 1) == 5 ? 2 : 1;
-            backend = get("backend", 1) == 2 ? 1 : 0;
+            backend = IniInt(d, "backend", 1) == 2 ? 1 : 0;
             string lang;
             if (d.TryGetValue("language", out lang))
             {
                 int j = Array.IndexOf(codes, lang);
                 if (j >= 0) locale = j;
+                if (j >= 0) gameLanguage = lang;
             }
         }
         catch (Exception ignored)
@@ -274,6 +289,9 @@ partial class LauncherVisual : Form
             list.Add("preset=" + pv);
             list.Add("apply_preset=" + pv);
         }
+        // CUSTOM over a preset: the game puts the player's own settings back (Core.Launch adds what was changed here)
+        else if (values[0] == 0 && dirty[0] && presetOn && ownValues != null)
+            list.Add("apply_preset=custom");
         else if (dirty[1] || dirty[2] || dirty[3] || dirty[4] || dirty[8] || dirty[9])
             list.Add("preset=0");
         return String.Join(";", list.ToArray());
@@ -410,6 +428,7 @@ partial class LauncherVisual : Form
                                "ESPA\u00d1OL",      "ITALIANO", "\u65e5\u672c\u8a9e", "\ud55c\uad6d\uc5b4" };
     int[] editions = { -1, 0, 1, 2, 3, 4, 5, -1 };
     int locale = 0, art = 0, page = 0;
+    string gameLanguage;  // settings.ini language= (LoadGraphics), when it is one of codes
     bool manual = false, turning = false, sound = true;
     float angle = 0, targetAngle = 0;
     int lastX;
@@ -476,6 +495,23 @@ partial class LauncherVisual : Form
     {
         if (installation != null && (installation.region == "JAP" || installation.region == "KO")) return 5;
         return 0;
+    }
+    // the launcher's choice is the game's too: launcher.ini ui_language= and settings.ini language= together
+    // (Lang.Pick reads settings.ini first, where the game's own menu writes)
+    void SaveLanguage(string code)
+    {
+        Lang.SetIni(profDir, "ui_language", code);
+        if (installation == null) return;
+        try
+        {
+            Core.WriteIni(Core.Safe(Core.Root, installation.profile + "\\settings.ini"),
+                          new System.Collections.Generic.Dictionary<string, string> { ["language"] = code });
+            gameLanguage = code;
+        }
+        catch (Exception ignored)
+        {
+            Err.Ignore(ignored);
+        }
     }
     void PickLocale(int i)
     {
@@ -688,7 +724,12 @@ partial class LauncherVisual : Form
         };
         DragDrop += (s, e) =>
         {
-            if (e.Data.GetData(DataFormats.FileDrop) is string[] f) LoadSaves(f, true);
+            if (!(e.Data.GetData(DataFormats.FileDrop) is string[] f)) return;
+            var disc = f.OrderByDescending(x => x.EndsWith(".cue", StringComparison.OrdinalIgnoreCase))
+                           .FirstOrDefault(IsPlayStationImage);
+            if (disc != null) ImportVoices(disc);
+            else if (f.Any(IsFanDub)) InstallFanDub(f.First(IsFanDub));
+            else LoadSaves(f, true);
         };
         exitNav = Btn("SAIR", 29, 450, 215, 40,
                       () =>
@@ -732,13 +773,13 @@ partial class LauncherVisual : Form
         play.RoundPlay = true;
         play.ShapeCircle();
         hints.SetToolTip(play, "Jogar");
-        open = Btn("ABRIR PASTA", 292, 523, 354, 55,
+        open = Btn("ABRIR PASTA", 292, 503, 354, 38,
                    () =>
                    {
                        if (installation != null) Process.Start("explorer.exe", Core.Root);
                    });
         // a desktop shortcut that starts the game without this window (MGSTT.exe --play), and the uninstaller
-        directBtn = Btn("ATALHO: JOGAR DIRETO", 292, 405, 354, 48,
+        directBtn = Btn("ATALHO: JOGAR DIRETO", 292, 417, 354, 38,
                         () =>
                         {
                             if (installation == null) return;
@@ -754,8 +795,11 @@ partial class LauncherVisual : Form
                             }
                             Invalidate();
                         });
-        reportBtn = Btn("RELATAR PROBLEMA", 292, 349, 354, 48, () => AskReport(ReportWizard.From.Launcher));
-        uninstallBtn = Btn("DESINSTALAR", 292, 461, 354, 48,
+        reportBtn = Btn("RELATAR PROBLEMA", 292, 374, 354, 38, () => AskReport(ReportWizard.From.Launcher));
+        fanDubBtn = Btn("INSTALAR FANDUB", 292, 331, 354, 38, FanDubMenu);
+        voicesBtn = Btn("FALAS DO OTACON EM ESPANHOL", 292, 288, 354, 38, PickSpanishDisc);
+        Small(voicesBtn, 8f);
+        uninstallBtn = Btn("DESINSTALAR", 292, 460, 354, 38,
                            () =>
                            {
                                if (installation == null || running) return;
@@ -790,7 +834,7 @@ partial class LauncherVisual : Form
                                () =>
                                {
                                    PickLocale(j);
-                                   Lang.SetIni(profDir, "ui_language", codes[j]);
+                                   SaveLanguage(codes[j]);
                                });
         }
         for (int i = 0; i < 8; i++)
@@ -835,9 +879,16 @@ partial class LauncherVisual : Form
         // Media is deferred until the native window has appeared.
         LoadGraphics();
         {
+            // the language the game's own menu chose (GAME > Language writes settings.ini only) wins over the
+            // launcher's saved one: PLAY writes the launcher's to settings.ini, and a Spanish chosen in the game went
+            // back to the launcher's language at the next start
             string saved = Lang.Saved(profDir);
-            if (saved != null)
-                locale = Math.Max(0, Array.IndexOf(codes, saved));
+            string pick = Lang.Pick(gameLanguage, saved);
+            if (pick != null)
+            {
+                locale = Math.Max(0, Array.IndexOf(codes, pick));
+                if (pick != saved) Lang.SetIni(profDir, "ui_language", pick);
+            }
             else
                 askLang = true;
         }
@@ -1029,6 +1080,8 @@ partial class LauncherVisual : Form
             nav[i].Invalidate();
         }
         RefreshSaves();
+        RefreshVoices();
+        RefreshFanDub();
         exitNav.Text = Lang.S("SAIR");
         backNav.Text = Lang.S("VOLTAR");
         renderNav.Text = Lang.S("GR\u00c1FICOS");
@@ -1111,14 +1164,14 @@ partial class LauncherVisual : Form
         dx.Invalidate();
         vk.Invalidate();
         play.Visible = !preferences && section == 0 && !manual;
-        play.Enabled = !preview && installation != null && !running;
+        play.Enabled = !preview && installation != null && !running && !importingVoices;
         open.Visible = section == 2;
         open.Enabled = installation != null;
         directBtn.Visible = uninstallBtn.Visible = reportBtn.Visible = section == 2;
         directBtn.Enabled = reportBtn.Enabled = installation != null && !preview;
-        uninstallBtn.Enabled = installation != null && !preview && !running;
+        uninstallBtn.Enabled = installation != null && !preview && !running && !importingVoices;
         updateBtn.Visible = pendingUpdate != null && !preferences && section == 0 && !manual;
-        updateBtn.Enabled = !updating && !running;
+        updateBtn.Enabled = !updating && !running && !importingVoices;
         if (pendingUpdate != null)
             updateBtn.Text =
                 updating ? Lang.S("ATUALIZANDO\u2026") : Lang.F("ATUALIZAR PARA {0}", pendingUpdate.version);
@@ -1193,7 +1246,7 @@ partial class LauncherVisual : Form
     }
     void StartGame()
     {
-        if (preview || installation == null || running) return;
+        if (preview || installation == null || running || importingVoices) return;
         running = true;
         RefreshSection();
         try
@@ -1378,6 +1431,12 @@ partial class LauncherVisual : Form
         int sec;
         if (int.TryParse(Environment.GetEnvironmentVariable("MGSTT_SECTION"), out sec))
             BeginInvoke(new Action(() => ChangeSection(sec)));
+        // tests: MGSTT_VOICES_TEST=<image> imports the Spanish lines of that disc, as a drop does
+        string voicesTest = Environment.GetEnvironmentVariable("MGSTT_VOICES_TEST");
+        if (!String.IsNullOrEmpty(voicesTest)) BeginInvoke(new Action(() => ImportVoices(voicesTest)));
+        // tests: MGSTT_FANDUB_TEST=<package> installs it, as a drop does
+        string fanDubTest = Environment.GetEnvironmentVariable("MGSTT_FANDUB_TEST");
+        if (!String.IsNullOrEmpty(fanDubTest)) BeginInvoke(new Action(() => InstallFanDub(fanDubTest)));
         string snap = Environment.GetEnvironmentVariable("MGSTT_SNAPSHOT");
         if (String.IsNullOrEmpty(snap)) return;
         int n = 0;

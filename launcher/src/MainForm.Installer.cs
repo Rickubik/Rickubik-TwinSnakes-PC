@@ -19,6 +19,21 @@ using System.Windows.Forms;
 
 sealed partial class MainForm : Form
 {
+    // an older version in the chosen folder (looked at again every two seconds, not at every frame)
+    string overAt;
+    int overTick;
+    bool over;
+    bool Over()
+    {
+        if (overAt != dest || Environment.TickCount - overTick > 2000)
+        {
+            overAt = dest;
+            overTick = Environment.TickCount;
+            over = Core.InstalledAt(dest) != null;
+        }
+        return over;
+    }
+
     void DrawInstaller(Graphics g, double t, float ease)
     {
         if (unRoot != null)
@@ -63,7 +78,8 @@ sealed partial class MainForm : Form
                        : Lang.S("Arraste as ISOs para a janela ou use PROCURAR. O par é achado sozinho."),
                    fSmall, Color.FromArgb(170, Scene.Ink), x, y, w);
             y += 34;
-            Txt(g, Lang.S("DESTINO (pasta nova)"), fSmall, Scene.Teal, x, y);
+            Txt(g, Over() ? Lang.S("Versão instalada: saves e ajustes vão junto; a antiga fica guardada ao lado.") : Lang.S("DESTINO (pasta nova)"),
+                fSmall, Scene.Teal, x, y);
             y += 18;
             Field(g, dest ?? "", x, y, w - 112);
             Button(g, "pickdest", new RectangleF(x + w - 104, y - 2, 104, 30), Lang.S("ALTERAR"), false, true);
@@ -73,7 +89,7 @@ sealed partial class MainForm : Form
                 try
                 {
                     long need =
-                        Core.Candidates(bundle, disc1, disc2).Max(c => Core.NeededBytes(bundle, c, disc1, disc2));
+                        Core.Candidates(bundle, disc1, disc2).Max(c => Core.RoomFor(bundle, c, disc1, disc2, dest));
                     var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(dest)));
                     Txt(g,
                         Lang.F("Espaço: precisa de {0:0.0} GB · livre {1:0.0} GB em {2}", need / (1024.0 * 1024 * 1024),
@@ -111,8 +127,8 @@ sealed partial class MainForm : Form
                    DataPacks.WithOptional, x, r.Bottom - 104);
             Toggle(g, "shortcut", Lang.S("Criar atalho na Área de Trabalho"), shortcut, x, r.Bottom - 74);
             bool ready = disc1 != null && disc2 != null && !string.IsNullOrWhiteSpace(dest);
-            Button(g, "install", new RectangleF(r.Right - 28 - 170, r.Bottom - 84, 170, 48), Lang.S("INSTALAR  ›"),
-                   true, ready);
+            Button(g, "install", new RectangleF(r.Right - 28 - 170, r.Bottom - 84, 170, 48),
+                   Over() ? Lang.S("ATUALIZAR  ›") : Lang.S("INSTALAR  ›"), true, ready);
         }
         else if (step == 2)
         {
@@ -139,6 +155,18 @@ sealed partial class MainForm : Form
                 $"{f * 100:0}%   ·   {done / (1024.0 * 1024 * 1024):0.00} / {total / (1024.0 * 1024 * 1024):0.00} GB   ·   {speedMBs:0} MB/s" +
                     (eta > 0 ? Lang.F("   ·   faltam {0}", TimeSpan.FromSeconds(eta).ToString("m\\:ss")) : ""),
                 fMono, Color.FromArgb(200, Scene.Ink), x, y);
+            // the stage that runs: which one, how far and how long it still takes
+            if (progress != null && progress.Stages > 0 && progress.Stage > 0)
+            {
+                double left = progress.StageBytes * (1 - progress.StageFraction) / (1024.0 * 1024);
+                y += 22;
+                Txt(g,
+                    Lang.F("Etapa {0} de {1}   ·   {2:0}%", progress.Stage, progress.Stages, progress.StageFraction * 100) +
+                        (speedMBs > 1 && left > 0
+                             ? Lang.F("   ·   faltam {0}", TimeSpan.FromSeconds(left / speedMBs).ToString("m\\:ss"))
+                             : ""),
+                    fMono, Color.FromArgb(150, Scene.Ink), x, y);
+            }
             y += 40;
             TxtBox(
                 g,
@@ -157,6 +185,16 @@ sealed partial class MainForm : Form
             y += 44;
             Txt(g, Lang.S("Os saves ficam em Profile\\saves dentro dessa pasta."), fSmall,
                 Color.FromArgb(170, Scene.Ink), x, y);
+            y += 26;
+            if (progress?.Kept != null)
+            {
+                TxtBox(g, Lang.F("A versão anterior ficou guardada em {0}. Nada foi apagado.", Path.GetFileName(progress.Kept)),
+                       fSmall, Color.FromArgb(200, Scene.Ink), x, y, w);
+                y += 40;
+            }
+            if (progress != null && progress.Without.Count > 0)
+                TxtBox(g, Lang.F("Fora desta instalação, porque não são distribuídos: {0}", string.Join(", ", progress.Without)),
+                       fSmall, Color.FromArgb(170, Scene.Ink), x, y, w);
             Button(g, "openlauncher", new RectangleF(r.Right - 28 - 220, r.Bottom - 84, 220, 48),
                    Lang.S("ABRIR O LAUNCHER  ›"), true, true);
             Button(g, "close2", new RectangleF(x, r.Bottom - 84, 120, 48), Lang.S("FECHAR"), false, true);
