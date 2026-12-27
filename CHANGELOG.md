@@ -1,0 +1,131 @@
+# MGSTT — VR24 / 2.1.11 release candidate
+
+27 December 2026
+
+## English
+
+Our biggest beta milestone yet. What began as a Brazilian Portuguese translation for the emulated original game has grown into a native PC recompilation project. Our goal is to preserve the original experience while giving players meaningful options for a more modern presentation and gameplay.
+
+This is a development changelog, not a binary release announcement. The full development build has been validated locally; individual optional assets remain subject to their respective rights and distribution terms. Publication of this changelog does not mean that a new downloadable release is available.
+
+### VR Missions
+- Dedicated VR Missions mode with 300 missions and mission-specific success and failure conditions.
+- Dedicated selection of Snake, Gray Fox, Revolver Ocelot and Psycho Mantis, with character-specific mechanics.
+- Playable alternative characters are limited to VR Missions, preserving Snake's role in the campaign and its cinematics.
+- Separate VR entry, mission selection, pause and return-to-campaign flow.
+- Native achievements and mission progress tracking; additional RetroAchievements integration remains under review.
+
+### Gameplay and controls
+- Modern movement and camera options, including third-person and over-the-shoulder viewpoints.
+- Crouch/prone movement and revised combat, cover and aiming controls.
+- Manual cover option for modern camera modes.
+- Improved weapon selection wheel, directional shortcuts and camera switching.
+- Improved transitions through ducts, stairs, doors and elevators.
+- Camera framing corrections near walls and corners.
+- Classic gameplay remains available alongside modern options.
+
+### Presentation and cinematics
+- DirectX 12 and Vulkan rendering, high-resolution output and native 60 FPS support.
+- Optional HD textures, PSX HD and NEXT GEN presentation presets.
+- Twelve optional 1998-inspired reconstructed scenes, comprising 21 components.
+- Improved widescreen framing and camera transitions.
+- Updated menus, classic PSX-inspired presentation, and additional visual options.
+- Native 60 FPS cinematics remain independent of the retired CG60 package.
+
+### Audio and localization
+- Optional English PS1 voice restoration: 2,848 of 2,900 cinematic dialogue entries matched; unmatched material retains the original Twin Snakes audio.
+- 374 sound-effect replacements in the development build.
+- Expanded Spanish dialogue coverage across both discs, with the ten Otacon lines restored through local import from a compatible Spanish PS1 disc.
+- Fixed a crash involving Brazilian Portuguese text combined with Spanish voices.
+- Brazilian Portuguese translation and adaptation, alongside English, French, German, Italian, Spanish, Japanese and Korean support.
+- Additional listening and native-speaker feedback remain welcome; restoration coverage is not complete.
+
+### Launcher, installation and updates
+- Four supported editions: USA, PAL, Japan and Korea (compatible Korean patch).
+- Automatic edition detection from the player's own discs.
+- Version-specific manifest pinned by SHA-256; reject mismatched release data.
+- Resume interrupted downloads and recover from damaged cached parts.
+- Identify missing parts in installation errors.
+- Retry temporarily locked destinations without discarding downloaded data.
+- Upgrade path retaining regular saves and settings and preserving the previous installation for recovery.
+- Local import of the restored Otacon dialogue.
+- Removed unused CG60 package from the new configuration.
+- Old quick-save states may require the corresponding previous game version.
+
+### Testing and platform status
+- All four editions passed automated offline installer/game checks and maintainer-reported manual offline tests.
+- 300 VR missions exercised with success and failure conditions across the four editions.
+- 432 successful game checks recorded across the VR22–VR24 validation round; this is not a claim of zero bugs.
+- PAL full development installation completed through real internet downloads and passed layout verification; the maintainer subsequently confirmed that it worked.
+- USA minimal internet installation also passed layout verification.
+- Network failure, resume, checksum, recovery and PAL upgrade scenarios tested. Internet installation of the remaining full regional variants is not yet independently verified.
+- Experimental Linux and Android builds tested in WSL and a virtual Android device. Physical Steam Deck and Android hardware performance still requires validation.
+- A small team and limited human testing mean that community bug reports remain important.
+
+### Distribution and credits
+This unofficial project requires the player's own legitimate game files. Source code and authorized original contributions are separate from proprietary or third-party assets. Optional restoration features describe the development build, not a promise that all corresponding assets may be redistributed. Respect the original rights holders, community mod authors and license notices. Report bugs without uploading game dumps, proprietary assets, credentials or private logs.
+
+---
+
+## Português (Brasil)
+
+Nosso maior marco beta até agora. O projeto nasceu como uma tradução brasileira para o jogo executado em emulador e evoluiu para uma recompilação nativa de PC. Queremos preservar a experiência original e oferecer opções modernas de apresentação e jogabilidade.
+
+Este documento registra as mudanças da build em desenvolvimento; não anuncia a disponibilidade de um novo instalador público. A FULL foi validada localmente, e os conteúdos opcionais continuam sujeitos às permissões e licenças correspondentes.
+
+### VR Missions
+- Modo dedicado com 300 missões, objetivos e condições de vitória e derrota.
+- Snake, Gray Fox, Revolver Ocelot e Psycho Mantis selecionáveis nas VR Missions, com mecânicas próprias.
+- Personagens alternativos restritos às VR Missions, preservando Snake na campanha e nas cinematics.
+- Seleção de missões, pausa, retorno à campanha e acompanhamento de progresso.
+- Conquistas nativas; integração adicional com RetroAchievements em revisão.
+
+### Jogabilidade e controles
+- Movimento moderno, câmeras em terceira pessoa e sobre o ombro.
+- Movimentação agachado/deitado e ajustes de combate, cobertura e mira.
+- Cobertura manual nas câmeras modernas.
+- Roda de armas, atalhos direcionais e alternância de câmera aprimorados.
+- Transições por dutos, escadas, portas e elevadores revisadas.
+- Correções de enquadramento junto a paredes e cantos.
+- Opções clássicas preservadas.
+
+### Gráficos e cinematics
+- DirectX 12 e Vulkan, altas resoluções e suporte nativo a 60 FPS.
+- Texturas HD opcionais e presets PSX HD e NEXT GEN.
+- Doze cenas opcionais inspiradas em 1998, compostas por 21 partes.
+- Melhor enquadramento widescreen e transições de câmera.
+- Menus atualizados, apresentação clássica inspirada no PSX e opções visuais adicionais.
+- Cinematics nativas a 60 FPS independentes do pacote CG60 retirado.
+
+### Áudio e localização
+- Restauração opcional de vozes inglesas do PS1: 2.848 de 2.900 entradas de diálogo cinematográfico correspondentes; o restante mantém o áudio original do Twin Snakes.
+- 374 substituições de efeitos sonoros na build em desenvolvimento.
+- Dublagem espanhola expandida nos dois discos; dez falas do Otacon restauradas por importação local de disco espanhol compatível do PS1.
+- Correção do fechamento do jogo ao combinar texto PT-BR e vozes espanholas.
+- Tradução e adaptação brasileira e suporte a inglês, francês, alemão, italiano, espanhol, japonês e coreano.
+- Ainda há trechos de áudio a revisar e espaço para feedback de falantes nativos.
+
+### Instalador e atualizações
+- Compatibilidade com USA, PAL, Japão e Coreia (patch coreano compatível).
+- Reconhecimento automático dos discos legítimos do jogador.
+- Manifesto específico por versão, com verificação SHA-256.
+- Retomada de downloads interrompidos e recuperação de cache corrompido.
+- Mensagens indicando partes ausentes.
+- Recuperação quando a pasta de destino está temporariamente bloqueada.
+- Atualização preservando saves normais, configurações e instalação anterior.
+- Importação local das falas restauradas do Otacon.
+- Remoção do pacote CG60 sem uso na nova configuração.
+- Estados rápidos antigos podem exigir a versão anterior correspondente.
+
+### Homologação
+- Quatro regiões aprovadas em verificações automatizadas offline e testes manuais offline relatados pelo mantenedor.
+- 300 missões VR exercitadas com condições de vitória e derrota nas quatro regiões.
+- 432 verificações de jogo aprovadas na rodada VR22–VR24; não significa ausência total de bugs.
+- Instalação PAL FULL pela internet concluída, com verificação de integridade e confirmação manual de funcionamento.
+- Instalação mínima USA pela internet aprovada.
+- Testes de falhas de rede, retomada, hashes, recuperação e atualização PAL concluídos. As instalações FULL das outras regiões pela internet ainda não foram verificadas independentemente.
+- Linux e Android experimentais testados no WSL e dispositivo Android virtual. Steam Deck e aparelhos Android reais ainda precisam de homologação.
+- Somos uma equipe pequena; os relatos da comunidade são essenciais.
+
+### Distribuição e créditos
+Projeto não oficial. Utilize os arquivos legítimos dos seus próprios jogos. Código-fonte e contribuições autorizadas não equivalem a permissão para redistribuir conteúdo proprietário ou mods de terceiros. As funcionalidades opcionais descritas pertencem à build em desenvolvimento. Respeite os créditos e licenças de cada autor. Não envie dumps, assets proprietários, credenciais ou logs privados nos relatos de bugs.
