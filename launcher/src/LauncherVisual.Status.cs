@@ -41,6 +41,11 @@ partial class LauncherVisual
             label = Lang.F("ATUALIZAÇÃO {0}", pendingUpdate.version);
             c = amber;
         }
+        else if (pendingContent != null)
+        {
+            label = Lang.S("CONTEÚDO NOVO");
+            c = amber;
+        }
         else if (checking && checkClock.ElapsedMilliseconds > 250)
         {
             label = Lang.S("VERIFICANDO ATUALIZAÇÕES");
@@ -203,12 +208,20 @@ partial class LauncherVisual
                                           : "Discos e perfil vinculados \u00e0 instala\u00e7\u00e3o local."),
               292, 369, 13, muted);
             T(g, Lang.S("RENDERIZADOR"), 292, 414, 12, teal, FontStyle.Regular, "Consolas");
-            T(g, Lang.S(preview ? "INICIALIZA\u00c7\u00c3O BLOQUEADA" : "PRONTO PARA INICIAR"), 292, 533, 15, teal,
-              FontStyle.Bold);
-            T(g,
-              Lang.S(preview ? "Dispon\u00edvel ap\u00f3s valida\u00e7\u00e3o da instala\u00e7\u00e3o."
-                             : "Use o bot\u00e3o Play ao lado da capa."),
-              292, 559, 13, muted);
+            if (contentNote != null)
+            {
+                T(g, Lang.S("CONTEÚDO DO JOGO"), 292, 513, 15, amber, FontStyle.Bold);
+                TW(g, contentNote(), 292, 534, 362, 54, 12, white);
+            }
+            else
+            {
+                T(g, Lang.S(preview ? "INICIALIZA\u00c7\u00c3O BLOQUEADA" : "PRONTO PARA INICIAR"), 292, 533, 15, teal,
+                  FontStyle.Bold);
+                T(g,
+                  Lang.S(preview ? "Dispon\u00edvel ap\u00f3s valida\u00e7\u00e3o da instala\u00e7\u00e3o."
+                                 : "Use o bot\u00e3o Play ao lado da capa."),
+                  292, 559, 13, muted);
+            }
         }
         else if (section == 1)
         {

@@ -1,3 +1,31 @@
+# MGSTT — 2.1.12
+
+27 December 2026
+
+## English
+
+- The launcher now also brings the game's content up to date (mods, voices, scenes, textures), not only the program. Before this, a player who had installed an earlier version received the new program and kept the old content.
+- It says how much there is to download and starts only when you press the button. You can play while it downloads; the files change places with the game closed.
+- Only what is missing or changed is downloaded. A stopped download goes on from where it was. Your discs are not asked for again.
+- Every file is checked by SHA-256 before it is put in place. If something fails, or the power goes, everything goes back to how it was.
+- Saves, settings, your own mods and your controller mappings are not touched. A file of ours that you had changed is kept in `update\content-kept`.
+- A file of the installed version that is missing is offered again by CHECK.
+- The installer downloads the full content set again (2.1.11's fetched only a small part of it).
+- The game itself is the one of 2.1.11, and its menu still says so.
+- Not included yet: the EXTRA CONTENT page (RecompLauncher, Linux, Android) still asks for the earlier content list.
+
+## Português
+
+- O launcher agora também atualiza o conteúdo do jogo (mods, vozes, cenas, texturas), não só o programa. Antes, quem tinha uma versão anterior instalada recebia o programa novo e ficava com o conteúdo antigo.
+- Ele diz quanto há para baixar e só começa quando você aperta o botão. Dá para jogar enquanto baixa; os arquivos trocam de lugar com o jogo fechado.
+- Só é baixado o que falta ou mudou. Um download parado continua de onde estava. Os discos não são pedidos de novo.
+- Cada arquivo é conferido por SHA-256 antes de ir para o lugar. Se algo falhar, ou faltar luz, tudo volta a ser como era.
+- Saves, ajustes, seus próprios mods e seus mapeamentos de controle não são tocados. Um arquivo nosso que você tinha mudado fica guardado em `update\content-kept`.
+- Um arquivo da versão instalada que sumiu é oferecido de novo pelo VERIFICAR.
+- O instalador volta a baixar o conteúdo completo (o da 2.1.11 trazia só uma parte pequena).
+- O jogo em si é o da 2.1.11, e o menu dele continua mostrando esse número.
+- Ainda não incluído: a página CONTEÚDO EXTRA (RecompLauncher, Linux, Android) continua pedindo a lista de conteúdo anterior.
+
 # MGSTT — VR24 / 2.1.11 release candidate
 
 27 December 2026

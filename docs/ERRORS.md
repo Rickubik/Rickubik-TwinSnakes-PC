@@ -61,6 +61,7 @@ Ranges: 1xx discs · 2xx installation · 3xx saves · 4xx updates · 9xx Windows
 | Code | What happened | What to do |
 |---|---|---|
 | E401 | Update address not trusted | Nothing was changed; send a report |
+| E402 | A tool the launcher opens the content with (`bin\tools`) is missing or changed, usually by an antivirus | Click CHECK in the launcher: it downloads it again |
 
 ## 5xx — dubs / dublagens
 

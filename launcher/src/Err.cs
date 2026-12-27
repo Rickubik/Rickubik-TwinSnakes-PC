@@ -140,6 +140,8 @@ static class Err
             return "game open while importing saves";
         case 401:
             return "update address not trusted";
+        case 402:
+            return "a tool of the launcher is missing or changed (bin\\tools)";
         case 501:
             return "not a full PlayStation disc image (.bin)";
         case 502:

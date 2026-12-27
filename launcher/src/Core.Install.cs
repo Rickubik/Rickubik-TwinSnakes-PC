@@ -94,7 +94,12 @@ static partial class Core
         {
             s_dataTried = true;
             s_dataSrc = DataPacks.Source();
-            if (s_dataSrc != null) s_data = DataPacks.Load(s_dataSrc);
+            if (s_dataSrc != null)
+            {
+                DataPacks.Expected(out s_dataName, out string sha);
+                s_dataRaw = DataPacks.Raw(s_dataSrc, s_dataName);
+                s_data = DataPacks.Parse(s_dataRaw, sha);
+            }
         }
         src = s_dataSrc;
         return s_data;
@@ -368,6 +373,10 @@ static partial class Core
             File.WriteAllText(Safe(stage, "installed-resources.json"), Json.Serialize(entries),
                               new UTF8Encoding(false));
             File.WriteAllText(Safe(stage, "installation.json"), Json.Serialize(inst), new UTF8Encoding(false));
+            // (the art: refused, or taken when there was some to take; else the launcher asks once there is)
+            if (data != null)
+                ContentUpdater.Fresh(stage, s_dataName, s_dataRaw,
+                                     !DataPacks.WithOptional ? false : DataPacks.For(data, r.region).Any(DataPacks.IsOptional) ? true : (bool?)null);
             Directory.CreateDirectory(Safe(stage, "rt"));
             // how long each stage took, for the report a player may send
             Directory.CreateDirectory(Safe(stage, "Profile\\logs"));

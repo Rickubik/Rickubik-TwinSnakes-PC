@@ -18,6 +18,8 @@
 // current file goes to update\backup and the new one takes its place (the running launcher is renamed, which Windows
 // allows); the installation is checked again (Core.VerifyLayout); any failure puts every file back from the backup.
 // Only then update\installed.json gets the new version and the launcher restarts itself.
+// The game's content (mods, voices, textures) is not in this list: ContentUpdater.cs brings it, from the descriptor and with
+// the tools that come here as files like any other (Data\Config\content.json, bin\tools).
 // MGSTT_UPDATE=0: no check; MGSTT_UPDATE_URL=<manifest url>: another manifest (tests).
 using System;
 using System.Collections.Generic;
@@ -54,7 +56,7 @@ static class Updater
 {
     const string Repo = "Rickubik/Rickubik-TwinSnakes-PC";
     const string Asset = "mgstt-update.json";
-    public const string CurrentVersion = "2.1.11";  // (the version this launcher was built as; installed.json wins)
+    public const string CurrentVersion = "2.1.12";  // (the version this launcher was built as; installed.json wins)
 
     public static bool Enabled => Environment.GetEnvironmentVariable("MGSTT_UPDATE") != "0";
 
@@ -74,6 +76,10 @@ static class Updater
             .Where(f => string.IsNullOrEmpty(f.region) ||
                         string.Equals(f.region, inst.region, StringComparison.OrdinalIgnoreCase))
             .ToList();
+
+    // a file of the version installed that is not there any more (an antivirus took it): offered again
+    static bool Lost(string root, UpdateManifest m) =>
+        FilesFor(m, Core.VerifyLayout(root)).Any(f => !File.Exists(Core.Placed(root, f.path)));
 
     static string Dir(string root) => Path.Combine(root, "update");
     static string StatePath(string root) => Path.Combine(Dir(root), "installed.json");
@@ -271,7 +277,7 @@ static class Updater
                 var m = Core.Json.Deserialize<UpdateManifest>(GetText(manifestUrl, "application/octet-stream"));
                 if (m?.files == null) return null;
                 int newer = Compare(m.version, InstalledVersion(root));
-                return newer > 0 || newer == 0 && m.filesNoAvx2?.Count > 0 && LacksCpuModule(root) ? m : null;
+                return newer > 0 || newer == 0 && (m.filesNoAvx2?.Count > 0 && LacksCpuModule(root) || Lost(root, m)) ? m : null;
             }
             catch
             {

@@ -932,6 +932,7 @@ partial class LauncherVisual : Form
         motion.Tick += (s, e) =>
         {
             if (WindowState == FormWindowState.Minimized || !Visible) return;
+            ContentTick();
             foreach (var item in nav)
                 if (item != null && item.Visible) item.AnimateNav();
             foreach (var item in new[] { exitNav, backNav, renderNav, audioNav, motionNav })
@@ -1169,12 +1170,15 @@ partial class LauncherVisual : Form
         open.Enabled = installation != null;
         directBtn.Visible = uninstallBtn.Visible = reportBtn.Visible = section == 2;
         directBtn.Enabled = reportBtn.Enabled = installation != null && !preview;
-        uninstallBtn.Enabled = installation != null && !preview && !running && !importingVoices;
-        updateBtn.Visible = pendingUpdate != null && !preferences && section == 0 && !manual;
-        updateBtn.Enabled = !updating && !running && !importingVoices;
-        if (pendingUpdate != null)
+        uninstallBtn.Enabled = installation != null && !preview && !running && !importingVoices && !updating;
+        bool program = pendingUpdate != null && !syncing;
+        updateBtn.Visible = (program || pendingContent != null || syncing) && !preferences && section == 0 && !manual;
+        updateBtn.Enabled = program ? !updating && !running && !importingVoices : !checking && !importingVoices;
+        if (program)
             updateBtn.Text =
                 updating ? Lang.S("ATUALIZANDO\u2026") : Lang.F("ATUALIZAR PARA {0}", pendingUpdate.version);
+        else if (updateBtn.Visible)
+            updateBtn.Text = ContentButton();
         // the first-start picker: only its buttons and the window's own
         foreach (var b in firstLang) b.Visible = askLang;
         if (!askLang)
@@ -1248,6 +1252,7 @@ partial class LauncherVisual : Form
     {
         if (preview || installation == null || running || importingVoices) return;
         running = true;
+        if (checking) contentStop.Cancel();  // (the disk is the game's now; asked again at the next start)
         RefreshSection();
         try
         {
@@ -1468,6 +1473,11 @@ partial class LauncherVisual : Form
     bool snapDone = false, snapping = false;
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
+        if (ContentUpdater.Swapping && e.CloseReason == CloseReason.UserClosing)
+        {
+            e.Cancel = true;  // (a few seconds: the files are changing places)
+            return;
+        }
         if (!snapDone &&
             (e.CloseReason == CloseReason.UserClosing ||
              Environment.GetEnvironmentVariable("MGSTT_SNAP_FRAMES") != null) &&
@@ -1510,6 +1520,7 @@ partial class LauncherVisual : Form
     }
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
+        contentStop.Cancel();
         if (reel != null) reel.Dispose();
         base.OnFormClosed(e);
     }

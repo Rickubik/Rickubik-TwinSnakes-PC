@@ -143,7 +143,7 @@ static partial class Core
             foreach (var kv in TestEnv) p.EnvironmentVariables[kv.Key] = kv.Value;
         p.Arguments = "--play --data \"" + Safe(root, a.profile) + "\" --disc \"" + Safe(root, a.disc1) +
                       "\" --disc2 \"" + Safe(root, a.disc2) + "\"";
-        return Process.Start(p);
+        using (ContentUpdater.ForGame(root)) return Process.Start(p);  // (never while its files change places)
     }
 
     // one game, one shortcut: the edition is the player's dump, read again by the game at every start

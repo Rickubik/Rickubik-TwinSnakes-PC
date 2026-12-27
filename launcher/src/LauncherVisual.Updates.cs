@@ -63,14 +63,15 @@ partial class LauncherVisual
                                           var r = t.Status == System.Threading.Tasks.TaskStatus.RanToCompletion
                                                       ? t.Result
                                                       : null;
-                                          if (r != null)
+                                          if (r == null)
                                           {
-                                              pendingUpdate = r;
-                                              message = Lang.F("ATUALIZA\u00c7\u00c3O {0} DISPON\u00cdVEL", r.version);
-                                              UiSound.Play(UiSound.Kind.Alert);
+                                              StartContentCheck(force);  // (the program is up to date: is the content?)
+                                              RefreshSection();
+                                              return;
                                           }
-                                          else if (force)
-                                              message = Lang.S("NENHUMA ATUALIZA\u00c7\u00c3O NOVA");
+                                          pendingUpdate = r;
+                                          message = Lang.F("ATUALIZA\u00c7\u00c3O {0} DISPON\u00cdVEL", r.version);
+                                          UiSound.Play(UiSound.Kind.Alert);
                                           RefreshSection();
                                       }));
                               }
@@ -90,9 +91,15 @@ partial class LauncherVisual
         RefreshSection();
         ShowReportNotice();
     }
+    // the one button: the program first (with it comes what the content is to be), then the content
     void ApplyUpdate()
     {
-        if (pendingUpdate == null || updating || importingVoices || installation == null) return;
+        if (pendingUpdate == null || syncing)
+        {
+            SyncContent();
+            return;
+        }
+        if (updating || importingVoices || installation == null) return;
         if (running)
         {
             message = Lang.S("FECHE O JOGO ANTES DE ATUALIZAR");

@@ -182,8 +182,19 @@ class UpdateTest
                "this edition's module, and only it");
             Is(!File.Exists(Path.Combine(root, "bin", "mgstt_GGSPA4_base.dll")), "not another edition's");
             Is(Updater.CheckAsync(root, true).Result == null, "nothing more to offer");
+
+            // a file of the version installed that is gone (an antivirus took it): offered again, and only it is fetched
+            m.files.Add(new UpdateFile { path = "bin/tools/zstd.exe", bytes = data.Length, sha256 = Sha(data), url = s.Url });
+            m.files.Add(new UpdateFile { path = "bin/other.dll", bytes = data.Length, sha256 = Sha(data), url = s.Url, region = "PAL" });
+            File.WriteAllText(list, Core.Json.Serialize(m));
+            string tool = Path.Combine(root, "bin", "tools", "zstd.exe");
+            s.Asked = 0;
+            offered = Updater.CheckAsync(root, true).Result;
+            Is(offered != null && Updater.Apply(root, inst, offered, null) == null && s.Asked == 1 && File.ReadAllBytes(tool).SequenceEqual(data),
+               "a file that is gone comes back");
+            Is(Updater.CheckAsync(root, true).Result == null && Updater.InstalledVersion(root) == "9.0.3", "once it is there nothing is offered");
         }
-        Console.WriteLine("PASS: " + checks + " checks: cuts, no resume, no network, next try, different file");
+        Console.WriteLine("PASS: " + checks + " checks: cuts, no resume, no network, next try, different file, a file that is gone");
         return 0;
     }
 }

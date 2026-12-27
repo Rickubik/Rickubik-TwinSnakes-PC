@@ -24,8 +24,8 @@ using System.Windows.Forms;
 [assembly:AssemblyProduct("MGSTT 2.1 - RICKUBIK")]
 [assembly:AssemblyCompany("RICKUBIK")]
 [assembly:AssemblyCopyright("RICKUBIK")]
-[assembly:AssemblyVersion("2.1.11.0")]
-[assembly:AssemblyFileVersion("2.1.11.0")]
+[assembly:AssemblyVersion("2.1.12.0")]
+[assembly:AssemblyFileVersion("2.1.12.0")]
 
 static class Program
 {
@@ -130,6 +130,37 @@ static class Program
                 string err = Updater.Apply(args[1], Core.VerifyLayout(args[1]), m, null);
                 Console.Error.WriteLine(err ?? ("ok " + Updater.InstalledVersion(args[1])));
                 return err == null ? 0 : 3;
+            }
+            // (tests) --content-check <installation> [all]: what the launcher would offer to download, without the window;
+            // --content-update <installation> [art 0|1]: the button that brings it
+            if ((args.Length == 2 || args.Length == 3) && (args[0] == "--content-check" || args[0] == "--content-update"))
+            {
+                var at = Core.VerifyLayout(args[1]);
+                var pr = new Progress();
+                Lang.Code = Lang.Saved(null) ?? "pt-br";
+                if (args[0] == "--content-check")
+                {
+                    var plan = ContentUpdater.Check(args[1], at, args.Length == 3, null, pr, CancellationToken.None);
+                    Console.Out.WriteLine(plan == null ? "nothing to bring"
+                                                       : string.Format("download {0} files {1} old {2} packs {3} left out {4} art {5}{6}", plan.Download,
+                                                                       plan.Put.Count, plan.Old.Count, string.Join(",", plan.Fetch.packs.Select(p => p.name)),
+                                                                       plan.LeftOut.Count, plan.Optional ? 1 : 0, plan.AskOptional ? " asked" : ""));
+                    return plan == null ? 0 : 4;
+                }
+                bool? art = args.Length == 3 ? args[2] == "1" : (bool?)null;
+                var t = Task.Run(() => ContentUpdater.Apply(args[1], at, art, pr, CancellationToken.None));
+                try
+                {
+                    while (!t.Wait(1000)) Console.Error.WriteLine($"{pr.Phase} {pr.StageFraction * 100:0}%");
+                }
+                catch (AggregateException e)
+                {
+                    Console.Out.WriteLine(Core.Friendly(e.InnerExceptions.First()));
+                    return 5;
+                }
+                foreach (string line in pr.Times) Console.Out.WriteLine(line);
+                Console.Out.WriteLine("ok " + t.Result.Put.Count + " placed, " + t.Result.Old.Count + " gone, kept in " + (t.Result.Kept ?? "-"));
+                return 0;
             }
             // (tests) --disc-content <iso>: the content key of a disc (DiscCheck.Known); --check-disc <iso>: the checks
             // the installer runs when a disc is chosen; MGSTT_UI_LANG picks the language of the answer
@@ -271,6 +302,7 @@ static class Program
                                                          ["MGSTT_NO_EXIT_CONFIRM"] = "1", ["MGSTT_DEV"] = "1" };
                 try
                 {
+                    ContentUpdater.Recover(Core.Root);
                     using (Core.PlayDirect(Core.Root)) {}
                     return 0;
                 }
@@ -325,6 +357,14 @@ static class Program
                                 SetForegroundWindow(q.MainWindowHandle);
                             }
                         return 0;
+                    }
+                    try
+                    {
+                        ContentUpdater.Recover(Core.Root);  // (a content update the power cut short: before anything is read)
+                    }
+                    catch (Exception e)
+                    {
+                        LogError(e);
                     }
                     Application.Run(new LauncherVisual(args.Length == 1 && args[0] == "--preview"));
                 }

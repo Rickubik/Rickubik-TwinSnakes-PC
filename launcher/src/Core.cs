@@ -222,8 +222,9 @@ static partial class Core
         "update\\        updates being downloaded, and the backup of the files they replace\r\n" +
         "LICENCAS\\      licenses of the project and of third-party software\r\n\r\n" +
         "Everything stays in this folder. Outside it there are only the desktop shortcuts (if you chose them),\r\n" +
-        "the entry in Windows' Installed apps and error logs in your temp folder. The launcher connects only to\r\n" +
-        "GitHub: to check for updates and, if you press SEND REPORT, to open a report.\r\n\r\n" +
+        "the entry in Windows' Installed apps and error logs in your temp folder. The launcher connects to GitHub, to\r\n" +
+        "check for updates and, if you press SEND REPORT, to open a report; and to the project's data server, for the\r\n" +
+        "list of the game's content and, if you accept it, to download what is new.\r\n\r\n" +
         "Play without the launcher: MGSTT.exe --play (FILES > SHORTCUT: PLAY DIRECTLY makes a desktop shortcut).\r\n" +
         "It starts the game with the renderer, language and window size chosen in the launcher.\r\n\r\n" +
         "Uninstall: FILES > UNINSTALL in the launcher, or Windows Settings > Apps > Installed apps > MGSTT 2.1.\r\n" +
@@ -241,8 +242,9 @@ static partial class Core
         "update\\        atualizações sendo baixadas e o backup dos arquivos que elas trocam\r\n" +
         "LICENCAS\\      licenças do projeto e dos programas de terceiros\r\n\r\n" +
         "Tudo fica nesta pasta. Fora dela só ficam os atalhos na Área de Trabalho (se você escolheu), a entrada em\r\n" +
-        "Aplicativos instalados do Windows e logs de erro na pasta temporária. O launcher só se conecta ao GitHub:\r\n" +
-        "para ver se há atualização e, se você apertar ENVIAR RELATÓRIO, para abrir um relatório.\r\n\r\n" +
+        "Aplicativos instalados do Windows e logs de erro na pasta temporária. O launcher se conecta ao GitHub, para ver\r\n" +
+        "se há atualização e, se você apertar ENVIAR RELATÓRIO, para abrir um relatório; e ao servidor de dados do\r\n" +
+        "projeto, para ler a lista de conteúdo do jogo e, se você aceitar, baixar o que é novo.\r\n\r\n" +
         "Jogar sem o launcher: MGSTT.exe --play (ARQUIVOS > ATALHO: JOGAR DIRETO cria um atalho na Área de Trabalho).\r\n" +
         "O jogo abre com o renderizador, o idioma e o tamanho de janela escolhidos no launcher.\r\n\r\n" +
         "Desinstalar: ARQUIVOS > DESINSTALAR no launcher, ou Configurações do Windows > Aplicativos > Aplicativos\r\n" +
@@ -367,7 +369,8 @@ static partial class Core
 
     // the data packs this installer downloads (null: it carries the data itself)
     static DataManifest s_data;
-    static string s_dataSrc;
+    static byte[] s_dataRaw;
+    static string s_dataSrc, s_dataName;
     static bool s_dataTried;
 
     // (tests) extra environment for --launch-test only: silent and off screen
