@@ -56,6 +56,8 @@ sealed class Progress
 {
     public long Done, Total;
     public string Phase = "";
+    public List<string> Without = new List<string>();  // the packs left out: only in the player's own "pacotes" folder
+    public string Kept;                                // where the older version is, after an update over it
     public double Fraction => Total <= 0 ? 0 : Math.Min(1.0, (double)Interlocked.Read(ref Done) / Total);
     // The stage that runs: which of how many, what was done as it began, and how much it has to do. How long each took
     // goes to the record (Times: Profile\logs\install-times.txt, and what --install-local prints).

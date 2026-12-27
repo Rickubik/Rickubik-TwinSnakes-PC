@@ -647,7 +647,8 @@ sealed partial class MainForm : Form
             case "pickdest":
                 using (var d = new FolderBrowserDialog {
                     Description = Lang.S("Onde instalar (uma pasta MGSTT-2.1 nova é criada dentro)")
-                }) if (d.ShowDialog(this) == DialogResult.OK) dest = Path.Combine(d.SelectedPath, "MGSTT-2.1");
+                }) if (d.ShowDialog(this) == DialogResult.OK)
+                    dest = Core.InstalledAt(d.SelectedPath) != null ? d.SelectedPath : Path.Combine(d.SelectedPath, "MGSTT-2.1");
                 break;
             case "shortcut":
                 shortcut = !shortcut;
@@ -686,7 +687,8 @@ sealed partial class MainForm : Form
                 speedT = 0;
                 speedMBs = 0;
                 string d1 = disc1, d2 = disc2, to = dest;
-                job = Task.Run(() => Core.Install(to, d1, d2, progress, cancel.Token));
+                bool over = Core.InstalledAt(to) != null;  // (as the screen says: the player's Profile goes along)
+                job = Task.Run(() => Core.Install(to, d1, d2, progress, cancel.Token, over));
                 step = 2;
                 break;
             case "cancel":
