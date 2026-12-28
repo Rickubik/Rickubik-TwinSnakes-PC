@@ -208,6 +208,7 @@ set(MGSTT_RUNTIME_SOURCES
     src/runtime/gfx/gx_stream.cpp
     src/runtime/gfx/gx_menu_backgrounds.cpp
     src/runtime/gfx/gx_night_sky.cpp
+    src/runtime/gfx/world_paint.cpp
     src/runtime/gfx/gx_ambient_occlusion.cpp
     src/runtime/gfx/gx_scene_picture.cpp
     src/runtime/gfx/gx_menus.cpp
@@ -232,6 +233,7 @@ set(MGSTT_RUNTIME_SOURCES
     src/runtime/posture.cpp
     src/runtime/weapon_wheel.cpp
     src/runtime/cover.cpp
+    src/runtime/camera_cones.cpp
     src/runtime/guards.cpp
     src/runtime/mods.cpp
     src/runtime/codes.cpp
@@ -250,6 +252,7 @@ set(MGSTT_RUNTIME_SOURCES
     src/runtime/gfx/case_viewer.cpp
     src/runtime/gfx/art_pack.cpp
     src/runtime/gfx/menu_content.cpp
+    src/runtime/dev_saves.cpp
     src/runtime/content/content.cpp
     src/runtime/content/json.cpp
     src/runtime/content/pack_streams.cpp
@@ -271,6 +274,12 @@ set(MGSTT_RUNTIME_SOURCES
     src/runtime/gfx/psx_title.cpp
     src/runtime/gfx/vr_title.cpp
     src/runtime/gfx/vr_pause.cpp
+    src/runtime/gfx/vr_brief.cpp
+    src/runtime/gfx/vr_end.cpp
+    src/runtime/gfx/vr_hud.cpp
+    src/runtime/gfx/vr_select.cpp
+    src/runtime/gfx/detect_mark.cpp
+    src/runtime/gfx/menu_mod_previews.cpp
     src/runtime/gfx/lang.cpp
     src/runtime/gfx/touch.cpp
     src/runtime/savestate.cpp
@@ -284,9 +293,16 @@ set(MGSTT_RUNTIME_SOURCES
     src/runtime/vr/vr_people.cpp
     src/runtime/vr/vr_powers.cpp
     src/runtime/vr/vr_sound.cpp
+    src/runtime/vr/vr_show.cpp
+    src/runtime/vr/vr_smoke.cpp
+    src/runtime/vr/vr_air.cpp
+    src/runtime/vr/vr_changes.cpp
+    src/runtime/vr/vr_burst.cpp
+    src/runtime/vr/vr_progress.cpp
     src/runtime/vr/vr_things.cpp
     src/runtime/vr/vr_records.cpp
     src/runtime/vr/vr_script.cpp
+    src/runtime/vr/vr_select.cpp
     src/runtime/vr/vr_stage.cpp
     src/runtime/vr/vr_targets.cpp
     src/runtime/hotkeys.cpp
@@ -369,6 +385,11 @@ target_include_directories(mgstt_runtime PRIVATE src/runtime "${GEN_DIR}" extern
 set(MGSTT_RKPAK_KEY_DIR "" CACHE PATH "folder with the private rkpak_key.inc (empty: packages are not read)")
 if(MGSTT_RKPAK_KEY_DIR)
     target_include_directories(mgstt_runtime PRIVATE "${MGSTT_RKPAK_KEY_DIR}")
+endif()
+# The DEV saves built in (src/runtime/dev_saves.cpp): a private folder holding dev_saves.inc
+set(MGSTT_DEV_SAVES_DIR "" CACHE PATH "folder with the private dev_saves.inc (empty: no DEV saves)")
+if(MGSTT_DEV_SAVES_DIR)
+    target_include_directories(mgstt_runtime PRIVATE "${MGSTT_DEV_SAVES_DIR}")
 endif()
 # The build's git commit for the session log (tools/build_info.cmake, every build; rewritten only
 # when it changed)
