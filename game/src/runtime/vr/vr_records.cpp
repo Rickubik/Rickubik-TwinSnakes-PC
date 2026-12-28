@@ -22,6 +22,7 @@ constexpr const char* kHead = "VR Missions records 2";
 
 std::map<int, std::array<u32, 3>> s_best;
 bool s_read = false, s_changed = false;
+u32 s_times = 0;
 int s_player = 0;  // who plays, as last chosen
 
 fs::path file(const char* name = "vr-missions.dat") {
@@ -89,6 +90,16 @@ void recordClear(int slot, u32 time) {
     std::sort(t, t + 4);
     std::copy(t, t + 3, b.begin());
     s_changed = true;
+    s_times++;
+}
+u32 recordsChanged() {
+    readAll();
+    return s_times;
+}
+void recordsWrite() {
+    readAll();
+    s_changed = true;
+    recordsTick();
 }
 
 // (every retrace) the file written once something changed

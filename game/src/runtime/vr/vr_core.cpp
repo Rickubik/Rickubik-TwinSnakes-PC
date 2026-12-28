@@ -10,6 +10,8 @@
 #include <atomic>
 #include <cmath>
 #include <cstring>
+#include <mutex>
+#include <utility>
 
 #include "../achievements_vr.h"
 #include "../savestate.h"
@@ -25,10 +27,16 @@ bool s_on = false, s_there[2] = {true, true};  // (s_there: by disc)
 u32 s_schedulerIx = ~0u, s_menuIx = ~0u, s_textIx = ~0u, s_soldierIx = ~0u, s_eventsIx = ~0u, s_placeIx = ~0u, s_sensesIx = ~0u, s_padTurnIx = ~0u, s_blastIx = ~0u, s_motionIx = ~0u, s_makeIx = ~0u, s_controlIx = ~0u, s_pushIx = ~0u, s_keepIx = ~0u, s_keptIx = ~0u, s_walkIx = ~0u, s_putIx = ~0u, s_cameraIx = ~0u, s_snakeIx = ~0u;
 u32 s_cameraFn = 0, s_snakeFn = 0;
 std::atomic<int> s_pauseLook{0};  // 0 none, 1 + the row chosen
+std::mutex s_endMutex;
+EndLook s_endLook;
+BriefLook s_briefLook;
+std::vector<HudLine> s_hud, s_hudNext;  // (as shown; as this frame writes them)
+u32 s_bestWas = kNoTime;  // the record before this one
+std::atomic<bool> s_curtain{false};
+u32 s_curtainFrames = 0;
 
 // layouts and clips (files made by the converter)
 constexpr u32 kLayBrief = 0x5652C6, kClipBrief = 0x565380;  // + 2 * variant open, + 1 close, + 0x10 + variant unseen
-constexpr u32 kClipEnd = kClipBrief + 0x20, kClipEndUnseen = kClipBrief + 0x28, kClipEndMove = kClipBrief + 0x40;
 constexpr u32 kRunLimit = 54000;  // VR MISSION: its ten stages in a row in 15 minutes
 constexpr int kUsualLife = 100;
 constexpr u32 kHoldBit = 0x10;    // of the game's pause mask: the actors in play answer to it
@@ -239,20 +247,26 @@ void briefing(Guest& g) {
     if (now.after < 12)
         if (const u32 a = snake()) ws16(a + kSnakeDir, q->dir);
     now.after++;
+    if (now.briefStep < 4) showAway();
     if (now.after > 12) hold(true);  // (the camera takes its place first: it stands still with the rest)
     if (now.briefStep == 0) {
-        if (now.after > 20) now.layout = layLoad(g, kLayBrief, 4), now.briefStep = 1;
+        if (now.after <= 20) return;
+        now.briefOurs = gfx::vrBriefHas(q->stage, int(v));
+        if (now.briefOurs) now.layout = -1, now.briefStep = 3, sound(kRoomSounds, kWindowOpens);
+        else now.layout = layLoad(g, kLayBrief, 4), now.briefStep = 1;  // (content of another time: the window it came with)
         return;
     }
-    if (layBusy(g, now.layout)) return;
+    if (now.briefOurs ? now.after < 34 : layBusy(g, now.layout)) return;
     switch (now.briefStep) {
     case 1: layPlay(g, now.layout, kClipBrief + 0x10 + v); break;  // its picture is read, as good as unseen
-    case 2: layPlay(g, now.layout, kClipBrief + 2 * v); break;
+    case 2: layPlay(g, now.layout, kClipBrief + 2 * v), sound(kRoomSounds, kWindowOpens); break;
     case 3:
         if (!(keys() & 0x100080u)) return;
-        layPlay(g, now.layout, kClipBrief + 2 * v + 1);
+        if (!now.briefOurs) layPlay(g, now.layout, kClipBrief + 2 * v + 1);
+        sound(kRoomSounds, kWindowCloses);
         break;
     default:
+        if (!showIn(keys() & 0x100080u)) return;
         hold(false);
         now.phase = Phase::Run;
         now.timer = now.after = 0;
@@ -263,55 +277,94 @@ void briefing(Guest& g) {
 }
 
 // --- the ending -------------------------------------------------------------------------------
-// Failed: the game's own Game Over. The goal: the window with the time, the best one and NEXT, RETRY, EXIT.
+// One window for both (gfx/vr_end.cpp): cleared, the time, the best one and NEXT, RETRY, EXIT; failed, what for and RETRY,
+// EXIT. The game's Game Over is for him who dies, and for nobody else.
 void ending(Guest& g) {
     const Mission* q = mission();
     const u32 r = record(), key = keys();
-    const bool last = !q->next;
+    const bool won = now.phase == Phase::Clear, next = won && q->next;
     now.after++;
-    if (now.phase == Phase::Failed) {
-        if (r && rs16(r + kLife) <= 0) return;  // he died: the game sees to it
-        if (now.after == 1) g.call(A.gameOverHold, {0});
-        if (now.after == 45) g.call(A.gameOverGo, {0});
-        return;
+    if (!won && now.endStep < 4 && r && rs16(r + kLife) <= 0) return;  // he died: the game sees to it
+    if (now.after == 1) now.endStep = 0, now.endShown = false, now.endRow = next ? 0 : 1;
+    if (won && now.endStep < 4) {  // (he goes first, and all stands still for it)
+        hold(true);
+        if (!showOut()) return;
     }
-    if (now.after == 1) now.endStep = 0, now.endShown = false, now.endRow = last;
-    if (now.after < 40) return;
+    if (now.after < (won ? 40u : 30u)) return;
     if (now.endStep < 5) hold(true);  // (held while the next stage loads, the game runs out of memory)
-    if (now.endStep == 0) now.endStep = 1;  // (the briefing's layout, still there)
-    if (now.endStep < 5 && layBusy(g, now.layout)) return;
     switch (now.endStep) {
-    case 1: layPlay(g, now.layout, kClipEndUnseen), now.endStep = 2; break;
-    case 2: layPlay(g, now.layout, kClipEnd), now.endStep = 3; break;
-    case 3: now.endShown = true, now.endStep = 4; break;
+    case 0:
+        layFree(g, now.layout);  // (the briefing's)
+        now.endShown = true;
+        now.after = 100;
+        sound(kRoomSounds, kWindowOpens);
+        now.endStep = 4;
+        break;
     case 4:
+        if (won) {  // (the time counts up in the window: gfx/vr_end.cpp)
+            const u32 t = now.after - 100;
+            if (t >= 24 && t < 64 && t % 5 == 0) sound(kRoomSounds, kCounts, nullptr, .5f);
+            if (t == 70 && now.lastTime < s_bestWas) sound(kRoomSounds, kRecord);
+        }
+        if (now.after < 118) break;  // (it opens; the button he was playing with is not for it)
         if (key & 0x5000u) {
-            const bool up = key & 0x1000u;
-            u32 to = (now.endRow + (up ? 2 : 1)) % 3;
-            if (last && !to) to = up ? 2 : 1;
+            const u32 rows = next ? 3 : 2, first = 3 - rows;
+            now.endRow = first + (now.endRow - first + (key & 0x1000u ? rows - 1 : 1)) % rows;
             menuSound(g, 0xF8);
-            layPlay(g, now.layout, kClipEndMove + 4 * now.endRow + to);
-            now.endRow = to;
         } else if (key & 0x100080u) {
             menuSound(g, 0xF9);
+            logf("vr", "stage %d.%d: %s, from the ending", now.stage, now.variant, now.endRow == 1 ? "again" : now.endRow ? "left" : "the next one");
             now.endShown = false;
-            layFree(g, now.layout);
-            hold(false);
+            sound(kRoomSounds, kWindowCloses);
+            curtain(true);
             now.endStep = 5, now.after = 40;
         }
         break;
     case 5:
+        if (now.after < 58) break;  // (the curtain comes down first)
+        hold(false);
+        now.endStep = 6, now.after = 40;
+        break;
+    case 6:
         if (now.after < 44) break;
         if (rd32(A.stageRequest) || g.call(A.stageBusy)) break;  // asked again until it is taken
         if (now.endRow == 1) wr32(A.stageRequest, 0x40);         // the stage again
-        else if (now.endRow == 2) loadTitle(g), now.endStep = 6;
+        else if (now.endRow == 2) loadTitle(g), now.endStep = 7;
         else {
             if (isRun(now.stage)) now.runOn = true, now.runTime += now.lastTime;
             loadMission(g, q->next, now.variant);
-            now.endStep = 6;
+            now.endStep = 7;
         }
         break;
     }
+}
+void endingShow() {
+    EndLook e;
+    const Mission* q = mission();
+    e.on = q && now.endShown && (now.phase == Phase::Clear || now.phase == Phase::Failed);
+    if (e.on) {
+        e.won = now.phase == Phase::Clear, e.next = e.won && q->next;
+        e.score = q->programmed() && now.script.goal.match;
+        e.why = now.why == Why::Seen ? 0 : now.why == Why::Fell ? 1 : now.why == Why::Hurt ? 2 : now.why == Why::Time ? 3 : 4;
+        e.row = int(now.endRow);
+        const u32 b = best(recordSlot(q, q->slot, now.player));
+        e.now = e.score ? u32(now.script.goal.count) : now.lastTime;
+        e.best = b == kNoTime ? b : e.score ? kCounted - b : b;
+        e.record = e.won && b < s_bestWas;
+    }
+    std::lock_guard lk(s_endMutex);
+    s_endLook = e;
+    s_briefLook = {q && now.briefOurs && now.phase == Phase::Brief && now.briefStep == 3, now.stage, q ? q->variant : 0};
+}
+
+// --- the curtain -------------------------------------------------------------------------------
+// From the choice of a screen until the next one is all there: the room taken apart, the game's main menu, the title that
+// was gone through before
+void curtainFrame() {
+    if (!s_curtain) return;
+    s_curtainFrames++;
+    const bool room = (now.phase == Phase::Brief && now.after >= 14) || now.phase == Phase::Run;
+    if ((room && now.endStep < 5) || menuList() || s_curtainFrames > 30 * 60) curtain(false);
 }
 
 // --- the pause --------------------------------------------------------------------------------
@@ -344,12 +397,13 @@ void pauseFrame(Guest& g) {
         pauseEnds();
         now.phase = Phase::Leave;
         now.after = now.endStep = 0;
+        curtain(true);
         return;
     }
     hold(true);
 }
 void leaving(Guest& g) {
-    if (++now.after < 4 || now.endStep || rd32(A.stageRequest) || g.call(A.stageBusy)) return;  // asked again until it is taken
+    if (++now.after < 22 || now.endStep || rd32(A.stageRequest) || g.call(A.stageBusy)) return;  // asked again until it is taken
     if (now.pauseRow == 1) wr32(A.stageRequest, 0x40);  // the stage again
     else loadTitle(g), now.endStep = 1;
 }
@@ -357,7 +411,8 @@ void leaving(Guest& g) {
 void start(Guest& g, int stage) {
     if (const int k = roomHere(); k >= 0) now.variant = now.slotVariant[k], now.player = now.slotPlayer[k];  // (both may hold it)
     now.stage = stage;
-    now.timer = now.after = now.briefStep = 0;
+    now.timer = now.after = now.briefStep = now.endStep = 0;
+    now.endShown = false;
     now.why = Why::None;
     now.phase = Phase::Brief;
     now.pause = 0;
@@ -443,11 +498,17 @@ void frame(Guest& g) {
     if (now.phase == Phase::Run || now.phase == Phase::Brief) targetsFrame(g, now.phase == Phase::Run && !paused());
     if (now.phase == Phase::Run || now.phase == Phase::Brief) thingsFrame(g, now.phase == Phase::Run && !paused());
     if (now.phase == Phase::Run) run(g);
+    if (now.phase == Phase::Run) smokeFrame(!paused());
+    burstsFrame(!paused());
+    if (now.phase == Phase::Run || now.phase == Phase::Brief) airFrame(g, now.phase == Phase::Run && !paused());
     if (now.phase == Phase::Failed || now.phase == Phase::Clear) ending(g);
     if (now.phase == Phase::Leave) leaving(g);
     s_pauseLook = now.pause == 1 ? 1 + int(now.pauseRow) : 0;
+    endingShow();
+    curtainFrame();
     musicFrame(g);
     titleShow();
+    selectShow();
 }
 
 // Over the picture: the game empties its list of words as the frame starts and draws it before the actors are done, so
@@ -455,28 +516,24 @@ void frame(Guest& g) {
 void words(Guest& g) {
     const Mission* q = mission();
     const bool match = q && q->programmed() && now.script.goal.match;
-    const auto shown = [&](u32 v) { return match ? std::to_string(kCounted - v) : clock(v); };
-    if (now.phase == Phase::Clear && now.endShown) {
-        put(g, 330, 188, shown(match ? kCounted - u32(now.script.goal.count) : now.lastTime));
-        if (const u32 b = q ? best(recordSlot(q, q->slot, now.player)) : kNoTime; b != kNoTime) put(g, 330, 228, shown(b));
-    }
     // in play, as on the disc: the limit and the time below, red in its last 14 seconds; how many are down on the right
     if (now.phase == Phase::Run && q && q->limit) {
         const u32 left = q->limit > now.timer ? q->limit - now.timer : 0;
         const bool last = left < 14 * 60 && left % 60 >= 32;
-        put(g, 268, 372, "LIMIT " + clock(q->limit), 0xC8C8C8);
-        put(g, 268, 394, "TIME  " + clock(now.timer), last ? 0xC83030 : 0xC8C8C8);
-        if (left && left < 14 * 60 && left % 60 == 0) menuSound(g, 0xF8);
+        put(268, 372, "LIMIT " + clock(q->limit), 0xC8C8C8);
+        put(268, 394, "TIME  " + clock(now.timer), last ? 0xC83030 : 0xC8C8C8);
+        if (left && left < 10 * 60 && left % 60 == 0) sound(kRoomSounds, kLastSeconds);
     }
     if (now.phase == Phase::Run && q && q->programmed()) {
         const ScriptNow::Goal& o = now.script.goal;
         if (o.need && (match || (o.what == 'b' && o.waits))) {
-            put(g, 440, 140, "TARGET", 0xC8C8C8);
-            put(g, 440, 162, std::to_string(o.count) + "/" + std::to_string(o.need), 0xC8C8C8);
+            put(440, 140, "TARGET", 0xC8C8C8);
+            put(440, 162, std::to_string(o.count) + "/" + std::to_string(o.need), 0xC8C8C8);
         }
     }
-    powersText(g);
-    menuText(g);
+    powersText();
+    std::lock_guard lk(s_endMutex);
+    s_hud = std::exchange(s_hudNext, {});
 }
 
 // the game is to run a piece of its script language: load '<stage>' -r '<who>'
@@ -523,12 +580,66 @@ PauseLook pauseLook() {
     const int v = s_pauseLook.load();
     return {s_on && v > 0, std::max(0, v - 1)};
 }
+EndLook endLook() {
+    std::lock_guard lk(s_endMutex);
+    return s_on ? s_endLook : EndLook{};
+}
+std::vector<HudLine> hudLines() {
+    std::lock_guard lk(s_endMutex);
+    return s_hud;
+}
+BriefLook briefLook() {
+    std::lock_guard lk(s_endMutex);
+    return s_on ? s_briefLook : BriefLook{};
+}
+bool curtainOn() { return s_on && s_curtain; }
+void curtain(bool on) {
+    if (on == s_curtain) return;
+    s_curtain = on;
+    s_curtainFrames = 0;
+}
 std::string folder() { return data() ? data()->folder : std::string(); }
 
 int guardsUp() {
     int n = 0;
     eachActor([&](u32 a) { n += rd32(a + 4) == A.soldierAct && rdf(a + kSoldierPos) < kPutAway; });
     return n;
+}
+
+// The game's own way of not drawing him, in the first person view: a bit of his model's flags (his model: the word after
+// the first of his work) and of each of his pieces'
+constexpr u32 kSnakeModel = 4, kModelFlags = 0x28, kNotDrawn = 0x1000, kPieces = 0x124C, kPiece = 0x144;
+constexpr int kPiecesOfHis = 23;
+// What he wears besides (pouches, holster) are things of their own, each kept with the bone it hangs on, him and its
+// matrices: they were made right after him
+constexpr u32 kWornNear = 0x9000, kWornMatrices = 0x380, kWornPieces = 0x27C, kWornMark = 0xC022;  // (one piece each; the mark: its flags' own)
+bool s_bodyAway = false;
+std::vector<u32> s_worn;
+void wornFind() {
+    const size_t had = s_worn.size();
+    s_worn.clear();
+    const u32 him = snake();
+    for (u32 at = him; at < him + kWornNear && inRam(at + 12); at += 4) {
+        const u32 bone = rd32(at - 4), its = rd32(at + 8);
+        if (rd32(at) != him || rd32(at + 4) || bone < him || bone > him + kWornNear || !inRam(its) || rd32(at + 12) != its + 0xC0) continue;
+        if (const u32 worn = its - kWornMatrices; (rd32(worn + kWornPieces) & kWornMark) == kWornMark && s_worn.size() < 16) s_worn.push_back(worn);
+    }
+    if (lab() && s_worn.size() != had) logf("vr", "lab: %zu things on him", s_worn.size());
+}
+void bodySeen(bool yes) {
+    const u32 model = snake() ? rd32(snake() + kSnakeModel) : 0;
+    if (!inRam(model) || (yes && !s_bodyAway)) return;
+    if (!yes) wornFind();  // (they are made after him: looked for in each frame he is not there)
+    s_bodyAway = !yes;
+    const auto mark = [&](u32 at) {
+        const u32 was = rd32(at), is = yes ? was & ~kNotDrawn : was | kNotDrawn;
+        if (was != is) wr32(at, is);
+    };
+    mark(model + kModelFlags);
+    for (int i = 0; i < kPiecesOfHis; i++)
+        if (const u32 at = snake() + kPieces + kPiece * u32(i); rd32(at) >> 16 == 0x0100) mark(at);
+    for (const u32 worn : s_worn)
+        if ((rd32(worn + kWornPieces) & kWornMark) == kWornMark) mark(worn + kWornPieces);
 }
 
 void hold(bool stop) {
@@ -541,6 +652,8 @@ void fail(Why why) {
     now.why = why;
     now.lastTime = now.timer;
     now.after = 0;
+    if (why == Why::Time) sound(kRoomSounds, kTimeOver);
+    if (why == Why::Fell && mission()->prog.words.empty()) sound(kRoomSounds, kPitFall, nullptr, .6f);  // (a stage with its own program plays it itself)
     logf("vr", "stage %d.%d: failed (%s) at %s", now.stage, now.variant,
          why == Why::Seen ? "seen" : why == Why::Fell ? "fell" : why == Why::Hurt ? "a soldier hurt" : why == Why::Time ? "time" : "its rule",
          clock(now.timer).c_str());
@@ -552,6 +665,7 @@ void clear() {
     now.why = Why::Goal;
     now.lastTime = now.timer;
     now.after = 0;
+    s_bestWas = best(recordSlot(q, q->slot, now.player));
     recordClear(recordSlot(q, q->slot, now.player), q->programmed() && now.script.goal.match ? kCounted - u32(now.script.goal.count) : now.timer);
     const bool whole = now.stage == 105 && now.runAll;
     if (whole) recordClear(recordSlot(q, kRunSlot, now.player), now.runTime + now.timer);
@@ -606,11 +720,7 @@ std::string clock(u32 t) {
     snprintf(b, sizeof b, "%02u:%02u.%02u", t / 3600, t / 60 % 60, t % 60 * 100 / 60);
     return b;
 }
-void put(Guest& g, int x, int y, const std::string& text, u32 color) {
-    g.call(A.textColor, {0, color >> 16, color >> 8 & 255, color & 255, 0});
-    g.call(A.textLocate, {0, u32(x), u32(y), 2});
-    g.call(A.textPrint, {g.text("%s"), g.text(text)});
-}
+void put(int x, int y, const std::string& text, u32 color) { s_hudNext.push_back({x, y, color, text}); }
 
 // --- the port's side -------------------------------------------------------------------------
 
@@ -754,7 +864,7 @@ bool entry(Ctx& c, u32 addr, u32 index) {
     if (index == s_cameraIx) cameraLook(c);
     if (index == s_motionIx) playerMotion(c);
     if (index == s_makeIx) playerModel(c), friendModel(c);
-    if (index == s_controlIx && (now.air + now.act + now.airOut || now.player == kMantis) && now.phase != Phase::Idle) playerControl(c.r[3]);
+    if (index == s_controlIx && (now.air + now.act + now.airOut || now.player == kMantis) && now.phase != Phase::Idle) playerControl(c, c.r[3]);
     if (index == s_controlIx && now.phase != Phase::Idle && manStill(c.r[3])) wrf(c.r[3] + 0x10, 0), wrf(c.r[3] + 0x18, 0);
     if (index == s_blastIx) targetsBlast(c.r[3], c.r[5], c.r[9]);
     (void)addr;
@@ -780,6 +890,10 @@ void saveState(state::Writer& w) {
 void loadState(state::Reader& r) {
     r.section("VRMI");
     r.pod(now);
+    s_curtain = false;
+    showEnd();
+    if (snake()) wornFind();
+    s_bodyAway = now.phase == Phase::Brief || now.phase == Phase::Clear;  // (the moment may be one without him)
     vraw::stateLoaded(now.phase == Phase::Run, now.phase == Phase::Brief, now.phase == Phase::Brief && now.runAll && now.stage == 96);
     for (int k = 0; k < 2; k++)
         if (s_on && now.slot[k]) stageHolds(k + 1, now.slot[k]), outfitWanted(now.slotPlayer[k]);

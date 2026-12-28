@@ -61,7 +61,7 @@ void titleQuiet(Guest& g, bool quiet) {
 }
 
 u32 wanted(int here) {
-    if (!here) return menuOpen() && now.menuState >= 3 && now.menuState != 7 && now.menuState != 8 && now.menuState != 12 ? kMenuSong : 0;
+    if (!here) return menuOpen() && now.menuState >= 3 && now.menuState != 7 && now.menuState != 8 && now.menuState != 12 ? (now.jukebox && now.jukebox <= s_songs.size() ? now.jukebox : kMenuSong) : 0;
     const Mission* q = mission();
     switch (now.phase) {
     case Phase::Brief: return 2;
@@ -95,7 +95,7 @@ void musicFrame(Guest& g) {
         now.songHandle = 0, now.songGap = 0;
         now.song = song;
         if (song) now.songHandle = play(g, song), now.songGap = 60;
-    } else if (song && (song < 2 || song > 4) && !now.songGap && (!now.songHandle || !g.call(A.muFind, {now.songHandle}))) {
+    } else if (song && (!here || song < 2 || song > 4) && !now.songGap && (!now.songHandle || !g.call(A.muFind, {now.songHandle}))) {
         now.songHandle = play(g, song), now.songGap = 60;  // (stopped with the rest when a stage goes; a second between tries)
     }
     if (here) {
@@ -105,7 +105,7 @@ void musicFrame(Guest& g) {
             if (isMusic(s.number()) && s.handle() != now.songHandle && !(s.number() == kHostSong && s.handle() == now.songOld))
                 g.call(A.muStop, {s.handle(), 0});
         });
-    } else if (song == kMenuSong && !now.titleHushed) titleQuiet(g, true);
+    } else if (song && !now.titleHushed) titleQuiet(g, true);
     else if (now.titleHushed && (!menuOpen() || now.menuState == 8)) titleQuiet(g, false);  // (closing)
 }
 

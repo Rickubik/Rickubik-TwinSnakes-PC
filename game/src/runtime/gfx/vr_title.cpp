@@ -3,13 +3,17 @@
 // game's kind that shows the same as it is on the disc (vr_menu.cpp). That one stays under it, keeps the keys and the
 // sounds, and is what is seen with the HD textures off or without the pictures.
 //
-// The circuits go by to the left at the disc's pace, with two larger echoes of them and a light that runs along; the
-// title comes in line by line. Half a minute without a key and the Ninja's visor opens, from the chin up; a key shuts it.
+// The circuits go by to the left at the disc's pace, far back in the dark, with two larger echoes of them and a light that
+// runs along; before them, as on the PSX title, frames and columns of thin lines, drawn here at the window's own
+// resolution as all the words are. The Ninja comes out of the dark, his picture's edges gone; the title comes in line by
+// line. Half a minute without a key and his visor opens, from the chin up; a key shuts it.
 // Everything is placed in 1920x1080, in the middle of the window; the circuits go on to its sides.
 #include "../runtime.h"
 #include "../settings.h"
 #include "../vr/vr.h"
+#include "lang.h"
 #include "png_file.h"
+#include "vr_canvas.h"
 
 #include <aurora/imgui.h>
 #include <imgui.h>
@@ -28,8 +32,8 @@
 namespace rt::gfx {
 namespace {
 
-enum Pic { kBg, kShut, kOpen, kEye, kMgs, kTwin, kLine, kVr, kRights, kPrompt, kWord0, kWord1, kWord2, kPics };
-constexpr const char* kFiles[kPics] = {"bg", "closed", "open", "eye", "mgs", "twin", "line", "vr", "rights", "press", "w0", "w1", "w2"};
+enum Pic { kBg, kShut, kOpen, kEye, kMgs, kTwin, kLine, kVr, kPics };
+constexpr const char* kFiles[kPics] = {"bg", "closed", "open", "eye", "mgs", "twin", "line", "vr"};
 constexpr int kBlends[] = {AURORA_IMGUI_BLEND_PREMULTIPLIED, AURORA_IMGUI_BLEND_ADD};
 constexpr int kOver = kBlends[0], kAdd = kBlends[1];
 
@@ -40,7 +44,6 @@ struct Tex {
 };
 struct Art {
     Tex t[kPics];
-    std::string lang;
     bool uploaded = false;
 };
 std::unique_ptr<Art> s_art;
@@ -48,15 +51,28 @@ std::atomic<int> s_load{0};  // 0 not yet, 1 reading, 2 ready, 3 not there
 
 std::filesystem::path path(const std::string& s) { return std::filesystem::path(std::u8string(s.begin(), s.end())); }
 
-void loader(std::string folder, std::string lang) {
+// his picture is a lit window with him in it: its light goes out towards the edges, and he fades below
+void intoTheDark(Tex& t) {
+    for (int y = 0; y < t.h; y++)
+        for (int x = 0; x < t.w; x++) {
+            const float u = (float(x) + .5f) / float(t.w) * 2 - 1, v = (float(y) + .5f) / float(t.h) * 2 - 1.02f;
+            const float far = std::sqrt(u * u * 1.22f + (v < 0 ? v * v * 1.10f : v * v * .74f)), q = std::clamp((1.02f - far) / .56f, 0.f, 1.f);
+            const float f = q * q * (3 - 2 * q);
+            unsigned char* p = &t.rgba[(size_t(y) * size_t(t.w) + size_t(x)) * 4];
+            for (int i = 0; i < 4; i++) p[i] = static_cast<unsigned char>(float(p[i]) * f + .5f);  // (its colours are already times its strength)
+        }
+}
+
+void loader(std::string folder) {
     auto art = std::make_unique<Art>();
-    art->lang = lang;
     const auto dir = path(folder) / "title-hd";
     for (int i = 0; i < kPics; i++) {
         Tex& t = art->t[i];
         const std::string file = std::string(kFiles[i]) + ".png";
-        const bool word = i >= kPrompt;
-        if (readPng(word ? dir / lang / file : dir / file, t.rgba, t.w, t.h) || (word && readPng(dir / "en" / file, t.rgba, t.w, t.h))) continue;
+        if (readPng(dir / file, t.rgba, t.w, t.h)) {
+            if (i == kShut || i == kOpen) intoTheDark(t);
+            continue;
+        }
         logf("vr", "title in HD: no %s: the disc's own", file.c_str());
         s_load = 3;
         return;
@@ -135,9 +151,91 @@ void circuits(const Tex& t, float x, float scale, float f, int blend, float side
 }
 
 // --- the screen ---------------------------------------------------------------------------
-constexpr float kFaceY = 670, kEyeX = 57.f / 116, kEyeY = 86.f / 180;  // (the eye: in the disc's picture)
-constexpr float kPromptY = 872, kSeat = 74;
-constexpr Tint kRed{1, .27f, .25f}, kGrey{.80f, .86f, .78f};
+constexpr float kFaceY = 640, kEyeX = 57.f / 116, kEyeY = 86.f / 180;  // (the eye: in the disc's picture)
+constexpr float kPromptY = 866, kSeat = 66;
+// the disc's own colours: the red of its prompt, the pale yellow of its letters, the green of its circuits
+constexpr vrui::Rgb kRed{232, 62, 54}, kPale{226, 236, 190}, kLines{118, 196, 150}, kDim{124, 150, 128};
+// (drawn with ImGui's own blending again)
+vrui::Canvas plain(float a) {
+    if (d.blend) d.dl->AddCallback(ImDrawCallback_ResetRenderState, nullptr), d.blend = 0;
+    vrui::Canvas c = vrui::canvas();
+    c.all = a;
+    return c;
+}
+// words with their light around them
+void glowing(const vrui::Canvas& c, const std::string& s, float y, float size, vrui::Rgb k, float a, float glow) {
+    for (int i = 0; i < 8 && glow > 0; i++) {
+        const float r = i < 4 ? 2.5f : 5.f, t = float(i) * .785398f + (i < 4 ? 0 : .39f);
+        const ImVec2 w = c.font->CalcTextSizeA(size * c.k, 1e6f, 0, s.c_str());
+        c.dl->AddText(c.font, size * c.k, ImVec2(c.o.x + (960 + r * std::cos(t) * 1.4f) * c.k - w.x / 2, c.o.y + (y + r * std::sin(t) * 1.4f) * c.k - w.y / 2), c.colour(k, a * glow * (i < 4 ? .16f : .09f)), s.c_str());
+    }
+    c.text(s, 960, y, size, k, a);
+}
+
+// The frames that go by before the circuits: brackets, boxes with a few words in them, bars, dotted columns. `x` how far
+// they have gone, `scale` their size, `f` their strength
+struct Frame {
+    enum Kind { Corner, Box, Bars, Dots, Words, Rule } kind;
+    float x, y, w, h;
+    const char* says;
+};
+constexpr float kFramesWide = 2360;
+constexpr Frame kFrames[] = {
+    {Frame::Corner, 60, 70, 150, 120, nullptr},      {Frame::Words, 236, 96, 0, 0, "ATTGC\nTGGTC\nATGCA"},
+    {Frame::Box, 120, 540, 250, 84, "VR 01 - 15"},   {Frame::Dots, 96, 660, 0, 210, nullptr},
+    {Frame::Rule, 20, 470, 420, 0, nullptr},         {Frame::Bars, 420, 256, 146, 190, nullptr},
+    {Frame::Corner, 390, 960, 180, -210, nullptr},   {Frame::Words, 640, 620, 0, 0, "SOCOM\nC4\nFA-MAS\nGRENADE\nCLAYMORE\nNIKITA\nPSG1\nSTINGER"},
+    {Frame::Rule, 600, 140, 300, 0, nullptr},        {Frame::Corner, 990, 90, -170, 150, nullptr},
+    {Frame::Words, 1030, 860, 0, 0, "GGCAT\nCATGA"}, {Frame::Box, 1240, 470, 210, 74, "SNEAKING"},
+    {Frame::Dots, 1500, 250, 0, 300, nullptr},       {Frame::Rule, 1260, 730, 540, 0, nullptr},
+    {Frame::Corner, 1560, 930, 260, -300, nullptr},  {Frame::Words, 1640, 180, 0, 0, "genome\nfoxhound\nshadow moses\n2005"},
+    {Frame::Bars, 1860, 640, 120, 150, nullptr},     {Frame::Box, 1890, 300, 270, 92, "TIME ATTACK"},
+    {Frame::Words, 2090, 820, 0, 0, "PRACTICE\nVS. 12\nMYSTERY\nPUZZLE"}, {Frame::Corner, 2260, 520, -140, -180, nullptr}};
+void frames(const vrui::Canvas& c, float gone, float scale, float f, float side) {
+    const float wide = kFramesWide * scale;
+    float at = -side - std::fmod(gone, wide);
+    const auto X = [&](float x) { return at + x * scale; };
+    const auto Y = [&](float y) { return 540 + (y - 540) * scale; };
+    const float w = 1.6f * std::sqrt(scale);
+    for (; at < 1920 + side; at += wide)
+        for (const Frame& r : kFrames) {
+            const float x = X(r.x), y = Y(r.y), l = std::min(x, X(r.x + r.w)) - 260 * scale, m = std::max(x, X(r.x + r.w)) + 260 * scale;
+            if (m < -side || l > 1920 + side) continue;
+            switch (r.kind) {
+            case Frame::Corner: c.line(x, y, X(r.x + r.w), y, kLines, f, w), c.line(x, y, x, Y(r.y + r.h), kLines, f, w); break;
+            case Frame::Rule: c.line(x, y, X(r.x + r.w), y, kLines, .5f * f, w), c.line(x, y - 5 * scale, x, y + 5 * scale, kLines, f, w); break;
+            case Frame::Box:
+                c.dl->AddRect(c.at(x, y), c.at(X(r.x + r.w), Y(r.y + r.h)), c.colour(kLines, f), 0, 0, std::max(1.f, w * c.k));
+                c.text(r.says, X(r.x + r.w / 2), Y(r.y + r.h / 2), 19 * scale, kLines, .85f * f);
+                break;
+            case Frame::Bars:
+                for (float by = 0; by < r.h; by += 9) c.box(x, Y(r.y + by), X(r.x + r.w), Y(r.y + by) + 4.5f * scale, kLines, .30f * f * (1 - .6f * by / r.h));
+                break;
+            case Frame::Dots:
+                for (float by = 0; by < r.h; by += 22) c.box(x, Y(r.y + by), x + 5 * scale, Y(r.y + by) + 11 * scale, kLines, .8f * f);
+                break;
+            case Frame::Words: {
+                float line = y;
+                for (std::string_view left = r.says; !left.empty(); line += 21 * scale) {
+                    const size_t end = left.find('\n');
+                    c.text(std::string(left.substr(0, end)), x, line, 16 * scale, kLines, .7f * f, -1);
+                    left = end == std::string_view::npos ? std::string_view() : left.substr(end + 1);
+                }
+                break;
+            }
+            }
+        }
+}
+
+// (their keys in the table end so: vr_select.cpp)
+std::string say(const char* word) {
+    std::string said = lang::t(std::string(word) + " (VR MISSION)");
+    if (const size_t at = said.rfind(" (VR MISSION)"); at != std::string::npos) said.resize(at);
+    return said;
+}
+std::string rights(const vrui::Canvas& c) {
+    return (c.font->FindGlyphNoFallback(0xA9) ? std::string("\xC2\xA9") : std::string("(C) ")) + "1987 1999 KONAMI ALL RIGHTS RESERVED";
+}
 
 struct Clock {
     int state = 0, wheel = 0;
@@ -159,14 +257,21 @@ void compose(const Art& a, u64 now, float side) {
     const Tex* p = a.t;
     // the circuits, their echoes and the light
     const float gone = float(now % 3600000) * .1446f, in = ease(120, 800, t);
-    circuits(p[kBg], gone, 1, .66f * in, kOver, side);
-    circuits(p[kBg], gone * 1.7f + 700, 1.9f, .15f * in, kAdd, side);
-    circuits(p[kBg], gone * 2.6f + 300, 3.1f, .07f * in, kAdd, side);
-    circuits(p[kBg], gone, 1, .85f * in, kAdd, side, std::fmod(float(now % 3600000), 5200.f) / 5200.f * 1.5f - .25f);
+    circuits(p[kBg], gone, 1, .34f * in, kOver, side);
+    circuits(p[kBg], gone * 1.7f + 700, 1.9f, .10f * in, kAdd, side);
+    circuits(p[kBg], gone, 1, .60f * in, kAdd, side, std::fmod(float(now % 3600000), 5200.f) / 5200.f * 1.5f - .25f);
+    {
+        const vrui::Canvas c = plain(d.all);
+        frames(c, gone * 2.4f + 900, 1.75f, .13f * in, side), frames(c, gone * 1.35f, 1, .60f * in, side);
+        // darker towards the edges, and behind the title and the words
+        constexpr vrui::Rgb kNight{0, 5, 5};
+        c.drop(-side, 0, 1920 + side, 420, kNight, .78f, 0), c.drop(-side, 700, 1920 + side, 1080, kNight, 0, .90f);
+        c.fade(-side, 0, 330, 1080, kNight, .72f, 0), c.fade(1590, 0, 1920 + side, 1080, kNight, 0, .72f);
+    }
     // the Ninja: a flash first, as on the disc
     const Tex &shut = p[kShut], &open = p[kOpen];
     const float w = float(shut.w), h = float(shut.h), x0 = 960 - w / 2, y0 = kFaceY - h / 2, there = ease(700, 1050, t);
-    whole(shut, 960, kFaceY, .80f * there, {0, 0, 0}, 1.10f);  // (its shadow)
+    whole(shut, 960, kFaceY, .92f * there, {0, 0, 0}, 1.16f);  // (its shadow)
     whole(shut, 960, kFaceY, there);
     if (c.visor > 0) {
         constexpr int kStrips = 40;
@@ -211,31 +316,43 @@ void compose(const Art& a, u64 now, float side) {
         whole(p[kVr], 960, 467, word > 0 ? 1.f : 0.f, {}, 1, kOver, 0, std::max(.001f, word));
         if (word > 0 && word < 1) whole(p[kEye], 960 - p[kVr].w / 2.f + word * p[kVr].w, 467, .8f, {.25f, 2.2f, 4.f}, .35f, kAdd);
     }
-    whole(p[kRights], 960, 1020, ease(1900, 2300, t) * .95f);
+    const vrui::Canvas c2 = plain(d.all);
+    c2.text(rights(c2), 960, 1022, 27, kPale, ease(1900, 2300, t) * .92f);
     // PRESS START, or the wheel
     const float ready = ease(2100, 2480, t);
     if (c.state <= vr::kTitlePress) {
         const float beat = t > 2480 ? .62f + .38f * std::cos((t - 2480) * 6.2831853f / 1600) : 1;
-        whole(p[kPrompt], 960, kPromptY, ready * std::max(.24f, beat), kRed);
+        glowing(c2, say("PRESS START"), kPromptY, 52, kRed, ready * std::max(.24f, beat), 1);
         return;
     }
     if (s < 420 && c.state == vr::kTitleWheel) {  // it was pressed: the word opens out
         const float q = s / 420;
-        whole(p[kPrompt], 960, kPromptY, 1 - ease(0, 170, s), kRed);
-        whole(p[kPrompt], 960, kPromptY, .8f * (1 - q) * (1 - q), kRed, 1 + .22f * q, kAdd);
+        glowing(c2, say("PRESS START"), kPromptY, 52, kRed, 1 - ease(0, 170, s), 1);
+        c2.text(say("PRESS START"), 960, kPromptY, 52 * (1 + .30f * q), kRed, .6f * (1 - q) * (1 - q));
+        const float far = 700 * ease(0, 420, s), f = (1 - q) * (1 - q);  // (a line of light opens under it)
+        c2.fade(960 - far, kPromptY - 1.5f, 960, kPromptY + 1.5f, kRed, 0, f), c2.fade(960, kPromptY - 1.5f, 960 + far, kPromptY + 1.5f, kRed, f, 0);
     }
     const float on = c.state == vr::kTitleWheel ? ease(60, 260, s) : 1;
     for (int k = 0; k < 3; k++) {
         float off = std::fmod(float(k) - c.seat + 4.5f, 3.f) - 1.5f;
         const float away = std::fabs(off);
         float f = away <= 1 ? 1 - .66f * away : std::max(0.f, .34f * (1.5f - away) * 2);
-        Tint q = kGrey;
+        vrui::Rgb q = kPale;
         if (c.state == vr::kTitleChosen || c.state == vr::kTitleLeaves) {
             const float went = c.state == vr::kTitleChosen ? s : 1000;
-            if (k == c.wheel) f = 1 - ease(400, 620, went), q = int(went / 100) % 2 ? kGrey : kRed;
+            if (k == c.wheel) f = 1 - ease(400, 620, went), q = int(went / 100) % 2 ? kPale : kRed;
             else f *= 1 - ease(0, 133, went);
         }
-        whole(p[kWord0 + k], 960, kPromptY + off * kSeat, f * on, q);
+        static constexpr const char* kWords[] = {"VR TRAINING", "EXTRA", "OPTIONS"};
+        const std::string word = say(kWords[k]);
+        glowing(c2, word, kPromptY + off * kSeat, 50 - 9 * std::min(1.f, away), away < .5f ? q : kDim, f * on, std::max(0.f, 1 - 2 * away));
+        if (k == c.wheel && away < 1) {  // the thin marks at its sides
+            const float half = c2.width(word, 50) / 2 + 38 + 26 * away, m = f * on * (1 - away), h = 22;
+            for (const float x : {-1.f, 1.f}) {
+                c2.line(960 + x * half, kPromptY - h, 960 + x * half, kPromptY + h, q, m, 2.4f);
+                c2.line(960 + x * half, kPromptY - h, 960 + x * (half - 13), kPromptY - h, q, m, 2.4f), c2.line(960 + x * half, kPromptY + h, 960 + x * (half - 13), kPromptY + h, q, m, 2.4f);
+            }
+        }
     }
 }
 
@@ -259,6 +376,27 @@ void step(const vr::TitleLook& now, u64 ms) {
 
 }  // namespace
 
+// the disc's own circuits alone, over the whole window: behind the selection screen (vr_select.cpp); false: not read
+bool vrCircuitsDraw(float strength, float covers) {
+    if (s_load.load() != 2 || !s_art->uploaded || covers <= 0) return false;
+    const ImGuiIO& io = ImGui::GetIO();
+    const Canvas before = d;
+    d = {};
+    d.dl = ImGui::GetBackgroundDrawList();
+    d.k = std::min(io.DisplaySize.x / 1920, io.DisplaySize.y / 1080);
+    d.o = ImVec2((io.DisplaySize.x - 1920 * d.k) / 2, (io.DisplaySize.y - 1080 * d.k) / 2);
+    d.all = covers;
+    const float side = d.o.x / d.k, gone = float(SDL_GetTicks() % 3600000) * .1446f;
+    d.dl->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(0, 0, 0, int(covers * 255)));
+    const Tex& bg = s_art->t[kBg];
+    circuits(bg, gone, 1, strength, kOver, side);
+    circuits(bg, gone * 1.7f + 700, 1.9f, .22f * strength, kAdd, side);
+    circuits(bg, gone, 1, 1.2f * strength, kAdd, side, std::fmod(float(SDL_GetTicks() % 3600000), 5200.f) / 5200.f * 1.5f - .25f);
+    if (d.blend) d.dl->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
+    d = before;
+    return true;
+}
+
 // menu_letters.cpp, each frame, under the port's own windows
 void vrTitleDraw() {
     const vr::TitleLook look = vr::titleLook();
@@ -267,11 +405,9 @@ void vrTitleDraw() {
         c = {};
         return;
     }
-    const std::string lang = settings::languageNow();
-    if (s_load.load() == 2 && s_art->lang != lang && look.state == vr::kTitleOff) s_load = 0;  // (the few megabytes of the other stay with the pictures' library)
     if (s_load.load() == 0) {
         s_load = 1;
-        std::thread(loader, vr::folder(), lang.empty() ? std::string("en") : lang).detach();
+        std::thread(loader, vr::folder()).detach();
     }
     if (look.state == vr::kTitleOff || s_load.load() != 2) {
         c = {};

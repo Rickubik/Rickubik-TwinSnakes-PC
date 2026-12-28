@@ -18,6 +18,11 @@ constexpr float kPace = 18;                                           // a soldi
 constexpr s32 kTurns = 24;                                            // of 4096, in a frame
 constexpr u32 kFeet = 0x3C, kYaw = 0x22, kYawTo = 0x2A;  // in his control
 constexpr float kHerReach = 1500;
+// what he is heard by ("godzila.c"): a foot and the other as they come down, two cries when he is hit, his fall and the two
+// blows of it, so many frames after (his roar is his mission's own program's)
+constexpr u32 kFoot[2] = {198, 197}, kCries[2] = {132, 139}, kDrops = 201, kBlows[2] = {205, 206};
+constexpr int kBlowAt[2] = {86, 146};
+constexpr float kStepRise = 90;
 constexpr u32 kABody = 0x01000000, kSecondFlags = 816, kHerMark = 0x10000000;  // (from a soldier's brain: his script's -t)
 constexpr u32 kAllJoints = 0xFFFFFF, kBoneAt = 444, kBoneBytes = 324;    // an object's bones, each with where it is
 
@@ -111,6 +116,21 @@ bool giantMoves(Ctx& c) {
     return false;
 }
 
+// a foot comes down: its shin, that was up by more than a little, goes down no more
+void footfalls(ScriptNow::Man& m, u32 body, const float* at) {
+    float* const legs[2] = {m.leg0, m.leg1};
+    for (int k = 0; k < 2; k++) {
+        float p[3];
+        partPlace(body, 3 + k, p);
+        float &was = legs[k][0], &top = legs[k][1];  // (top: the highest since the last step, 0 once it has been heard)
+        const float high = p[1] - at[1];
+        if (high > was) top = std::max(top, high);
+        else if (top > 0 && was - high < 1.5f && top - high > kStepRise) stageSound(kFoot[k], p), top = 0;
+        if (high > was && top == 0) top = high;
+        was = high;
+    }
+}
+
 void giantsBlast(const float* at) {
     for (int i = 0; i < kMaxMen; i++) {
         auto& m = now.script.man[i];
@@ -126,6 +146,7 @@ void giantsBlast(const float* at) {
             for (int j = 0; j < 3; j++) far = std::max(far, std::fabs(at[j] - p[j]) - kPart[j]);
             if (far > kNear) continue;
             m.life -= kBlastHurts, m.stun = kStunned;
+            if (m.life >= 0) stageSound(kCries[u32(m.life / kBlastHurts) & 1], p);
             logf("vr", "stage %d: the giant %04X is hit: %d left", now.stage, m.name, m.life);
             break;
         }
@@ -141,6 +162,7 @@ void giantsFrame(Guest& g) {
         const u32 a = m.actor, body = inRam(a) ? bodyOf(a) : 0;
         if (!body) continue;
         const u32 map = rd32(A.mapNow);
+        const float heard[3] = {rdf(a + kSoldierPos), rdf(a + kSoldierPos + kFeet), rdf(a + kSoldierPos + 8)};
         for (int k = 0; k < kParts && !m.fallen; k++) {
             float p[3];
             partPlace(body, k, p);
@@ -150,6 +172,7 @@ void giantsFrame(Guest& g) {
         m.solid = !m.fallen;
         if (m.life < 0 && !m.fallen) {
             m.fallen = 1, m.stun = 0;
+            stageSound(kDrops, heard);
             partsGone(g, m, me);
         }
         if (!m.way && !m.fallen && !m.stun) continue;  // (he stands where he was made)
@@ -157,6 +180,9 @@ void giantsFrame(Guest& g) {
         if (rd32(a + kSoldierState) != A.soldierStands) wr32(a + kSoldierState, A.soldierStands), wr32(a + kSoldierStep, 0);
         m.posed = true;
         moves(g, body, m.fallen ? kFalls : m.stun ? kStaggers : m.goes ? kWalks : kWaits);
+        if (m.goes && !m.stun && !m.fallen) footfalls(m, body, heard);
+        for (int k = 0; k < 2; k++)
+            if (m.fallen == kBlowAt[k]) stageSound(kBlows[k], heard);
         if (m.stun) m.stun--;
         if (m.fallen && m.fallen <= kFallen && m.fallen++ == kFallen) scriptRuns(g, m.proc);
         if (now.phase != Phase::Run) return;

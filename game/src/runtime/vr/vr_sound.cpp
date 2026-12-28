@@ -45,7 +45,8 @@ void soundsFrom(const std::string& folder) {
     std::lock_guard lock(s_mutex);
     s_sounds.clear(), s_voices.clear();
     std::ifstream in(std::filesystem::path(std::u8string(folder.begin(), folder.end())) / "shared" / "sounds.bin", std::ios::binary);
-    const std::vector<u8> d((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    std::vector<u8> d((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    contentChanged(folder + "/shared/sounds.bin", d);
     if (d.size() < 16 || memcmp(d.data(), "MGSTTVRS", 8) != 0 || le32(&d[8]) != 1) return;
     const size_t n = le32(&d[12]), head = 16 + 16 * n;
     if (n > 4096 || head > d.size()) return;
@@ -80,6 +81,15 @@ bool sound(u32 set, u32 number, const float* at, float volume, bool again) {
     static std::map<u32, int> told;
     if (told[it->first]++ < 2) logf("vr", "sound %u of set %u", number, set);
     return true;
+}
+
+// The giant's stages, the last of the mysteries and the Ninja's have banks of their own on the disc, where from 197 on (and
+// some before) the numbers are other sounds: what is in theirs is theirs, and what is not there is not heard
+bool stageSound(u32 number, const float* at, float volume) {
+    const int n = now.stage;
+    const u32 own = n == 128 || n == 129 ? kGiantSounds : n == 145 ? kLastSounds : n >= 155 && n <= 157 ? kNinjaRooms : 0;
+    if (own && sound(own, number, at, volume)) return true;
+    return (!own || number < 197) && sound(kRoomSounds, number, at, volume);
 }
 
 void soundStop(u32 set, u32 number) {

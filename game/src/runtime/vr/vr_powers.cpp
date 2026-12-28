@@ -450,18 +450,18 @@ void powersCannon(Guest& g) {
 }
 
 // What he has left, below on the right, where the game shows a weapon
-void powersText(Guest& g) {
+void powersText() {
     if (now.phase != Phase::Run || !powersGo()) return;
     const PowersNow& m = me();
     if (now.player == kOcelot) {
         std::string s;
         for (s32 i = 0; i < kCylinder; i++) s += i < m.rounds ? 'I' : '.';
-        put(g, 448, 372, s, m.reload ? 0xC83030 : 0xC8C8C8);
-        if (reserve() >= 0) put(g, 448, 394, std::to_string(reserve()), 0xC8C8C8);
+        put(448, 372, s, m.reload ? 0xC83030 : 0xC8C8C8);
+        if (reserve() >= 0) put(448, 394, std::to_string(reserve()), 0xC8C8C8);
     } else if (now.player == kMantis) {
         std::string s;
         for (int i = 0; i < 10; i++) s += float(i) < m.will / kWillMost * 10 ? 'I' : '.';
-        put(g, 440, 372, s, m.will < 100 ? 0xC83030 : 0xC8C8C8);
+        put(440, 372, s, m.will < 100 ? 0xC83030 : 0xC8C8C8);
     }
 }
 

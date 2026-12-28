@@ -67,6 +67,7 @@ bool readFile(const std::string& path, bool translated, std::vector<u8>& out) {
         std::ifstream in(pathOf(p), std::ios::binary);
         if (!in) continue;
         out.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        contentChanged(p, out);
         return !out.empty();
     }
     return false;

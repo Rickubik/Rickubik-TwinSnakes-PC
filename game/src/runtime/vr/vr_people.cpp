@@ -157,6 +157,7 @@ constexpr float kGrip[3] = {10, -75, 0}, kPoint[3] = {10, -75, -930};
 }  // namespace
 void actBegin(Guest& g, s32 act) {
     now.act = act, now.actStep = 0;
+    now.air = 0, now.airFall = 0;  // (the fall he was lost in, before the mission began again, is not to go on)
     g.call(A.snakeState, {work(), kHostFnAt + 16});
 }
 void actEnds(Guest* g) {
@@ -244,6 +245,7 @@ void ninjaState(Guest& g, s32 frame) {
                 return;
             }
             now.actStep = 1, now.air = 0;  // he is down: the shock
+            now.airOut = 14;  // (up on something the motion has not come down yet: its height is not his)
             motionAt(float(kJumpDown));
             const float at[3] = {me[0], me[1] - 500, me[2]};
             const float near[3] = {350, 500, 350}, far[3] = {500, 500, 500}, force[3] = {0, 100, 0};
@@ -340,9 +342,42 @@ void playerModel(Ctx& c) {
     if (now.player == kNinja && c.r[4] == 0xF3A0E7) c.r[4] = 0xF7A622;
 }
 
+// Onto what he jumps at. His jump goes 2088 up and is there for a few frames only: pressed to a platform as high as that he
+// was let through too late, slid down along it and never got up. With a wall before him and a floor on top of it that he
+// can reach, he stays up there, and goes on, until he is over it
+constexpr float kClimbMost = 2350, kLedgeNear = 560, kUpOn = 700;
+constexpr int kClimbFrames = 44;
+int s_climb = 0;  // frames he has been at it, 0 not
+float s_ledge = 0;
+bool lineMet(Guest& g, const float (&a)[3], const float (&b)[3], u32 what, float* where = nullptr) {
+    if (!g.call(A.lineCheck, {rd32(A.mapNow), g.floats({a[0], a[1], a[2], 1}), g.floats({b[0], b[1], b[2], 1}), what, 68, 68})) return false;
+    if (!where) return true;
+    const u32 p = g.floats({0, 0, 0, 1});
+    g.call(A.linePoint, {p});
+    for (u32 i = 0; i < 3; i++) where[i] = a[i] + rdf(p + 4 * i);
+    return true;
+}
+constexpr u32 kWalls = 5, kAll = 15;
+bool wallBefore(Guest& g, u32 control, float feet) {
+    const float way = float(facing()) * kTurn, x = rdf(control), z = rdf(control + 8);
+    return lineMet(g, {x, feet + 80, z}, {x + std::sin(way) * kLedgeNear, feet + 80, z + std::cos(way) * kLedgeNear}, kWalls);
+}
+bool ledge(Guest& g, u32 control, float feet) {
+    if (!wallBefore(g, control, feet)) return false;
+    const float way = float(facing()) * kTurn, dx = std::sin(way), dz = std::cos(way), x = rdf(control), z = rdf(control + 8), high = now.airFrom + kClimbMost + 60;
+    for (const float far : {520.f, 700.f, 900.f}) {
+        float at[3];
+        if (!lineMet(g, {x + dx * far, high, z + dz * far}, {x + dx * far, feet + 40, z + dz * far}, kAll, at) || at[1] > now.airFrom + kClimbMost) continue;
+        if (lineMet(g, {x, at[1] + 500, z}, {x + dx * far, at[1] + 500, z + dz * far}, kWalls)) continue;  // (no room to stand there)
+        s_ledge = at[1];
+        return true;
+    }
+    return false;
+}
+
 // The game is about to move a body and to look for the floor under it: a jump of the player's goes its own way. The
 // motion's own height becomes his feet's, for the game to know where he is
-void playerControl(u32 control) {
+void playerControl(Ctx& c, u32 control) {
     if (now.player == kSnakeHimself || !snake() || control != work() + kControl || powersControl(control)) return;
     const float up = rdf(control + kMiddle) - kStandingMiddle, t = clockNow();
     if (now.act != kJump || rd32(work() + kStateFn) != kHostFnAt + 16) {  // hit up there: what is left of the motion's height
@@ -360,10 +395,23 @@ void playerControl(u32 control) {
     if (!now.air) {
         if (up <= 0 || t < 60) return;
         now.air = 1, now.airFrom = feet, now.airFall = 0;
+        s_climb = 0;
     }
     if (now.air == 1 && t >= kJumpTop) now.air = 2;
+    // up on what he jumped at, with his feet on it: there he stays, the rest of the motion's way up would carry him over it
+    if ((rd32(control + kStands) & kOnFloor) && feet > now.airFrom + kUpOn && now.airFrom + up < feet + 100) now.air = 2, s_climb = 0;
     if (now.air == 1) feet = std::max(feet, now.airFrom + up);
-    else now.airFall += kDownPull, feet -= now.airFall;
+    else if (!s_climb) now.airFall += kDownPull, feet -= now.airFall;
+    if (Guest g(c); s_climb || (t > 150 && now.airFall < 200 && ledge(g, control, feet))) {
+        if (!s_climb && lab()) logf("vr", "lab: up onto %.0f from %.0f, his feet at %.0f", s_ledge, now.airFrom, feet);
+        const bool over = feet > s_ledge && !wallBefore(g, control, feet);
+        s_climb++;
+        if (over ? s_climb > 14 : s_climb > kClimbFrames) s_climb = 0, now.air = 2, now.airFall = 0;  // (over it, or it was not to be)
+        else {
+            feet = std::max(feet, std::min(feet + 96, s_ledge + 60)), now.airFall = 0;
+            if (over && s_climb < 6) s_climb = 6;
+        }
+    }
     const float way = float(facing()) * kTurn;
     wrf(control + kPace, std::sin(way) * kJumpOn), wrf(control + kPace + 4, 0), wrf(control + kPace + 8, std::cos(way) * kJumpOn);
     wrf(control + kFeet, feet), wrf(control + kMiddle, kStandingMiddle);

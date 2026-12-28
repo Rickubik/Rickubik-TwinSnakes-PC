@@ -96,7 +96,7 @@ bool powersGo();                       // nothing of the game's in his hand, and
 void powersFrame(Guest& g);            // a frame in play
 void powersState(Guest& g, s32 frame); // his state among the game's: kFloat, kLowWalk
 bool powersControl(u32 control);       // his body is about to be moved: true, by this
-void powersText(Guest& g);
+void powersText();
 void powersCannon(Guest& g);           // the Ninja's
 void shotFrom(Guest& g, const float* from, const float* to, u32 size, u32 life, u32 weapon);  // the game's bullet, as his
 bool enemyNear(float reach);

@@ -10,6 +10,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "../gfx/world_paint.h"
+
 namespace rt::vr {
 namespace {
 
@@ -31,6 +33,7 @@ constexpr int kFistModel = 10;
 
 constexpr u32 targetAt(int i) { return kTargetsAt + u32(i) * kTargetBytes; }
 constexpr u32 paneAt(int k) { return targetAt(kMaxTargets + k); }
+constexpr int kGlassNumber = 4000, kPanesMost = kMaxPanes - kMaxGlass;  // (the last of them are vr_air.cpp's glass)
 
 void panesFree(Guest& g, int i) {
     for (int k = 0; k < now.panes; k++)
@@ -146,6 +149,33 @@ void targetWalk(int i) {
     for (int k = 0; k < 3; k++) t.at[k] += v[k] * float(t.speed) / 2 / n;
 }
 
+// One of them as light: a fine red line with its glow, from one lamp to the other. In the goggles it is there from end to
+// end; the smoke shows it where it drifts, thick and thin
+void beamPaint(const float* from, float to, float y, bool smoke, int which) {
+    constexpr gfx::PaintColour kGlow{1.f, .05f, .03f, 1}, kCore{1.f, .55f, .45f, 1};
+    constexpr int kParts = 24;
+    const auto strength = [&](int i) {
+        if (!smoke) return .95f;
+        const float x = float(i) / kParts * 9 + float(which) * 3.7f, t = float(now.frames) / 60;
+        const float s = std::sin(x * 1.3f + t * 1.1f) + std::sin(x * 2.9f - t * 1.9f + 1.4f) * .7f + std::sin(x * 6.1f + t * 3.1f) * .35f;
+        return std::clamp(.52f + .27f * s, .10f, 1.f);
+    };
+    const auto lit = [](gfx::PaintColour c, float a) {
+        c.a *= a;
+        return c;
+    };
+    for (int i = 0; i < kParts; i++) {
+        const float a[3] = {from[0] + (to - from[0]) * float(i) / kParts, y, from[2]}, b[3] = {from[0] + (to - from[0]) * float(i + 1) / kParts, y, from[2]};
+        const float sa = strength(i), sb = strength(i + 1);
+        gfx::paintLine(a, b, 95, lit(kGlow, .55f * sa), lit(kGlow, .55f * sb));
+        gfx::paintLine(a, b, 15, lit(kCore, sa), lit(kCore, sb));
+    }
+    for (const float x : {from[0], to}) {
+        const float at[3] = {x, y, from[2]};
+        gfx::paintStar(at, 210, lit(kGlow, .9f)), gfx::paintPoint(at, 45, lit(kCore, .9f));
+    }
+}
+
 // The infrared sensors: a line along x that goes up and down; Snake across it is found out. Seen only with the smoke or
 // the goggles, as on the disc
 void beamsFrame(Guest& g, bool running) {
@@ -155,21 +185,24 @@ void beamsFrame(Guest& g, bool running) {
     const int item = rs16(r + kItemNow);
     const bool seen = item == 17 || item == 13;
     int n = 0;
+    if (seen && !mission()->beams.empty()) gfx::paintBegin(gfx::PaintOwner::VrBeams);
     for (const Beam& b : mission()->beams) {
         const u32 full = u32(b.ticks) * 2;
         u32 t = now.timer % (2 * full);
         if (t > full) t = 2 * full - t;
         const float y = b.at[1] + float(b.up) * float(t) / float(full);
         if (n < kMaxBeams && now.beamProp[n]) {
-            const float at[3] = {b.at[0], seen ? y : kHidden, b.at[2]};
+            const float at[3] = {b.at[0], kHidden, b.at[2]};  // (its picture, a coarse one: put away)
             propPut(g, now.beamProp[n], at, 0);
         }
+        if (seen) beamPaint(b.at, b.x1, y, item == 17, n);
         n++;
         const float top = b.at[1] + (p[1] - b.at[1]) * 1.65f;  // his middle is what is known: his head as high again, less something
         if (running && p[1] > b.at[1] && p[1] < b.at[1] + 4000 && y < top && p[0] > b.at[0] && p[0] < b.x1 &&
             std::fabs(p[2] - b.at[2]) < 150)
             now.seenByBeam = true;
     }
+    gfx::paintEnd(gfx::PaintOwner::VrBeams);
 }
 
 // The goal's mark: there from the start where nobody is to be killed and nothing destroyed, in the others once that is done
@@ -185,7 +218,7 @@ void goalFrame(Guest& g) {
     }
     const u32 open = goalReady();
     if (!now.goalProp || open == now.goalOpen) return;
-    if (open && now.goalOpen == 0 && now.phase == Phase::Run) menuSound(g, 0xF9);
+    if (open && now.goalOpen == 0 && now.phase == Phase::Run) sound(kRoomSounds, kGoalOpens);
     now.goalOpen = open;
     const float at[3] = {q->goal[0], open ? q->goal[1] - 990 : kHidden, q->goal[2]};
     propPut(g, now.goalProp, at, 0);
@@ -284,6 +317,7 @@ void hostTouched(Ctx& c) {
         else if (how && !(how & kBlasts)) hurt = 256;  // (an explosion: targetsBlast)
         if (hurt && t.up && t.shown && !t.cool && now.phase == Phase::Run) t.life -= hurt, t.cool = 3;
     }
+    if (i >= u32(kGlassNumber) && i < u32(kGlassNumber + kMaxGlass) && how && !(how & (kFists | kBlasts)) && now.phase == Phase::Run) glassTouched(int(i) - kGlassNumber, false);
     wr32(me + 0x90, 0);
     wr32(me + 0x94, 0);
 }
@@ -295,6 +329,7 @@ void targetsBlast(u32 place, u32 reach, u32 weapon) {
     const float at[3] = {rdf(place), rdf(place + 4), rdf(place + 8)};
     if (lab()) labBlast(at, reach, weapon);
     giantsBlast(at);
+    glassBlast(at, kBlast);
     for (int i = 0; i < now.targets; i++) {
         TargetNow& t = now.target[i];
         if (!t.up || !t.in || !t.shown) continue;
@@ -314,7 +349,12 @@ bool pitFell(const float* p) {
     return false;
 }
 
+void glassBorn(Guest& g, int i, const float* at, const float* half) { targetBorn(g, paneAt(kPanesMost + i), kGlassNumber + i, at, half); }
+void glassFree(Guest& g, int i) { g.call(A.tgtFree, {paneAt(kPanesMost + i)}); }
+
 void targetsEnd(Guest& g) {
+    burstsEnd();
+    airEnd(g);
     giantsEnd(g);
     for (int i = 0; i < now.targets; i++) targetGone(g, i);
     now.targetsIn = false;
@@ -333,7 +373,7 @@ void targetStands(Guest& g, int i) {
     const int n = d.half[0] < d.half[2] ? 0 : 2;  // across the pane
     float half[3];
     half[1] = d.half[1] / 2, half[n] = kPaneSlab, half[2 - n] = d.half[2 - n] / kPaneCells;
-    for (int k = 0; k < 2 * kPaneCells && now.panes < kMaxPanes; k++) {
+    for (int k = 0; k < 2 * kPaneCells && now.panes < kPanesMost; k++) {
         float low[3] = {t.at[0], t.at[1] - half[1], t.at[2]};
         low[n] += k & 1 ? d.half[n] + kPaneSlab : -(d.half[n] + kPaneSlab);
         low[2 - n] += half[2 - n] * float(2 * (k >> 1) + 1) - d.half[2 - n];
@@ -392,6 +432,7 @@ void targetsStart(Guest& g) {
     now.targets = s32(std::min(q->targets.size(), size_t(kMaxTargets)));
     wallsFind();
     now.targetsIn = true;
+    airStart(g);
     for (int i = 0; i < now.targets; i++) {
         const Target& d = q->targets[size_t(i)];
         TargetNow& t = now.target[i];
@@ -436,7 +477,9 @@ void targetsFrame(Guest& g, bool running) {
             t.up = false;
             t.away = t.back;
             if (!t.made) now.targetsLeft--;
+            sound(kRoomSounds, kTargetDown, nullptr, .8f);
             g.call(A.seAt, {78, g.floats({t.at[0], t.at[1], t.at[2], 1}), 1});
+            burst(t.at, mission()->targets[size_t(i)].half, bomb != 0);
             targetDraw(g, i, false);
             walls(i, false);
             targetGone(g, i);

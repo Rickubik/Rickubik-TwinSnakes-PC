@@ -102,12 +102,12 @@ const std::vector<RoutePoint>* wayOf(int route) {
 }
 
 void sound(Guest& g, u32 id) {
-    // (the disc's own numbers; the game has the same things to say with its own: the goal opens, a fall, a clue)
-    switch (id) {
-    case 184: case 122: menuSound(g, 0xF9); break;
-    case 134: menuSound(g, 0xF7); break;
-    default: break;
-    }
+    // (from 128 on they are the stage's own; those below are every stage's, and the game has the menus' of them)
+    if (id >= 128) stageSound(id);
+    else if (id == 122 || id == 32) menuSound(g, 0xF9);
+    else if (id == 31) menuSound(g, 0xF8);
+    else if (id == 33) menuSound(g, 0xF7);
+    else if (id == kPitFall) rt::vr::sound(kRoomSounds, kPitFall, nullptr, .6f);
 }
 
 void goalRun(Guest& g);
@@ -375,7 +375,7 @@ private:
         switch (what) {
         case 0x3041: q.stopped = true; break;
         case 0x2F6B: case 0xB247: q.stopped = false; break;
-        case 0xBF4C: q.count++; break;
+        case 0xBF4C: q.count++, rt::vr::sound(kRoomSounds, kTargetDown, nullptr, .8f); break;
         case 0x11F8:
             std::copy(q.to, q.to + 3, q.at);
             q.moved = true;

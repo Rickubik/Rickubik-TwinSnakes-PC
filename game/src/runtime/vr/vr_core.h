@@ -9,7 +9,7 @@ namespace rt::vr {
 enum class Phase : u32 { Idle, Run, Failed, Clear, Wait, Brief, Leave };  // Leave: again, or out, from the pause
 enum class Why : u32 { None, Goal, Seen, Fell, Hurt, Time, Rule };  // what ended it
 
-constexpr int kMaxTargets = 96, kMaxPanes = 48, kMaxBeams = 8, kMaxPits = 32;
+constexpr int kMaxTargets = 96, kMaxPanes = 48, kMaxBeams = 8, kMaxPits = 32, kMaxGlass = 8;
 
 struct TargetNow {
     float at[3];
@@ -85,6 +85,7 @@ struct ScriptNow {
         s32 way, leg;                 // the way he is on, and the point of it he makes for
         bool solid, goes;             // there to be hit; on the move
         bool hit;                     // something has gone off near her
+        float leg0[2], leg1[2];       // the giant's shins: how high each was, and since it last came down
     } man[kMaxMen];
     struct View {  // a camera: at him, from its side and distance, or from one place to another
         bool on, fixed;
@@ -150,6 +151,7 @@ struct Now {
     // the briefing's and the ending's window
     s32 layout = -1;
     u32 briefStep = 0, endStep = 0, endRow = 0;
+    bool briefOurs = false;  // its window is the port's own (gfx/vr_brief.cpp)
     bool endShown = false;
     u32 pause = 0, pauseRow = 0;  // the mission's pause: 1 on, 2 over once the button is let go
     // the camera
@@ -180,7 +182,7 @@ struct Now {
     float heardAt[3] = {};
     // the menu
     u32 menuSeen = 0, menuKey = 0, menuState = 0, wheel = 0, page = 0, pageRow = 0;
-    s32 layBack = -1, layUi = -1, laySel = -1;
+    s32 layBack = -1, layUi = -1;
     int menuRow = 0;  // the main menu's row of ours that is chosen (vr_menu.cpp, Row)
     u32 menuAt = 0;   // (for the lab) the row chosen of all of them, from 1
     bool comesBack = false;
@@ -201,6 +203,7 @@ struct Now {
     // the music
     u32 song = 0, songHandle = 0, songGap = 0, songOld = 0;
     bool titleHushed = false;
+    u32 jukebox = 0;  // the song asked for in EXTRA, 0 none
 };
 extern Now now;
 const Mission* mission();  // the one of the stage loaded, null none
@@ -209,6 +212,7 @@ const Mission* mission();  // the one of the stage loaded, null none
 int stageHere();  // the mission's stage loaded, 0 none
 int roomHere();   // which of the two it is in, -1 none
 void fail(Why why);
+void curtain(bool on);
 void clear();
 void lifeIs(int life);  // Snake's, or whoever plays
 void loadMission(Guest& g, int stage, int variant);  // the game leaves for it
@@ -226,7 +230,7 @@ void layPlay(Guest& g, s32 id, u32 clip);
 void layFree(Guest& g, s32& id);
 u32 keys();  // buttons just pressed: 0x1000 up, 0x4000 down, 0x80 accept, 0x20 back, 0x100000 START
 u32 keysHeld();
-void put(Guest& g, int x, int y, const std::string& text, u32 color = 0x96FFBE);
+void put(int x, int y, const std::string& text, u32 color);
 std::string clock(u32 frames);
 
 // --- vr_targets.cpp
@@ -291,7 +295,7 @@ int playerFor(const Mission* q);
 void playerStart(Guest& g);     // his stage has come in
 void playerMotion(Ctx& c);      // the game sets a motion
 void playerModel(Ctx& c);       // it makes an object of a model
-void playerControl(u32 control);  // it is about to move a body
+void playerControl(Ctx& c, u32 control);  // it is about to move a body
 void playerPad();               // the pad has been read
 void playerFrame(Guest& g);     // a frame in play
 void hostPlayerState(Ctx& c);
@@ -304,16 +308,33 @@ void hostPlayerDie(Ctx& c);
 // --- vr_menu.cpp
 bool menuInput(Ctx& c, u32 actor);  // true: the VR menu has the pad (r3 set)
 bool menuOpen();                      // it is on the screen
-void menuText(Guest& g);
+bool menuList();                      // and its list has the keys: all of it is there
+// where it is (vr_music.cpp goes by the numbers too), and the layouts of its title with their clips
+enum MenuState : u32 { kNone, kLeaving, kLoaded, kOpening, kPress, kInWheel, kChosen, kGone, kClosing, kSelLoaded, kSelOpening, kSelect, kStart, kSelBack };
+constexpr u32 kLayBack = 0x5652C1, kLayUi = 0x5652C2;
+enum TitleClip : u32 { kScroll = 0x5652D0, kOpen, kPulse, kWheel, kUnwheel, kChoose, kClose, kWheelTurn = 0x5652E0 };
+constexpr const char* kPlayerNames[] = {"SOLID SNAKE", "GRAY FOX", "REVOLVER OCELOT", "PSYCHO MANTIS"};  // (as Player)
+
+// --- vr_select.cpp, vr_progress.cpp
+void selectTick(Guest& g, u32 key);
+void selectShow();
+RowState rowState(u32 page, u32 row);         // of the disc's selection pages
+std::string rowName(u32 page, u32 row);
+int opensAt(u32 page, u32 row);  // a row that is shut: at how much of the whole it opens, -1 by the missions before it
+int percentDone();
 void titleShow();  // each frame: what the port's own title screen goes by
 
 // --- vr_music.cpp
 void musicFrame(Guest& g);
 
 // --- vr_sound.cpp: the PlayStation's sounds that only these missions have
-enum Sounds : u32 { kNinjaSounds = 1, kTitleSounds, kRoomSounds, kPlayerSounds };  // the converter's sets (the last: Ocelot's and Mantis's own, from the game's disc)
+enum Sounds : u32 { kNinjaSounds = 1, kTitleSounds, kRoomSounds, kPlayerSounds, kGiantSounds, kLastSounds, kNinjaRooms };  // the converter's sets (the last: Ocelot's and Mantis's own, from the game's disc)
+void contentChanged(const std::string& path, std::vector<u8>& data);  // a file of the content as this version has it (vr_changes.cpp)
 void soundsFrom(const std::string& folder);
+// the rooms' own, by the disc's numbers: what its actors play them for (winmngr.c, vr.c, vrwindow.c, vrclear.c)
+enum RoomSound : u32 { kPitFall = 26, kPageOpens = 177, kPageCloses = 179, kTargetDown = 180, kWindowOpens = 181, kWindowCloses = 182, kGoalOpens = 184, kLastSeconds = 185, kTimeOver = 186, kCounts = 187, kRecord = 195, kIsShut = 218 };
 bool sound(u32 set, u32 number, const float* at = nullptr, float volume = 1, bool again = false);  // false: it is not there
+bool stageSound(u32 number, const float* at = nullptr, float volume = 1);  // by the number the disc gives it in this stage: some have a set of their own
 void soundStop(u32 set, u32 number);
 
 // --- vr_records.cpp: Profile/vr-missions.dat
@@ -322,6 +343,8 @@ constexpr u32 kCounted = 1000000;  // a match's records are how many he brought 
 u32 best(int slot, int place = 0);  // in 1/60 s
 void recordClear(int slot, u32 time);
 int recordSlot(const Mission* q, int slot, int who);  // that player's place for it
+u32 recordsChanged();  // grows with each change of them
+void recordsWrite();   // to the file at once
 int playerKept();  // who plays, as last chosen
 void playerKeep(int who);
 constexpr int kRunSlot = 230;  // a whole VR MISSION (its stages have 220-229)
@@ -339,6 +362,24 @@ void labFrame(Guest& g);
 void labTouched(u32 i, u32 how, u32 by, u32 me);
 void labBlast(const float* at, u32 reach, u32 weapon);
 bool labCamera(const float* him, float* eye, float* at);  // a look at him from nearby
+void smokeFrame(bool moves);  // vr_smoke.cpp
+void burst(const float* at, const float* half, bool bomb);  // vr_burst.cpp: a target breaks
+void burstsFrame(bool moves);
+void burstsEnd();
+// vr_air.cpp: the wisp from the ground, the sensors' rows of lamps, the glass that takes three rounds
+void airStart(Guest& g);
+void airFrame(Guest& g, bool moves);
+void airEnd(Guest& g);
+void glassTouched(int i, bool blast);
+void glassBlast(const float* at, float reach);
+void glassBorn(Guest& g, int i, const float* at, const float* half);  // vr_targets.cpp: there to be hit
+void glassFree(Guest& g, int i);
+void bodySeen(bool yes);  // vr_core.cpp: the game draws the player, or does not
+// vr_show.cpp: how he comes into a mission and how he leaves it
+void showAway();
+bool showIn(bool hurry);
+bool showOut();
+void showEnd();
 u32 labPlayer();  // who is to play the next mission, + 1 (0: as it goes)
 
 }  // namespace rt::vr
