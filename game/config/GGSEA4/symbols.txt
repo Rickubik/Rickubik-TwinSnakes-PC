@@ -104,6 +104,9 @@
 7F38944C GuardBrainUpdate        # an enemy soldier's brain: the act function of its 0x32E0-byte actor (position +0x30)
 7F12C12C GuardSight              # (the senses, a target's slot): how a soldier sees it - 0 not, 1 a wall between, 2 far off, 3 seen (guards.cpp)
 7F129B3C WallBetween             # (the map, two points): a wall that blocks sight between them
+7F216F14 WatchCameraUpdate       # (the actor r3) a security camera's tick: its eye at +0x35C (camera_cones.cpp)
+7F10B744 SightRay                # (the map, two points, what 0xF all, marks, marks): something between them
+7F10B7C4 SightRayPoint           # (three floats and one more, r3): where the last SightRay met it
 7F293A8C SnakeWallProbe          # (his work): the wall the stick pushes him into, every frame before his state (cover.cpp)
 7F290920 SnakeStateSet           # (his work, a state's function): from the next frame on
 7F29E364 SnakeStand              # his states' functions (his work, frames in it): standing

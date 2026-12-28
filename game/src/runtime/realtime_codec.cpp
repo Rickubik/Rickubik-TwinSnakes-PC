@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <mutex>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 extern "C" {
@@ -15,6 +16,7 @@ extern "C" {
 #include "runtime.h"
 #include "settings.h"
 #include "gfx/codec_hud.h"
+#include "hle_game_internal.h"
 
 namespace rt {
 std::string areaText();  // hle_options.cpp: "stage ..." or "loading stage ... from ..."
@@ -141,6 +143,29 @@ u32 envU32(const char* name, u32 fallback);
 u32 s_statusCleared = 0;  // the GM_GameStatus bits taken off for the live call (MGSTT_CODEC_LIVE_STATUS)
 bool s_dgForced = false;  // the draw trigger let go for the live call (the world drawn behind it)
 
+// The two words that say which parts of the HUD are shown (GM_GameStatus and the script's own after it: the life
+// bar is its bit 8). The codec's opening keeps them (a stack of 8: how many, the script's, the first ones) and its close
+// (kCodecClose) puts them back: under the original call the game stands still. Live it goes on: what the area's script
+// showed or hid meanwhile was undone, and the life bar never came back after the arrival's call.
+const u32 kHudScript = A.gameStatus + 4, kHudKept = A.gameStatus + 0x78, kHudKeptScript = A.gameStatus + 0x7C,
+          kHudKeptStatus = A.gameStatus + 0x9C, kCodecClose = A.releaseCaller - 0x78;
+int s_hudEntry = -1;  // the codec's entry in that stack, -1 no live call
+
+// The codec's close is about to take the last entry: the words as the game has them now. A window opened over the call
+// has its entry over the codec's: one place down, for its own close.
+void hudAsTheGameHasIt() {
+    const int count = int(rd32(kHudKept)), entry = std::exchange(s_hudEntry, -1);
+    if (entry < 0 || count <= entry || count > 8) return;
+    const u32 before = rd32(kHudKeptStatus + 4 * entry), codecs = 0x40F;  // (the bits the codec raises itself)
+    const u32 status = (rd32(A.gameStatus) & ~codecs) | (before & codecs), script = rd32(kHudScript);
+    logf("codec", "live: the HUD's words %08X %08X before the call, %08X %08X at its end (%d over it) vi=%u", before,
+         rd32(kHudKeptScript + 4 * entry), status, script, count - 1 - entry, viRetraceCount());
+    for (int i = entry; i + 1 < count; ++i)
+        for (u32 list : {kHudKeptStatus, kHudKeptScript}) wr32(list + 4 * i, rd32(list + 4 * (i + 1)));
+    wr32(kHudKeptStatus + 4 * (count - 1), status);
+    wr32(kHudKeptScript + 4 * (count - 1), script);
+}
+
 // the codec's opening (7F24AD78 in PAL) swaps 1 into the
 // draw trigger and its close (7F248D30) swaps the old value back: no world drawn under the codec. Live, the trigger is
 // let go (the world drawn behind the HUD); back to the original view or a hold, the codec's value again. The exit
@@ -166,6 +191,7 @@ void drawTriggerLive(bool live) {
     if (areaValues && s_dgPlaySeen)
         for (int i = 0; i < 5; ++i) play[i] = s_dgPlayW[i];
     if (live) {
+        if (s_hudEntry < 0) s_hudEntry = int(rd32(kHudKept)) - 1;  // (the codec's own: nothing else opened yet)
         if (!s_dgForced) {
             for (int i = 0; i < 5; ++i) {
                 s_dgSavedW[i] = rd32(at[i]);
@@ -189,6 +215,19 @@ void drawTriggerLive(bool live) {
                  "live: the draw trigger let go (%X %X %X %X %X -> as in play): the world drawn behind the call vi=%u",
                  s_dgSavedW[0], s_dgSavedW[1], s_dgSavedW[2], s_dgSavedW[3], s_dgSavedW[4], viRetraceCount());
         }
+        // The codec's conversation, a few frames into the call, raises one bit more, which the game's own HUD keeps to
+        // (the map, the item and weapon boxes: none of them for the whole call), and its close takes it off: off as long as
+        // the game runs under the call. It goes back with the others for the original view.
+        // MGSTT_CODEC_LIVE_STATUS=0: left alone too
+        constexpr u32 kConversation = 0x400;
+        static const bool hudToo = envU32("MGSTT_CODEC_LIVE_STATUS", 0xF) != 0;
+        if (hudToo && (rd32(A.gameStatus) & kConversation)) {
+            if (!(s_statusCleared & kConversation))
+                logf("codec", "live: the conversation's bit off (status %08X): the map and the boxes as in play vi=%u",
+                     rd32(A.gameStatus), viRetraceCount());
+            wr32(A.gameStatus, rd32(A.gameStatus) & ~kConversation);
+            s_statusCleared |= kConversation;
+        }
     } else if (s_dgForced) {
         for (int i = 0; i < 5; ++i) wr32(at[i], s_dgSavedW[i]);
         wr32(A.gameStatus, rd32(A.gameStatus) | s_statusCleared);
@@ -208,6 +247,14 @@ std::string s_callStage;  // the stage the call began in
 // an evasion under the live call: the codec's own actor and its voice wait, the game goes on; back to sneaking or caution:
 // they go on from where they were. MGSTT_CODEC_LIVE_ALERT_PAUSE=0: not paused
 std::atomic<bool> s_alertPaused{false};
+// The chase over, the call does not just take its place on the screen again: it rings, as the game's own calls do. One the
+// game answers by itself (its orders: the codec's kind of call 3 to 5) comes back after a moment's ring; one it leaves to
+// the player (kind 2: he answered it, or he made the call) waits for the codec's button.
+// MGSTT_CODEC_LIVE_RING=0: back at once, as before
+std::atomic<u32> s_ringSince{0};  // the retrace it began to ring again, 0 not ringing
+std::atomic<bool> s_answered{false};
+std::atomic<bool> s_playersCall{false};  // his to answer
+constexpr u32 kRingOnce = 90, kRingLong = 480, kRingAgain = 1800;  // retraces: before an order; a ring; until the next one
 bool s_openedInChase = false;  // the call opened in an alert or an evasion: the original codec, never switched to live
 // The live call and the enemies (its danger style).
 // A (the one in use): an alert or an evasion during a live call freezes it and takes it off the screen - the codec's
@@ -345,6 +392,24 @@ bool realtimeCodecVoicePaused() {
     return s_alertPaused.load() && realtimeCodecLive();  // (the original view: its voice as the original)
 }
 
+// the call a chase stopped rings again: its CALL on the screen (codec_hud.cpp). It blinks as the game's own does
+bool realtimeCodecRings() { return s_ringSince.load() && realtimeCodecHidden(); }
+bool realtimeCodecRingLit() {
+    const u32 for_ = (viRetraceCount() - s_ringSince.load() + 1) % kRingAgain;
+    return for_ >= kRingLong || for_ % 48 < 32;
+}
+bool realtimeCodecRingWaits() { return s_playersCall.load(); }
+// the codec's button (START + A as the game has it) answers it: true from that press until it is let go, none of it the
+// game's (START would open its pause screen)
+bool realtimeCodecAnswers(bool startA) {
+    static bool taken = false;
+    if (!startA) return taken = false;
+    if (!taken && realtimeCodecRings()) {
+        taken = true;
+        s_answered.store(true);
+    }
+    return taken;
+}
 // (style A) the live call frozen by a chase: nothing of it on the screen (codec_hud.cpp, gx_bridge codecLayerHidden)
 bool realtimeCodecHidden() { return s_alertPaused.load() && realtimeCodecLive(); }
 bool realtimeCodecLive() { return livePhase.load() == 3 && activeCall.load() && showOnHud.load() && !s_hold.load(); }
@@ -441,6 +506,16 @@ u32 realtimeCodecSchedulerMask(u32 pauseMask) {
     return realtimeCodecLive() && pauseMask == kRadioPause ? 0u : pauseMask;
 }
 
+// The ring's sound, the game's own (its codec's daemon plays that one for a call that comes in): before a frame's actors
+void realtimeCodecRing(const Ctx& c) {
+    if (!realtimeCodecRings() || !gameSym("MenuSe")) return;
+    static u32 last = 0;
+    const u32 now = viRetraceCount(), since = (now - s_ringSince.load() + 1) % kRingAgain;
+    if (now == last || since >= kRingLong || since % 48 != 1) return;
+    last = now;
+    cardGuestCall(c, gameSym("MenuSe"), {0, 0x3F, 0x58});
+}
+
 // The scheduler's pass with the radio's bit off its levels' pause words - only for the pass: the mask itself stays, so
 // the script, the codec, its audio and its exit see the radio's pause as the original does. Other pause owners (the
 // pause menu, a cinematic...) win: any other bit in the mask and nothing changes. MGSTT_CODEC_LIVE_SCHEDULER=0: the call
@@ -522,11 +597,22 @@ bool realtimeCodecSchedulerBegin(u32 address) {
             logf("codec", "live: %s under the call: the call freezes and leaves the screen, the game goes on vi=%u",
                  phaseName(alert), viRetraceCount());
         } else if (s_alertPaused.load() && !chasePhase(alert)) {
-            s_alertPaused.store(false);
-            s_liveAt = viRetraceCount();  // (the lines' end watched again from here: no face while it waited)
-            logf("codec", "live: the chase is over (%s): the call comes back live where it stopped vi=%u",
-                 phaseName(alert), viRetraceCount());
+            static const bool rings =
+                !(rt::envGet("MGSTT_CODEC_LIVE_RING") && rt::envGet("MGSTT_CODEC_LIVE_RING")[0] == '0');
+            const u32 now = viRetraceCount();
+            if (rings && !s_ringSince.load()) {
+                s_answered.store(false);
+                s_ringSince.store(now | 1u);
+                logf("codec", "live: the chase is over (%s): the call rings again, %s vi=%u", phaseName(alert),
+                     s_playersCall.load() ? "for him to answer" : "an order: it is answered in a moment", now);
+            }
+            if (!rings || (s_playersCall.load() ? s_answered.load() : now - s_ringSince.load() + 1 >= kRingOnce)) {
+                s_alertPaused.store(false);
+                s_liveAt = now;  // (the lines' end watched again from here: no face while it waited)
+                logf("codec", "live: the call comes back live where it stopped vi=%u", now);
+            }
         }
+        if (!s_alertPaused.load() || chasePhase(alert)) s_ringSince.store(0);
     }
     // Snake down under a live call: the game's
     // death and Game Over do not run with the codec's actor alive over them - the original codec for the rest of the
@@ -982,10 +1068,36 @@ bool realtimeCodecSkipsFunction(u32 address, const Ctx& context) {
     return true;
 }
 
+// The renderer draws its fifth channel, the 2D one, object by object: the codec's pieces and the game's HUD in one list. An
+// object of the codec's has bit 0x8000 in its flags (with the codec's screen up the game draws no others). The routine
+// that sets a draw up is called before each object, and once more after it: there the bridge is told whose draws follow
+// (kCodecObjectMagic). The sizes of the pictures alone took pieces of the life bar and of the map for the codec's.
+#if defined(MGSTT_REGION_PAL)
+constexpr u32 kObjectSetup = 0x7F2C84B8, kObjectBefore = 0x7F12AE88;
+#elif defined(MGSTT_REGION_JAPAN)
+constexpr u32 kObjectSetup = 0x7F1DEEA0, kObjectBefore = 0x7F3BA5A0;  // (Korea runs the same module)
+#else
+constexpr u32 kObjectSetup = 0x7F1DED48, kObjectBefore = 0x7F3BA3F8;
+#endif
+constexpr u32 kObjectAfter = kObjectBefore + 0x1C;
+bool realtimeCodecObject(u32 address, const Ctx& c) {
+    if (address != kObjectSetup) return false;
+    static bool on = false;
+    bool codecs = false;
+    if (c.lr == kObjectBefore) codecs = activeCall.load() && rd32(c.r[29] + 0x3AC) == 4 && (rd32(c.r[27]) & 0x8000);
+    else if (c.lr != kObjectAfter) return true;
+    if (codecs != on) {
+        on = codecs;
+        wr8(0xCC008000, 0x61);
+        wr32(0xCC008000, on ? 0x7E5C5241 : 0x7E5C5240);
+    }
+    return true;
+}
+
 bool realtimeCodecTracksFunction(u32 address) {
-    return (kFreePackets && address == kFreePackets) || address == A.scheduler || address == A.codecEntry ||
+    return address == kObjectSetup || (kFreePackets && address == kFreePackets) || address == A.scheduler || address == A.codecEntry ||
            address == A.codecActorTick || address == A.codecPartyVoiceReset || address == A.codecDialogueParse ||
-           address == A.pauseClear || address == kMailRead || address == kMailDaemon;
+           address == A.pauseClear || address == kCodecClose || address == kMailRead || address == kMailDaemon;
 }
 
 void realtimeCodecFunctionEntry(u32 address, const Ctx& context) {
@@ -994,6 +1106,10 @@ void realtimeCodecFunctionEntry(u32 address, const Ctx& context) {
             logf("codec", "native call released vi=%u (live phase %d)", viRetraceCount(), livePhase.load());
             realtimeCodecClosed();
         }
+        return;
+    }
+    if (address == kCodecClose) {
+        hudAsTheGameHasIt();
         return;
     }
     if (address == A.codecActorTick) s_codecDaemon = context.r[3];  // (its daemon's actor, realtimeCodecSchedulerPass)
@@ -1042,6 +1158,11 @@ void realtimeCodecOpened(u32 caller, u32 background, bool black, u32 lit) {
         s_hold.store(false);
         s_alertPaused.store(false);
         s_openedInChase = false;
+        s_ringSince.store(0);
+        // (the codec's own note of what kind of call it is, made by the script that rang it)
+        const u32 daemon = s_codecDaemon, type = daemon ? rd8(daemon + 0x80) : 0;
+        s_playersCall.store(kind == 3 || type == 1 || type == 2);
+        logf("codec", "call type %u: %s", type, s_playersCall.load() ? "the player's to answer" : "an order");
         if (const int phase = gameAlertPhase(); showOnHud.load() && openingDanger(phase)) {
             s_hold.store(true);  // (the original codec, the game paused: no enemy moves under the call)
             s_openedInChase = true;
@@ -1109,6 +1230,7 @@ void realtimeCodecClosed() {
     s_closedAt.store(viRetraceCount() | 1u);
     s_dgForced = false;  // (the codec's close swapped its own value back)
     s_statusCleared = 0;
+    s_hudEntry = -1;
     if (livePhase.exchange(0) == 3)
         logf("codec", "live: the call ended, the game goes on as the original vi=%u", viRetraceCount());
     gfx::codecHudEnd();
@@ -1127,6 +1249,7 @@ void realtimeCodecStateLoaded() {
     s_hold = false;
     s_alertPaused = false;
     s_openedInChase = false;
+    s_ringSince = 0;
     s_padsHidden = false;
     s_gclPlaySeen = false;
     s_dgPlaySeen = false;

@@ -164,6 +164,7 @@ extern bool s_pauseRequested;
 extern bool s_paused;
 void pollEvents();
 void loadingFrame();
+void loadingWait();
 void precompileShaders();
 bool launcherWanted(int argc, char** argv);
 void runLauncher();
@@ -277,6 +278,11 @@ constexpr u32 kScreenSpaceMagic = 0x5C5200;
 // The rest of the pass keeps the usual 2D treatment.
 constexpr u32 kScreenSpaceAllMagic = 0x5C5220;
 constexpr u32 kDropMagic = 0x5C5230;
+// The live Codec: around each object of the codec's own in the game's 2D list (realtime_codec.cpp realtimeCodecObject).
+// The game's HUD is in the same list, between them.
+constexpr u32 kCodecObjectMagic = 0x5C5240;
+extern bool s_codecObject;       // the draws that come now are the codec's
+extern u64 s_codecObjectFrame;  // the last frame that had one
 extern bool s_dropWindow;
 extern bool s_ringDraw;
 extern bool s_scopeDraw;
@@ -305,6 +311,7 @@ bool gameSaveGlassOn();  // gx_menus.cpp: the save list in play in the codec's g
 void gameSaveBackdrop(float x0, float x1, float y0, float y1, float alpha);
 void codecFaceNote();
 void codecLayerLog(const u8* p, u32 len);
+bool gamesOwnDraw();  // (a draw of the game's own between the live call's pieces)
 bool codecLayerHidden();  // (the live call frozen by a chase: its pieces left out this frame)
 bool codecLayerClip(const u8* p, u32 len);
 void codecNativeNote();  // the game's Codec screen drew its frozen picture this frame

@@ -677,6 +677,7 @@ void bridgeAfterLoad() {
     s_projShiftX = s_projShiftY = 0.f;
     s_boxOffX = s_boxOffY = 0;
     s_boxBiasSent = false;
+    s_codecObject = false;
     std::vector<u8> cmd;
     auto put32 = [&](u32 v) {
         for (int s = 24; s >= 0; s -= 8) cmd.push_back(u8(v >> s));

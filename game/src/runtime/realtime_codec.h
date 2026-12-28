@@ -16,6 +16,13 @@ bool realtimeCodecTalks();
 u32 realtimeCodecSchedulerMask(u32 pauseMask);
 // the actors run under the call (the scheduler released after the call's first voice read)
 bool realtimeCodecLive();
+// a call that a chase stopped rings again: its CALL is on the screen (lit: this moment of its blink); waits: the player's
+// to answer. cpu.cpp: its sound; input.cpp: the codec's button answers it (true: that press is not the game's)
+bool realtimeCodecRings();
+bool realtimeCodecRingLit();
+bool realtimeCodecRingWaits();
+void realtimeCodecRing(const Ctx& c);
+bool realtimeCodecAnswers(bool startA);
 // a call that has been live, in the original view now: its background stays the last picture of the game
 bool realtimeCodecBackgroundKept();
 // a call bound for the game before its lines run: the controllers held back (no skipping its first line)
@@ -38,6 +45,8 @@ void realtimeCodecIncomingPrompt();
 void realtimeCodecPad(bool startA);
 bool realtimeCodecTracksFunction(u32 address);
 void realtimeCodecFunctionEntry(u32 address, const Ctx& context);
+// cpu.cpp fnEntry: the call the game makes before and after each object of its 2D list (false: another one)
+bool realtimeCodecObject(u32 address, const Ctx& context);
 bool realtimeCodecSkipsFunction(u32 address, const Ctx& context);  // the codec opening's packet free kept out
 // black: the codec asks for no background; lit: how much of the game's last picture is not black, in thousandths
 void realtimeCodecOpened(u32 caller, u32 background, bool black, u32 lit);

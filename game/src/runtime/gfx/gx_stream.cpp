@@ -363,7 +363,10 @@ bool preIntroFogBackdrop(const u8* p, u32 len) {
     return true;
 }
 
+// The game's own draws are never the codec's background: the map, drawn right after it, sets no picture of its own and
+// keeps the background's, so its lines were taken for the quad and left out for the whole live call.
 bool samplesCodecSnapshot() {
+    if (gamesOwnDraw()) return false;
     const u32 order = s_bp[0x28];  // texture used by TEV stage zero
     if (!s_codecSnapshotAddr || !(order & 0x40) || !(s_bp[0] & 0xf)) return false;
     const u32 base = texRegBase(order & 7);
@@ -378,6 +381,11 @@ bool samplesCodecSnapshot() {
 // draw) is left out and marks the codec's screen for the rest of the frame (codecLayerClip lays its pieces out as a HUD).
 // MGSTT_CODEC_LIVE_CLIP=0: the whole native screen over the game (diagnosis).
 u64 s_codecLayerFrame = ~0ull;
+bool s_codecObject = false;
+u64 s_codecObjectFrame = ~0ull;
+// A draw of the game's own (its HUD: the life, the item boxes, the map) between the codec's pieces: never the call's to
+// lay out or to leave out. Without the marks (a list the game draws another way) the pieces are told by their pictures.
+bool gamesOwnDraw() { return s_codecObjectFrame == s_frames && !s_codecObject; }
 u32 s_codecBox0 = 0, s_codecBox1 = 0;
 void codecLayerStart() {
     if (s_codecLayerFrame != s_frames) {
@@ -466,7 +474,7 @@ struct CodecLayout {
                         {0.428f, 0.066f, 0.775f, 0.830f},
                         {-0.31f, 0.19f, 0.35f, 0.73f},
                         {-0.92f, -0.86f, 0.94f, -0.03f}};  // L, R (the faces in their frames), F (the strip), T
-    float faceH = 0.37f;  // the face's picture, in frame heights
+    float faceH = 0.34f;  // the face's picture, in frame heights (0.37: the card reached over the map's lower edge)
     float margin = 0.021f;  // from the side of the frame, in frame widths (the item boxes')
     float bottom = 0.760f;  // the card's lower edge (above the item boxes: 0.775 touched them), in frame heights
 };
@@ -501,7 +509,8 @@ struct CodecSpeaker {
     u32 lastMouth[2] = {};  // the previous frame's
     u64 changedAt[2] = {};  // the frame its mouth last changed
     u64 changes[2][8] = {};  // the frames of its last 8 changes (how fast it moves: a mouth talking, not a blink)
-    int side = -1;  // -1 not known yet (the caller's card), 0 the caller, 1 Snake
+    int side = -1;  // -1 not known yet (no card), 0 the caller, 1 Snake
+    u64 faceAt = 0;  // the frame the call's first face came, while no one has spoken
     u64 wordsAt = 0;  // the last frame the words (the 512x120 picture) went to the HUD
     u64 switchedAt = 0;  // the frame the card came to its side (it slides in from that edge)
     float away = 0.f;  // (0..1) out over that edge again, the item or the weapon window being open there
@@ -517,13 +526,24 @@ int codecRegionOf(float cx, float cy, float w, float h) {
     return -1;
 }
 // the codec's pieces this frame while the live call is frozen by a chase (realtimeCodecHidden): left out
-bool codecLayerHidden() { return s_codecLayerFrame == s_frames && realtimeCodecHidden(); }
+// (only the codec's: the game's life bar, item boxes and map went with it, for as long as the chase lasted)
+// Some of the HUD comes among the codec's objects, though the codec's screen has none of it: its letters (one 320x42
+// picture: LIFE under the bar, the names in the item boxes; with them left out the bar stood over an empty box), and what
+// takes the map's place, 120 wide: ALERT, EVASION and the like with the bar under them, in three pictures.
+bool hudPiece() {
+    if (!(s_bp[0x28] & 0x40)) return false;
+    const u32 image = s_bp[texRegBase(s_bp[0x28] & 7) + 0x08], w = (image & 0x3FF) + 1, h = ((image >> 10) & 0x3FF) + 1, format = (image >> 20) & 0xF;
+    return (format == 8 && w == 320 && h == 42) || ((format == 8 || format == 9) && w == 120 && (h == 104 || h == 14 || h == 12));
+}
+bool codecLayerHidden() {
+    return s_codecLayerFrame == s_frames && realtimeCodecHidden() && !gamesOwnDraw() && !hudPiece();
+}
 bool codecLayerClip(const u8* p, u32 len) {
     static const bool clip = !(rt::envGet("MGSTT_CODEC_LIVE_CLIP") && rt::envGet("MGSTT_CODEC_LIVE_CLIP")[0] == '0');
     static const bool hudWords =
         !(rt::envGet("MGSTT_CODEC_LIVE_TEXT") && rt::envGet("MGSTT_CODEC_LIVE_TEXT")[0] == '0');
     if (!clip || s_codecLayerFrame != s_frames || !realtimeCodecHudLayout() || !projectionKnown() || s_xfProj[6] == 0 ||
-        samplesCodecSnapshot())
+        samplesCodecSnapshot() || gamesOwnDraw())
         return false;  // (the frozen picture itself, before the first voice: as it is)
     auto& sp = s_codecSpeaker;
     if (sp.frame != ~0ull && s_frames - sp.frame > 30) sp = CodecSpeaker{};  // (another call: no one has spoken yet)
@@ -550,11 +570,20 @@ bool codecLayerClip(const u8* p, u32 len) {
             return n >= 3;
         };
         const int before = sp.side;
-        if (sp.side < 0) sp.side = 0;
-        const int other = 1 - sp.side;
         // (the caption on the screen says whose it is: the mouths only until the first one, or where it does not)
-        if (const int who = codecSpeaker(); who >= 0) sp.side = who;
-        else if (talking(other) && !talking(sp.side) && s_frames - sp.changedAt[sp.side] >= 24) sp.side = other;
+        const int who = codecSpeaker();
+        if (sp.side < 0) {
+            // the call's start: the card waits off the screen until it is known whose it is. It came on the caller's side
+            // at once and went over a moment later when Snake was the first to speak: a flash. 45 frames at the most
+            if (!sp.faceAt && s_codecFaceFrame && s_frames - s_codecFaceFrame <= 1) sp.faceAt = s_frames;
+            if (who >= 0) sp.side = who;
+            else if (talking(0) || talking(1)) sp.side = talking(0) ? 0 : 1;
+            else if (sp.faceAt && s_frames - sp.faceAt >= 45) sp.side = 0;
+        } else if (who >= 0) {
+            sp.side = who;
+        } else if (talking(1 - sp.side) && !talking(sp.side) && s_frames - sp.changedAt[sp.side] >= 24) {
+            sp.side = 1 - sp.side;
+        }
         if (sp.side != before) {
             sp.switchedAt = s_frames;  // (the call's first card slides in too)
             logf("codec", "live: %s speaks (frame %llu)", sp.side ? "Snake" : "the caller",
@@ -667,8 +696,10 @@ bool codecLayerClip(const u8* p, u32 len) {
     const float stripH = cardW * aspect * (fill ? 0.44f : 0.38f);
     // (the card slides in from its edge over 10 frames when it comes - the call's start, the other side speaking)
     const float slideT = std::min(1.f, float(s_frames - sp.switchedAt) / 10.f);
-    const float slide = std::max(1.f - (1.f - (1.f - slideT) * (1.f - slideT) * (1.f - slideT)),  // (1 .. 0, eased)
-                                 sp.away * sp.away * (3.f - 2.f * sp.away));
+    const float slide = sp.side < 0 && forceSide < 0
+                            ? 1.f  // (no one has spoken yet)
+                            : std::max(1.f - (1.f - (1.f - slideT) * (1.f - slideT) * (1.f - slideT)),  // (1 .. 0, eased)
+                                       sp.away * sp.away * (3.f - 2.f * sp.away));
     const float out = cardW + 2.f * l.margin + 0.05f;  // (far enough to be off the frame)
     // the card centred over the
     // item box on its side (the weapon's on Snake's): measured at 16:9 with the HUD at the edges, the box is
@@ -785,7 +816,9 @@ bool codecLayerClip(const u8* p, u32 len) {
 // picture, the veil, the scan lines) stay. The box
 // (CodecLayout T) loses its words (the 512x120 picture) and its 8x8 frame pieces; anything else drawn in it is a
 // choice the call asks for (Mei Ling's save prompt, the memory list): that frame and the next 30 keep the game's
-// whole screen, so a choice is never hidden. Not with the live Codec (it lays the pieces out itself).
+// whole screen, so a choice is never hidden. With the live Codec on too, whenever a call is on the Codec's own screen (the
+// tuner, the call before it goes to the game, L3 + R3): every call was taken for one on the HUD, which lays the pieces out
+// itself, and the setting did nothing.
 // MGSTT_CODEC_CENTER=<0-2> overrides the setting.
 u64 s_codecNativeFrame = ~0ull;  // the last frame the game's Codec screen drew its frozen picture
 u64 s_codecChoiceUntil = 0;  // the game's whole screen up to this frame (a choice in the box)
@@ -795,7 +828,7 @@ bool codecCenterClip(const u8* p, u32 len) {
     const int mode = env && *env ? std::clamp(atoi(env), 0, 2) : std::clamp(settings::get().codecCenter, 0, 2);
     // (Show subtitles off: the words left out of the box, centered or not; its choices stay)
     const bool noWords = !settings::get().subtitlesVisible;
-    if ((!mode && !noWords) || s_codecNativeFrame != s_frames || realtimeCodecOwnsCall() || !projectionKnown() ||
+    if ((!mode && !noWords) || s_codecNativeFrame != s_frames || realtimeCodecHudLayout() || gamesOwnDraw() || !projectionKnown() ||
         s_xfProj[6] == 0 || samplesCodecSnapshot())
         return false;
     float x0 = 0.f, x1 = 0.f, y0 = 0.f, y1 = 0.f;
@@ -816,9 +849,17 @@ bool codecCenterClip(const u8* p, u32 len) {
     if (cx >= box.x0 && cx <= box.x1 && cy >= box.y0 && cy <= box.y1) {
         const bool words = tf == 0 && tw == 512 && th == 120;
         const bool frame = tf == 6 && tw == 8 && th == 8;
+        // "PRESS START + A BUTTON TO EXIT" (prompt_text.cpp), there in every frame of every call, seen only while no one
+        // speaks: taken for a choice, it kept the whole original screen for good and the setting never showed
+        if (tf == 8 && tw == 222 && th == 14) {
+            if (!mode || s_frames <= s_codecChoiceUntil) return false;
+            a.shiftY = std::min(0.f, -0.70f - cy);  // (under the panel)
+            sendProjection(0.f, false, 0.f, &a);
+            return true;
+        }
         if (!words && !frame) {
             if (s_frames > s_codecChoiceUntil)
-                logf("codec", "centered: a choice in the box (tex %ux%u fmt %u), the whole screen kept", tw, th, tf);
+                logf("codec", "centered: a choice in the box (tex %ux%u fmt %u, y %.2f), the whole screen kept", tw, th, tf, cy);
             s_codecChoiceUntil = s_frames + 30;
         }
         if (s_frames <= s_codecChoiceUntil && (mode || !words)) return false;

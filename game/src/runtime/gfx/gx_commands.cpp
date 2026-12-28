@@ -1,5 +1,6 @@
 // The GX bridge: the GX command handler.
 #include "gx_bridge_internal.h"
+#include "world_paint.h"
 
 namespace rt {
 int cinematicDrawOneIn();  // (hle_controls.cpp) while the scene library plays a part at x2 or x4: 1, 2 or 4; else 1
@@ -171,7 +172,7 @@ void onCommand(const u8* p, u32 len) {
                         u8& alpha = cardGlassPatched[3 + i * vs + off + 3];
                         static const bool transitionProbe = envFlag("MGSTT_SAVE_MENU_CONTINUOUS");
                         const bool ready =
-                            (cardListShown() && !cardPageHeld()) || (saveLoadingPhase() > 0 && cardTitleLoadActive());
+                            cardGlassShown() || (saveLoadingPhase() > 0 && cardTitleLoadActive());
                         alpha = (panel || narrowed) && (!transitionProbe || ready)
                                     ? u8((u32(alpha) * 179u + 127u) / 255u)
                                     : 0;
@@ -302,6 +303,7 @@ void onCommand(const u8* p, u32 len) {
         aoBeforeDraw();  // (light and shadows, once the scene is complete)
         pictureBeforeDraw();  // (a cutscene made again: the same moment, over them)
         snowBeforeDraw();  // (the heliport's snow, the same moment)
+        paintBeforeDraw();  // (light painted into the world)
         screenSpace2D();
         fillScreen();
         prepareArrays(p);
@@ -426,6 +428,11 @@ void onCommand(const u8* p, u32 len) {
             s_screenSpaceWindow = raw & 1;  // hle_TargetingPass's bracket: not for the GPU (and
             return;  // a pending BP mask stays for the game's next write)
         }
+        if (reg == kScreenSpaceMarker && (raw & 0xFFFFFE) == kCodecObjectMagic) {
+            s_codecObject = raw & 1;
+            s_codecObjectFrame = s_frames;
+            return;
+        }
         if (reg == kScreenSpaceMarker && ((raw & 0xFFFFFE) == kScreenSpaceAllMagic || (raw & 0xFFFFFE) == kDropMagic)) {
             // hle_OverlayDraw's bracket (drop: the ring off)
             const bool drop = (raw & 0xFFFFFE) == kDropMagic;
@@ -527,6 +534,7 @@ void onCommand(const u8* p, u32 len) {
             const bool repeated = shown && s_efbFresh && s_frameDraws == 0;
             if (shown && !repeated) aoAtCopy();  // (light and shadows, before the copy takes the pass)
             if (shown && !repeated) snowAtCopy();  // (the heliport's snow)
+            if (shown && !repeated) paintAtCopy();
             if (shown && !repeated)  // (a cutscene made again)
                 pictureAtCopy(s_bp[0x49] & 0x3FF, (s_bp[0x49] >> 10) & 0x3FF, (s_bp[0x4A] & 0x3FF) + 1, h, line, lines);
             else if (!disp) pictureBeforeGrab((s_bp[0x4A] & 0x3FF) + 1, h);

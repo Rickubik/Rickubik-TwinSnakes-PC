@@ -75,6 +75,7 @@ void pollEvents() {
 // The loading screen (drawShaderProgress) also shows for a moment when there is nothing
 // to wait for (no texture pack, shaders off or all cached): the window never sits white and empty
 // while the game boots. loadingFrame draws one of it (also right after the window opens).
+bool s_loadCounts = false;  // (precompileShaders knows what there is to load; before it nothing is done yet)
 void loadingFrame() {
     const AuroraStats* st = aurora_get_stats();
     if (!st) return;
@@ -82,9 +83,20 @@ void loadingFrame() {
     pollEvents();
     if (aurora_begin_frame()) {
         const u32 done = st->createdPipelines, total = std::max(done + st->queuedPipelines, 1u);
-        drawShaderProgress(st->queuedPipelines ? done : total, total, tex.done, tex.total, tex.bytes);
+        // (the first frame, before the packs are read, said all was done: the bar never knew how far the load was)
+        drawShaderProgress(!s_loadCounts ? 0 : st->queuedPipelines ? done : total, total, tex.done, tex.total, tex.bytes);
         aurora_end_frame();
     }
+}
+// Even pictures, 60 a second (16 ms of waiting on top of each frame's own work gave 40 to 55, unevenly)
+void loadingWait() {
+    static u64 next = 0;
+    constexpr u64 kStep = SDL_NS_PER_SECOND / 60;
+    if (settings::get().vsync) return SDL_Delay(1);  // (the display paces them)
+    const u64 now = SDL_GetTicksNS();
+    if (next + kStep < now || next > now + kStep) next = now;
+    next += kStep;
+    if (next > now) SDL_DelayPrecise(next - now);
 }
 
 // one picture of the PSX boot played before the game starts (intro4k.cpp intro4kPreBoot)
@@ -102,6 +114,12 @@ void precompileShaders() {
     } preBoot;
     const AuroraStats* st = aurora_get_stats();
     if (!st) return;
+    s_loadCounts = true;
+    // (the packs decode on every core meanwhile: the scene's pictures come first)
+    struct Priority {
+        Priority() { SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_HIGH); }
+        ~Priority() { SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_NORMAL); }
+    } priority;
     const u64 t0 = tbNow();
     const u64 minShow = envFlag("MGSTT_BACKGROUND") ? 0 : kTbClock / 2;  // (the loading bar, always)
     if (envFlag("MGSTT_NO_PRECOMPILE") || !settings::get().precompileShaders) {
@@ -109,7 +127,7 @@ void precompileShaders() {
              st->createdPipelines + st->queuedPipelines);
         while (tbNow() - t0 < minShow) {
             loadingFrame();
-            SDL_Delay(16);
+            loadingWait();
         }
         if (!loadingSceneTitleReturn()) {  // (as below)
             loadingSceneFinale(loadingFrame);  // (the hold-up and the logo, then the game)
@@ -125,7 +143,7 @@ void precompileShaders() {
         if (queued == 0 && tex.done >= tex.total) {
             if (tbNow() - t0 >= minShow) break;
             loadingFrame();
-            SDL_Delay(16);
+            loadingWait();
             continue;
         }
         waited = true;
@@ -136,7 +154,7 @@ void precompileShaders() {
             drawShaderProgress(done, total, tex.done, tex.total, tex.bytes);
             aurora_end_frame();
         }
-        SDL_Delay(16);
+        loadingWait();
     }
     // back to the main menu: no finale - the scene stays up over the boot's skip and fades out
     // over the title (loadingSceneBackToTitle). The finale waited for its end, which only drawing it gives: the
@@ -606,7 +624,9 @@ void pauseLoop() {
         ra::idle();
         if (aurora_begin_frame()) {
             menuDraw();
-            if (!menuOpen() && !sceneLibPageOpen()) pausedCard();  // (no touch controls over it: they rest meanwhile)
+            // (the touch controls' own PAUSE only: the picture on which a menu or the exit dialog closed had this card on
+            // it too, "TOUCH THE SCREEN..." for a blink on a PC; no touch controls over it: they rest meanwhile)
+            if (s_pauseRequested && !menuOpen() && !sceneLibPageOpen()) pausedCard();
             aurora_end_frame();
         }
         // about 60 frames a second (with V-Sync off a frame presents at once)

@@ -439,7 +439,7 @@ void titleExitInPicture(int labelAlpha) {
 bool gameSaveGlassOn() {
     static const bool on =
         !rt::envGet("MGSTT_CARD_GAMESAVE_GLASS") || atoi(rt::envGet("MGSTT_CARD_GAMESAVE_GLASS")) != 0;
-    return on && nextGenSaveMenu() && cardGameSaveActive();
+    return on && modernList(true) && cardGameSaveActive();
 }
 // an RGBA picture (cut by uv) at a rectangle given in fractions of the game's picture (x 0..1 left to right, y 0..1 top
 // to bottom), through the viewport as sent (as titleExitInPicture), at an alpha

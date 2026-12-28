@@ -56,6 +56,19 @@ void gameOptionsKeep(u16 word) {
     logf("options", "game options chosen: 0x%04X %s (rumble %s, blood %s)", word,
          s_optSaved == word ? "kept" : "NOT kept", (word & 1) ? "on" : "off", (word & 8) ? "on" : "off");
 }
+// the rumble, chosen elsewhere than on the game's Options screen (vr_select.cpp)
+bool rumbleChosen() {
+    const int kept = gameOptionsKept();
+    const u32 rec = gameOptionsRecord();
+    return kept >= 0 ? kept & 1 : !rec || (rd16(rec + 0xC) & 1);
+}
+void rumbleChoose(bool on) {
+    const u32 rec = gameOptionsRecord();
+    if (!rec) return;
+    const u16 word = u16((rd16(rec + 0xC) & ~1u) | (on ? 1u : 0u));
+    wr16(rec + 0xC, word);
+    gameOptionsKeep(word);
+}
 u32 gameOptionsRecord() {
     const u32 rec = peekGuest32(0x7F47D798);
     return rec < 0x80000000u || rec >= 0x82000000u || (rec & 3u) ? 0 : rec;  // (VR Missions: 32 MiB)
