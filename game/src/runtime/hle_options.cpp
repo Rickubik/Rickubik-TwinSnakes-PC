@@ -4,19 +4,22 @@
 namespace rt {
 
 // --- The game options kept ----------------------------------------------------------------
-// Preserve blood and rumble settings across loads. The game options live in the halfword at
-// *(0x7F47D798) + 0xC (0x1 rumble, 0x4/0x20 radar, 0x8 blood, 0x10/0x400 sound, 0x2 language, 0x8000/0x40/0x80/0x200
-// the controls), the state every save carries: loading a save put ITS options back over the player's (the heliport
-// save: 0x0205 - blood and radar off whatever OPTIONS said). They are kept here.
+// Preserve the player's game options across loads. They live in the halfword at *CardVars + 0xC, the state every save
+// carries: loading a save put ITS options back over the player's (the heliport save: 0x0205 - radar off whatever OPTIONS
+// said). They are kept here. A set bit turns the thing OFF: 0x1 rumble, 0x8 blood (the game's own tests, in the four
+// editions alike); 0x4/0x20 radar (none TYPE 1, 0x20 TYPE 2, else off), 0x10/0x400 sound, 0x2 language,
+// 0x8000/0x40/0x80/0x200 the controls.
 // What the player sets on the game's Options screen (rumble, radar, blood, the controls: mask 0x82ED; sound and
 // language stay the game's) goes to game-options.ini next to settings.ini, and is put back whenever a load or a new
-// game brings other bits - never while the Options screen is up. MGSTT_GAME_OPTIONS=0: off.
+// game brings other bits. The screen works on a copy: the game writes the word once, after the screen's closing
+// animation. Until then nothing is kept nor put back (the word of the moment it was open was kept, and put back over
+// what the player had just chosen). MGSTT_GAME_OPTIONS=0: off.
 namespace hle {
 constexpr u16 kGameOptMask = 0x82ED;
 u32 s_optScreenVi = 0;      // the last retrace the game's Options screen ran (hle_OptionsUpdate)
 bool s_optScreenUp = false;
+u16 s_optScreenWord = 0;    // the options word while the screen was up
 int s_optSaved = -1;        // -1: not read yet, -2: none kept, else the word
-bool s_bloodHolding = false;  // (bloodRearm's OFF quarter second: not put back)
 bool gameOptionsOn() {
     static const bool on = !rt::envGet("MGSTT_GAME_OPTIONS") || atoi(rt::envGet("MGSTT_GAME_OPTIONS")) != 0;
     return on;
@@ -36,8 +39,8 @@ int gameOptionsKept() {
         fclose(f);
     }
     if (s_optSaved >= 0)
-        logf("options", "game options kept: 0x%04X (rumble %s, blood %s)", s_optSaved, (s_optSaved & 1) ? "on" : "off",
-             (s_optSaved & 8) ? "on" : "off");
+        logf("options", "game options kept: 0x%04X (rumble %s, blood %s)", s_optSaved, (s_optSaved & 1) ? "off" : "on",
+             (s_optSaved & 8) ? "off" : "on");
     return s_optSaved;
 }
 void gameOptionsKeep(u16 word) {
@@ -47,101 +50,71 @@ void gameOptionsKeep(u16 word) {
     FILE* f = fopen(tmp.c_str(), "wb");
     if (!f) return;
     fprintf(f,
-            "# the game options chosen on its Options screen (rumble 0x1, radar 0x4/0x20, blood 0x8, controls "
-            "0x8000/0x40/0x80/0x200), put back over a save's\noptions_word=0x%04X\nmask=0x%04X\n",
+            "# the game options chosen on its Options screen (a set bit is OFF: rumble 0x1, blood 0x8; radar 0x4/0x20, "
+            "controls 0x8000/0x40/0x80/0x200), put back over a save's\noptions_word=0x%04X\nmask=0x%04X\n",
             word, kGameOptMask);
     const bool ok = fclose(f) == 0;
     std::remove(path.c_str());
     if (ok && std::rename(tmp.c_str(), path.c_str()) == 0) s_optSaved = word;
     logf("options", "game options chosen: 0x%04X %s (rumble %s, blood %s)", word,
-         s_optSaved == word ? "kept" : "NOT kept", (word & 1) ? "on" : "off", (word & 8) ? "on" : "off");
+         s_optSaved == word ? "kept" : "NOT kept", (word & 1) ? "off" : "on", (word & 8) ? "off" : "on");
 }
 // the rumble, chosen elsewhere than on the game's Options screen (vr_select.cpp)
 bool rumbleChosen() {
     const int kept = gameOptionsKept();
     const u32 rec = gameOptionsRecord();
-    return kept >= 0 ? kept & 1 : !rec || (rd16(rec + 0xC) & 1);
+    return kept >= 0 ? !(kept & 1) : !rec || !(rd16(rec + 0xC) & 1);
 }
 void rumbleChoose(bool on) {
     const u32 rec = gameOptionsRecord();
     if (!rec) return;
-    const u16 word = u16((rd16(rec + 0xC) & ~1u) | (on ? 1u : 0u));
+    const u16 word = u16((rd16(rec + 0xC) & ~1u) | (on ? 0u : 1u));
     wr16(rec + 0xC, word);
     gameOptionsKeep(word);
 }
 u32 gameOptionsRecord() {
-    const u32 rec = peekGuest32(0x7F47D798);
+    // (CardVars: the same address as StageSlotTable, and the name the build keeps of the two. Each edition's own: with
+    // Europe's address in every edition, the options were kept, and VIBRATION in the VR Missions worked, in Europe
+    // alone; the four read the same bits of the word)
+    static const u32 table = gameSym("CardVars");
+    const u8* p = table ? vmPeek(table, false) : nullptr;
+    const u32 rec = p ? u32(p[0]) << 24 | u32(p[1]) << 16 | u32(p[2]) << 8 | p[3] : 0;
     return rec < 0x80000000u || rec >= 0x82000000u || (rec & 3u) ? 0 : rec;  // (VR Missions: 32 MiB)
 }
 }  // namespace hle
 
-// hle_OptionsUpdate: the Options screen ran this retrace - what the player sets there is theirs
+// hle_OptionsUpdate: the Options screen ran this retrace (the player's changes are in its copy)
 void gameOptionsOnScreen() {
     if (!gameOptionsOn()) return;
+    const u32 rec = gameOptionsRecord();
+    if (!rec) return;
     s_optScreenVi = viRetraceCount();
     s_optScreenUp = true;
+    s_optScreenWord = rd16(rec + 0xC);
+}
+
+// every retrace: what the player left on the Options screen is kept once the game has written it (seen some 20
+// retraces after the screen's last one); a load or a new game brought other options: the player's put back
+void gameOptionsTick() {
+    if (!gameOptionsOn()) return;
     const u32 rec = gameOptionsRecord();
     if (!rec) return;
     const u16 word = rd16(rec + 0xC);
     const int kept = gameOptionsKept();
-    if (kept < 0 || ((word ^ u16(kept)) & kGameOptMask)) gameOptionsKeep(word);
-}
-
-// every retrace: a load or a new game brought other options - the player's put back
-void gameOptionsTick() {
-    if (!gameOptionsOn() || s_bloodHolding) return;
-    if (s_optScreenUp && viRetraceCount() - s_optScreenVi < 20) return;  // (the screen is up: the player's own edits)
-    s_optScreenUp = false;
-    const int kept = gameOptionsKept();
-    const u32 rec = gameOptionsRecord();
-    if (kept < 0 || !rec) return;
-    const u16 word = rd16(rec + 0xC);
-    if (!((word ^ u16(kept)) & kGameOptMask)) return;
+    if (s_optScreenUp) {
+        const bool written = (word ^ s_optScreenWord) & kGameOptMask;
+        if (!written && viRetraceCount() - s_optScreenVi < 60) return;
+        s_optScreenUp = false;
+        if (kept < 0 || ((word ^ u16(kept)) & kGameOptMask)) gameOptionsKeep(word);
+        return;
+    }
+    if (kept < 0 || !((word ^ u16(kept)) & kGameOptMask)) return;
     const u16 fixed = u16((word & ~kGameOptMask) | (u16(kept) & kGameOptMask));
     wr16(rec + 0xC, fixed);
     static int said = 0;
     if (said++ < 24)
         logf("options", "game options put back: 0x%04X -> 0x%04X (blood %s, rumble %s)", word, fixed,
-             (fixed & 8) ? "on" : "off", (fixed & 1) ? "on" : "off");
-}
-
-// the blood rearmed: the game can show BLOOD ON in its
-// options and still draw no blood until the option goes OFF and ON once (after a save is loaded, it may drop its
-// blood drawing). On entering each area in play (the record the module's data points at from 0x7F47D798: "area..."
-// at +0x30 and a real content, "r_...", at +0x20), with BLOOD ON in its options word (+0xC, 0x8) the bit is
-// cleared for a quarter of a second and set again - never when the player chose BLOOD OFF; the save is not touched.
-void bloodRearm() {
-    static std::string lastArea;
-    static u32 offAt = 0, offRec = 0;
-    s_bloodHolding = offRec != 0;
-    const u32 rec = peekGuest32(0x7F47D798);
-    if (rec < 0x80000000u || rec >= 0x82000000u || (rec & 3u)) return;  // (VR Missions: 32 MiB)
-    if (offRec) {  // (the OFF quarter second: ON again)
-        if (viRetraceCount() - offAt < 9) return;
-        if (offRec == rec) wr16(rec + 0xC, rd16(rec + 0xC) | 8u);
-        logf("blood", "BLOOD ON again (options %04X)", rd16(rec + 0xC));
-        offRec = 0;
-        s_bloodHolding = false;
-        return;
-    }
-    const u8* area = physPtr((rec + 0x30) & 0x01FFFFFFu, 8);
-    const u8* content = physPtr((rec + 0x20) & 0x01FFFFFFu, 8);
-    if (!area || !content || memcmp(area, "area", 4) != 0 || content[0] != 'r' || content[1] != '_') return;
-    std::string a(reinterpret_cast<const char*>(area), strnlen(reinterpret_cast<const char*>(area), 8));
-    a += '/';
-    a.append(reinterpret_cast<const char*>(content), strnlen(reinterpret_cast<const char*>(content), 8));
-    if (a == lastArea) return;
-    lastArea = a;
-    const u16 options = rd16(rec + 0xC);
-    if (!(options & 8u)) {
-        logf("blood", "%s: BLOOD OFF in the options (%04X): left as it is", a.c_str(), options);
-        return;
-    }
-    wr16(rec + 0xC, options & ~8u);
-    offAt = viRetraceCount();
-    offRec = rec;
-    s_bloodHolding = true;
-    logf("blood", "%s: BLOOD rearmed (options %04X: OFF for a quarter of a second, then ON)", a.c_str(), options);
+             (fixed & 8) ? "off" : "on", (fixed & 1) ? "off" : "on");
 }
 
 // Slot A takes a new stage first and slot B follows it a moment later (B: the stage before).

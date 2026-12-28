@@ -61,7 +61,6 @@ inline s16 rd16s(u32 a) { return s16(rd16(a)); }
 u32 statusRecord();
 void gameOptionsOnScreen();
 void gameOptionsTick();
-void bloodRearm();
 void cheatsTick();
 std::string areaText();
 

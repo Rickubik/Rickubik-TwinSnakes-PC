@@ -25,6 +25,7 @@
 - The live Codec answers by itself only the calls that cannot be refused. After an alert the call rings again.
 - The live Codec shows the HD faces too.
 - LANGUAGE > Codec screen (CENTERED; CENTERED, LARGER) did nothing. It now moves the full-screen Codec, with the live Codec on or off. Reported on Reddit.
+- What you choose in the game's own OPTIONS (vibration, blood, radar, controls) now holds, also after loading a save. In the European edition the choice was undone as soon as the screen closed; in the other three, each save brought its own options back.
 - Answering NO in the LOAD list goes back to the ten rows, without a flash of the original list.
 - Closing the game no longer shows a message meant for phones for an instant.
 - On the loading bar Snake no longer runs on the spot.
@@ -54,6 +55,7 @@
 - O Codec ao vivo só atende sozinho as chamadas que não dá para recusar. Depois de um alerta, a chamada toca de novo.
 - O Codec ao vivo também mostra os rostos em HD.
 - IDIOMA > Tela do Codec (CENTRALIZADO; CENTRALIZADO, MAIOR) não fazia nada. Agora muda o Codec em tela cheia, com o Codec ao vivo ligado ou desligado. Avisado no Reddit.
+- O que você escolhe nas OPÇÕES do próprio jogo (vibração, sangue, radar, controles) agora vale, também depois de carregar um save. Na edição europeia a escolha era desfeita assim que a tela fechava; nas outras três, cada save trazia de volta as opções dele.
 - Responder NÃO na lista de carregar volta às dez linhas, sem piscar a lista original.
 - Fechar o jogo não mostra mais, por um instante, um aviso feito para celular.
 - Na barra de carregamento, o Snake não corre mais parado.

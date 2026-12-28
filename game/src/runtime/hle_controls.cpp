@@ -665,7 +665,6 @@ void gameStateTick() {
             if (on != last) ::AuroraSetStretchColumns(last = on);
         }
         gameOptionsTick();  // (the player's game options over a save's)
-        bloodRearm();
         // (tests) MGSTT_CADENCE_LOG=1: the game's cadence divisor (PAL: module bss + 0x4F464; 0 =
         // 60 a second, 2 = 30) and its game time (bss + 0x4F458) four times a second
         // (tests) MGSTT_CUT60_TEST=1: the divisor lifted to 0 in cutscenes (does the cutscene follow its clock or the frames?)
