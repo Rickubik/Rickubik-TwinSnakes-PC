@@ -26,6 +26,7 @@
 
 ## English
 
+- The public Windows FULL content includes the optional 1998-inspired reconstructed cinematics: 12 scenes comprising 21 components. Their availability in-game has been confirmed by the maintainer.
 - The launcher now also brings the game's content up to date (mods, voices, scenes, textures), not only the program. Before this, a player who had installed an earlier version received the new program and kept the old content.
 - It says how much there is to download and starts only when you press the button. You can play while it downloads; the files change places with the game closed.
 - Only what is missing or changed is downloaded. A stopped download goes on from where it was. Your discs are not asked for again.
@@ -38,6 +39,7 @@
 
 ## Português
 
+- O conteúdo FULL público para Windows inclui as cinematics opcionais reconstruídas inspiradas em 1998: 12 cenas compostas por 21 partes. A disponibilidade dentro do jogo foi confirmada pelo mantenedor.
 - O launcher agora também atualiza o conteúdo do jogo (mods, vozes, cenas, texturas), não só o programa. Antes, quem tinha uma versão anterior instalada recebia o programa novo e ficava com o conteúdo antigo.
 - Ele diz quanto há para baixar e só começa quando você aperta o botão. Dá para jogar enquanto baixa; os arquivos trocam de lugar com o jogo fechado.
 - Só é baixado o que falta ou mudou. Um download parado continua de onde estava. Os discos não são pedidos de novo.
