@@ -181,6 +181,7 @@ void roofFlagsApply();
 static const u32 kGlassDraw = gameSym("TitleGlassDraw"), kGlassGradient = gameSym("TitleGlassGradient");
 static const u32 kGlassModel = gameSym("TitleGlassModel"), kGlassModelLR = gameSym("TitleGlassModelLR");
 static const u32 kActorDestroy = gameSym("ActorDestroy");
+static const u32 kScheduler = gameSym("ActorScheduler");
 // (playable characters) What the game keeps from one area to the next, Snake's pack above all, goes down from the top of
 // a room of 3.5 MiB it never checks the end of; his own pack leaves about 300 KiB. A person whose textures are bigger
 // ran over the game's variables. With one, that room starts at the top of the 8 MiB the port maps after the console's
@@ -366,6 +367,7 @@ bool fnEntry(Ctx& c, u32 addr, u32 index) {
         }
     }
     if (f & kFnCodecProbe) {
+        if (realtimeCodecObject(addr, c)) return false;
         if (addr == kStrandTick) {
             strandTick(c.r[3]);
             return false;
@@ -373,6 +375,7 @@ bool fnEntry(Ctx& c, u32 addr, u32 index) {
         if (addr == kResidentInit) residentRoom();
         // the actor scheduler's pass under a live call: its levels without the
         // radio's pause bit, in four passes in the levels' order (realtime_codec.cpp)
+        if (addr == kScheduler) realtimeCodecRing(c);
         if (realtimeCodecSchedulerBegin(addr)) {
             g_fnFlags[index] &= u8(~kFnCodecProbe);
             for (int group = 0; group < kCodecSchedulerGroups; ++group) {  // (realtime_codec.cpp)

@@ -280,6 +280,7 @@ void loadTexMods() {
         if (fs::is_directory(dir, ec)) {
             aurora::texture::ReplacementOptions o;
             o.priority = 100;
+            o.immediate = true;  // (each mouth was the game's own, coarse, the first times it was shown: seen in the live call)
             auto g = aurora::texture::load_replacement_directory(dir, o);
             logf("mods", "texture mod %s: %zu textures", folder, g.registrations.size());
             s_texMods.push_back(std::move(g));
@@ -356,6 +357,8 @@ void loadTexMods() {
         if (!fs::is_directory(dir, ec)) return;
         aurora::texture::ReplacementOptions options;
         options.priority = 1100;
+        // (words: the first time each came up it was in English for two frames, ALERT over the map's place among them)
+        options.immediate = relative != fs::path("common");
         auto group = aurora::texture::load_replacement_directory(dir, options);
         logf("mods", "UI reference (%s%s): %zu textures", str(relative).c_str(),
              dir != art / relative ? ", native" : "", group.registrations.size());

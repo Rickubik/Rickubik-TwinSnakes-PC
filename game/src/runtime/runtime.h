@@ -199,6 +199,8 @@ bool cardGlassReturning();  // the glass LOAD left with B: the title's snakes ke
 void cardGlassReturnEnd();  // the root menu is lit again: the title draws as its own
 bool cardGlassProbe();
 bool nextGenSaveMenu();
+bool modernList(bool save);  // of LOAD GAME, or the one Snake saves by: the modern one
+void modernListSet(std::string& list, bool save, bool on);
 void nextGenSaveMenuSet(std::string& list, bool on);
 bool saveMenuSnakes();
 bool saveMenuSnakesOwn();
@@ -208,11 +210,12 @@ float cardDevRowY(unsigned row);
 unsigned cardDevSelected();
 unsigned cardTitleHuePhase();
 unsigned cardDevRows();  // DEV row mask for the current title load page
-float cardRowFade();  // the LOAD list rows' native fade-in, 0..1 (the DEV marks follow it)
+float cardDevRowPart(unsigned row);  // how much of that row shows, 0..1 (its DEV mark goes with it)
 int cardDevLoadView();  // install a transient title-only view, returns number of dev files
 void cardDevKeepView();
 void cardDevLeaveView();
 bool cardListShown();  // hle_game.cpp: the memory card's save list is up
+bool cardGlassShown();  // the list or the question over it: its glass is there
 // (the ready-page hold) while the save list is set up as ten a page, its
 // pictures are not presented (the screen keeps the one before) and A is not the game's; two more after it is ready
 bool cardDuplicateAvailable();
@@ -313,7 +316,7 @@ void set(int item, bool on);  // applied at the game's next frame
 
 namespace gfx {
 bool menuOpen();  // gfx/menu.cpp: the settings menu has the controls (the game sees idle pads)
-void menuOpenSettings();
+void menuOpenSettings(const char* page = nullptr);  // (a page's name as in kSectionNames, a literal)
 bool menuCoversNativeOptions();  // the PC settings panel owns the native Options UI layer
 bool menuRequestExit();  // the window closed: the exit dialog (false: quit at once)
 void menuRequestTitleExit();  // the sixth row on the main menu, with the normal confirmation
@@ -340,6 +343,7 @@ bool discChangeVideoActive();  // input.cpp: the pads are idle for the game mean
 void intro4kDraw();  // menu.cpp, each frame  // gfx/menu.cpp: open the full menu at the next frame (the Options screen's PC SETTINGS)
 bool launcherShowing();  // gfx/menu.cpp: the launcher is up (the game has not started)
 void toast(const std::string& text, double seconds = 2.5);  // gfx/menu.cpp: a short message on screen
+std::string codecKeyName();  // gfx/prompt_text.cpp: the button that opens the Codec, by its name
 void requestPause();  // gfx/gx_bridge.cpp: hold the whole game until a touch, a button or a key (the touch PAUSE)
 // gfx/touch.cpp: on-screen touch controls (other platform): every SDL event, drawn inside a frame,
 // merged into port 1's PADStatus (false: not in use)

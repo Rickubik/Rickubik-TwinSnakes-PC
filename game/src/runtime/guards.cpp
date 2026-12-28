@@ -19,7 +19,9 @@
 // retrace in play - to find which of its words the guard's sight reads.
 // (diagnosis) MGSTT_GUARD_DUMP="<off>:<count>": once, the s16 words of every guard's brain from there.
 #include "hle_game_internal.h"
+#include "gfx/detect_mark.h"
 
+#include <algorithm>
 #include <atomic>
 #include <bit>
 #include <vector>
@@ -116,9 +118,26 @@ void hle_GuardSight(Ctx& c) {
     if (!orig) fatal("hle_GuardSight: GuardSight is not hooked at its symbols.txt address");
     constexpr u32 kRange = 0x230, kRanges = 0x240, kAngle = 0x22C, kFacing = 0x228, kFlags = 0x324, kOwnSlot = 0x16C;
     const u32 w = c.r[3], t = c.r[4];
+    if (static const bool all = envFlag("MGSTT_GUARD_LOG"); all && isMem1(w)) {  // (diagnosis: who asks, once each)
+        static std::vector<std::pair<u32, u32>> asked;
+        if (const std::pair<u32, u32> one{w, c.lr}; asked.size() < 200 && std::find(asked.begin(), asked.end(), one) == asked.end()) {
+            asked.push_back(one);
+            logf("guards", "sight asked: senses %08X target +%X (%08X) from %08X; range %d angle %d facing %d ranges %d %d %d %d", w, t - w, rd32(t), c.lr,
+                 s32(rd32(w + kRange)), rd16s(w + kAngle), rd16s(w + kFacing), s32(rd32(w + kRanges)), s32(rd32(w + kRanges + 4)),
+                 s32(rd32(w + kRanges + 8)), s32(rd32(w + kRanges + 12)));
+        }
+    }
     const int mode = sightMode();
+    // what he makes of Snake, for the mark on the screen (gfx/detect_mark.cpp): from the slot, once it is answered
+    const bool ofSnake = s_inPlay && isMem1(w) && isMem1(w + 0x400) && t == w + kOwnSlot && rd32(t) == snakePoint();
+    const auto told = [&](float sure) {
+        if (!ofSnake || !settings::get().detectMark) return;
+        const float turn = float(rd16s(t + 0x18) & 4095) * 0.0015339808f;  // (from him to Snake)
+        gfx::detectNote(w, -std::sin(turn), -std::cos(turn), rd16s(t + 0x1A), sure, float(s32(rd32(t + 0x14))) / std::max(500.f, float(s32(rd32(w + kRange)))));
+    };
     if (!mode || !s_inPlay || !isMem1(w) || !isMem1(w + 0x400) || t != w + kOwnSlot || rd32(t) != snakePoint()) {
         orig(c);
+        told(-1);
         return;
     }
     const int phase = std::clamp(gameAlertPhase(), 0, 3);
@@ -185,6 +204,7 @@ void hle_GuardSight(Ctx& c) {
     } else if (seen < 2) {
         n.sure = std::max(0.f, n.sure - dt / (phase ? 6.f : 3.f));
     }
+    told(n.sure);
     static const bool log = envFlag("MGSTT_GUARD_LOG");
     if (log && n.said != seen) {
         logf("guards", "guard %08X: %d -> %d dist %d of %d%s sure %.2f phase %d speed %.0f eyes %.0f vi=%u", w, n.said,
