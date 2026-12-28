@@ -6,6 +6,7 @@
 #include "frame.hpp"
 #include "render_worker.hpp"
 #include "../webgpu/gpu_prof.hpp"
+#include "../webgpu/dissolve.hpp"
 #include "../webgpu/framegen.hpp"
 #include "../webgpu/hdr.hpp"
 #include "../internal.hpp"
@@ -325,7 +326,16 @@ static void submit_one(const Request& request);
 
 // Frame generation on: a picture half way from the last one is shown first (the full-screen interface pages, which
 // cover the game, skip it and start it over)
-void submit(const Request& request) {
+void submit(const Request& asked) {
+  // (a soft change under way: the last picture shown over this one)
+  Request soft;
+  if (asked.primary) {
+    if (auto mixed = webgpu::dissolve::apply(asked.source); mixed.view) {
+      soft = asked;
+      soft.source = std::move(mixed);
+    }
+  }
+  const Request& request = soft.source.view ? soft : asked;
   if (request.primary && webgpu::framegen::enabled()) {
     const bool covered = request.rmlBindGroup && !request.rmlOverlay;
     auto between = webgpu::framegen::generate(covered ? webgpu::TextureWithSampler{} : request.source);

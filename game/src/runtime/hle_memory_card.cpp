@@ -1,5 +1,8 @@
 // The game module: the PSX menu colours and the memory card list.
 #include "hle_game_internal.h"
+#include "dev_saves.h"
+
+#include <aurora/dissolve.h>
 
 namespace rt {
 
@@ -190,7 +193,8 @@ std::atomic<unsigned> s_devRowMask{0};
 std::atomic<bool> s_titleLoadActor{false};
 std::atomic<bool> s_gameSaveActor{false};  // the card screen in play (modes 1/2: Mei Ling's save)
 std::atomic<u64> s_titleLoadIntentUntil{0};
-std::atomic<float> s_devX[10]{}, s_devY[10]{};
+std::atomic<float> s_devX[10]{}, s_devY[10]{}, s_devPart[10]{};  // (each mark's row: its place, how much of it shows)
+std::atomic<u32> s_devAt{0};  // (the retrace they were last told)
 std::atomic<unsigned> s_devSelected{~0u};
 std::atomic<bool> s_deleteReady{false};
 std::atomic<int> s_deletePrompt{0}, s_deleteReq{0}, s_deleteRow{-1};
@@ -223,7 +227,7 @@ bool nativeSelectedFile(u32 D, std::vector<u8>& file, int& cur, std::string& err
     return id == std::string(MGSTT_CARD_FILE).substr(0, 6) && cardCurrentImage(0, image) &&
            card::findExactFile(image, id, name, file, error);
 }
-std::atomic<bool> s_cardListUp{false};
+std::atomic<bool> s_cardListUp{false}, s_cardAskUp{false};  // (the list; the question over it)
 std::atomic<u32> s_cardListAt{0};  // (the retrace of the list's last update: the screen may go without a word)
 // The ready-page hold (save-list-20261114/ready-pages, card_hold_frame):
 // the save list opens with the game's seven rows and becomes ten a page a few frames later, so for those frames the
@@ -234,7 +238,6 @@ std::atomic<u32> s_cardListAt{0};  // (the retrace of the list's last update: th
 std::atomic<bool> s_cardHeld{false};
 std::atomic<bool> s_cardSoftReveal{false};
 std::atomic<int> s_cardReveal{0};
-std::atomic<float> s_rowFade{1.f};  // (the list rows' own fade-in, 0..1)
 std::atomic<bool> s_tenRowsPartial{false};  // (some of the ten rows still hidden: the DEV marks wait)
 std::atomic<unsigned> s_cardHeldPictures{0};
 std::atomic<bool> s_cardHoldA{false};
@@ -295,6 +298,8 @@ struct CardTen {
     int loggedPage = 0, animDir = 0;
     bool live = false, failed = false, redrawPending = false, posAll = false;
     u64 animMs = 0, redrawAt = 0;
+    u64 askAt = 0, backAt = 0;  // (the question over the list came up / was answered NO: tenQuestion)
+    bool out = false;           // (B in the list: the whole of it goes)
     TenRun runs[kTenMaxNodes] = {};
     unsigned nruns = 0;
 };
@@ -314,6 +319,17 @@ u32 tenReloc(u32 w, u32 dst) {
     for (unsigned r = 0; r < s_ten.nruns; r++)
         if (w >= s_ten.runs[r].lo && w < s_ten.runs[r].hi) return dst + s_ten.runs[r].off + (w - s_ten.runs[r].lo);
     return w;
+}
+// A pointer to where a block's header is points at no block: it is the end of what the block before holds (a list's
+// begin and end). It goes with that one. The second time the list was opened, the heap in pieces, one of row 8's fell on
+// the header of another row's node, was taken for a pointer into it, and the list stayed at the game's own seven rows.
+bool tenHeaderAt(u32 w, u32 heap) {
+    return !(w & 0x1F) && m1(w, 0x20) && rd32(w + 0x10) == kHeapMagic && rd32(w + 0x14) == heap;
+}
+int tenEndOf(u32 w) {  // the run that ends there, -1 none
+    for (unsigned r = 0; r < s_ten.nruns; r++)
+        if (w == s_ten.runs[r].hi) return int(r);
+    return -1;
 }
 // the root and every node under it (+0x04 last child, +0x08 previous sibling)
 unsigned tenNodes(u32 root, u32* out, unsigned cap) {
@@ -464,11 +480,89 @@ void tenSyncLayout(u32 L, u32 D, int count) {
     tenVisible(t.arrows[0], false);
     tenVisible(t.arrows[1], false);
 }
-// confirming (states 6-10): the extra rows keep only the chosen one while saving; both go when the card is read
+// The question over the list ("Load file?") and back. The game has a clip for each of its own rows - the chosen one
+// slides to the top as the others fade; NO: the question fades first (about 0.2 s), then the same backwards - and none
+// for rows 9 and 10. Those are done here, the same way and as fast; with one of the game's rows chosen, 9 and 10 fade
+// with the others. The list is not laid out again until it is back: it was, at once, and the ten rows showed for 0.2 s,
+// went, and came back with the game's clip.
+constexpr float kAskMs = 200.f;
+void tenSlotAlpha(int slot, float part, int selected) {
+    auto& t = s_ten;
+    const u8 alpha = u8(std::lround((slot == selected ? 110.f : 64.f) * part));
+    for (unsigned i = 0; i < t.textCount[slot]; i++)
+        if (rd8(t.textAlpha[slot][i]) != alpha) wr8(t.textAlpha[slot][i], alpha);
+    tenVisible(t.set[slot][0], u32(slot) < t.visibleSlots && alpha > 1);
+}
+// how much of the game's own rows shows (0..1), from one that is not the chosen one
+float tenNativePart(int selected) {
+    const int row = selected == 7 ? 6 : 7;
+    return s_ten.textCount[row] ? std::clamp(float(rd8(s_ten.textAlpha[row][0])) / 64.f, 0.f, 1.f) : 0.f;
+}
+void tenQuestion(u32 L, u32 D, u32 in, u32 out) {  // (after the game's update)
+    auto& t = s_ten;
+    const u64 now = SDL_GetTicks();
+    if (in == 5 && out == 6) t.askAt = now, t.backAt = 0;
+    if (in >= 6 && in <= 10 && out == 5) t.backAt = now;
+    if (out >= 11) t.askAt = t.backAt = 0;
+    if (!t.askAt || !(out == 5 ? t.backAt != 0 : out >= 6 && out <= 7)) return;
+    const int selected = s8(rd8(D + 0x400A)) - int(rd32(L + 0x0C));
+    if (selected < 0 || selected > 9) return;
+    if (selected < 8) {
+        const float part = tenNativePart(selected);
+        for (int i = 8; i <= 9; i++) tenSlotAlpha(i, part, selected);
+        return;
+    }
+    float asked = out == 5 ? 1.f - (float(now - t.backAt) - kAskMs) / kAskMs : float(now - t.askAt) / kAskMs;
+    asked = std::clamp(asked, 0.f, 1.f);
+    asked = asked * asked * (3.f - 2.f * asked);
+    for (int i = 0; i < 10; i++) tenSlotAlpha(i, i == selected ? 1.f : 1.f - asked, selected);
+    wr32(t.set[selected][0] + 0x28, f2u(20.0f * float(selected) * (1.f - asked)));
+}
+// The DEV marks go with their rows through all that these do (coming in, turning a page, the question over the list and
+// back from it, leaving): the place of each and how much of it shows, as the game's update left them. On their own they
+// went and came at once, all ten on an empty list for a third of a second
+void devMarksFollow(u32 a, u32 L, u32 D) {
+    const auto& t = s_ten;
+    const int dev = s_cardList.devCount;
+    if (dev <= 0 || !t.live || t.actor != a) return;
+    const int first = s8(rd8(D + 0x4008)) - dev, top = int(rd32(L + 0x0C)), selected = s8(rd8(D + 0x400A)) - top;
+    unsigned mask = 0;
+    for (int i = 0; i < 10; i++) {
+        const u32 root = t.set[i][0];
+        float part = 0.f;
+        if (u32(i) < t.visibleSlots && top >= 0 && top + i >= first && t.textCount[i] && m1(root, 0x2C) &&
+            !(rd32(root + 0x18) & 0x8000))
+            part = std::clamp(float(rd8(t.textAlpha[i][0])) / (i == selected ? 110.f : 64.f), 0.f, 1.f);
+        s_devPart[i] = part;
+        if (part <= 0.f) continue;
+        mask |= 1u << i;
+        s_devX[i] = float(s2d(rd32(root + 0x24)));
+        s_devY[i] = float(s2d(rd32(root + 0x28)));
+    }
+    s_devSelected = unsigned(selected);
+    s_devRowMask = mask;
+    s_devAt = viRetraceCount();
+}
+// the list on its way back (state 5 again): over once its rows show whole, the chosen one in its place
+bool tenComingBack(u32 L, u32 D) {
+    auto& t = s_ten;
+    if (!t.backAt) return false;
+    const u64 since = SDL_GetTicks() - t.backAt;
+    const int selected = s8(rd8(D + 0x400A)) - int(rd32(L + 0x0C));
+    const bool placed = selected >= 0 && selected <= 9 && t.textCount[selected] &&
+                        std::fabs(float(s2d(rd32(t.set[selected][0] + 0x28))) - 20.f * float(selected)) < 0.5f;
+    const bool there = placed && tenNativePart(selected) > 0.98f && since > 300;
+    if (!there && since < 1000) return true;
+    t.askAt = t.backAt = 0;
+    t.redrawPending = true;
+    return false;
+}
+// saving or reading (states 8-10): none of the extra rows
 void tenSyncTransition(u32 L, u32 D, u32 st) {
     auto& t = s_ten;
     const int selected = s8(rd8(D + 0x400A)) - int(rd32(L + 0x0C));
-    for (int i = 8; i <= 9; i++) tenVisible(t.set[i][0], st < 8 && i == selected && t.visibleSlots > u32(i));
+    if (st >= 8 || !t.askAt)
+        for (int i = 8; i <= 9; i++) tenVisible(t.set[i][0], st < 8 && i == selected && t.visibleSlots > u32(i));
     tenVisible(t.arrows[0], false);
     tenVisible(t.arrows[1], false);
 }
@@ -480,8 +574,13 @@ void tenSyncTransition(u32 L, u32 D, u32 st) {
 void tenSyncExit(u32 L, u32 D) {
     auto& t = s_ten;
     const int selected = s8(rd8(D + 0x400A)) - int(rd32(L + 0x0C));
-    for (int i = 8; i <= 9; i++)
-        if (i != selected) tenVisible(t.set[i][0], false);
+    if (t.out) {  // (B: every row fades, the chosen one too; it stood alone on the title until its menu came)
+        const float part = tenNativePart(selected);
+        for (int i = 8; i <= 9; i++) tenSlotAlpha(i, part, selected);
+    } else {
+        for (int i = 8; i <= 9; i++)
+            if (i != selected) tenVisible(t.set[i][0], false);
+    }
     tenVisible(t.arrows[0], false);
     tenVisible(t.arrows[1], false);
 }
@@ -591,6 +690,7 @@ bool tenSetup(const Ctx& c, u32 a, u32 L, u32 D, int count) {
                     bool header = false;
                     for (u32 i = 0; i < nh && !header; i++) header = p >= hdr[i] && p < hdr[i] + 0x20;
                     if (header || w < low || w == parent || w == prev7) continue;
+                    if (tenHeaderAt(w, heap) && tenEndOf(w) >= 0) continue;
                     if (std::find(sharedW.begin(), sharedW.end(), w) != sharedW.end()) continue;
                     badP = p, badW = w;
                     break;
@@ -598,7 +698,7 @@ bool tenSetup(const Ctx& c, u32 a, u32 L, u32 D, int count) {
             if (!badP || joinGaps || adopt == 96) break;
             const TenRun& lr = t.runs[t.nruns - 1];
             u32 total = lr.off + lr.hi - lr.lo;
-            const int r = tenAdopt(L, badW, heap, hdr, nh, total);
+            const int r = tenAdopt(L, tenHeaderAt(badW, heap) ? badW - 4 : badW, heap, hdr, nh, total);
             if (r == 0) break;
             if (r == 2) {
                 sharedW.push_back(badW);
@@ -628,7 +728,8 @@ bool tenSetup(const Ctx& c, u32 a, u32 L, u32 D, int count) {
         for (unsigned r = 0; r < t.nruns; r++)
             for (u32 p = t.runs[r].lo; p < t.runs[r].hi; p += 4) {
                 const u32 w = rd32(p);
-                wr32(tenReloc(p, dst), tenInside(w) ? tenReloc(w, dst) : w);
+                const int end = !tenInside(w) && tenHeaderAt(w, heap) ? tenEndOf(w) : -1;
+                wr32(tenReloc(p, dst), end >= 0 ? dst + t.runs[end].off + (w - t.runs[end].lo) : tenReloc(w, dst));
             }
         for (unsigned i = 0; i < n; i++)
             if (rd32(tenReloc(nodes[i], dst) + 0x10) == elFree) wr32(tenReloc(nodes[i], dst) + 0x10, nop);
@@ -889,7 +990,8 @@ bool tenUpdate(const Ctx& c, u32 a, u32 L, u32 D, u32 st, u32 prev, int req) {
     if (!t.live) return false;
     input::cardUdCapture(true);
     const int ud = input::cardUdTake();
-    if (prev >= 6 && prev <= 10) t.redrawPending = true;
+    if (prev >= 6 && prev <= 10 && !t.backAt) t.redrawPending = true;
+    if (rd32(L + 0x40) == 10 && rd32(L + 0x44) == 10 && tenComingBack(L, D)) return true;
     // a native clip may put the list's fields back: they are set again before the input
     if (t.redrawPending || rd32(L + 0x40) != 10 || rd32(L + 0x44) != 10 || rd32(L + 0x5C) != t.dummy ||
         rd32(L + 0x60) != t.dummy) {
@@ -948,7 +1050,9 @@ void cardListBefore(const Ctx& c) {
         static const bool holdOn = !rt::envGet("MGSTT_CARD_HOLD") || atoi(rt::envGet("MGSTT_CARD_HOLD")) != 0;
         s_cardReveal.store(0);
         s_cardSoftReveal = false;
-        if (tenOn && holdOn && nextGenSaveMenu() && rd32(a + 0x34) <= 2) {
+        // (the title's scene changes as the list comes: its light went, came back for a picture and went again)
+        if (rd32(a + 0x34) == 0 && gameInTitle() && cardGlassProbe()) aurora_dissolve(120, 260);
+        if (tenOn && holdOn && rd32(a + 0x34) <= 2 && modernList(rd32(a + 0x34) != 0)) {
             s_cardHeldSince.store(SDL_GetTicks());
             s_cardHeld.store(true);
         }
@@ -977,7 +1081,7 @@ void cardListBefore(const Ctx& c) {
     }
     if (mode == 0 && s.devCount) cardDevKeepView();
     if (mode != 0) cardDevLeaveView();
-    if (!nextGenSaveMenu()) {
+    if (!modernList(mode != 0)) {
         if (!saveMenuSnakes()) s_titleLoadActor = false;
         s_cardListUp = false;
         s_devRowMask = 0;
@@ -989,7 +1093,7 @@ void cardListBefore(const Ctx& c) {
         resetDeletePrompt();
         return;
     }
-    if (st != 5 || !s.devCount) s_devRowMask = 0;
+    if (!s.devCount || (st != 5 && !(s_ten.live && s_ten.actor == a))) s_devRowMask = 0;
     if (s_cardHeld.load()) {
         if (!saveList || st > 5) cardHoldRelease("the screen asks something (an error or a choice), shown");
         else if (SDL_GetTicks() - s_cardHeldSince.load() > 3500)
@@ -1026,6 +1130,8 @@ void cardListBefore(const Ctx& c) {
         cardGuestCall(c, gameSym("TitleMessage"), {4});
         s.seen = s.back = false;
         st = 0x13;
+        s_ten.out = true;
+        if (cardGlassProbe()) aurora_dissolve(0, 260);  // (the title's scene as its menu has it comes back at once)
         logf("card", "memory card screen: B in the save list, back to the title menu");
     }
     // ten a page: leaving the list takes the copies away; confirming keeps the chosen extra row
@@ -1048,6 +1154,7 @@ void cardListBefore(const Ctx& c) {
         }
     }
     s_cardListUp = st == 5;
+    s_cardAskUp = st == 6 || st == 7;
     s_cardListAt = viRetraceCount();
     if (st != 5) {
         resetDeletePrompt();
@@ -1076,7 +1183,7 @@ void cardListBefore(const Ctx& c) {
         }
     }
     // Exclusive deletion UI, with default NO and exact selected GCI snapshot.
-    const bool canDelete = cardDeleteEnabled() && mode == 0 && !settings::get().devSaves && !s.devCount &&
+    const bool canDelete = cardDeleteEnabled() && mode == 0 && !devSavesOn() && !s.devCount &&
                            !rd32(a + 0x38) && !rd8(D + 0x400B) && s8(rd8(D + 0x4008)) > 0 && s8(rd8(D)) == 0 &&
                            s_ten.live && !s_ten.redrawPending && !s_cardHeld.load() && s_cardReveal.load() == 0;
     s_deleteReady = canDelete;
@@ -1148,33 +1255,24 @@ void cardListBefore(const Ctx& c) {
             for (int i = 0; i < rows && top + i < count; ++i)
                 if (top + i >= firstDev) mask |= 1u << i;
         }
-        // Publish native positions, not a second fixed overlay grid. The same tenPlace/tenAnim
-        // offsets drive the prismatic badges; rows hidden by the native renderer are not marked.
-        if (ten && s_ten.live && !s_ten.redrawPending) {
-            s_devSelected.store(unsigned(s8(rd8(D + 0x400A)) - top));
-            for (unsigned i = 0; i < 10; ++i) {
-                const u32 root = s_ten.set[i][0];
-                if (i >= s_ten.visibleSlots || !root || !m1(root, 0x2C)) {
-                    mask &= ~(1u << i);
-                    continue;
-                }
-                s_devX[i].store(float(s2d(rd32(root + 0x24))));
-                s_devY[i].store(float(s2d(rd32(root + 0x28))));
-            }
-        } else if (cardGlassProbe()) mask = 0;
-        s_devRowMask = mask;
+        // (with ten a page they go with their rows: devMarksFollow, after the game's update)
+        if (!ten && cardGlassProbe()) mask = 0;
+        if (!ten) {
+            for (unsigned i = 0; i < 10; ++i) s_devX[i] = 0.f, s_devY[i] = 20.f * float(i), s_devPart[i] = 1.f;
+            s_devRowMask = mask;
+            s_devAt = viRetraceCount();
+        }
     }
     // Regression: rows 08-09 were lit during the fade-in of native rows 00-07. The game fades
     // its rows in through their text alpha (full for a picture, 0, then up to 64/110); the copies 08-09 keep the value
     // tenSyncLayout gave them. They follow row 07 now: the same fraction of their own target, the first pictures of
-    // the list included; the DEV marks follow the same fraction (cardRowFade). MGSTT_CARD_ROWS_FOLLOW=0: off.
+    // the list included. MGSTT_CARD_ROWS_FOLLOW=0: off.
     {
         static const bool follow = !rt::envGet("MGSTT_CARD_ROWS_FOLLOW") || atoi(rt::envGet("MGSTT_CARD_ROWS_FOLLOW")) != 0;
-        float frac = 1.f;
-        if (follow && ten && s_ten.live && s_ten.actor == a && st == 5 && s_ten.textCount[7]) {
+        if (follow && ten && s_ten.live && s_ten.actor == a && st == 5 && !s_ten.backAt && s_ten.textCount[7]) {
             const int sel = s8(rd8(D + 0x400A)) - int(rd32(L + 0x0C));
             const float t7 = sel == 7 ? 110.f : 64.f;
-            frac = std::clamp(float(rd8(s_ten.textAlpha[7][0])) / t7, 0.f, 1.f);
+            const float frac = std::clamp(float(rd8(s_ten.textAlpha[7][0])) / t7, 0.f, 1.f);
             if (frac < 0.999f)
                 for (int i = 8; i <= 9; i++) {
                     const u8 v = u8(std::lround((i == sel ? 110.f : 64.f) * frac));
@@ -1182,7 +1280,6 @@ void cardListBefore(const Ctx& c) {
                         if (rd8(s_ten.textAlpha[i][k]) != v) wr8(s_ten.textAlpha[i][k], v);
                 }
         }
-        s_rowFade.store(frac);
     }
     // (test) MGSTT_CARD_ROW_TRACE=1: the rows' element words over the list's first updates (the native fade of rows 0-7
     // that copies 8-9 do not follow, the DEV marks' rows)
@@ -1266,6 +1363,17 @@ void cardDeleteRequest(int action) {
 // A built-in menu mod uses the existing persisted modsOff list, so the PC
 // Settings snapshot/rollback/restart contract also covers this option.
 constexpr const char* kNextGenSaveMod = "mgstt-nextgen-save-menu";
+bool modListed(const std::string& list, const std::string& name) { return ("|" + list + "|").find("|" + name + "|") != std::string::npos; }
+void modListSet(std::string& list, const std::string& name, bool in) {
+    std::string out;
+    for (size_t i = 0; i <= list.size();) {
+        const size_t end = std::min(list.find('|', i), list.size());
+        if (const std::string one = list.substr(i, end - i); !one.empty() && one != name) out += (out.empty() ? "" : "|") + one;
+        i = end + 1;
+    }
+    if (in) out += (out.empty() ? "" : "|") + name;
+    list = std::move(out);
+}
 bool nextGenSaveMenu() {
     const auto& list = settings::get().modsOff;
     const size_t len = std::strlen(kNextGenSaveMod);
@@ -1276,7 +1384,18 @@ bool nextGenSaveMenu() {
     }
     return true;
 }
+// each of its two lists on its own: LOAD GAME's and the one Snake saves by
+constexpr const char* kModernMods[2] = {"mgstt-modern-load", "mgstt-modern-save"};
+bool modernList(bool save) { return nextGenSaveMenu() && !modListed(settings::get().modsOff, kModernMods[save]); }
+void modernListSet(std::string& list, bool save, bool on) {
+    if (!nextGenSaveMenu()) {  // (both were off by the one name they had)
+        nextGenSaveMenuSet(list, true);
+        modListSet(list, kModernMods[!save], true);
+    }
+    modListSet(list, kModernMods[save], !on);
+}
 void nextGenSaveMenuSet(std::string& list, bool on) {
+    for (const char* m : kModernMods) modListSet(list, m, false);
     std::string out;
     for (size_t i = 0; i <= list.size();) {
         const size_t end = list.find('|', i);
@@ -1298,7 +1417,7 @@ void nextGenSaveMenuSet(std::string& list, bool on) {
 // what the LOAD shows with the Next Gen menu off (vanilla presets); on unless its token is in mods_off.
 constexpr const char* kSaveSnakesMod = "mgstt-save-menu-snakes";
 bool saveMenuSnakes() {
-    if (nextGenSaveMenu()) return true;
+    if (modernList(false)) return true;
     const auto& list = settings::get().modsOff;
     const size_t len = std::strlen(kSaveSnakesMod);
     size_t pos = 0;
@@ -1390,19 +1509,22 @@ bool cardGameSaveActive() {
 float cardDevRowX(unsigned row) { return row < 10 ? s_devX[row].load() : 0.f; }
 float cardDevRowY(unsigned row) { return row < 10 ? s_devY[row].load() : 0.f; }
 unsigned cardDevSelected() { return s_devSelected.load(); }
-float cardRowFade() { return s_rowFade.load(); }
+float cardDevRowPart(unsigned row) { return row < 10 ? s_devPart[row].load() : 0.f; }
 unsigned cardTitleHuePhase() { return s_cardHuePhase.load(); }
 unsigned cardDevRows() {
     // The native renderer may still be presenting the previous picture during
     // its ready-page hold. Never present DEV on a picture without its rows.
     if (cardGlassProbe() && (s_cardHeld.load() || s_cardReveal.load() > 0 || s_cardHoldA.load())) return 0;
     if (cardGlassProbe() && s_tenRowsPartial.load()) return 0;
-    return cardListShown() ? s_devRowMask.load() : 0;
+    return viRetraceCount() - s_devAt.load() < 4 ? s_devRowMask.load() : 0;
 }
 
 bool cardListShown() { return s_cardListUp.load() && viRetraceCount() - s_cardListAt.load() < 4; }
 
 bool cardPageHeld() { return s_cardHoldA.load(); }
+bool cardGlassShown() {
+    return (s_cardListUp.load() || s_cardAskUp.load()) && viRetraceCount() - s_cardListAt.load() < 4 && !cardPageHeld();
+}
 
 bool cardHoldPicture() {
     if (s_cardHeld.load()) {
@@ -1549,7 +1671,7 @@ void hle_CardUpdate(Ctx& c) {
     // Prepare the native list within the same CardUpdate that publishes state 5, not a retrace later.
     // Keep the ready-picture hold as a safety net; do not touch empty/error/confirmation screens.
     static const bool lifecycle = !rt::envGet("MGSTT_CARD_LIFECYCLE") || atoi(rt::envGet("MGSTT_CARD_LIFECYCLE")) != 0;
-    if (lifecycle && nextGenSaveMenu() && in < 5 && out == 5 && rd32(a + 0x34) <= 2) {
+    if (lifecycle && in < 5 && out == 5 && rd32(a + 0x34) <= 2 && modernList(rd32(a + 0x34) != 0)) {
         const u32 L = a + 0x128, D = rd32(L);
         if (D == a + 0x340 && !rd32(a + 0x38) && !rd8(D + 0x400B) && s8(rd8(D + 0x4008)) > 0) {
             const bool ready = tenUpdate(cardEntryContext, a, L, D, out, in, 0);
@@ -1626,6 +1748,8 @@ void hle_CardUpdate(Ctx& c) {
         }
         s_tenRowsPartial.store(partial);
     }
+    if (s_ten.live && s_ten.actor == a) tenQuestion(a + 0x128, a + 0x340, in, out);
+    devMarksFollow(a, a + 0x128, a + 0x340);
     if (out == 6 || out == 10) labelRowsFull(a ^ (out << 28));  // (a question's answers: once as it comes up)
     static const bool trace = envFlag("MGSTT_CARD_TRACE");
     if (trace && out != in)

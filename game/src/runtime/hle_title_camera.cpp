@@ -1,6 +1,7 @@
 // The game module: the mod camera's ceilings, the PSX title and Game Over, the alert radar.
 #include "hle_game_internal.h"
 #include "camera.h"
+#include "dev_saves.h"
 
 namespace rt {
 
@@ -592,7 +593,7 @@ void hle_TitleUpdate(Ctx& c) {
     }
     // the title itself checks the card before exposing LOAD GAME.
     // Keep the temporary card during the entire title lifetime, including its child Load actor.
-    if (settings::get().devSaves && !envFlag("MGSTT_DEV_SAVES_OFF")) {
+    if (devSavesOn()) {
         cardDevLoadView();
         cardDevKeepView();
     } else if (!cardListShown()) {

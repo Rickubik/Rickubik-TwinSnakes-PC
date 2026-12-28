@@ -4,7 +4,8 @@
 
 // For tests: MGSTT_PICTURE=<file> keeps the picture sent to the display, menus included, as a PPM file whenever
 // <file>.ask exists (removed once written). Reads the picture itself, so it does not depend on the window being visible
-// nor on what the system captures of it.
+// nor on what the system captures of it. MGSTT_FILM=<folder> keeps every picture sent to the display while <folder>/on
+// exists, about 320 wide, in <folder>/film.raw: each one its time (ns since 1970, u64), width, height (u32), RGB rows.
 namespace aurora::gfx::present {
 
 bool picture_enabled() noexcept;

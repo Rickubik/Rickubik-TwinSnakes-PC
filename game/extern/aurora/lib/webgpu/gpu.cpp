@@ -28,6 +28,7 @@
 #include "../internal.hpp"
 #include "../window.hpp"
 #include "fsr1.hpp"
+#include "dissolve.hpp"
 #include "framegen.hpp"
 #include "hdr.hpp"
 #include "gpu_prof.hpp"
@@ -1133,6 +1134,7 @@ void shutdown() {
   g_EasuPipeline = {};
   hdr::shutdown();
   framegen::shutdown();
+  dissolve::shutdown();
   g_RcasPipeline = {};
   g_easuPicture = {};
   g_frameBuffer = {};

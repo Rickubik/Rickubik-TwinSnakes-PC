@@ -92,6 +92,7 @@ if (AURORA_ENABLE_GX)
             lib/webgpu/gpu.cpp
             lib/webgpu/hdr.cpp
             lib/webgpu/framegen.cpp
+            lib/webgpu/dissolve.cpp
             lib/webgpu/gpu_cache.cpp
             lib/webgpu/gpu_prof.cpp
             lib/dawn/BackendBinding.cpp

@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -31,6 +32,18 @@ wgpu::Buffer s_buffer;
 uint32_t s_width = 0, s_height = 0, s_pitch = 0;
 bool s_bgra = false;
 
+// the film: every picture while <folder>/on exists, made smaller by whole pixels (about 320 wide), one after the other
+const std::string& film_folder() {
+  static const std::string value = [] {
+    const char* e = std::getenv("MGSTT_FILM");
+    return std::string(e ? e : "");
+  }();
+  return value;
+}
+wgpu::Buffer s_filmBuffer;
+uint32_t s_filmWidth = 0, s_filmHeight = 0, s_filmPitch = 0;
+bool s_filmBgra = false;
+
 // the small copy: drawn at twice its size (the copy's own filter halves a big picture badly), averaged when it is read
 constexpr uint32_t ThumbScale = 2;
 std::atomic_bool s_thumbAsked = false;
@@ -41,11 +54,83 @@ wgpu::Buffer s_thumbBuffer;                   // the render worker's
 uint32_t s_thumbDrawnWidth = 0, s_thumbDrawnHeight = 0, s_thumbPitch = 0;
 } // namespace
 
-bool picture_enabled() noexcept { return !path().empty(); }
+static void film_copy(const wgpu::CommandEncoder& encoder, const wgpu::Texture& texture) {
+  std::error_code ec;
+  if (film_folder().empty() || s_filmBuffer || !std::filesystem::exists(film_folder() + "/on", ec)) {
+    return;
+  }
+  const auto format = texture.GetFormat();
+  s_filmBgra = format == wgpu::TextureFormat::BGRA8Unorm || format == wgpu::TextureFormat::BGRA8UnormSrgb;
+  if (!s_filmBgra && format != wgpu::TextureFormat::RGBA8Unorm && format != wgpu::TextureFormat::RGBA8UnormSrgb) {
+    return;
+  }
+  s_filmWidth = texture.GetWidth();
+  s_filmHeight = texture.GetHeight();
+  s_filmPitch = (s_filmWidth * 4 + 255) & ~255u;
+  const wgpu::BufferDescriptor desc{
+      .label = "Film for tests",
+      .usage = wgpu::BufferUsage::CopyDst | wgpu::BufferUsage::MapRead,
+      .size = uint64_t(s_filmPitch) * s_filmHeight,
+  };
+  s_filmBuffer = webgpu::g_device.CreateBuffer(&desc);
+  const wgpu::TexelCopyTextureInfo src{.texture = texture};
+  const wgpu::TexelCopyBufferInfo dst{.layout = {.bytesPerRow = s_filmPitch}, .buffer = s_filmBuffer};
+  const wgpu::Extent3D size{s_filmWidth, s_filmHeight, 1};
+  encoder.CopyTextureToBuffer(&src, &dst, &size);
+}
+
+static void film_write() {
+  if (!s_filmBuffer) {
+    return;
+  }
+  const uint64_t now = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                           std::chrono::system_clock::now().time_since_epoch())
+                           .count();
+  const auto buffer = std::exchange(s_filmBuffer, {});
+  const size_t bytes = size_t(s_filmPitch) * s_filmHeight;
+  const auto future = buffer.MapAsync(wgpu::MapMode::Read, 0, bytes, wgpu::CallbackMode::WaitAnyOnly,
+                                      [](wgpu::MapAsyncStatus, wgpu::StringView) {});
+  while (webgpu::g_instance.WaitAny(future, 100'000'000) == wgpu::WaitStatus::TimedOut) {
+  }
+  if (buffer.GetMapState() != wgpu::BufferMapState::Mapped) {
+    return;
+  }
+  const auto* pixels = static_cast<const uint8_t*>(buffer.GetConstMappedRange());
+  const uint32_t k = std::max(1u, s_filmWidth / 320), w = s_filmWidth / k, h = s_filmHeight / k;
+  std::vector<uint8_t> out(size_t(w) * h * 3);
+  for (uint32_t y = 0; y < h; ++y) {
+    for (uint32_t x = 0; x < w; ++x) {
+      uint32_t sum[3]{};
+      for (uint32_t j = 0; j < k; ++j) {
+        const auto* in = pixels + size_t(y * k + j) * s_filmPitch + size_t(x) * k * 4;
+        for (uint32_t i = 0; i < k; ++i, in += 4) {
+          sum[0] += in[s_filmBgra ? 2 : 0];
+          sum[1] += in[1];
+          sum[2] += in[s_filmBgra ? 0 : 2];
+        }
+      }
+      for (int c = 0; c < 3; ++c) {
+        out[(size_t(y) * w + x) * 3 + c] = uint8_t(sum[c] / (k * k));
+      }
+    }
+  }
+  buffer.Unmap();
+  static FILE* f = std::fopen((film_folder() + "/film.raw").c_str(), "wb");
+  if (f) {
+    const uint32_t size[2]{w, h};
+    std::fwrite(&now, sizeof now, 1, f);
+    std::fwrite(size, sizeof size, 1, f);
+    std::fwrite(out.data(), 1, out.size(), f);
+    std::fflush(f);
+  }
+}
+
+bool picture_enabled() noexcept { return !path().empty() || !film_folder().empty(); }
 
 void picture_copy(const wgpu::CommandEncoder& encoder, const wgpu::Texture& texture) {
   std::error_code ec;
-  if (!picture_enabled() || s_buffer || !std::filesystem::exists(path() + ".ask", ec)) {
+  film_copy(encoder, texture);
+  if (path().empty() || s_buffer || !std::filesystem::exists(path() + ".ask", ec)) {
     return;
   }
   const auto format = texture.GetFormat();
@@ -71,6 +156,7 @@ void picture_copy(const wgpu::CommandEncoder& encoder, const wgpu::Texture& text
 }
 
 void picture_write() {
+  film_write();
   if (!s_buffer) {
     return;
   }
