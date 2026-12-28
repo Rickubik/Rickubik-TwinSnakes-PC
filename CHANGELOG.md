@@ -24,7 +24,7 @@
 - The life bar, the map and the item boxes stay on the screen during and after a live Codec call, on both discs. So does the ALERT panel when an alert interrupts the call.
 - The live Codec answers by itself only the calls that cannot be refused. After an alert the call rings again.
 - The live Codec shows the HD faces too.
-- LANGUAGE > Codec screen (CENTERED; CENTERED, LARGER) did nothing while the live Codec was on. It now changes the full-screen Codec in both cases. Reported on Reddit.
+- LANGUAGE > Codec screen (CENTERED; CENTERED, LARGER) did nothing. It now moves the full-screen Codec, with the live Codec on or off. Reported on Reddit.
 - Answering NO in the LOAD list goes back to the ten rows, without a flash of the original list.
 - Closing the game no longer shows a message meant for phones for an instant.
 - On the loading bar Snake no longer runs on the spot.
@@ -53,7 +53,7 @@
 - A barra de vida, o mapa e as caixas de itens ficam na tela durante e depois de uma chamada do Codec ao vivo, nos dois discos. O quadro ALERTA também, quando um alerta interrompe a chamada.
 - O Codec ao vivo só atende sozinho as chamadas que não dá para recusar. Depois de um alerta, a chamada toca de novo.
 - O Codec ao vivo também mostra os rostos em HD.
-- IDIOMA > Tela do Codec (CENTRALIZADO; CENTRALIZADO, MAIOR) não fazia nada com o Codec ao vivo ligado. Agora muda o Codec em tela cheia nos dois casos. Avisado no Reddit.
+- IDIOMA > Tela do Codec (CENTRALIZADO; CENTRALIZADO, MAIOR) não fazia nada. Agora muda o Codec em tela cheia, com o Codec ao vivo ligado ou desligado. Avisado no Reddit.
 - Responder NÃO na lista de carregar volta às dez linhas, sem piscar a lista original.
 - Fechar o jogo não mostra mais, por um instante, um aviso feito para celular.
 - Na barra de carregamento, o Snake não corre mais parado.
