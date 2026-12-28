@@ -2646,4 +2646,7 @@ void clear_draw_cache() noexcept {
   sDrawCache.hasFogRange = false;
 }
 
+// (our fork) How the scene's perspective was scaled last, for what is drawn in its space from outside. After fifo::drain.
+void scene_scale(float& x, float& y) noexcept { x = sScenePersp.x, y = sScenePersp.y; }
+
 } // namespace aurora::gx::fifo

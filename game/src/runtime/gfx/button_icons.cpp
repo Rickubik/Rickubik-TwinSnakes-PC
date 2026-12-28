@@ -429,6 +429,21 @@ void buttonIconsNoteTexture(u32 fmt, u32 w, u32 h, const u8* data, u32 bytes) {
     }
 }
 
+// The face of port 1's controller that stands for a GameCube button, for what the port draws itself: its letter or its
+// symbol (x cross, o circle, s square, t triangle), and its colour
+char buttonShown(char gamecube, float (&rgb)[3]) {
+    const bool cube = settings::get().buttonPrompts == settings::ButtonPrompts::GameCube;
+    for (const GameIcon& icon : kIcons) {
+        if (icon.name[0] != gamecube) continue;
+        const Face* f = faceFor(currentStyle(), cube ? icon.defaultFace : boundFace(icon));
+        if (!f) break;
+        rgb[0] = f->r, rgb[1] = f->g, rgb[2] = f->b;
+        return cube ? gamecube : f->glyph;
+    }
+    rgb[0] = rgb[1] = rgb[2] = .8f;
+    return gamecube;
+}
+
 int buttonPromptStyle() {
     return settings::get().buttonPrompts == settings::ButtonPrompts::GameCube ? -1 : int(currentStyle());
 }

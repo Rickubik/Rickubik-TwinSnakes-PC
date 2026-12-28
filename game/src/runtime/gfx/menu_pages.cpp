@@ -174,7 +174,8 @@ void pageSubtitles(settings::Settings& s) {
             text,
             lang::t(
                 "Centered: the Codec's faces and frequency sit in the middle of the screen, the subtitles under them. "
-                "Larger: the same, a little bigger. A choice the call asks for shows the whole original screen."));
+                "Larger: the same, a little bigger. A choice the call asks for shows the whole original screen. "
+                "With the live Codec on, it is the full-screen Codec (L3 + R3) that changes."));
         const int cur = std::clamp(s.codecCenter, 0, 2);
         const int next = choiceStep(cur, 3, selector(text, lang::t(kCodec[cur]), cur > 0, cur < 2, sel), sel);
         if (next != cur) {

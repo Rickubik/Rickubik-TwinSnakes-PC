@@ -17,6 +17,9 @@
 //    motion is the walk he has under the cardboard box, turned where the stick points: the motion is what moves him, against
 //    walls and down stairs as any other. Squarely into a wall for a moment (where cover is the game's own way), with a weapon
 //    raised, in the first person view, in the box or held by the stage the stick is the game's again
+// Under something low he goes only lying down, as in the game's own: crouched his middle is lower than where such a wall
+// begins, and the game, which never walks him so, would let him through. Whatever hangs before him at the height he stands
+// at stops him, and he goes along it as along a wall.
 // A roll is the game's: the button while he runs, and held to its end he stays down as he always did.
 // MGSTT_POSTURE_LOG=1: a line each time his state, motion or posture changes.
 #include "posture.h"
@@ -33,7 +36,7 @@ namespace rt {
 namespace {
 
 // his work
-constexpr u32 kFacing = 0x62, kTurnTo = 0x6A, kSettling = 0x78 /* his height, on its way down as he crouches */, kBody = 0x1D0, kWay = 0x400, kPush = 0x404,
+constexpr u32 kAt = 0x40, kFacing = 0x62, kTurnTo = 0x6A, kSettling = 0x78 /* his height, on its way down as he crouches */, kBody = 0x1D0, kWay = 0x400, kPush = 0x404,
               kMotions = 0x408 /* of what he has in hand: a table */, kSquare = 0x3FC, kMotion = 0x528, kState = 0xA44, kFrames = 0xA48, kAction = 0xA58,
               kLying = 0xA74 /* (crouched) 1: turning to lie down */, kPad = 0xACC;
 constexpr u32 kPadHeld = 4, kPadPressed = 8, kPadDirections = 0xF000, kOneDirection = 0x1000, kButton = 0x40;
@@ -54,7 +57,7 @@ constexpr u32 kAnim = 0x7BC;  // before SnakeStateSet: (his work, motion, from, 
 struct Game {
     u32 slot = gameSym("PlayerSlot"), stand = gameSym("SnakeStand"), run = gameSym("SnakeRun"), crouch = gameSym("SnakeCrouch"),
         set = gameSym("SnakeStateSet"), wall = gameSym("SnakeWall");
-    GuestFn anim = set ? lookupFn(set - kAnim) : nullptr;
+    GuestFn anim = set ? lookupFn(set - kAnim) : nullptr, between = lookupFn(gameSym("WallBetween"));
     bool whole = slot && stand && run && set && anim && crouch == stand + 0x1E8C && wall == stand + 0x3C74;
 };
 const Game& game() {
@@ -93,16 +96,19 @@ s32 idleMotion(u32 me) {
     return isMem1(t) || isVm(t) ? s16(rd16(t + kIdle)) : -1;
 }
 
-void trace(u32 me, u32 fn, bool walks) {
+void trace(u32 me, u32 fn, bool walks, int low = 0) {  // low: 1 along something that hangs, 2 stopped by it
     static const bool on = envFlag("MGSTT_POSTURE_LOG");
     if (!on) return;
-    static u32 last[4] = {};
-    const u32 v[4] = {fn, rd32(me + kMotion), u32(walks), u32(s.want)};
+    static u32 last[5] = {};
+    static int before = 0;
+    if (low || !walks) before = low;
+    const u32 v[5] = {fn, rd32(me + kMotion), u32(walks), u32(s.want), u32(before)};
     if (!memcmp(v, last, sizeof v)) return;
     memcpy(last, v, sizeof v);
     const u32 at = fn - game().stand;
     const char* name = fn == game().stand ? "standing" : fn == game().run ? "running" : fn == game().crouch ? "crouched" : at == kRoll ? "roll" : at == kLies ? "going down" : at == kProne ? "lying"
                        : at == kCrawl || at == kCrawlRound ? "crawling" : at == kGetsUp ? "getting up" : at == kRises ? "rising" : "other";
+    if (low) logf("posture", "%s something low at %.0f %.0f %.0f", low == 2 ? "stopped by" : "along", rdf(me + kAt), rdf(me + kAt + 4), rdf(me + kAt + 8));
     logf("posture", "%s%s (%08X) motion %d want %d height %.0f at %.0f %.0f %.0f vi=%u", name, walks ? ", walking" : "", fn, s32(v[1]), int(s.want), rdf(me + kSettling),
          rdf(me + 0x40), rdf(me + 0x44), rdf(me + 0x48), viRetraceCount());
 }
@@ -110,6 +116,42 @@ void trace(u32 me, u32 fn, bool walks) {
 s32 walkMotion() {
     static const s32 m = rt::envGet("MGSTT_POSTURE_WALK") ? atoi(rt::envGet("MGSTT_POSTURE_WALK")) : kWalk;
     return m;
+}
+
+// A wall that hangs before him that way: there where his chest or his head would be if he stood, and not lower down (one that
+// reaches the floor is the game's to stop him at)
+constexpr u32 kControlMap = 0xA4;  // (his control, the word before his slot: the map he is on)
+constexpr float kUnder = 275 /* the floor is that much lower than his place less his height */, kBefore = 420, kLowRay = 260, kRays[] = {600, 850, 1100};
+bool hangs(Ctx& c, u32 me, int way) {
+    const Game& g = game();
+    const u32 control = rd32(g.slot - 4), map = isMem1(control) ? rd32(control + kControlMap) : 0;
+    if (!g.between || !map) return false;
+    const float a = float(way) * 6.2831853f / 4096, floor = rdf(me + kAt + 4) - rdf(me + kSettling) - kUnder;
+    const auto wall = [&](float y) {
+        const Ctx saved = c;
+        c.r[1] = (c.r[1] - 0x800u) & ~0xFu;
+        const u32 from = c.r[1] + 0x400, to = from + 0x10;
+        wr32(from, rd32(me + kAt)), wrf(from + 4, floor + y), wr32(from + 8, rd32(me + kAt + 8)), wrf(from + 12, 1);
+        wrf(to, rdf(me + kAt) + std::sin(a) * kBefore), wrf(to + 4, floor + y), wrf(to + 8, rdf(me + kAt + 8) + std::cos(a) * kBefore), wrf(to + 12, 1);
+        c.r[3] = map, c.r[4] = from, c.r[5] = to;
+        c.lr = 0;
+        g.between(c);
+        const bool there = c.r[3] != 0;
+        c = saved;
+        return there;
+    };
+    if (wall(kLowRay)) return false;
+    for (const float y : kRays)
+        if (wall(y)) return true;
+    return false;
+}
+// the way he can go for the one the stick points: that one, or along what hangs there; -1 none
+int wayPast(Ctx& c, u32 me, int way) {
+    if (!hangs(c, me, way)) return way;
+    for (const int by : {340, 680, 960})
+        for (const int side : {by, -by})
+            if (!hangs(c, me, (way + side) & 0xFFF)) return (way + side) & 0xFFF;
+    return -1;
 }
 
 // The stick walks him crouched: true, and the game is not to see its directions
@@ -184,7 +226,9 @@ void postureTick(Ctx& c, u32 me) {
             wr32(pad + kPadHeld, held | kOneDirection);
             wr32(me + kWay, rd16(me + kFacing) & 0xFFF), wr32(me + kSquare, ~0u);
         } else if ((held & kPadDirections) && way >= 0 && !(sees & kButton)) {
-            walks = walk(c, me, way & 0xFFF);
+            const int to = wayPast(c, me, way & 0xFFF);
+            if (to >= 0) walks = walk(c, me, to);
+            trace(me, fn, walks, to < 0 ? 2 : to != (way & 0xFFF));
             wr32(pad + kPadHeld, held & ~kPadDirections);
         }
     }

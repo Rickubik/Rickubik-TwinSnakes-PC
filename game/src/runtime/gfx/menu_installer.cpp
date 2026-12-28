@@ -721,25 +721,7 @@ void pageMods(settings::Settings& s) {
     // the package's own packs only (a texture_folder already in settings.ini still loads)
 
     // texture mods over every pack (mods.cpp loadTexMods): the Solid Pliskin face
-    heading(lang::t("SAVE MENU"));
-    bool nextGen = nextGenSaveMenu();
-    if (toggleRow(
-            lang::t("Next Gen save menu"), nextGen,
-            lang::t(
-                "Animated title background, glass, pages and save actions. Off: original save menu. Takes effect at the next start."))) {
-        nextGenSaveMenuSet(s.modsOff, nextGen);
-        s.preset = 0;
-        s_changed = true;
-    }
-    bool snakes = saveMenuSnakesOwn();
-    if (toggleRow(
-            lang::t("Save menu over the snakes (low)"), snakes,
-            lang::t(
-                "The game's own save list over the title's animated snakes and glass, with or without HD textures (no pages or save actions). Used when the Next Gen save menu is off. Off: the original black screen. Takes effect at the next start."))) {
-        saveMenuSnakesSet(s.modsOff, snakes);
-        s.preset = 0;
-        s_changed = true;
-    }
+    modsPlayRows(s);
     heading(lang::t("TEXTURE MODS"));
     if (toggleRow(
             lang::t("Solid Pliskin face"), s.pliskinFace,

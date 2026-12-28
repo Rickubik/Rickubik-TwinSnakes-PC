@@ -275,6 +275,10 @@ struct Settings {
     // crouching and lying down (posture.cpp): 0 the game's own way, 1 modern (a tap crouches, held he lies down, the stick
     // walks him crouched)
     int posture = 0;
+    // VR Missions: what lives behind the selection screen and around the rooms (0 as on the disc, then the port's own, the
+    // last: all in turn; vr_select.cpp), and every mission open from the start
+    int vrBackground = 0;
+    bool vrAllOpen = false;
     // The D-pad in play, in the MGS2 layout (dpad_keys.h, input.cpp dpadDecide): 0 the game's own, it walks Snake; 1 each
     // direction is a shortcut, one of kDpadDoes - up has two, with the camera over his shoulder and with any other
     int dpad = 0;
@@ -286,6 +290,8 @@ struct Settings {
     // the weapons' order round it (their numbers in the game's record, "" the game's own order)
     bool weaponWheel = false;
     std::string wheelOrder;
+    bool cameraCones = false;  // what the security cameras see, on the floor (camera_cones.cpp)
+    bool detectMark = false;  // MGSV's mark: from where a guard is noticing Snake (gfx/detect_mark.cpp)
     int enemySight = 0;  // the guards' sight (guards.cpp): 0 the game's, 1 adaptive (with the camera mod on), 2 sharp
     bool devSaves = false;  // exclusive read-only DEV fixtures in title Load Game
     bool autosave = false;  // (roadmap 10) a save state on entering each area, quiet, into slots 9-11
@@ -433,6 +439,7 @@ struct Settings {
     int subtitleColour = 1;
     int subtitleBoxOpacity = 50;
     int fogStrength = 100;
+    bool operator==(const Settings&) const = default;
 };
 // hotkey actions (the index into hotkeyPad / hotkeyKeys)
 // (HkToggleTextures: texture packs hidden / shown at once, mods.cpp toggleTexturesShown)

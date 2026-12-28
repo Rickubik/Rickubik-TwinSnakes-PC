@@ -64,6 +64,7 @@ struct VirtualReadState {
 struct ReplacementEntry {
   uint64_t id = 0;
   int32_t priority = 0;
+  bool immediate = false;
   uint64_t sequence = 0;
   EntryKind kind = EntryKind::Raw;
   std::span<const uint8_t> bytes;
@@ -882,7 +883,11 @@ void worker_main(std::stop_token token) {
     bool thumbnailIncludesBase = false;
     bool thumbnailStored = false;
     if (job.tier == Tier::Thumbnail) {
-      if (auto thumbnail = load_thumbnail(job.entry); thumbnail.has_value()) {
+      const bool held = [&] {
+        std::lock_guard lock{s_prefetchMutex};
+        return s_prefetched.contains(job.entry.id);
+      }();
+      if (auto thumbnail = held ? std::nullopt : load_thumbnail(job.entry); thumbnail.has_value()) {
         texture = std::move(thumbnail->texture);
         thumbnailIncludesBase = thumbnail->includesBase;
       }
@@ -1269,7 +1274,7 @@ find_replacement_for_key_locked(const ReplacementKey& key) noexcept {
   }
   if constexpr (gx::texture::AsyncTextureReplacements) {
     // Raw entry data is borrowed, so they must take the synchronous path.
-    if (entry->kind != EntryKind::Raw) {
+    if (entry->kind != EntryKind::Raw && !entry->immediate) {
       gfx::TextureHandle thumbnailHandle;
       Tier tier = Tier::Thumbnail;
       if (entry->thumbnail.has_value() && !is_unsupported_texture_format(entry->thumbnail->format) &&
@@ -1470,6 +1475,7 @@ ReplacementRegistration register_file_replacement(TextureSourceKey key, std::fil
   entries.push_back({
       .id = registration.id,
       .priority = options.priority,
+      .immediate = options.immediate,
       .sequence = s_nextSequence++,
       .kind = EntryKind::File,
       .label = fmt::format("TextureReplacement {}", io::fs_path_to_string(path.filename())),
@@ -1597,6 +1603,7 @@ ReplacementRegistration register_replacement(ReplacementKey key, RawTextureRepla
   entries.push_back({
       .id = registration.id,
       .priority = options.priority,
+      .immediate = options.immediate,
       .sequence = s_nextSequence++,
       .kind = EntryKind::Raw,
       .bytes = replacement.bytes,
@@ -1723,6 +1730,7 @@ ReplacementRegistration register_virtual_replacement(std::string_view path, Virt
   entries.push_back({
       .id = registration.id,
       .priority = options.priority,
+      .immediate = options.immediate,
       .sequence = s_nextSequence++,
       .kind = EntryKind::Virtual,
       .label = fmt::format("TextureReplacement {}", filename),
@@ -1823,12 +1831,19 @@ void prefetch_replacements(uint64_t budgetBytes) {
   s_prefetchBudget.store(budgetBytes, std::memory_order_relaxed);
   s_prefetchFull.store(false, std::memory_order_relaxed);
   s_prefetchTotal.fetch_add(snapshots.size(), std::memory_order_relaxed);
+  // In the order they were registered (their folders' own), ahead of the thumbnails: the game waits for these, and a
+  // texture held in memory needs no thumbnail
+  std::sort(snapshots.begin(), snapshots.end(), [](const auto& a, const auto& b) { return a.id < b.id; });
   start_worker_pool();
   {
-    std::lock_guard lock{s_jobMutex};
+    std::vector<LoadJob> jobs;
+    jobs.reserve(snapshots.size());
     for (auto& snapshot : snapshots) {
-      s_lowPriorityJobs.push_back({.tier = Tier::Prefetch, .entry = std::move(snapshot)});
+      jobs.push_back({.tier = Tier::Prefetch, .entry = std::move(snapshot)});
     }
+    std::lock_guard lock{s_jobMutex};
+    s_lowPriorityJobs.insert(s_lowPriorityJobs.begin(), std::make_move_iterator(jobs.begin()),
+                             std::make_move_iterator(jobs.end()));
   }
   s_jobCv.notify_all();
 }

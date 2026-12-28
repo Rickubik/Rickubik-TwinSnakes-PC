@@ -279,7 +279,8 @@ void menuRequestTitleExit() {
 // the Options screen's PC SETTINGS (hle_game.cpp, the game thread): the full menu at the next frame;
 // B closes it, back to the game's Options
 std::atomic<bool> s_wantSettings{false};
-void menuOpenSettings() { s_wantSettings = true; }
+std::atomic<const char*> s_wantPage{nullptr};
+void menuOpenSettings(const char* page) { s_wantPage = page, s_wantSettings = true; }
 void menuTouchScroll(float dy) { s_touchScroll += dy; }
 void* menuFontHandle() { return s_font; }
 bool launcherShowing() { return s_launcher; }

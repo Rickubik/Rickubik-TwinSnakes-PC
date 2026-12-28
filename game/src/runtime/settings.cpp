@@ -171,6 +171,10 @@ void set(const std::string& key, const std::string& value) {
     else if (key == "camera_collision") s.cameraCollision = parseBool(value);
     else if (key == "mod_cover") s.modCover = value == "auto" ? 1 : 0;
     else if (key == "posture") s.posture = value == "modern" ? 1 : 0;
+    else if (key == "vr_background") s.vrBackground = std::clamp(n, 0, 7);
+    else if (key == "camera_cones") s.cameraCones = parseBool(value);
+    else if (key == "detect_mark") s.detectMark = parseBool(value);
+    else if (key == "vr_all_open") s.vrAllOpen = parseBool(value);
     else if (key == "dpad") s.dpad = value == "shortcuts" ? 1 : 0;
     else if (key == "dpad_up") s.dpadUp = dpadDoes(value, s.dpadUp);
     else if (key == "dpad_up_shoulder") s.dpadUpShoulder = dpadDoes(value, s.dpadUpShoulder);
@@ -591,6 +595,10 @@ bool saveTo(const std::string& path, const Settings& s) {
     fprintf(f, "# flat against a wall with the camera mod's cameras: manual (the Cover button) or auto (pushed into it)\n");
     fprintf(f, "mod_cover=%s\n", s.modCover ? "auto" : "manual");
     fprintf(f, "posture=%s\n", s.posture ? "modern" : "classic");
+    fprintf(f, "# a mark towards the guard who is noticing Snake, white, then red (0 off)\ndetect_mark=%d\n", s.detectMark);
+    fprintf(f, "# what the security cameras see, in red on the floor\ncamera_cones=%d\n", s.cameraCones);
+    fprintf(f, "# VR Missions: the backdrop (0 as on the disc, 1-6 the port's own, 7 all in turn), and all open from the start\n");
+    fprintf(f, "vr_background=%d\nvr_all_open=%d\n", s.vrBackground, s.vrAllOpen);
     fprintf(f, "dpad=%s\n", s.dpad ? "shortcuts" : "walk");
     fprintf(f, "dpad_up=%s\ndpad_up_shoulder=%s\n", kDpadDoes[s.dpadUp], kDpadDoes[s.dpadUpShoulder]);
     fprintf(f, "dpad_down=%s\ndpad_left=%s\ndpad_right=%s\n", kDpadDoes[s.dpadDown], kDpadDoes[s.dpadLeft], kDpadDoes[s.dpadRight]);

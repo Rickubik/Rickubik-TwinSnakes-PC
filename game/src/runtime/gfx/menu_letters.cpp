@@ -1,9 +1,12 @@
 // The settings menu: the game's menu letters.
+#include "detect_mark.h"
 #include "menu_internal.h"
 #include "../achievements_vr.h"
 #include "../weapon_wheel.h"
 #include "art_pack.h"
 #include "../vr/vr.h"
+
+#include <aurora/dissolve.h>
 
 // --- the game's menu letters ---------------------------------------------------
 // The menu font: the capitals of the game's own Options
@@ -11,7 +14,7 @@
 // Latin letters, so the whole menu reads in the game's lettering as our port's did. Accented letters
 // are the base letter and its mark as that port drew them (acute, grave, circumflex, tilde, cedilla;
 // here also the diaeresis and the ring); Japanese and Korean keep the system's CJK fonts. Each glyph
-// is drawn at kMgsSs times the font's size with area coverage (sharp straight edges at 4K, no blocks),
+// is drawn at kMgsSs times the font's size with area coverage (sharp straight edges at 4K, slants without stairs),
 // and shown at the font's size. MGSTT_TTF_MENU=1: the TTF's letters (no game letters).
 namespace rt::gfx {
 
@@ -89,25 +92,110 @@ float mgsSegDist(float px, float py, float ax, float ay, float bx, float by) {
     return std::sqrt(ex * ex + ey * ey);
 }
 
-// ink at a point in cell units (x from the glyph's left, y from the cell's top): the glyph(s) and the mark
-float mgsInkAt(const MgsGlyph& g, float x, float y) {
+// The letters' outlines, in cell units: round their cells' ink, with the short steps of a slanted stroke (K, R, V, X, %: two
+// or more in a row, of three cells at most) joined through their middles. Drawn cell by cell, those strokes were stairs in
+// a title's size; the straight ones, and a lone notch (B, 1, 7), stay as they are.
+using MgsOutline = std::vector<std::array<float, 2>>;
+const std::vector<MgsOutline>& mgsOutlines(unsigned g) {
+    static std::array<std::vector<MgsOutline>, MGS_PC_FONT_COUNT> made;
+    static std::array<bool, MGS_PC_FONT_COUNT> done{};
+    std::vector<MgsOutline>& out = made[g];
+    if (done[g]) return out;
+    done[g] = true;
+    if (g == 'V' - 32) {  // (its cells are shaded: only a straight stroke fits them)
+        out.push_back({{.2f, 2}, {3, 2}, {7.5f, 9.5f}, {12, 2}, {14.8f, 2}, {8.9f, 12}, {6.1f, 12}});
+        return out;
+    }
+    const int w = mgs_pc_font_width[g], h = 14;
+    const auto full = [&](int x, int y) { return mgsInk(g, x, y) > 127; };
+    using P = std::array<int, 2>;
+    std::map<P, std::vector<P>> edges;  // around the ink, always with it on the right
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            if (!full(x, y)) continue;
+            if (!full(x, y - 1)) edges[{x, y}].push_back({x + 1, y});
+            if (!full(x + 1, y)) edges[{x + 1, y}].push_back({x + 1, y + 1});
+            if (!full(x, y + 1)) edges[{x + 1, y + 1}].push_back({x, y + 1});
+            if (!full(x - 1, y)) edges[{x, y + 1}].push_back({x, y});
+        }
+    while (!edges.empty()) {
+        std::vector<P> v;
+        const P start = edges.begin()->first;
+        P at = start, before = start;
+        do {
+            auto& next = edges[at];
+            size_t k = 0;
+            if (next.size() > 1) {  // two cells that touch by a corner: apart
+                const int dx = at[0] - before[0], dy = at[1] - before[1];
+                const auto side = [&](const P& q) { return dx * (q[1] - at[1]) - dy * (q[0] - at[0]); };
+                if (side(next[1]) > side(next[0])) k = 1;
+            }
+            const P to = next[k];
+            next.erase(next.begin() + long(k));
+            if (next.empty()) edges.erase(at);
+            if (v.size() < 2 || (v.back()[0] - v[v.size() - 2][0]) * (at[1] - v.back()[1]) !=
+                                    (v.back()[1] - v[v.size() - 2][1]) * (at[0] - v.back()[0]))
+                v.push_back(at);
+            else v.back() = at;
+            before = at, at = to;
+        } while (at != start);
+        // (corners only: the first and the last may lie along a side)
+        std::vector<P> c;
+        for (size_t i = 0, n = v.size(); i < n; i++) {
+            const P &p = v[(i + n - 1) % n], &q = v[i], &r = v[(i + 1) % n];
+            if ((q[0] - p[0]) * (r[1] - q[1]) != (q[1] - p[1]) * (r[0] - q[0])) c.push_back(q);
+        }
+        const size_t n = c.size();
+        if (n < 4) continue;
+        const auto dir = [&](size_t i) { return P{c[(i + 1) % n][0] - c[i % n][0], c[(i + 1) % n][1] - c[i % n][1]}; };
+        const auto len = [&](size_t i) { const P d = dir(i); return std::abs(d[0]) + std::abs(d[1]); };
+        const auto turn = [&](size_t i) { const P a = dir(i + n - 1), b = dir(i); return a[0] * b[1] - a[1] * b[0] > 0; };
+        std::vector<char> step(n), stair(n);
+        for (size_t i = 0; i < n; i++) step[i] = turn(i) != turn((i + 1) % n) && len(i) <= 3;
+        for (size_t i = 0; i < n; i++) stair[i] = step[i] && (step[(i + 1) % n] || step[(i + n - 1) % n]);
+        MgsOutline o;
+        // (the slant starts and ends half a step into the straight sides next to it)
+        const auto along = [&](size_t i, size_t from, float sign, size_t other) {
+            const P d = dir(i);
+            const float l = float(len(i)), k = std::min(l / 2, len(other) > 1 ? float(len(other)) / 2 : .5f) * sign / l;
+            o.push_back({float(c[from][0]) + float(d[0]) * k, float(c[from][1]) + float(d[1]) * k});
+        };
+        for (size_t i = 0; i < n; i++) {
+            const size_t p = (i + n - 1) % n, q = (i + 1) % n;
+            if (!stair[i] && !stair[p]) o.push_back({float(c[i][0]), float(c[i][1])});
+            if (stair[i]) o.push_back({float(c[i][0] + c[q][0]) / 2, float(c[i][1] + c[q][1]) / 2});
+            else if (stair[p]) along(i, i, 1, p);
+            if (!stair[i] && stair[q]) along(i, q, -1, q);
+        }
+        out.push_back(std::move(o));
+    }
+    return out;
+}
+
+// a glyph's letter(s) along one line of the cell (y from its top): where the ink starts and ends, in pairs
+void mgsSpans(const MgsGlyph& g, float y, std::vector<float>& at) {
+    at.clear();
+    const unsigned g1 = g.base - 32u;
+    const auto add = [&](unsigned which, float move) {
+        for (const MgsOutline& o : mgsOutlines(which))
+            for (size_t i = 0; i < o.size(); i++) {
+                std::array<float, 2> a = o[i], b = o[(i + 1) % o.size()];
+                if (g.flip)
+                    for (auto* p : {&a, &b}) *p = {float(mgs_pc_font_width[g1]) - (*p)[0], float(s_mgsCapTop + s_mgsBase) - (*p)[1]};
+                if ((a[1] <= y) != (b[1] <= y)) at.push_back(move + a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]));
+            }
+    };
+    add(g1, 0);
+    if (g.base2) add(g.base2 - 32u, float(mgs_pc_font_advance[g1]));
+    std::sort(at.begin(), at.end());
+}
+
+// the mark's ink at a point in cell units (x from the glyph's left, y from the cell's top)
+float mgsMarkAt(const MgsGlyph& g, float x, float y) {
     const unsigned g1 = g.base - 32u;
     const float w1 = float(mgs_pc_font_width[g1]);
     const float total = g.base2 ? float(mgs_pc_font_advance[g1]) + float(mgs_pc_font_width[g.base2 - 32u]) : w1;
     float ink = 0.f;
-    if (x >= 0.f && y >= 0.f && y < 14.f) {
-        int ix = int(x), iy = int(y);
-        if (g.base2 && x >= float(mgs_pc_font_advance[g1])) {
-            ink = float(mgsInk(g.base2 - 32u, int(x - float(mgs_pc_font_advance[g1])), iy)) / 255.f;
-        } else {
-            if (g.flip) {
-                ix = int(w1) - 1 - ix;
-                iy = s_mgsCapTop + s_mgsBase - 1 - iy;
-            }
-            ink = float(mgsInk(g1, ix, iy)) / 255.f;
-        }
-    }
-    if (!g.mark) return ink;
     // the marks, in these proportions (h = 14 rows, top = row 2, bottom = row 12)
     const float cx = total * 0.5f, top = 2.f, bot = 12.f, t = 1.54f * 0.5f;
     auto seg = [&](float ax, float ay, float bx, float by) {
@@ -198,16 +286,28 @@ void mgsGlyphsFill() {
         const ImFontAtlasCustomRect* r = io.Fonts->GetCustomRectByIndex(g.rect);
         if (!r || !r->IsPacked()) continue;
         if (g.cp != 0x20)
-            for (int y = 0; y < g.h; y++)
-                for (int x = 0; x < g.w; x++) {
-                    float sum = 0.f;  // 4 x 4 samples per pixel
-                    for (int sy = 0; sy < 4; sy++)
-                        for (int sx = 0; sx < 4; sx++)
-                            sum += mgsInkAt(g, (float(x) + (float(sx) + 0.5f) * 0.25f) / g.k - 1.f,
-                                            g.y0 + (float(y) + (float(sy) + 0.5f) * 0.25f) / g.k);
-                    pixels[(r->Y + y) * tw + r->X + x] =
-                        static_cast<unsigned char>(std::clamp(sum / 16.f, 0.f, 1.f) * 255.f + 0.5f);
+            for (int y = 0; y < g.h; y++) {
+                std::vector<float> cover(size_t(g.w), 0.f), at;
+                for (int sy = 0; sy < 4; sy++) {  // four lines per pixel, each covered exactly
+                    const float cy = g.y0 + (float(y) + (float(sy) + 0.5f) * 0.25f) / g.k;
+                    std::vector<float> line(size_t(g.w), 0.f);
+                    mgsSpans(g, cy, at);
+                    for (size_t i = 0; i + 1 < at.size(); i += 2) {
+                        const float a = (at[i] + 1.f) * g.k, b = (at[i + 1] + 1.f) * g.k;
+                        for (int x = std::max(0, int(a)); x < g.w && float(x) < b; x++)
+                            line[size_t(x)] += std::max(0.f, std::min(b, float(x + 1)) - std::max(a, float(x)));
+                    }
+                    if (g.mark)
+                        for (int x = 0; x < g.w; x++) {
+                            float mark = 0.f;
+                            for (int sx = 0; sx < 4; sx++) mark += mgsMarkAt(g, (float(x) + (float(sx) + 0.5f) * 0.25f) / g.k - 1.f, cy);
+                            line[size_t(x)] = std::max(line[size_t(x)], mark / 4.f);
+                        }
+                    for (int x = 0; x < g.w; x++) cover[size_t(x)] += std::min(1.f, line[size_t(x)]) / 4.f;
                 }
+                for (int x = 0; x < g.w; x++)
+                    pixels[(r->Y + y) * tw + r->X + x] = static_cast<unsigned char>(std::clamp(cover[size_t(x)], 0.f, 1.f) * 255.f + 0.5f);
+            }
         ImFontGlyph* glyph = const_cast<ImFontGlyph*>(g.font->FindGlyphNoFallback(g.cp));
         if (!glyph || glyph->U0 != float(r->X) * io.Fonts->TexUvScale.x) continue;  // (not ours)
         const float kf = g.k / g.ss, baseline = std::round(g.font->Ascent);
@@ -259,6 +359,7 @@ void menuImGuiInit(const void*) {
             ImFontGlyphRangesBuilder rb;
             lang::cjkGlyphs(rb);
             vraw::letters([&](const char* t) { rb.AddText(t); });
+            vrBriefLetters([&](const char* t) { rb.AddText(t); });
             rb.BuildRanges(&cjk);
         }
         auto mergeCjk = [&](float px) {
@@ -630,7 +731,8 @@ void drawShaderProgress(u32 done, u32 total, u64 texDone, u64 texTotal, u64 texB
     if (!GImGui || !GImGui->WithinFrameScope) return;  // (no UI frame before the first XFB exists)
     {  // the loading scene, when its art is there (loading_scene.cpp)
         const float shaders = total ? float(done) / float(total) : 1.f;
-        const float f = texTotal ? 0.6f * float(double(texDone) / double(texTotal)) + 0.4f * shaders : shaders;
+        // (side by side: the load is as far as the one further behind)
+        const float f = texTotal ? std::min(shaders, float(double(texDone) / double(texTotal))) : shaders;
         // back to the main menu from the pause menu: no loading scene, black until the title screen
         // (the loading scene now, up to 60% here and over the boot's skip after it -
         // loadingSceneBackToTitle; MGSTT_TITLE_RETURN_OLD=1 black as before)
@@ -781,6 +883,7 @@ void menuDraw() {
     // widescreen: the game's cameras take the aspect the frame is rendered at (so they also cull
     // for it); 4:3 restores the original
     applyDisplayAspect();  // match window: a resize may cross the 48:9 limit
+    aurora_dissolve_keep(gameInTitle());  // (the title's screens change into one another softly: aurora_dissolve)
     {
         u32 w = 0, h = 0;
         AuroraGetRenderSize(&w, &h);
@@ -848,7 +951,12 @@ void menuDraw() {
     intro4kDraw();  // (the 4K intro,
     psxTitleDraw();  //  the PSX title screen,
     vrTitleDraw();   //  the VR Missions' own in HD,
-    vrPauseDraw();   //  and their pause,
+    vrSelectDraw();  //  their selection screen,
+    vrPauseDraw();   //  their pause,
+    vrHudDraw();     //  the words over a mission,
+    vrBriefDraw();   //  its orders,
+    vrEndDraw();     //  their ending and the curtain between their screens,
+    detectDraw();    //  the guards' notice,
     wheelDraw();     //  the weapon wheel,
     psxGameOverDraw();  //  the PSX Game Over, under this port's windows)
     screenTransitionDraw();  // (the codec's and the map's opening)
@@ -864,11 +972,14 @@ void menuDraw() {
         caseViewerDraw();
         return;
     }
-    if (s_wantSettings.exchange(false) && !s_open && !s_launcher) {  // from the game's Options screen
+    if (s_wantSettings.exchange(false) && !s_open && !s_launcher) {  // from the game's Options screen, or the VR Missions'
         setOpen(true);
         s_pause = false;
         s_fromPause = false;
-        s_coverNativeOptions = true;
+        const char* const page = s_wantPage.exchange(nullptr);
+        s_coverNativeOptions = !page;
+        for (int i = 0; page && i < SectionCount; i++)
+            if (!strcmp(kSectionNames[i], page)) s_section = i;
         if (s_section >= SectionCount) s_section = Graphics;
         logf("menu", "opened from the game's Options screen (PC SETTINGS)");
     }
@@ -909,19 +1020,33 @@ void menuDraw() {
                     (codecHudPreviewVisible() &&
                      (realtimeCodecHudLayout() || (!realtimeCodecEnabled() && codecHudPreviewEnabled())))))
         codecHudDraw(s.subtitles == 1);
+    // The call a chase stopped rings again: the game's own CALL, where the game has it (its picture is the codec's, which
+    // waits), and the button that answers it when it is the player's to answer
+    if (!s_open && realtimeCodecRings() && realtimeCodecRingLit()) {
+        ImDrawList* bg = ImGui::GetBackgroundDrawList();
+        const float H = std::min(io.DisplaySize.y, io.DisplaySize.x * 9.f / 16.f);
+        const float cx = io.DisplaySize.x * 0.5f, top = (io.DisplaySize.y - H) * 0.5f;
+        const auto line = [&](const char* text, float px, float y, ImU32 color, float track) {
+            drawText(bg, s_font, px, ImVec2(cx - textWidth(s_font, px, text, track) * 0.5f, y), color, text, track);
+        };
+        const float w = 0.119f * H, y0 = top + 0.263f * H, y1 = top + 0.309f * H;
+        line(lang::t("CODEC"), 0.026f * H, top + 0.231f * H, IM_COL32(232, 240, 236, 255), 1.5f * ui);
+        bg->AddRectFilled(ImVec2(cx - w, y0), ImVec2(cx + w, y1), IM_COL32(92, 252, 184, 255));
+        line("CALL", 0.036f * H, y0 + 0.005f * H, IM_COL32(10, 40, 32, 255), 3.f * ui);
+        if (realtimeCodecRingWaits())
+            line((std::string(lang::t("Press ")) + codecKeyName()).c_str(), 0.024f * H, y1 + 0.010f * H,
+                 IM_COL32(232, 240, 236, 255), 1.f * ui);
+    }
     ImDrawList* fg = ImGui::GetForegroundDrawList();
     drawTitleExit(fg, io.DisplaySize, s.aspect);
     loadingSceneBackToTitle(cinematicSkip());  // (back to the main menu, the loading scene)
-    if (!s_open && nextGenSaveMenu()) drawSaveLoadingBar();
+    if (!s_open && modernList(false)) drawSaveLoadingBar();
     drawStageTransition();  // (a loaded save's way into its stage)
-    // the memory card list's pages (hle_game.cpp: the buttons
-    // that turn them, on the screen's title line (CARREGAR JOGO) at the frame's right edge (ten a page fills the
-    // list to its foot), in the list's colour (the game's 2D stays 4:3)
-    // Match the controller HUD hints and their visibility transitions to the native menu.
-    // Previously the hint said PGUP / PGDN with the controller in hand (a touch
-    // of the mouse made the keyboard "the last device") while the game's own prompts under the list say Botão A / B: now
-    // the controller's buttons whenever one is connected, as the game's; and it fades in and out with the screen
-    // (0.25 s), not on / off. MGSTT_CARD_HINT_KBM=1: the last device used.
+    // The memory card list (hle_memory_card.cpp): what the port writes on it, in the list's own colour. The commands of ours
+    // come and go with the screen (0.25 s), not on / off, and name the controller's buttons whenever one is connected, as
+    // the game's own do under the list (a touch of the mouse made the keyboard "the last device"). MGSTT_CARD_HINT_KBM=1:
+    // the last device used.
+    constexpr float kCardHintX0 = 0.222f, kCardHintX1 = 0.934f, kCardHintY = 0.857f;  // (parts of the picture)
     static float hintA = 0.f;
     static const bool hintKbm = envFlag("MGSTT_CARD_HINT_KBM");
     {
@@ -944,125 +1069,94 @@ void menuDraw() {
                                                           IM_COL32(0, 0, 0, 255));
         }
     }
-    if (hintA > 0.f && !s_open) {
-        const unsigned dev = cardDevRows();
-        if (dev) {
-            // At 16:9, marker spacing was 42 px versus the rows' 56 px spacing, and markers
-            // started at row 01) the marks follow the PICTURE, as the rows do: its width and height inside the window,
-            // the list's units at 4/3 of its height (where the 4:3 test window, letterboxed, had them right).
-            // MGSTT_CARD_DEV_WINDOW=1: placed by the window as before.
-            static const bool byWindow = envFlag("MGSTT_CARD_DEV_WINDOW");
-            const float aspectV = s.aspect == settings::Aspect::R4_3 ? 4.f / 3.f : 16.f / 9.f;
-            const float W = std::min(io.DisplaySize.x, io.DisplaySize.y * aspectV);
-            const float picH = W / aspectV, picTop = byWindow ? 0.f : (io.DisplaySize.y - picH) * 0.5f;
-            const float H = byWindow ? io.DisplaySize.y : picH * 4.f / 3.f;
-            const float x0 = (io.DisplaySize.x - W) * 0.5f;
-            const float tagFont = 0.012f * H;
-            const float tagH = 0.022f * H;
-            const float tagPad = 0.0045f * H;
-            const float tagW = std::max(0.042f * H, textWidth(s_font, tagFont, "DEV", 0.35f) + tagPad * 2.f);
-            // The date occupies the right column. Keep the small badge in the clear
-            // strip at the far right, inside the card frame.
-            // The label ends well before the progress count. Keep DEV in this clear strip;
-            // the progress and date columns vary with the save data and must stay untouched.
-            const float tagX = x0 + 0.48f * W;
-            const float tagRadius = tagH * 0.18f;
-            const float tagTextH = s_font ? s_font->CalcTextSizeA(tagFont, FLT_MAX, 0.f, "DEV").y : tagFont;
-            for (unsigned row = 0; row < 10; ++row) {
-                if (!(dev & (1u << row))) continue;
-                const bool prism = cardGlassProbe() && !envFlag("MGSTT_CARD_PRISM_OFF");
-                const float tagY =
-                    prism      ? picTop + H * (byWindow ? 0.339f : 0.214f) + cardDevRowY(row) * H / 512.f - tagH * 0.5f
-                    : byWindow ? H * 0.34f + row * H / 25.6f
-                               // (16:9 window, native list) the plain marks ignored the
-                               // picture's top: 3.5 rows low, past the list's foot. Now on the rows, as the prism's.
-                               : picTop + H * 0.214f + row * H / 25.6f - tagH * 0.5f;
-                const float x = tagX + (prism ? cardDevRowX(row) * H / 512.f : 0.f);
-                const ImVec2 a(x, tagY), b(x + tagW, tagY + tagH);
-                const int fade = int(255.f * hintA);
-                if (prism) {
-                    const float hue = float(cardTitleHuePhase()) / 512.f;
-                    const float phase = float(SDL_GetTicks() % 3600) / 3600.f;
-                    const float shine = 0.5f + 0.5f * std::sin(6.2831853f * (phase + 0.035f * row + hue));
-                    const bool selected = row == cardDevSelected();
-                    const float power = hintA * cardRowFade() * (selected ? 1.f : 0.83f);
-                    auto col = [&](int r, int g, int b, int a) { return IM_COL32(r, g, b, int(a * power)); };
-                    fg->AddRect(ImVec2(a.x - 1.8f * ui, a.y - 1.5f * ui), ImVec2(b.x + 1.8f * ui, b.y + 1.5f * ui),
-                                col(82, 110, 235, 40), tagRadius + 2.f * ui, 0, 2.f * ui);
-                    fg->AddRectFilled(a, b, col(5, 13, 29, 233), tagRadius);
-                    const float pad = 1.4f * ui;
-                    fg->AddRectFilledMultiColor(ImVec2(a.x + pad, a.y + pad), ImVec2(b.x - pad, b.y - pad),
-                                                col(46, 173, 219, 170), col(110, 54, 224, 165), col(21, 36, 84, 150),
-                                                col(10, 89, 114, 155));
-                    fg->AddRect(a, b, col(87, 190, 229, 235), tagRadius, 0, 1.f * ui);
-                    fg->AddLine(ImVec2(a.x + tagRadius, a.y + 1.f * ui),
-                                ImVec2(a.x + tagW * (0.35f + 0.5f * shine), a.y + 1.f * ui), col(213, 247, 255, 190),
-                                1.1f * ui);
-                    fg->AddLine(ImVec2(b.x - tagW * (0.18f + 0.35f * shine), b.y - 1.f * ui),
-                                ImVec2(b.x - tagRadius, b.y - 1.f * ui), col(202, 121, 255, 215), 1.1f * ui);
-                } else {
-                    fg->AddRectFilled(a, b, IM_COL32(4, 22, 26, int(190.f * hintA)), tagRadius);
-                    fg->AddRect(a, b, IM_COL32(74, 160, 166, int(145.f * hintA)), tagRadius, 0, 1.0f * ui);
-                    fg->AddRectFilled(a, ImVec2(a.x + 1.5f * ui, b.y), IM_COL32(104, 215, 220, int(205.f * hintA)),
-                                      tagRadius);
-                }
-                const float textW = textWidth(s_font, tagFont, "DEV", 0.35f);
-                drawText(fg, s_font, tagFont, ImVec2(a.x + (tagW - textW) * 0.5f, a.y + (tagH - tagTextH) * 0.5f),
-                         IM_COL32(161, 220, 222, fade), "DEV", 0.35f);
+    if (const unsigned dev = s_open ? 0u : cardDevRows()) {
+        // The marks follow the PICTURE, as the rows do: its width and height inside the window, the list's units at 4/3 of
+        // its height (at 16:9 their spacing was 42 px against the rows' 56 px, starting at row 01), and each its own row:
+        // where it is and how much of it shows. MGSTT_CARD_DEV_WINDOW=1: placed by the window as before.
+        static const bool byWindow = envFlag("MGSTT_CARD_DEV_WINDOW");
+        const float aspectV = s.aspect == settings::Aspect::R4_3 ? 4.f / 3.f : 16.f / 9.f;
+        const float W = std::min(io.DisplaySize.x, io.DisplaySize.y * aspectV);
+        const float picH = W / aspectV, picTop = byWindow ? 0.f : (io.DisplaySize.y - picH) * 0.5f;
+        const float H = byWindow ? io.DisplaySize.y : picH * 4.f / 3.f;
+        const float x0 = (io.DisplaySize.x - W) * 0.5f;
+        const float tagFont = 0.012f * H, tagH = 0.022f * H, tagPad = 0.0045f * H;
+        const float textW = textWidth(s_font, tagFont, "DEV", 0.35f);
+        const float tagW = std::max(0.042f * H, textW + tagPad * 2.f);
+        // The date occupies the right column and the label ends well before the progress count: the clear strip between
+        const float tagX = x0 + 0.48f * W, tagRadius = tagH * 0.18f;
+        const float tagTextH = s_font ? s_font->CalcTextSizeA(tagFont, FLT_MAX, 0.f, "DEV").y : tagFont;
+        const bool prism = cardGlassProbe() && !envFlag("MGSTT_CARD_PRISM_OFF");
+        for (unsigned row = 0; row < 10; ++row) {
+            const float shown = dev & (1u << row) ? cardDevRowPart(row) : 0.f;
+            if (shown <= 0.f) continue;
+            const ImVec2 a(tagX + cardDevRowX(row) * H / 512.f,
+                           picTop + H * (byWindow ? 0.339f : 0.214f) + cardDevRowY(row) * H / 512.f - tagH * 0.5f);
+            const ImVec2 b(a.x + tagW, a.y + tagH);
+            if (prism) {
+                const float hue = float(cardTitleHuePhase()) / 512.f;
+                const float phase = float(SDL_GetTicks() % 3600) / 3600.f;
+                const float shine = 0.5f + 0.5f * std::sin(6.2831853f * (phase + 0.035f * row + hue));
+                const float power = shown * (row == cardDevSelected() ? 1.f : 0.83f);
+                auto col = [&](int r, int g, int b, int a) { return IM_COL32(r, g, b, int(a * power)); };
+                fg->AddRect(ImVec2(a.x - 1.8f * ui, a.y - 1.5f * ui), ImVec2(b.x + 1.8f * ui, b.y + 1.5f * ui),
+                            col(82, 110, 235, 40), tagRadius + 2.f * ui, 0, 2.f * ui);
+                fg->AddRectFilled(a, b, col(5, 13, 29, 233), tagRadius);
+                const float pad = 1.4f * ui;
+                fg->AddRectFilledMultiColor(ImVec2(a.x + pad, a.y + pad), ImVec2(b.x - pad, b.y - pad),
+                                            col(46, 173, 219, 170), col(110, 54, 224, 165), col(21, 36, 84, 150),
+                                            col(10, 89, 114, 155));
+                fg->AddRect(a, b, col(87, 190, 229, 235), tagRadius, 0, 1.f * ui);
+                fg->AddLine(ImVec2(a.x + tagRadius, a.y + 1.f * ui),
+                            ImVec2(a.x + tagW * (0.35f + 0.5f * shine), a.y + 1.f * ui), col(213, 247, 255, 190),
+                            1.1f * ui);
+                fg->AddLine(ImVec2(b.x - tagW * (0.18f + 0.35f * shine), b.y - 1.f * ui),
+                            ImVec2(b.x - tagRadius, b.y - 1.f * ui), col(202, 121, 255, 215), 1.1f * ui);
+            } else {
+                fg->AddRectFilled(a, b, IM_COL32(4, 22, 26, int(190.f * shown)), tagRadius);
+                fg->AddRect(a, b, IM_COL32(74, 160, 166, int(145.f * shown)), tagRadius, 0, 1.0f * ui);
+                fg->AddRectFilled(a, ImVec2(a.x + 1.5f * ui, b.y), IM_COL32(104, 215, 220, int(205.f * shown)),
+                                  tagRadius);
             }
+            drawText(fg, s_font, tagFont, ImVec2(a.x + (tagW - textW) * 0.5f, a.y + (tagH - tagTextH) * 0.5f),
+                     IM_COL32(161, 220, 222, int(255.f * shown)), "DEV", 0.35f);
         }
-        const bool pad = (SDL_HasGamepad() || input::padAvailable()) && (!hintKbm || !input::kbmPromptsInUse());
-        const bool psPrompts = s.buttonPrompts == settings::ButtonPrompts::PlayStation ||
-                               (s.buttonPrompts == settings::ButtonPrompts::Auto && input::port1PlayStation());
-        const char* keys = pad ? (psPrompts ? "L1 / R1" : "LB / RB") : "PGUP / PGDN";
-        char hint[96];
-        snprintf(hint, sizeof hint, "%s = %s", keys, lang::t("PAGE"));
-        const float H = io.DisplaySize.y;
-        const float picW =
-            s.aspect == settings::Aspect::R4_3 ? std::min(io.DisplaySize.x, H * 4.f / 3.f) : io.DisplaySize.x;
-        const float picX0 = (io.DisplaySize.x - picW) * 0.5f, px = 0.026f * H, track = 1.2f * ui;
-        const float w = textWidth(s_font, px, hint, track);
-        float right = picX0 + 0.925f * picW;
-        // the FPS counter at the top right covered its end ("PÁGI" + the counter): end before the counter's box
-        // (as wide as the counter's longest line can be)
-        if (s.showFps && s.fpsCorner != 1) {
-            const float fpx = 20.f * ui, fpad = 8.f * ui, ftrack = 1.5f * ui;
-            const float fw = textWidth(s_font, fpx, "FPS 000.0", ftrack) + fpad * 2.f;
-            float picX1 = io.DisplaySize.x;
-            if (s.aspect == settings::Aspect::R4_3) picX1 = picX0 + picW;
-            right = std::min(right, picX1 - 10.f * ui - fw - 14.f * ui);
-        }
-        drawText(fg, s_font, px, ImVec2(right - w, 0.034f * H), IM_COL32(168, 196, 196, int(255.f * hintA)), hint,
-                 track);
     }
-    if (!s_open && cardDeleteAvailable() && !cardDeletePrompt()) {
-        const bool pad = SDL_HasGamepad() || input::padAvailable();
+    // The list's other commands, a second line under the game's own ("<arrows> = SCROLL  Button A = OK  Button B = EXIT"):
+    // the buttons that turn its pages and the one that deletes a save. They stood in the picture's top corners, far from
+    // the list, where nobody looked for them. The names are the controller layout's in use (LB / RB, L1 / R1)
+    if (hintA > 0.f && !s_open) {
+        const bool pad = (SDL_HasGamepad() || input::padAvailable()) && (!hintKbm || !input::kbmPromptsInUse());
         const bool ps = s.buttonPrompts == settings::ButtonPrompts::PlayStation ||
                         (s.buttonPrompts == settings::ButtonPrompts::Auto && input::port1PlayStation());
-        const float H = io.DisplaySize.y, px = 0.021f * H, track = 0.75f * ui;
-        const float W =
-            std::min(io.DisplaySize.x, s.aspect == settings::Aspect::R4_3 ? H * 4.f / 3.f : io.DisplaySize.x);
-        // A dedicated command line below the page hint avoids overlap even in 4:3
-        // or localized long text. It remains above the native 3D title/save window.
-        const float y = 0.066f * H;
-        float x = (io.DisplaySize.x - W) * 0.5f + 0.06f * W;
-        const ImU32 color = IM_COL32(168, 196, 196, 255);
-        auto command = [&](bool duplicate) {
-            std::string hint = std::string(pad ? (ps ? "" : (duplicate ? "Y" : "X")) : (duplicate ? "INS" : "DEL")) +
-                               " = " + lang::t(duplicate ? "DUPLICATE SAVE" : "DELETE SAVE");
-            if (pad && ps) {
-                const float r = px * 0.34f, cx = x + r, cy = y + px * 0.42f;
+        const float aspectV = s.aspect == settings::Aspect::R4_3 ? 4.f / 3.f : 16.f / 9.f;
+        const float W = std::min(io.DisplaySize.x, io.DisplaySize.y * aspectV), picH = W / aspectV;
+        const float picX = (io.DisplaySize.x - W) * 0.5f, picY = (io.DisplaySize.y - picH) * 0.5f;
+        const float px = 0.026f * picH, track = 1.2f * ui, y = picY + kCardHintY * picH;
+        const ImU32 color = IM_COL32(168, 196, 196, int(255.f * hintA));
+        char hint[96];
+        snprintf(hint, sizeof hint, "%s = %s", pad ? (ps ? "L1 / R1" : "LB / RB") : "PGUP / PGDN", lang::t("PAGE"));
+        drawText(fg, s_font, px, ImVec2(picX + kCardHintX0 * W, y), color, hint, track);
+        // from the right edge of the frame back
+        float x = picX + kCardHintX1 * W;
+        const auto command = [&](bool duplicate) {
+            const std::string text = std::string(pad ? (ps ? "" : (duplicate ? "Y" : "X")) : (duplicate ? "INS" : "DEL")) +
+                                     " = " + lang::t(duplicate ? "DUPLICATE SAVE" : "DELETE SAVE");
+            const float r = px * 0.34f, mark = pad && ps ? 2.f * r + 3.f * ui : 0.f;
+            x -= textWidth(s_font, px, text.c_str(), track) + mark;
+            if (mark > 0.f) {  // (the square, the triangle)
+                const float cx = x + r, cy = y + px * 0.42f;
                 if (duplicate)
                     fg->AddTriangle(ImVec2(cx, cy - r), ImVec2(cx - r, cy + r), ImVec2(cx + r, cy + r), color,
                                     std::max(1.f, ui));
                 else fg->AddRect(ImVec2(cx - r, cy - r), ImVec2(cx + r, cy + r), color, 0.f, 0, std::max(1.f, ui));
-                x += 2 * r + 3.f * ui;
             }
-            drawText(fg, s_font, px, ImVec2(x, y), color, hint.c_str(), track);
-            x += textWidth(s_font, px, hint.c_str(), track) + 0.042f * H;
+            drawText(fg, s_font, px, ImVec2(x + mark, y), color, text.c_str(), track);
+            x -= 0.03f * picH;
         };
-        command(false);
-        if (cardDuplicateAvailable()) command(true);
+        if (cardDeleteAvailable() && !cardDeletePrompt()) {
+            command(false);
+            if (cardDuplicateAvailable()) command(true);
+        }
     }
     if (!s_open && cardDeletePrompt()) {
         const int phase = cardDeletePrompt();

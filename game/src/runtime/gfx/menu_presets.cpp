@@ -136,7 +136,7 @@ bool presetMatches(const settings::Settings& s, int p) {
     if (!same) return false;
     for (const auto& m : filemods::list())
         if (!presetLeaves(m.name, p) && m.on != presetModOn(m.name, p)) return false;
-    return p == 3 || (nextGenSaveMenu() == (p == 2) && (p == 2 || saveMenuSnakesOwn()));
+    return p == 3 || (modernList(false) == (p == 2) && modernList(true) == (p == 2) && (p == 2 || saveMenuSnakesOwn()));
 }
 
 // what is not read anew at each picture: the textures, the texture mods, the colour, a dub's files

@@ -342,9 +342,6 @@ void raMoreRows(settings::Settings& s, const ra::Status& st) {
         infoRow(lang::t("Player"), lang::t("Local (no login)"),
                 lang::t("Your unlocks are kept on this computer. The official set appears here after one login."),
                 kDim);
-    if (toggleRow(lang::t("Notifications"), s.raNotifications,
-                  lang::t("Pop-ups for unlocks, leaderboards and the game's start.")))
-        s_changed = true;
     if (toggleRow(lang::t("Encore mode"), s.raEncore,
                   lang::t("Achievements you already have can trigger (and pop up) again. Takes effect when the game's "
                           "achievements load: at the next start or login.")))

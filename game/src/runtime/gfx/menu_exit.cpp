@@ -1,5 +1,6 @@
 // The settings menu: the exit dialog.
 #include "menu_internal.h"
+#include "../dev_saves.h"
 
 // --- the exit dialog --------------------------------------------------------------------------------
 // The exit dialog: closing the window (its X, Alt+F4) asks first - QUIT GAME, all unsaved
@@ -225,8 +226,10 @@ bool drawMenu(settings::Settings& s, float t) {
     if (!s_secret && s_nav[NavPrevTab]) switchSection((s_section + SectionCount - 1) % SectionCount);
     if (!s_secret && s_nav[NavNextTab]) switchSection((s_section + 1) % SectionCount);
     if (s_secret && (s_nav[NavPrevTab] || s_nav[NavNextTab])) {
-        const int page = (int(s_secretPage) + (s_nav[NavPrevTab] ? 4 : 1)) % 5;
-        s_secretBackRow = std::max(0, page - 1);
+        const int way = s_nav[NavPrevTab] ? 4 : 1;
+        int page = (int(s_secretPage) + way) % 5;
+        if (SecretPage(page) == SecretPage::Saves && !devSavesHere()) page = (page + way) % 5;
+        s_secretBackRow = page;  // (its link: the character's row comes first)
         secretSelect(SecretPage(page));
         s_footSel = -1;
     }
@@ -533,7 +536,15 @@ bool drawMenu(settings::Settings& s, float t) {
         ImGui::PopStyleVar(2);
         if (s_font) ImGui::PopFont();
         if (s_changed) {
-            if (foot || s_secret) s_unsaved = true;  // (kept until the footer's SAVE, or the question)
+            // (kept until the footer's SAVE, or the question; what is as it was when the menu opened is not a change, nor is
+            // the preset's name, which its row finds out from the others)
+            if (foot || s_secret) {
+                const bool was = s_unsaved;
+                settings::Settings before = s_snap;
+                before.preset = s.preset;
+                s_unsaved = !(s == before);
+                if (automatedRun() && s_unsaved && !was) logf("menu", "changed: %s %d", kSectionNames[s_section], s_rowSel[s_section]);
+            }
             else settings::save();
         }
         if (s_display) applyDisplaySettings();

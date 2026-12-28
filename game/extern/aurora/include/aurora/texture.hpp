@@ -45,6 +45,9 @@ struct RawTextureReplacement {
 
 struct ReplacementOptions {
   int32_t priority = 0;
+  // (our fork) read and uploaded the first time it is asked for, in the same frame: small pictures that follow one
+  // another (a talking mouth), where the original would be seen until each was in
+  bool immediate = false;
 };
 
 struct ReplacementRegistration {

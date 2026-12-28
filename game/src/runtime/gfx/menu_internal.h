@@ -13,6 +13,7 @@
 
 #include <png.h>
 #include <SDL3/SDL_audio.h>
+#include <array>
 #include <atomic>
 #include <map>
 #include <memory>
@@ -314,6 +315,7 @@ void secretBar(float t);
 // The presets, the GRAPHICS page's first row (menu_presets.cpp says what each one sets). Any of those settings changed by hand:
 // CUSTOM. The language, the volumes and the controls are the player's in all of them.
 extern const char* const kPresetNames[6];
+void modsPlayRows(settings::Settings& s);  // menu_mod_previews.cpp
 int ourModState(const char* folder);  // (below)
 std::filesystem::path u8path(const std::string& s);
 bool sameName(const std::string& a, const char* b);
@@ -537,6 +539,7 @@ extern bool s_codecAsked;
 extern bool s_mapAsked;
 extern double s_mapTransitionAt;
 extern bool s_unsaved;
+extern settings::Settings s_snap;
 extern int s_footConfirm;
 extern int s_prompt;
 extern u64 s_savedAt;
@@ -589,6 +592,7 @@ void setOpen(bool open);
 namespace rt::gfx {
 bool menuOpen();
 extern std::atomic<bool> s_wantSettings;
+extern std::atomic<const char*> s_wantPage;  // the page of it, by its name (a literal), or null
 void toast(const std::string& text, double seconds);
 void applyDisplaySettings();
 }  // namespace rt::gfx

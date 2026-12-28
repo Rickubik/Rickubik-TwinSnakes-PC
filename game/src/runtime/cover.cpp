@@ -27,6 +27,7 @@
 #include "cover.h"
 
 #include "hle_game_internal.h"
+#include "camera_cones.h"
 #include "posture.h"
 #include "weapon_wheel.h"
 #include "savestate.h"
@@ -343,6 +344,7 @@ void coverTick(Ctx& c, u32 me) {
     tick(c, me);
     postureTick(c, me);  // (after it: what cover leaves of the wall he is pushed into is what he walks crouched by)
     wheel::frame(c, me);
+    cameraConesTick(c, me);
 }
 
 }  // namespace rt

@@ -4,6 +4,7 @@
 #include "../content/content.h"
 #include "../characters.h"
 #include "../scene_remake.h"
+#include "../dev_saves.h"
 
 // ---------------------------------------------------------------------------------------
 // pages
@@ -540,22 +541,6 @@ void pageGame(settings::Settings& s) {
         }
     }
     heading(lang::t("GAMEPLAY"));
-    {
-        const bool sel = rowBegin(
-            lang::t("Character"),
-            lang::t("Who you play as. The others are the game's own people, taken from your disc, with Snake's moves, "
-                    "equipment and saves; the cutscenes and the Codec keep Snake. From the next start of the game."));
-        const int cur = std::clamp(s.character, 0, characters::kCount - 1);
-        const int next = choiceStep(cur, characters::kCount,
-                                    selector("character", lang::t(characters::name(cur)), cur > 0,
-                                             cur < characters::kCount - 1, sel),
-                                    sel);
-        if (next != cur) {
-            s.character = next;
-            s_changed = true;
-            filemods::characterChanged();
-        }
-    }
     // (settings codec_live; realtime_codec.cpp, its pictures codec_hud.cpp) read as each call opens, and under one
     {
         const bool sel = rowBegin(
@@ -759,8 +744,27 @@ void secretSaves(settings::Settings& s) {
                   lang::t("Shows only read-only DEV saves in Load Game. Personal saves are hidden, never erased.")))
         s_changed = true;
 }
+// who is played in Snake's place: here only (it was in GAME > GAMEPLAY)
+void characterRow(settings::Settings& s) {
+    const bool sel = rowBegin(
+        lang::t("Character"),
+        lang::t("Who you play as. The others are the game's own people, taken from your disc, with Snake's moves, "
+                "equipment and saves; the cutscenes and the Codec keep Snake. From the next start of the game."));
+    const int cur = std::clamp(s.character, 0, characters::kCount - 1);
+    const int next = choiceStep(cur, characters::kCount,
+                                selector("character", lang::t(characters::name(cur)), cur > 0,
+                                         cur < characters::kCount - 1, sel),
+                                sel);
+    if (next != cur) {
+        s.character = next;
+        s_changed = true;
+        filemods::characterChanged();
+    }
+}
 void pageSecret(settings::Settings& s) {
     if (s_secretPage == SecretPage::Main) {
+        heading(lang::t("GAMEPLAY"));
+        characterRow(s);
         heading(lang::t("SECRET MENU"));
         struct Link {
             SecretPage page;
@@ -768,15 +772,16 @@ void pageSecret(settings::Settings& s) {
             const char* help;
         };
         static constexpr Link links[] = {
-            {SecretPage::Account, "Achievements and account", "Manage the RetroAchievements account and sync."},
+            {SecretPage::Account, "Account", "Manage the RetroAchievements account and sync."},
             {SecretPage::Saves, "Dev saves", "Shows only read-only DEV saves in Load Game. Personal saves are hidden, never erased."},
             {SecretPage::CheatsPage, "Cheats", "Open game cheats."},
             {SecretPage::Tests, "Tests and performance", "Experimental features and diagnostics."},
         };
         for (int i = 0; i < int(std::size(links)); ++i) {
             const auto& link = links[i];
+            if (link.page == SecretPage::Saves && !devSavesHere()) continue;
             if (buttonRow(lang::t(link.label), lang::t("OPEN"), lang::t(link.help))) {
-                s_secretBackRow = i;
+                s_secretBackRow = s_row - 1;  // (this row)
                 secretSelect(link.page);
                 return;
             }
@@ -789,10 +794,10 @@ void pageSecret(settings::Settings& s) {
         switch (s_secretPage) {
         case SecretPage::Account: {
             const ra::Status st = ra::status();
-            heading(lang::t("ACHIEVEMENTS"));
+            // (no option twice: the toasts and the list are on the ACHIEVEMENTS page)
+            heading(lang::t("Account"));
             raMoreRows(s, st);
             raAccountRows(s);
-            gameAchievementRows(s, st);
             break;
         }
         case SecretPage::Saves: secretSaves(s); break;
@@ -821,10 +826,13 @@ void secretBar(float t) {
              seq, 2.f * s_ui);
     const float ruleY = p.y + h + 10.f * s_ui;
     dl->AddLine(ImVec2(p.x, ruleY), ImVec2(p.x + avail, ruleY), IM_COL32(255, 60, 60, 110), 1.f);
-    static const char* tabs[] = {"SECRET MENU", "ACHIEVEMENTS", "DEV SAVES", "Cheats", "Tests and performance"};
-    const float y = ruleY + 8.f * s_ui, th = 36.f * s_ui, cell = avail / 5.f;
-    for (int i = 0; i < 5; ++i) {
-        const ImVec2 a(p.x + cell * i + 2.f * s_ui, y), b(p.x + cell * (i + 1) - 2.f * s_ui, y + th);
+    static const char* tabs[] = {"SECRET MENU", "Account", "DEV SAVES", "Cheats", "Tests and performance"};
+    const int shown = devSavesHere() ? 5 : 4;
+    const float y = ruleY + 8.f * s_ui, th = 36.f * s_ui, cell = avail / float(shown);
+    for (int i = 0, at = 0; i < 5; ++i) {
+        if (SecretPage(i) == SecretPage::Saves && shown < 5) continue;
+        const ImVec2 a(p.x + cell * at + 2.f * s_ui, y), b(p.x + cell * (at + 1) - 2.f * s_ui, y + th);
+        ++at;
         const bool active = i == int(s_secretPage);
         const bool hover = ImGui::IsMouseHoveringRect(a, b, false);
         dl->AddRectFilled(a, b,
@@ -845,7 +853,7 @@ void secretBar(float t) {
                         IM_COL32(255, 75, 90, int(150 + 80 * sheen)), 2.f * s_ui);
         }
         if (hover && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !active) {
-            s_secretBackRow = std::max(0, i - 1);
+            s_secretBackRow = i;  // (its link: the character's row comes first)
             secretSelect(SecretPage(i));
         }
     }

@@ -7,6 +7,7 @@
 #include "camera_native.h"
 #include "stair_flights.h"
 #include "cover.h"
+#include "dev_saves.h"
 #include "vr/vr.h"
 
 namespace rt {
@@ -409,7 +410,7 @@ void gameStateTick() {
         const std::string a = stageName("StageSlotA"), b = stageName("StageSlotB");
         const std::string& st = a.empty() ? b : a;
         // Mount before the title actor performs its initial card probe.
-        if (st == "n_title" && settings::get().devSaves && !envFlag("MGSTT_DEV_SAVES_OFF")) {
+        if (st == "n_title" && devSavesOn()) {
             cardDevLoadView();
             cardDevKeepView();
         }

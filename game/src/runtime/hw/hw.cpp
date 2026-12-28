@@ -32,6 +32,7 @@
 #include "../file_mods.h"
 #include "../card_image.h"
 #include "../save_sync.h"
+#include "../dev_saves.h"
 #include "../scene_sound.h"
 #include "../vr/vr.h"
 #include <SDL3/SDL_filesystem.h>
@@ -1070,29 +1071,18 @@ void cardDevTick() {
 }  // namespace
 
 int cardDevLoadView() {
-    if (!settings::get().devSaves || envFlag("MGSTT_DEV_SAVES_OFF")) return 0;
+    if (!devSavesOn()) return 0;
     if (s_devFiles) return s_devFiles;
     auto& m = s_card[0];
     if (!m.present || m.detached || m.pos) return 0;
     cardFlush(m);
     if (m.dirtyLo < m.dirtyHi) return 0;
-    const char* base = SDL_GetBasePath();
-    const std::string path = std::string(base ? base : "") + "test-saves/" MGSTT_CARD_FILE;
-    FILE* f = fopen(path.c_str(), "rb");
-    if (!f) {
-        logf("card", "dev saves: fixture missing");
-        return 0;
-    }
-    std::vector<u8> fixture(16 * 1024 * 1024);
-    fixture.resize(fread(fixture.data(), 1, fixture.size(), f));
-    const bool validSize = feof(f);
-    fclose(f);
     std::string err;
     std::vector<u8> view;
     int inserted = 0;
-    if (!validSize ||
-        !card::buildDevView(m.data, fixture, std::string(MGSTT_CARD_FILE).substr(0, 6), view, inserted, err)) {
-        logf("card", "dev saves: exclusive view refused: %s", err.c_str());
+    if (!card::buildDevView(m.data, devSavesCard(), std::string(MGSTT_CARD_FILE).substr(0, 6), view, inserted, err)) {
+        static std::string told;  // (asked again every frame of the title)
+        if (told != err) logf("card", "dev saves: exclusive view refused: %s", err.c_str()), told = err;
         return 0;
     }
     cardRestampTts(view);
@@ -1151,7 +1141,7 @@ bool cardDuplicateConfirmed(const std::vector<u8>& expected, std::string& error)
     auto& m = s_card[0];
     // Duplicating stays locked to a disposable test card until native load verification.
     if (!envFlag("MGSTT_BACKGROUND") || !envFlag("MGSTT_TEST_CARD_DUPLICATE") || !isTestCard(m.path) || !m.present ||
-        m.detached || m.pos || s_devFiles || settings::get().devSaves || !gameInTitle() || m.path.empty()) {
+        m.detached || m.pos || s_devFiles || devSavesOn() || !gameInTitle() || m.path.empty()) {
         error = "card not ready for duplicate";
         return false;
     }
@@ -1179,7 +1169,7 @@ bool cardDuplicateConfirmed(const std::vector<u8>& expected, std::string& error)
 }
 bool cardDeleteConfirmed(const std::vector<u8>& expected, std::string& error) {
     auto& m = s_card[0];
-    if (!m.present || m.detached || m.pos || s_devFiles || settings::get().devSaves || !gameInTitle() ||
+    if (!m.present || m.detached || m.pos || s_devFiles || devSavesOn() || !gameInTitle() ||
         m.path.empty()) {
         error = "card is not ready for deletion";
         return false;

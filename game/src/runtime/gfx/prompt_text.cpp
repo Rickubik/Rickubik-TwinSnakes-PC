@@ -860,6 +860,15 @@ void apply(Variant& v) {
 
 }  // namespace
 
+// the codec's button by its name, as the prompts show it now: the keyboard's key, the controller's in the MGS2 layout, or
+// the two the GameCube has for it
+std::string codecKeyName() {
+    if (s_style >= kStyleKbA) return keyFor(kRoleCodec, s_style).label;
+    if (!input::mgs2LayoutInUse()) return "START + A";
+    const auto v = input::padButtons(settings::PadCodec);
+    return padCapLabel(v.empty() ? 4 : v[0]);
+}
+
 void promptTextNoteTexture(u32 fmt, u32 w, u32 h, const u8* data, u32 bytes, u32 tlutFmt, const u8* tlut,
                            u32 tlutEntries) {
     if (!data) return;

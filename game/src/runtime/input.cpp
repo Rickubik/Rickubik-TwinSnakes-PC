@@ -3018,8 +3018,12 @@ void poll() {
         cameraKeepWay(st[0].stickX, st[0].stickY,
                       (st[0].button & (PAD_BUTTON_START | PAD_TRIGGER_L | PAD_TRIGGER_R | PAD_TRIGGER_Z)) || st[0].triggerLeft > 40 || st[0].triggerRight > 40);
     // START + A as the game gets it: the player's own codec (realtime_codec.cpp)
-    realtimeCodecPad(st[0].err == PAD_ERR_NONE &&
-                     (st[0].button & (PAD_BUTTON_START | PAD_BUTTON_A)) == (PAD_BUTTON_START | PAD_BUTTON_A));
+    {
+        const bool startA = st[0].err == PAD_ERR_NONE &&
+                            (st[0].button & (PAD_BUTTON_START | PAD_BUTTON_A)) == (PAD_BUTTON_START | PAD_BUTTON_A);
+        if (realtimeCodecAnswers(startA)) st[0].button &= u16(~(PAD_BUTTON_START | PAD_BUTTON_A));
+        else realtimeCodecPad(startA);
+    }
     {  // What is held when a call's view switches (F8, L3 + R3) was pressed for the view it leaves: nothing of it reaches
         // the other until all is let go. (The same button is another of the game's in each: the one that holds the weapon
         // up cut the line's voice.) Only the ones the game had when it went to the original codec are still the game's if
