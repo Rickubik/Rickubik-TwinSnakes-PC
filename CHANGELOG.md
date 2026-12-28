@@ -1,3 +1,65 @@
+# MGSTT — 2.1.14
+
+28 December 2026
+
+## English
+
+### VR Missions
+
+- The title screen, the mission list, and the MISSION COMPLETE and MISSION FAILED windows are new, drawn in high resolution with the colours of the original. There are six dark, animated backgrounds to choose from, and they can change by themselves.
+- The menu after START works as on the PlayStation: its rows open with your progress, and OPTIONS and EXTRA do what they say. The original's MOVIES, PHOTO and ALBUM are not included.
+- Being seen never ends in a game over: the mission offers to start again. Only dying gives one, and CONTINUE goes straight back to the same mission. Leaving a mission goes straight back to its row in the list.
+- Snake arrives and leaves as in the original. The cigarette (with its smoke), the lasers, the rows of red lamps, the glass that takes three shots, the steam, and the targets that burst into pieces are there.
+- The sounds of the original that were missing are in, among them the giant's steps, cries and fall.
+- Standing or crouched, no one goes through a low passage any more: Snake and Ocelot have to crawl. The Ninja climbs onto what he jumps at. The surveillance cameras that hung in the air are on their walls.
+
+### New options (MODS), each with its own preview
+
+- **Detection marks**: a white mark towards the guard who begins to notice Snake, stronger as he does, red once he sees him.
+- **Camera cones**: what the security cameras really see, in soft red on the floor, stopped by the walls.
+- **Modern SAVE** and **modern LOAD**: each list, the modern one or the game's own.
+
+### Game
+
+- The life bar, the map and the item boxes stay on the screen during and after a live Codec call, on both discs. So does the ALERT panel when an alert interrupts the call.
+- The live Codec answers by itself only the calls that cannot be refused. After an alert the call rings again.
+- The live Codec shows the HD faces too.
+- LANGUAGE > Codec screen (CENTERED; CENTERED, LARGER) did nothing while the live Codec was on. It now changes the full-screen Codec in both cases. Reported on Reddit.
+- Answering NO in the LOAD list goes back to the ten rows, without a flash of the original list.
+- Closing the game no longer shows a message meant for phones for an instant.
+- On the loading bar Snake no longer runs on the spot.
+- The developer saves are inside the program and work in every edition.
+- Choosing who you play as moved to the secret menu, and no option is in both menus.
+
+## Português
+
+### Missões VR
+
+- A tela de título, a lista de missões e as janelas MISSÃO CUMPRIDA e MISSÃO FALHOU são novas, em alta resolução e com as cores do original. Há seis fundos escuros e animados para escolher, e eles podem trocar sozinhos.
+- O menu depois do START funciona como no PlayStation: as linhas abrem conforme o progresso, e OPÇÕES e EXTRA fazem o que dizem. FILMES, FOTO e ÁLBUM do original não estão incluídos.
+- Ser visto nunca dá game over: a missão oferece repetir. Só morrer dá, e CONTINUAR volta direto à mesma missão. Sair de uma missão volta direto à linha dela na lista.
+- O Snake chega e vai embora como no original. Estão lá o cigarro (com a fumaça), os lasers, as fileiras de lâmpadas vermelhas, o vidro que aguenta três tiros, o vapor e os alvos que estouram em pedaços.
+- Entraram os sons do original que faltavam, entre eles os passos, os gritos e a queda do gigante.
+- Em pé ou agachado, ninguém mais atravessa uma passagem baixa: Snake e Ocelot têm de se arrastar. O Ninja sobe nos lugares para onde pula. As câmeras de vigilância que ficavam no ar estão presas nas paredes.
+
+### Opções novas (MODS), cada uma com a sua prévia
+
+- **Marcas de detecção**: uma marca branca na direção do guarda que começa a perceber o Snake, mais forte conforme ele percebe, e vermelha quando ele vê.
+- **Campo de visão das câmeras**: o que as câmeras de segurança veem de verdade, em vermelho suave no chão, parando nas paredes.
+- **SAVE moderno** e **LOAD moderno**: cada lista, a moderna ou a original do jogo.
+
+### Jogo
+
+- A barra de vida, o mapa e as caixas de itens ficam na tela durante e depois de uma chamada do Codec ao vivo, nos dois discos. O quadro ALERTA também, quando um alerta interrompe a chamada.
+- O Codec ao vivo só atende sozinho as chamadas que não dá para recusar. Depois de um alerta, a chamada toca de novo.
+- O Codec ao vivo também mostra os rostos em HD.
+- IDIOMA > Tela do Codec (CENTRALIZADO; CENTRALIZADO, MAIOR) não fazia nada com o Codec ao vivo ligado. Agora muda o Codec em tela cheia nos dois casos. Avisado no Reddit.
+- Responder NÃO na lista de carregar volta às dez linhas, sem piscar a lista original.
+- Fechar o jogo não mostra mais, por um instante, um aviso feito para celular.
+- Na barra de carregamento, o Snake não corre mais parado.
+- Os saves de desenvolvedor estão dentro do programa e funcionam em todas as edições.
+- A escolha do personagem foi para o menu secreto, e nenhuma opção está nos dois menus.
+
 # MGSTT — 2.1.13
 
 28 December 2026
