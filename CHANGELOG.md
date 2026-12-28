@@ -1,3 +1,25 @@
+# MGSTT — 2.1.13
+
+28 December 2026
+
+## English
+
+- The EXTRA CONTENT page inside the game (RecompLauncher, Linux, Steam Deck, Android) brings the new content too: VR Missions, the 1998 scenes and suit, the PS1 voices and soundtrack, the Spanish dub, Brazilian Portuguese, the camera mod, the HD textures and the rest. It asked for a list that is no longer on the server, so it could not download anything.
+- The page takes only the list this version was made with, held to its SHA-256, as the launcher does.
+- What an earlier version had put in place and the new packs no longer have goes away, with the folders it leaves empty. Files of your own are not touched.
+- On Windows, removing an item of the page now removes its files too (it only forgot them before).
+- The Linux and Android packages are back; the last ones were of 2.1.9.
+- With the Windows installer and launcher, 2.1.12 had already brought the content: nothing else changes there.
+
+## Português
+
+- A página CONTEÚDO EXTRA, dentro do jogo (RecompLauncher, Linux, Steam Deck, Android), também traz o conteúdo novo: Missões VR, cenas e roupa de 1998, vozes e trilha do PS1, dublagem em espanhol, português do Brasil, mod de câmera, texturas HD e o resto. Ela pedia uma lista que não está mais no servidor, e por isso não baixava nada.
+- A página só aceita a lista com que esta versão foi feita, conferida pelo SHA-256, como o launcher faz.
+- O que uma versão anterior tinha posto no lugar e os pacotes novos não têm mais sai, junto com as pastas que ficam vazias. Os seus arquivos não são tocados.
+- No Windows, remover um item da página agora apaga os arquivos dele também (antes ela só os esquecia).
+- Voltam os pacotes do Linux e do Android, que não saíam desde a 2.1.9.
+- Com o instalador e o launcher do Windows, a 2.1.12 já tinha trazido o conteúdo: ali nada mais muda.
+
 # MGSTT — 2.1.12
 
 27 December 2026
