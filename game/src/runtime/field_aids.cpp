@@ -252,10 +252,18 @@ void claymoreGuide(const Ctx& c, u32 me, u32 room) {
 
 void laid(u32 me, u32 vi) {
     if (!logs()) return;
-    static std::map<u32, u32> known;
+    struct Mine {
+        V at;
+        float yaw;
+        u32 seen;
+    };
+    static std::map<u32, Mine> known;
+    const V him = place(me + kAt);
     for (const u32 a : actorsThatRun(game().claymore, 0x37C)) {
-        if (!known.try_emplace(a, vi).second) continue;
-        const V him = place(me + kAt), at = place(a + 0x150), zone = place(a + 0x140);
+        const auto [i, is] = known.try_emplace(a, Mine{place(a + 0x150), float(rd16s(me + kFacing)), vi});
+        i->second.seen = vi;
+        if (!is) continue;
+        const V at = place(a + 0x150), zone = place(a + 0x140);
         const float yaw = float(rd16s(me + kFacing));
         const V off = at - him, side = ThrowPath::turned({off.x, 0, off.z}, -yaw, 0), z = zone - at,
                 zs = ThrowPath::turned({z.x, 0, z.z}, -yaw, 0);
@@ -266,6 +274,12 @@ void laid(u32 me, u32 vi) {
             a, side.x, off.y, side.z, zs.x, z.y, zs.z, int(rd32(a + 0x378)), yaw, guestFloat(a + 0x180),
             guestFloat(a + 0x184), guestFloat(a + 0x188));
     }
+    std::erase_if(known, [&](const auto& k) {  // (set off, or taken back)
+        if (k.second.seen == vi) return false;
+        const V off = him - k.second.at, side = ThrowPath::turned({off.x, 0, off.z}, -k.second.yaw, 0);
+        logf("aids", "claymore %08X gone: he is %.0f %.0f of it (side, ahead)", k.first, side.x, side.z);
+        return true;
+    });
 }
 
 // --- his outline ---
