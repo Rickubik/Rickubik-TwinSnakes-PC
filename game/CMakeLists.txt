@@ -257,6 +257,7 @@ set(MGSTT_RUNTIME_SOURCES
     src/runtime/log_writer.cpp
     src/runtime/sysinfo.cpp
     src/runtime/hle_os.cpp
+    src/runtime/native_math.cpp
     src/runtime/hw/hw.cpp
     src/runtime/hw/hw_disc_pads.cpp
     src/runtime/hw/hw_card.cpp

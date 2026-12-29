@@ -73,7 +73,7 @@
 800468B8 GXSetProjection         # (mtx r3, type r4: 0 perspective, 1 orthographic): XF 0x1020-0x1026
 8004695C GXSetProjectionv        # the vector form: XF 0x1020-0x1026
 80046C74 GXSetViewport           # XF 0x101A-0x101F
-80025B84 MTX44Transpose          # (src r3, dst r4), paired singles
+80025B84 Mtx44Transpose          # (r3 into r4), 4 by 4
 
 # The frame snapshot (the codec's background: the scene as the call came in)
 8004CB44 XfbToTexture            # (xfb r3, texture r4): the XFB's YUYV to an RGB565 texture on the CPU (YUV->RGB 8004CA28)
@@ -208,3 +208,12 @@
 7F3A8E7C ObjDrawList             # (camera record r3): the list at +0x38C drawn; skips +0x50 & (0x1000 << +0x3AC)
 7F3C5650 ObjSelect               # (object r3): matrix and visibility for the camera being set up
 7F45CDE8 ModuleTextEnd           # where the module's text (shared/mgso.rel, linked at 7F008000) ends
+# the sums the game does most, done natively (src/runtime/native_math.cpp)
+7F114660 RowTimes44              # (r3 a 4 by 4 matrix, r4 a row, r5 the result), paired singles
+80025A80 Mtx44Concat             # (r3, r4, into r5), 4 by 4
+80025090 MtxConcat               # (r3, r4, into r5), 3 rows of 4
+8002591C MtxMultVec              # (r3 a matrix of 3 rows of 4, r4 a point, into r5)
+80025FD8 VecAdd                  # (r3, r4, into r5)
+8002505C MtxCopy                 # (r3 into r4), 3 rows of 4
+7F3C1DB0 BoxOfPoints             # (r3 a set of sprites or cloth): the least and greatest corner of its points (native_math.cpp)
+8001DA20 DCInvalidateRange       # (r3 from, r4 bytes): dcbi line by line

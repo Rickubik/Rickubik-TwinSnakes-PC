@@ -861,6 +861,27 @@
   "to": "rests || frames >= kFuse * 3"
  },
  {
+  "test": "guest-math",
+  "file": "game/src/runtime/guest_math.h",
+  "why": "every step rounded once, not twice",
+  "from": "    return single(r);\n}",
+  "to": "    return r;\n}"
+ },
+ {
+  "test": "guest-math",
+  "file": "game/src/runtime/guest_math.h",
+  "why": "an equal point does not take the place of the one before (0 and -0)",
+  "from": "        lo = lo < p ? lo : p;",
+  "to": "        lo = lo <= p ? lo : p;"
+ },
+ {
+  "test": "guest-math",
+  "file": "game/src/runtime/guest_math.h",
+  "why": "denormals taken as plain numbers",
+  "from": "Words(t >= 0xFE000000u) & Words(t != 0xFF000000u)",
+  "to": "Words(t >= 0xFE000000u) & Words(t < 0xFF000000u)"
+ },
+ {
   "test": "vertex-indices",
   "file": "game/src/runtime/gfx/vertex_indices.h",
   "why": "the last vertices not looked at",

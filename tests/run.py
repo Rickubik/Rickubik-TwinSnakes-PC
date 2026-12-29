@@ -40,6 +40,7 @@ CPP = {
         "card_image", "pack_table", "stage_pack", "content/json", "content/pack_streams", "content/vcdiff", "content/xz_stream")], [], ["z", "zstd"]),
     "damaged-states": (3800, ["tests/damaged/states_test.cpp", "tests/damaged/new.cpp", RUNTIME + "/state_file.cpp"], [], ["zstd"]),
     "dpad-keys": (39, ["tests/dpad-keys/dpad_keys_test.cpp"], [], []),
+    "guest-math": (700000, ["tests/guest-math/guest_math_test.cpp"], [], []),
     "posture-button": (70, ["tests/posture-button/posture_button_test.cpp"], [], []),
     "codec-ring": (2000, ["tests/codec-ring/codec_ring_test.cpp"], [], []),
     "regflow": (50000, ["tests/recompiler/regflow_test.cpp", RECOMPILER + "/regflow.cpp"], [], []),

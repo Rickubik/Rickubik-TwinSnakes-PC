@@ -117,6 +117,27 @@ struct Root {
 void (*s_rootFn)() = nullptr;  // what the root does when a fiber hands it control
 
 std::unordered_map<u32, Rec> s_recs;
+// The records asked for lately: the game's tasks hand over to one another some thousand times a picture, the same few
+// contexts over and over. (A record stays where it is in the map until it is taken out: forgetLately.)
+struct {
+    u32 ctx = 0;
+    Rec* rec = nullptr;
+} s_lately[16];
+void forgetLately() {
+    for (auto& l : s_lately) l = {};
+}
+Rec* findRec(u32 ctx) {
+    auto& l = s_lately[(ctx >> 5) & 15];
+    if (l.rec && l.ctx == ctx) return l.rec;
+    const auto it = s_recs.find(ctx);
+    if (it == s_recs.end()) return nullptr;
+    l = {ctx, &it->second};
+    return l.rec;
+}
+void setRec(u32 ctx, const Rec& r) {
+    if (Rec* had = findRec(ctx)) *had = r;
+    else s_recs[ctx] = r;
+}
 bool s_log = false;
 IrqFrame* s_resumeFrame = nullptr;
 HostFiber* s_cur = nullptr;
@@ -261,6 +282,7 @@ int reclaimFibers() {
             if (fiber && reclaimed[fiber - s_fibers]) it = s_recs.erase(it);
             else ++it;
         }
+        forgetLately();
     }
     return n;
 }
@@ -306,10 +328,10 @@ HostFiber* newFiber() {
 }
 
 [[noreturn]] void resumeLocal(u32 ctx) {
-    auto it = s_recs.find(ctx);
-    if (it == s_recs.end() || it->second.fiber != s_cur)
+    Rec* const found = findRec(ctx);
+    if (!found || found->fiber != s_cur)
         fatal("resume of context %08X on fiber %d, which does not own it", ctx, s_cur->id);
-    Rec& r = it->second;
+    Rec& r = *found;
     switch (r.kind) {
     case Kind::Exc: s_resumeFrame = r.frame; rt_longjmp(&r.frame->jb, 1);
     case Kind::Saved:
@@ -399,9 +421,9 @@ void threadsYieldToRoot(void (*fn)()) {
 // --- HLE: the OS context primitives -----------------------------------------------------
 void hle_OSSaveContext(Ctx& c) {
     const u32 ctx = c.r[3];
-    GuestFn orig = lookupOrig(s_addrSaveContext);
+    static const GuestFn orig = lookupOrig(s_addrSaveContext);
     orig(c);  // writes the guest context exactly as the original does; r3 = 0
-    s_recs[ctx] = Rec{s_cur, Kind::Saved, static_cast<JmpBuf*>(c.pendingJmp), nullptr};
+    setRec(ctx, Rec{s_cur, Kind::Saved, static_cast<JmpBuf*>(c.pendingJmp), nullptr});
     if (s_log) logf("ctx", "save %08X on fiber %d (jb %p, lr %08X)", ctx, s_cur->id, c.pendingJmp, c.lr);
     c.pendingJmp = nullptr;
 }
@@ -422,7 +444,8 @@ void ctxResumed(Ctx& c) {
     c.setxer(rd32(ctx + kXer));
     for (int i = 1; i < 8; i++) c.gqr[i] = rd32(ctx + kGqr + 4 * i);
     c.msr = rd32(ctx + kSrr1);
-    s_recs[ctx].kind = Kind::Running;
+    if (Rec* r = findRec(ctx)) r->kind = Kind::Running;
+    else s_recs[ctx].kind = Kind::Running;
     if ((c.msr & kMsrEE) && g_irqLine) g_irqPending = 1;
 }
 
@@ -430,20 +453,20 @@ void hle_OSLoadContext(Ctx& c) {
     const u32 ctx = c.r[3];
     const u16 st = u16(rd16(ctx + kState));
     if (st & kStateExc) wr16(ctx + kState, st & ~kStateExc);
-    auto it = s_recs.find(ctx);
+    const Rec* const rec = findRec(ctx);
     if (s_log)
         logf("ctx", "load %08X from fiber %d: %s", ctx, s_cur->id,
-             it == s_recs.end()               ? "unknown"
-             : it->second.kind == Kind::Fresh ? "fresh"
-             : it->second.kind == Kind::Saved ? "saved"
-             : it->second.kind == Kind::Exc   ? "exception"
-                                              : "running");
-    if (it == s_recs.end() || it->second.kind == Kind::Fresh) {
+             !rec                       ? "unknown"
+             : rec->kind == Kind::Fresh ? "fresh"
+             : rec->kind == Kind::Saved ? "saved"
+             : rec->kind == Kind::Exc   ? "exception"
+                                        : "running");
+    if (!rec || rec->kind == Kind::Fresh) {
         HostFiber* f = newFiber();
         switchTo(f, ctx);
     }
-    if (it->second.fiber == s_cur) resumeLocal(ctx);
-    switchTo(it->second.fiber, ctx);
+    if (rec->fiber == s_cur) resumeLocal(ctx);
+    switchTo(rec->fiber, ctx);
 }
 
 void hle_OSInitContext(Ctx& c) {
@@ -613,6 +636,7 @@ void threadsLoadState(state::Reader& r) {
     for (int i = 0; i < kMaxFrames; i++)
         if (s_frameUsed[i]) r.pod(s_framePool[i]);
     s_recs.clear();
+    forgetLately();
     const u64 n = r.get<u64>();
     for (u64 i = 0; i < n && r.ok; i++) {
         const u32 ctx = r.get<u32>();
