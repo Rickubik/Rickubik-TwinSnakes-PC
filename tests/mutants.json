@@ -775,5 +775,89 @@
   "why": "the retraces' count going round loses the call",
   "from": "in.now - from_ >= kFirst",
   "to": "in.now >= from_ + kFirst"
+ },
+ {
+  "test": "tap-or-hold",
+  "file": "game/src/runtime/tap_or_hold.h",
+  "why": "the wheel's button only ever a tap",
+  "from": "now - at_ >= kTap",
+  "to": "now - at_ >= kTap * 99"
+ },
+ {
+  "test": "tap-or-hold",
+  "file": "game/src/runtime/tap_or_hold.h",
+  "why": "a tap when the wheel was up",
+  "from": "out.tap = ours_ && !held_",
+  "to": "out.tap = ours_"
+ },
+ {
+  "test": "tap-or-hold",
+  "file": "game/src/runtime/tap_or_hold.h",
+  "why": "a bounce of the contact taken for a tap",
+  "from": "now - upAt_ >= kRest",
+  "to": "now - upAt_ >= 0"
+ },
+ {
+  "test": "tap-or-hold",
+  "file": "game/src/runtime/tap_or_hold.h",
+  "why": "a press made in a menu taken for the wheel's",
+  "from": "up_ = false;\n            if (!play && !held_) ours_ = false;",
+  "to": "up_ = false;"
+ },
+ {
+  "test": "tap-or-hold",
+  "file": "game/src/runtime/tap_or_hold.h",
+  "why": "the wheel lost as the game pauses behind it",
+  "from": "if (ours_ && now - at_ >= kTap) held_ = true;",
+  "to": "held_ = ours_ && play && now - at_ >= kTap;"
+ },
+ {
+  "test": "throw-path",
+  "file": "game/src/runtime/throw_path.h",
+  "why": "the throw's own fall left out",
+  "from": "by.y -= kFall;",
+  "to": "by.y -= 0;"
+ },
+ {
+  "test": "throw-path",
+  "file": "game/src/runtime/throw_path.h",
+  "why": "what it keeps along the floor",
+  "from": "by = {v.x / kAlong, v.y * kUp, v.z / kAlong};",
+  "to": "by = {v.x, v.y * kUp, v.z};"
+ },
+ {
+  "test": "throw-path",
+  "file": "game/src/runtime/throw_path.h",
+  "why": "through the floor: not stopped at its body",
+  "from": "by = way * ((far - kBody) / far);",
+  "to": "by = way * 2;"
+ },
+ {
+  "test": "throw-path",
+  "file": "game/src/runtime/throw_path.h",
+  "why": "the first person view's tilt the wrong way",
+  "from": "sp = std::sin(pitch * k)",
+  "to": "sp = -std::sin(pitch * k)"
+ },
+ {
+  "test": "throw-path",
+  "file": "game/src/runtime/throw_path.h",
+  "why": "crouched thrown as standing",
+  "from": "V v = low ?",
+  "to": "V v = low && hard > 9 ?"
+ },
+ {
+  "test": "throw-path",
+  "file": "game/src/runtime/throw_path.h",
+  "why": "it never rolls out",
+  "from": "++floors >= kRolls",
+  "to": "++floors > kRolls"
+ },
+ {
+  "test": "throw-path",
+  "file": "game/src/runtime/throw_path.h",
+  "why": "its time never up",
+  "from": "rests || frames >= kFuse",
+  "to": "rests || frames >= kFuse * 3"
  }
 ]

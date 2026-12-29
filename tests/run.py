@@ -46,6 +46,8 @@ CPP = {
     "save-sync": (25, ["tests/save-sync/save_sync_test.cpp", RUNTIME + "/save_sync.cpp", RUNTIME + "/card_image.cpp"], [], []),
     "settings": (14900, ["tests/settings/settings_test.cpp", RUNTIME + "/settings_table.cpp", RUNTIME + "/scene_list.cpp"], [], []),
     "stick-clicks": (51, ["tests/stick-clicks/stick_clicks_test.cpp"], [], []),
+    "tap-or-hold": (2500, ["tests/tap-or-hold/tap_or_hold_test.cpp"], [], []),
+    "throw-path": (1500, ["tests/throw-path/throw_path_test.cpp"], [], []),
     "vr-awards": (2183, ["tests/vr-awards/vr_awards_test.cpp"], [RUNTIME + "/vr"], []),
     "wheel-core": (99, ["tests/wheel-core/wheel_core_test.cpp"], [], []),
 }
