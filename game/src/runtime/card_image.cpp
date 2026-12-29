@@ -1,4 +1,5 @@
 #include "card_image.h"
+#include "bytes.h"
 
 #include <algorithm>
 #include <cstring>
@@ -23,8 +24,6 @@ constexpr uint32_t kMaxFiles = 127;
 constexpr uint32_t kDirCheckCode = 0x1FFA, kDirSum = 0x1FFC;  // in a directory block
 constexpr uint32_t kFatSum = 0, kFatCheckCode = 4, kFatFree = 6, kFatLast = 8;  // byte offsets in a table block
 
-uint16_t be16(const uint8_t* p) { return uint16_t(p[0] << 8 | p[1]); }
-uint32_t be32(const uint8_t* p) { return uint32_t(p[0]) << 24 | uint32_t(p[1]) << 16 | uint32_t(p[2]) << 8 | p[3]; }
 void put16(uint8_t* p, uint32_t v) {
     p[0] = uint8_t(v >> 8);
     p[1] = uint8_t(v);

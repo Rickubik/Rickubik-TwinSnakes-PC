@@ -11,13 +11,13 @@
 #include <iterator>
 
 #include "vr_core.h"
+#include "../bytes.h"
 
 namespace rt::vr {
 namespace {
 
 constexpr size_t kHead = 16, kEntry = 64, kName = 40;  // (an entry: its name, was, is, bytes, how many now, where, how many here)
 
-u32 le32(const u8* p) { return u32(p[0]) | u32(p[1]) << 8 | u32(p[2]) << 16 | u32(p[3]) << 24; }
 u32 sumOf(const std::vector<u8>& d) { return u32(crc32(0, d.data(), uInt(d.size()))); }
 
 const std::vector<u8>& changes() {

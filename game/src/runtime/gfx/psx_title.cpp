@@ -13,6 +13,7 @@
 // in the middle of the window, over the game and under this port's windows, with the blend modes its art needs
 // (premultiplied, additive, screen: aurora_imgui_blend_callback). Texts: PT-BR the pack's own, else English.
 #include "../os.h"
+#include "../bytes.h"
 #include "../file_mods.h"
 #include "../runtime.h"
 #include "../settings.h"
@@ -55,8 +56,6 @@ enum {
 enum { LOGO, OUTLINE, SHADOW, TWIN, SNAKE, EYES, RIGHTS, PROMPT, HALO0, HALO1, HALO2 };
 enum { PREMULT = AURORA_IMGUI_BLEND_PREMULTIPLIED, ADD = AURORA_IMGUI_BLEND_ADD, SCREEN = AURORA_IMGUI_BLEND_SCREEN };
 
-u32 be32(const u8* p) { return (u32(p[0]) << 24) | (u32(p[1]) << 16) | (u32(p[2]) << 8) | p[3]; }
-unsigned be16(const u8* p) { return (unsigned(p[0]) << 8) | p[1]; }
 int bei32(const u8* p) { return int(be32(p)); }
 float clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
 float smooth(float a, float b, float v) {

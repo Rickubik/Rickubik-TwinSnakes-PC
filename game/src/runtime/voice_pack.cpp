@@ -1,6 +1,7 @@
 // The PlayStation game's voices, a switch per character (voice_pack.h).
 #include "voice_pack.h"
 #include "effect_sound.h"
+#include "pack_table.h"
 #include "scene_sound.h"
 
 #include <algorithm>
@@ -24,32 +25,9 @@ constexpr u64 kDiscEnd = 0x57058000ull;   // the largest GameCube disc's end
 constexpr u64 kModsStart = 0x60000000ull;  // where the mods' files start (file_mods.cpp kVirtualBase)
 constexpr u64 kReach = 0x7FFFF800ull;      // the game reads up to 2 GiB from a file's start
 
-u32 le32(const u8* p) { return u32(p[0]) | u32(p[1]) << 8 | u32(p[2]) << 16 | u32(p[3]) << 24; }
 void putLe32(u8* p, u32 v) { p[0] = u8(v), p[1] = u8(v >> 8), p[2] = u8(v >> 16), p[3] = u8(v >> 24); }
-u32 be32(const u8* p) { return u32(p[0]) << 24 | u32(p[1]) << 16 | u32(p[2]) << 8 | p[3]; }
 void putBe32(u8* p, u32 v) { p[0] = u8(v >> 24), p[1] = u8(v >> 16), p[2] = u8(v >> 8), p[3] = u8(v); }
 u32 sectors(u32 bytes) { return (bytes + kSector - 1) / kSector * kSector; }
-
-u32 crc32(const u8* p, size_t n) {
-    static const auto table = [] {
-        std::array<std::array<u32, 256>, 4> t{};
-        for (u32 i = 0; i < 256; i++) {
-            u32 v = i;
-            for (int bit = 0; bit < 8; bit++) v = v & 1 ? 0xEDB88320u ^ (v >> 1) : v >> 1;
-            t[0][i] = v;
-        }
-        for (u32 i = 0; i < 256; i++)
-            for (int k = 1; k < 4; k++) t[k][i] = (t[k - 1][i] >> 8) ^ t[0][t[k - 1][i] & 0xFF];
-        return t;
-    }();
-    u32 c = ~0u;
-    for (; n >= 4; p += 4, n -= 4) {  // (four bytes at a time: codec.dat has 12 MB)
-        c ^= le32(p);
-        c = table[3][c & 0xFF] ^ table[2][(c >> 8) & 0xFF] ^ table[1][(c >> 16) & 0xFF] ^ table[0][c >> 24];
-    }
-    for (; n; p++, n--) c = table[0][(c ^ *p) & 0xFF] ^ (c >> 8);
-    return ~c;
-}
 
 u64 nowMs() {
     return u64(
@@ -114,47 +92,7 @@ struct Base {  // a codec.dat and the vox.dat that goes with it
     std::vector<Language> languages;
 };
 
-// voices.idx, little-endian
-class Reader {
-public:
-    Reader(const std::vector<u8>& d) : m_p(d.data()), m_n(d.size()) {}
-    const u8* take(size_t n) {
-        static const u8 zero[64] = {};
-        if (bad || n > m_n - m_at) {
-            bad = true;
-            return n <= sizeof zero ? zero : nullptr;
-        }
-        const u8* p = m_p + m_at;
-        m_at += n;
-        return p;
-    }
-    u8 b() { return *take(1); }
-    u16 h() {
-        const u8* p = take(2);
-        return u16(p[0] | p[1] << 8);
-    }
-    u32 w() { return le32(take(4)); }
-    u64 d() {
-        const u64 lo = w();
-        return lo | u64(w()) << 32;
-    }
-    std::string s(size_t n) {
-        const char* p = reinterpret_cast<const char*>(take(n));
-        return std::string(p, strnlen(p, n));
-    }
-    u32 count(size_t each) {  // (a list's length: never more than the file has room for)
-        const u32 n = w();
-        if (u64(n) * each > m_n - m_at) bad = true;
-        return bad ? 0 : n;
-    }
-    bool bad = false;
-
-private:
-    const u8* m_p;
-    size_t m_n, m_at = 0;
-};
-
-void readCast(Reader& r, Cast& c, int speakers, int versions, size_t keys) {
+void readCast(TableReader& r, Cast& c, int speakers, int versions, size_t keys) {
     const u8* who = r.take(8);
     if (speakers > 8 || !versions) r.bad = true;
     if (r.bad) return;
@@ -183,15 +121,12 @@ struct Pack {
 
     bool load(const fs::path& from, std::string& error) {
         folder = from;
-        std::ifstream in(from / "voices.idx", std::ios::binary);
-        std::vector<u8> d((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        if (d.size() < 32 || memcmp(d.data(), "MGSTTPSX", 8) != 0) return error = "voices.idx is not one", false;
-        if (le32(&d[8]) != 1) return error = "voices.idx is for another version of the port", false;
-        if (crc32(d.data(), d.size() - 12) != le32(&d[d.size() - 4])) return error = "voices.idx is damaged", false;
-        std::error_code ec;
-        const u64 sound = fs::file_size(from / "voices.bin", ec), want = le32(&d[d.size() - 12]) | u64(le32(&d[d.size() - 8])) << 32;
-        if (ec || sound != want) return error = "voices.bin is missing or incomplete", false;
-        Reader r(d);
+        std::vector<u8> d;
+        if (const TableState state = readTable(from / "voices.idx", "MGSTTPSX", 32, 12, d); state != TableState::Good)
+            return error = tableError(state, "voices.idx"), false;
+        u64 sound = 0;
+        if (!soundBeside(from / "voices.bin", d, sound)) return error = "voices.bin is missing or incomplete", false;
+        TableReader r(d.data(), d.size());
         r.take(12);
         const u32 n = r.w();
         if (n > 32) return error = "too many characters", false;
@@ -434,8 +369,8 @@ std::shared_ptr<Mount> Mount::make(Disc disc, Status& why) {
         m->m_voxSize <= disc.voxRoom && disc.read(m->m_voxEntry, 0, head.data(), u32(head.size()))) {
         m->m_original.resize(codecSize);
         if (disc.read(m->m_codecEntry, 0, m->m_original.data(), codecSize)) {
-            crc = crc32(m->m_original.data(), codecSize);
-            voxCrc = crc32(head.data(), head.size());
+            crc = crcOf(m->m_original.data(), codecSize);
+            voxCrc = crcOf(head.data(), head.size());
             for (size_t i = 0; i < p.bases.size(); i++) {
                 const Base& b = p.bases[i];
                 if (b.codecSize == codecSize && b.codecCrc == crc && b.voxSize == m->m_voxSize && b.voxCrc == voxCrc)

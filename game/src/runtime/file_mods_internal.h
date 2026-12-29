@@ -2,6 +2,7 @@
 // (file_mods_build.cpp), and what is changed as it is read (file_mods_read.cpp).
 #pragma once
 #include "file_mods.h"
+#include "bytes.h"
 #include "cut60_route.h"
 #include <atomic>
 #include <algorithm>
@@ -120,7 +121,6 @@ extern u64 s_useClock;
 std::string lower(std::string s);
 std::string u8str(const fs::path& p);
 fs::path pathOf(const std::string& s);
-u32 be32(const u8* p);
 void put32(u8* p, u32 v);
 bool readReplaced(const Replaced& r, u64 at, u8* dst, u32 len);
 extern std::atomic<bool> s_characterOn;
@@ -145,5 +145,27 @@ extern int s_pcmSourceKind;
 void audioSpansBuild(const Overlay& o, disc::Image& img, int number);
 int audioKindAt(int number, u64 off);
 unsigned long long signature(int number);
+
+// Each file of a disc's table (its FST, as the game reads it): file(its number, its path, its place, its size). False: the
+// table is cut short.
+template <class File>
+bool eachFile(const std::vector<u8>& fst, const File& file) {
+    if (fst.size() < 12) return false;
+    const u32 n = be32(&fst[8]);
+    if (u64(n) * 12 > fst.size()) return false;
+    const char* names = reinterpret_cast<const char*>(fst.data()) + size_t(n) * 12;
+    const size_t namesLen = fst.size() - size_t(n) * 12;
+    std::vector<std::pair<std::string, u32>> dirs{{"", n}};
+    for (u32 i = 1; i < n; i++) {
+        while (dirs.size() > 1 && i >= dirs.back().second) dirs.pop_back();
+        const u8* e = &fst[size_t(i) * 12];
+        const u32 no = be32(e) & 0xFFFFFF;
+        if (no >= namesLen) continue;
+        const std::string path = dirs.back().first + std::string(names + no, strnlen(names + no, namesLen - no));
+        if (e[0]) dirs.push_back({path + "/", be32(e + 8)});
+        else file(i, path, be32(e + 4), be32(e + 8));
+    }
+    return true;
+}
 
 }  // namespace rt::filemods

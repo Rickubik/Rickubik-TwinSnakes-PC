@@ -12,6 +12,7 @@
 #include <mutex>
 
 #include "audio_source.h"
+#include "pack_table.h"
 #include "runtime.h"
 
 namespace rt {
@@ -19,9 +20,6 @@ namespace {
 namespace fs = std::filesystem;
 using audiosource::What;
 using audiosource::Why;
-
-u32 le32(const u8* p) { return u32(p[0]) | u32(p[1]) << 8 | u32(p[2]) << 16 | u32(p[3]) << 24; }
-u16 le16(const u8* p) { return u16(p[0] | p[1] << 8); }
 
 using Coefs = std::array<u16, 16>;
 struct Effect {
@@ -39,8 +37,7 @@ struct Pack {
     // effects.bin, little-endian: "MGSTTEFX", version, effects, sounds; each sound {at, samples}, each effect
     // {coefficients, number, the PlayStation's, who (FF nobody), status, sound, 0}; the samples
     bool load(const fs::path& from, std::string& error) {
-        std::ifstream in(from / "effects.bin", std::ios::binary);
-        std::vector<u8> d((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        const std::vector<u8> d = readWhole(from / "effects.bin");
         if (d.empty()) return error.clear(), false;  // (a pack from before the effects)
         if (d.size() < 20 || memcmp(d.data(), "MGSTTEFX", 8) != 0) return error = "effects.bin is not one", false;
         if (le32(&d[8]) != 1) return error = "effects.bin is for another version of the port", false;
@@ -49,9 +46,9 @@ struct Pack {
         for (size_t i = 0; i < n; i++) {
             const u8* p = &d[20 + sounds * 8 + i * 40];
             Coefs c;
-            for (int k = 0; k < 16; k++) c[k] = le16(p + 2 * k);
+            for (int k = 0; k < 16; k++) c[k] = u16(le16(p + 2 * k));
             Effect e;
-            e.number = le16(p + 32), e.theirs = le16(p + 34);
+            e.number = u16(le16(p + 32)), e.theirs = u16(le16(p + 34));
             e.who = p[36] == 0xFF ? -1 : p[36], e.status = p[37];
             if (e.status > 2 || (e.who >= 0 && size_t(e.who) >= keys.size())) return error = "effects.bin is damaged", false;
             if (!e.status) {

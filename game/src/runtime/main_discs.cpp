@@ -389,7 +389,6 @@ std::string discProblem(const std::string& path, std::string* what, int* number)
     return "This is " + (name.empty() ? std::string("another game") : name) + " (" + id + "), not Twin Snakes.";
 }
 
-u32 be32(const u8* p) { return (u32(p[0]) << 24) | (u32(p[1]) << 16) | (u32(p[2]) << 8) | p[3]; }
 
 struct DiscFile {
     std::string path;

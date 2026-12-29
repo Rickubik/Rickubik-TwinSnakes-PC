@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "../../../config/addresses.h"
+#include "../bytes.h"
 #include "../runtime.h"
 
 namespace rt {
@@ -70,8 +71,6 @@ u32 vertexSize(u32 fmt) {
     return size;
 }
 
-inline u32 be32(const u8* p) { return (u32(p[0]) << 24) | (u32(p[1]) << 16) | (u32(p[2]) << 8) | p[3]; }
-inline u32 be16(const u8* p) { return (u32(p[0]) << 8) | p[1]; }
 
 // Length of the command at p, or 0 if more bytes are needed.
 size_t cmdLength(const u8* p, size_t avail) {

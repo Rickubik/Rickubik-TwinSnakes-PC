@@ -2,6 +2,7 @@
 // banks have none of them, so the port plays them itself, into the game's own output: vr/shared/sounds.bin, made by the
 // converter from the player's PlayStation disc.
 #include "vr_core.h"
+#include "../bytes.h"
 
 #include <algorithm>
 #include <cmath>
@@ -36,7 +37,6 @@ std::map<u32, Sound> s_sounds;
 std::vector<Voice> s_voices;
 std::mutex s_mutex;
 
-u32 le32(const u8* p) { return u32(p[0]) | u32(p[1]) << 8 | u32(p[2]) << 16 | u32(p[3]) << 24; }
 
 }  // namespace
 

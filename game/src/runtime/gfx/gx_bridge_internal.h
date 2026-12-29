@@ -1,6 +1,7 @@
 #pragma once
 // The GX bridge's parts: what gx_bridge.cpp and the parts' .cpp files share. What one part keeps to
 // itself stays in it.
+#include "../bytes.h"
 #include "../sysinfo.h"
 #include "../realtime_codec.h"
 #include "codec_hud.h"
@@ -156,8 +157,6 @@ extern TlutSlot s_tlutSlots[16];
 extern u32 s_tlutNext;
 extern std::unordered_map<u64, u32> s_tlutIds;
 extern u32 s_nextTlutId;
-inline u32 be16(const u8* p) { return (u32(p[0]) << 8) | p[1]; }
-inline u32 be32(const u8* p) { return (u32(p[0]) << 24) | (u32(p[1]) << 16) | (u32(p[2]) << 8) | p[3]; }
 void aur(u16 sub);
 extern u64 s_lastPollTb;
 extern bool s_pauseRequested;

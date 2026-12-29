@@ -48,7 +48,7 @@ bool groundOf(float (&right)[2], float (&up)[2]) {
     if (!cam) return false;
     float v[12];
     for (int i = 0; i < 12; i++) {
-        v[i] = gx_impl::asFloat(gx_impl::be32(cam + 0x40 + 4 * i));
+        v[i] = gx_impl::asFloat(be32(cam + 0x40 + 4 * i));
         if (!std::isfinite(v[i])) return false;
     }
     right[0] = v[0], right[1] = v[8];

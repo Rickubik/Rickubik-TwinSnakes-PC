@@ -3,6 +3,7 @@
 // port's own replacements) must use, palette hash included as Aurora computes it
 // (texture_replacement.cpp: XXH64 of the palette range the texture's indices use).
 #include "../os.h"
+#include "../bytes.h"
 #include "tex_dump.h"
 
 #include "../runtime.h"
@@ -23,7 +24,6 @@
 namespace rt::gfx::texdump {
 namespace {
 
-u16 be16(const u8* p) { return u16((p[0] << 8) | p[1]); }
 
 struct Rgba {
     u8 r, g, b, a;
@@ -155,22 +155,6 @@ bool decode(u32 fmt, u32 w, u32 h, const u8* d, u32 tlutFmt, const u8* tlut, u32
     return true;
 }
 
-u32 crc32(const u8* p, size_t n, u32 crc = 0) {
-    static const std::array<u32, 256> table = [] {
-        std::array<u32, 256> values{};
-        for (u32 i = 0; i < values.size(); i++) {
-            u32 value = i;
-            for (int bit = 0; bit < 8; bit++) value = value & 1 ? 0xEDB88320u ^ (value >> 1) : value >> 1;
-            values[i] = value;
-        }
-        return values;
-    }();
-
-    crc = ~crc;
-    for (size_t i = 0; i < n; i++) crc = table[(crc ^ p[i]) & 0xFF] ^ (crc >> 8);
-    return ~crc;
-}
-
 void chunk(std::vector<u8>& f, const char* type, const std::vector<u8>& data) {
     const u32 n = u32(data.size());
     const u8 len[4] = {u8(n >> 24), u8(n >> 16), u8(n >> 8), u8(n)};
@@ -178,7 +162,7 @@ void chunk(std::vector<u8>& f, const char* type, const std::vector<u8>& data) {
     const size_t start = f.size();
     f.insert(f.end(), type, type + 4);
     f.insert(f.end(), data.begin(), data.end());
-    const u32 c = crc32(f.data() + start, f.size() - start);
+    const u32 c = crcOf(f.data() + start, f.size() - start);
     const u8 cb[4] = {u8(c >> 24), u8(c >> 16), u8(c >> 8), u8(c)};
     f.insert(f.end(), cb, cb + 4);
 }

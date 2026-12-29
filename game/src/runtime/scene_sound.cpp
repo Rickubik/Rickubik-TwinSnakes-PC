@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "audio_source.h"
+#include "pack_table.h"
 #include "runtime.h"
 #include "settings.h"
 
@@ -36,24 +37,6 @@ constexpr int kCheck = 32;
 // Where a caption's new words are given to the game: the last of the processor's exception vectors, which nothing reads
 // once the console's system has started (no PowerPC code runs there here)
 constexpr u32 kWordsAt = addr::kLastVector, kOwnAt = addr::kLastVector + 0x100, kOwnMax = 12, kPicture = 144;  // (a page: 255 letters at most)
-
-u32 le32(const u8* p) { return u32(p[0]) | u32(p[1]) << 8 | u32(p[2]) << 16 | u32(p[3]) << 24; }
-u16 be16(const u8* p) { return u16(p[0] << 8 | p[1]); }
-u32 be32(const u8* p) { return u32(p[0]) << 24 | u32(p[1]) << 16 | u32(p[2]) << 8 | p[3]; }
-u32 crc32(const u8* p, size_t n) {
-    static const auto table = [] {
-        std::vector<u32> t(256);
-        for (u32 i = 0; i < 256; i++) {
-            u32 v = i;
-            for (int bit = 0; bit < 8; bit++) v = v & 1 ? 0xEDB88320u ^ (v >> 1) : v >> 1;
-            t[i] = v;
-        }
-        return t;
-    }();
-    u32 c = ~0u;
-    for (; n; p++, n--) c = table[(c ^ *p) & 0xFF] ^ (c >> 8);
-    return ~c;
-}
 
 struct Cue {
     What what = What::Voice;
@@ -96,40 +79,26 @@ struct Pack {
     // scenes.idx, little-endian
     bool load(const fs::path& from, std::string& error) {
         folder = from;
-        std::ifstream in(from / "scenes.idx", std::ios::binary);
-        std::vector<u8> d((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        if (d.empty()) return error.clear(), false;  // (a pack from before the cutscenes)
-        if (d.size() < 24 || memcmp(d.data(), "MGSTTSCN", 8) != 0) return error = "scenes.idx is not one", false;
-        if (le32(&d[8]) != 1) return error = "scenes.idx is for another version of the port", false;
-        if (crc32(d.data(), d.size() - 12) != le32(&d[d.size() - 4])) return error = "scenes.idx is damaged", false;
-        std::error_code ec;
-        const u64 sound = fs::file_size(from / "scenes.bin", ec);
-        if (ec || sound != (le32(&d[d.size() - 12]) | u64(le32(&d[d.size() - 8])) << 32))
-            return error = "scenes.bin is missing or incomplete", false;
-        size_t at = 12;
-        const size_t end = d.size() - 12;
-        bool bad = false;
-        const auto take = [&](size_t n) -> const u8* {
-            static const u8 zero[128] = {};
-            if (bad || n > end - at) return bad = true, zero;
-            at += n;
-            return &d[at - n];
-        };
-        const u32 nKeys = le32(take(4));
+        std::vector<u8> d;
+        const TableState state = readTable(from / "scenes.idx", "MGSTTSCN", 24, 12, d);
+        if (state == TableState::Missing) return error.clear(), false;  // (a pack from before the cutscenes)
+        if (state != TableState::Good) return error = tableError(state, "scenes.idx"), false;
+        u64 sound = 0;
+        if (!soundBeside(from / "scenes.bin", d, sound)) return error = "scenes.bin is missing or incomplete", false;
+        TableReader r(d.data(), d.size() - 12);
+        r.take(12);
+        const u32 nKeys = r.w();
         if (nKeys > 32) return error = "too many characters", false;
-        for (u32 i = 0; i < nKeys; i++) {
-            const char* p = reinterpret_cast<const char*>(take(16));
-            keys.emplace_back(p, strnlen(p, 16));
-        }
-        const u32 nScenes = le32(take(4));
-        for (u32 i = 0; i < nScenes && !bad; i++) {
+        for (u32 i = 0; i < nKeys; i++) keys.push_back(r.s(16));
+        const u32 nScenes = r.w();
+        for (u32 i = 0; i < nScenes && !r.bad; i++) {
             Scene s;
-            const u8* p = take(24);
+            const u8* p = r.take(24);
             s.crc = le32(p), s.samples = le32(p + 4);
             s.name.assign(reinterpret_cast<const char*>(p + 8), strnlen(reinterpret_cast<const char*>(p + 8), 12));
             const u32 cues = le32(p + 20);
-            for (u32 k = 0; k < cues && !bad; k++) {
-                const u8* q = take(32 + 2 * kCheck);
+            for (u32 k = 0; k < cues && !r.bad; k++) {
+                const u8* q = r.take(32 + 2 * kCheck);
                 Cue c;
                 c.what = q[0] ? What::Effect : What::Voice;
                 c.who = q[1], c.status = q[2] & 0x3F, c.joined = (q[2] & 0x40) != 0, c.channels = q[3];
@@ -138,43 +107,34 @@ struct Pack {
                 for (int j = 0; j < kCheck; j++) c.check[j] = s16(q[32 + 2 * j] | q[33 + 2 * j] << 8);
                 if ((c.what == What::Voice && c.who >= nKeys) || c.status > 2 || (!c.status && (c.channels < 1 || c.channels > 2)) ||
                     (!c.status && c.at + u64(c.bytes) * c.channels > sound) || (!c.status && c.bytes < 96))
-                    bad = true;
-                if (!s.cues.empty() && c.start < s.cues.back().start) bad = true;
+                    r.bad = true;
+                if (!s.cues.empty() && c.start < s.cues.back().start) r.bad = true;
                 s.cues.push_back(c);
             }
             byCrc[s.crc] = scenes.size();
             scenes.push_back(std::move(s));
         }
-        if (bad) return error = "scenes.idx does not make sense", false;
+        if (r.bad) return error = "scenes.idx does not make sense", false;
         if (!loadCaptions(from)) logf("sound", "scenes.cap is damaged: the cutscenes keep their own captions");
         return true;
     }
 
     // scenes.cap, little-endian: per scene (the recording's checksum) the captions of the lines with a cue
     bool loadCaptions(const fs::path& from) {
-        std::ifstream in(from / "scenes.cap", std::ios::binary);
-        std::vector<u8> d((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        if (d.empty()) return true;  // (none in this pack)
-        if (d.size() < 20 || memcmp(d.data(), "MGSTTCAP", 8) != 0 || le32(&d[8]) != 1 ||
-            crc32(d.data(), d.size() - 4) != le32(&d[d.size() - 4]))
-            return false;
-        size_t at = 12;
-        const size_t end = d.size() - 4;
-        bool bad = false;
-        const auto take = [&](size_t n) -> const u8* {
-            static const u8 zero[32] = {};
-            if (bad || n > end - at) return bad = true, zero;
-            at += n;
-            return &d[at - n];
-        };
+        std::vector<u8> d;
+        const TableState state = readTable(from / "scenes.cap", "MGSTTCAP", 20, 4, d);
+        if (state == TableState::Missing) return true;  // (none in this pack)
+        if (state != TableState::Good) return false;
+        TableReader r(d.data(), d.size() - 4);
+        r.take(12);
         std::vector<std::multimap<u32, Caption>> all(scenes.size());
-        const u32 n = le32(take(4));
-        for (u32 i = 0; i < n && !bad; i++) {
-            const u8* p = take(8);
+        const u32 n = r.w();
+        for (u32 i = 0; i < n && !r.bad; i++) {
+            const u8* p = r.take(8);
             const auto scene = byCrc.find(le32(p));
             const u32 lines = le32(p + 4);
-            for (u32 k = 0; k < lines && !bad; k++) {
-                const u8* q = take(24);
+            for (u32 k = 0; k < lines && !r.bad; k++) {
+                const u8* q = r.take(24);
                 const u32 number = le32(q), start = le32(q + 4), texts = le32(q + 20);
                 Caption c;
                 c.from = le32(q + 8), c.to = le32(q + 12), c.turn = le32(q + 16);
@@ -185,17 +145,17 @@ struct Pack {
                         known = cues[c.cue].what == What::Voice && cues[c.cue].number == number;
                     c.cue -= known;
                 }
-                for (u32 t = 0; t < texts && !bad; t++) {
-                    const u8* w = take(8);
+                for (u32 t = 0; t < texts && !r.bad; t++) {
+                    const u8* w = r.take(8);
                     const u32 of = le32(w), bytes[2] = {w[4], w[5]}, own[2] = {w[6], w[7]};
                     if (own[0] > kOwnMax || own[1] > kOwnMax) {
-                        bad = true;
+                        r.bad = true;
                         break;
                     }
                     Caption::Words words;
-                    const u8* b = take((bytes[0] + bytes[1] + 3) & ~3u);
-                    const u8* g = take(size_t(own[0] + own[1]) * kPicture);
-                    if (bad) break;
+                    const u8* b = r.take((bytes[0] + bytes[1] + 3) & ~3u);
+                    const u8* g = r.take(size_t(own[0] + own[1]) * kPicture);
+                    if (r.bad) break;
                     for (int page = 0; page < 2; page++) {
                         words.text[page].assign(reinterpret_cast<const char*>(b), bytes[page]);
                         words.own[page].assign(g, g + size_t(own[page]) * kPicture);
@@ -206,7 +166,7 @@ struct Pack {
                 if (known) all[scene->second].emplace(start, std::move(c));
             }
         }
-        if (bad) return false;
+        if (r.bad) return false;
         for (size_t i = 0; i < scenes.size(); i++) scenes[i].captions = std::move(all[i]);
         return true;
     }
@@ -282,7 +242,7 @@ u32 fingerprint(u64 at) {
         const u16 code = be16(&d[p]), type = be16(&d[p + 2]);
         const u32 size = be32(&d[p + 4]);
         if (type == 0xF0 || size < 16 || size > (1u << 20)) return 0;
-        if (type == 1 && code == 0 && ++sounds == 2) return need(p + size) ? crc32(&d[p + 16], size - 16) : 0;
+        if (type == 1 && code == 0 && ++sounds == 2) return need(p + size) ? crcOf(&d[p + 16], size - 16) : 0;
         p += size;
     }
     return 0;
@@ -559,8 +519,8 @@ At captionAt(u32 at, u32 start) {
     const auto [first, last] = run->scene->captions.equal_range(start);
     if (first == last) return {};
     const std::string was = textAt(at + 16), here = was + '\0' + settings::languageNow();
-    const u32 of = crc32(reinterpret_cast<const u8*>(was.data()), was.size());
-    const u32 own = crc32(reinterpret_cast<const u8*>(here.data()), here.size());
+    const u32 of = crcOf(reinterpret_cast<const u8*>(was.data()), was.size());
+    const u32 own = crcOf(reinterpret_cast<const u8*>(here.data()), here.size());
     for (auto it = first; it != last; ++it) {
         const Caption& c = it->second;
         auto words = c.words.find(own);

@@ -2,6 +2,7 @@
 // something goes wrong or a test asks (main_report.cpp).
 #pragma once
 #include "game_id.h"
+#include "bytes.h"
 #if defined(_WIN32)
 #include <windows.h>
 #include <shellapi.h>  // (CommandLineToArgvW, the region relaunch)
@@ -165,7 +166,6 @@ constexpr const char* kConfigName = MGSTT_GAME_ID;
 #endif
 
 void relaunchForRegion(const std::string& disc, bool play);
-u32 be32(const u8* p);
 u64 fnv1a64(const u8* p, size_t n);
 
 }  // namespace rt

@@ -12,6 +12,7 @@
 
 #include "cut_trim.h"
 #include "file_mods.h"
+#include "pack_table.h"
 #include "runtime.h"
 #include "settings.h"
 
@@ -20,16 +21,6 @@ namespace {
 namespace fs = std::filesystem;
 
 constexpr u32 kSector = 2048, kChecked = 4096;
-
-u32 le32(const u8* p) { return u32(p[0]) | u32(p[1]) << 8 | u32(p[2]) << 16 | u32(p[3]) << 24; }
-u32 crc32(const u8* p, size_t n) {
-    u32 c = ~0u;
-    while (n--) {
-        c ^= *p++;
-        for (int k = 0; k < 8; k++) c = c >> 1 ^ (0xEDB88320u & (0u - (c & 1)));
-    }
-    return ~c;
-}
 
 struct Scene {
     u32 sector = 0, check = 0;  // the disc's: where it starts in demo.dat, and the checksum of its first 4096 bytes
@@ -65,13 +56,11 @@ std::vector<u8> s_words;
 // scenes98.idx, little-endian: "MGSTTS98", version, how many; each: the four numbers above, its name (16); the checksum
 // of all that
 bool load(const fs::path& from, std::vector<Scene>& scenes, std::string& error) {
-    std::ifstream in(from / "scenes98.idx", std::ios::binary);
-    std::vector<u8> d((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    if (d.size() < 20 || memcmp(d.data(), "MGSTTS98", 8) != 0) return error = "scenes98.idx is not one", false;
-    if (le32(&d[8]) != 1) return error = "scenes98.idx is for another version of the port", false;
+    std::vector<u8> d;
+    if (const TableState state = readTable(from / "scenes98.idx", "MGSTTS98", 20, 4, d); state != TableState::Good)
+        return error = tableError(state, "scenes98.idx"), false;
     const size_t n = le32(&d[12]);
-    if (n > 4096 || d.size() != 20 + n * 32 || crc32(d.data(), d.size() - 4) != le32(&d[d.size() - 4]))
-        return error = "scenes98.idx is damaged", false;
+    if (n > 4096 || d.size() != 20 + n * 32) return error = "scenes98.idx is damaged", false;
     std::error_code ec;
     const u64 room = fs::file_size(from / "scenes98.bin", ec);
     if (ec) return error = "scenes98.bin is not there", false;
@@ -87,12 +76,10 @@ bool load(const fs::path& from, std::vector<Scene>& scenes, std::string& error) 
 // scenes98.cap, little-endian: "MGSTTC98", version, how many; each: the language (8), its place in scenes98.bin (64
 // bits), how many bytes, where they are after the table; the bytes; the checksum of all that
 bool loadCaptions(const fs::path& from) {
-    std::ifstream in(from / "scenes98.cap", std::ios::binary);
-    std::vector<u8> d((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    if (d.empty()) return true;  // (none in this pack)
-    if (d.size() < 20 || memcmp(d.data(), "MGSTTC98", 8) != 0 || le32(&d[8]) != 1 ||
-        crc32(d.data(), d.size() - 4) != le32(&d[d.size() - 4]))
-        return false;
+    std::vector<u8> d;
+    const TableState state = readTable(from / "scenes98.cap", "MGSTTC98", 20, 4, d);
+    if (state == TableState::Missing) return true;  // (none in this pack)
+    if (state != TableState::Good) return false;
     const u64 n = le32(&d[12]), words = 16 + n * 24;
     if (words > d.size() - 4) return false;
     std::vector<Words> all;
@@ -112,12 +99,10 @@ bool loadCaptions(const fs::path& from) {
 // scenes98.pic, little-endian: "MGSTTP98", version, how many; each: the scene's place in scenes98.bin, from, to, kind,
 // mode, the two colours (3 and 3), since; the checksum of all that
 bool loadEffects(const fs::path& from) {
-    std::ifstream in(from / "scenes98.pic", std::ios::binary);
-    std::vector<u8> d((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    if (d.empty()) return true;  // (none in this pack)
-    if (d.size() < 20 || memcmp(d.data(), "MGSTTP98", 8) != 0 || le32(&d[8]) != 1 ||
-        crc32(d.data(), d.size() - 4) != le32(&d[d.size() - 4]) || d.size() != 20 + u64(le32(&d[12])) * 24)
-        return false;
+    std::vector<u8> d;
+    const TableState state = readTable(from / "scenes98.pic", "MGSTTP98", 20, 4, d);
+    if (state == TableState::Missing) return true;  // (none in this pack)
+    if (state != TableState::Good || d.size() != 20 + u64(le32(&d[12])) * 24) return false;
     for (size_t i = 16; i + 24 < d.size(); i += 24) {
         const u8* p = &d[i];
         Effect e{le32(p), le32(p + 4), le32(p + 8), p[12], p[13], {p[14], p[15], p[16]}, {p[17], p[18], p[19]}, le32(p + 20)};
@@ -174,7 +159,7 @@ std::string sceneRemakeMount(int disc, u32 sectors, const std::function<bool(u64
     std::vector<u8> there(kChecked);
     for (const Scene& s : s_scenes) {
         if (u64(s.sector) * kSector + kChecked > u64(sectors) * kSector) continue;
-        if (!read(u64(s.sector) * kSector, there.data(), kChecked) || crc32(there.data(), kChecked) != s.check) continue;
+        if (!read(u64(s.sector) * kSector, there.data(), kChecked) || crcOf(there.data(), kChecked) != s.check) continue;
         const u32 to = sectors + s.at;
         if (to + s.sectors > 0x1000000u) continue;  // (a stream's id has 24 bits for its place)
         swaps.push_back({6u << 24 | s.sector, 6u << 24 | to, s.at, s.name});

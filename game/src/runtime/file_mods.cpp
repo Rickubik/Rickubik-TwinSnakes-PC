@@ -145,7 +145,6 @@ std::string u8str(const fs::path& p) {
     return std::string(s.begin(), s.end());
 }
 fs::path pathOf(const std::string& s) { return fs::path(std::u8string(s.begin(), s.end())); }
-u32 be32(const u8* p) { return u32(p[0]) << 24 | u32(p[1]) << 16 | u32(p[2]) << 8 | p[3]; }
 void put32(u8* p, u32 v) { p[0] = u8(v >> 24), p[1] = u8(v >> 16), p[2] = u8(v >> 8), p[3] = u8(v); }
 namespace {
 std::vector<std::string> offList() {

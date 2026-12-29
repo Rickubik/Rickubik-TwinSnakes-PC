@@ -15,6 +15,7 @@
 // load and drawn through ImGui's draw list (straight alpha), which gives the same result: colour (r,g,b) at
 // opacity a over the screen.
 #include "../os.h"
+#include "../bytes.h"
 #include "loading_scene.h"
 #include "loading_pace.h"
 
@@ -112,8 +113,6 @@ std::vector<unsigned char> readFile(const std::filesystem::path& p) {
     return d;
 }
 
-u32 le32(const unsigned char* p) { return u32(p[0]) | u32(p[1]) << 8 | u32(p[2]) << 16 | u32(p[3]) << 24; }
-unsigned le16(const unsigned char* p) { return unsigned(p[0]) | unsigned(p[1]) << 8; }
 
 std::filesystem::path artDir() {
     const char* base = SDL_GetBasePath();

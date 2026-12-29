@@ -266,6 +266,8 @@ set(MGSTT_RUNTIME_SOURCES
     src/runtime/file_mods_build.cpp
     src/runtime/file_mods_read.cpp
     src/runtime/voice_pack.cpp
+    src/runtime/pack_table.cpp
+    src/runtime/bytes.cpp
     src/runtime/characters.cpp
     src/runtime/card_image.cpp
     src/runtime/save_sync.cpp

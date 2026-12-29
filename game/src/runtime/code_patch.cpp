@@ -18,6 +18,7 @@
 // boot. Calls out of interpreted code go to recompiled functions (or interpreted ones, if those
 // are marked too); returns go back to the recompiled caller.
 #include "code_patch.h"
+#include "bytes.h"
 
 #include <algorithm>
 #include <atomic>
@@ -74,7 +75,6 @@ constexpr size_t kChunksPerRetrace = 96;    // ~384 KiB compared per retrace
 constexpr u32 kLogMax = 100;                // lines about single functions
 constexpr u64 kReportRetraces = 1800;       // 30 s
 
-u32 be32(const u8* p) { return u32(p[0]) << 24 | u32(p[1]) << 16 | u32(p[2]) << 8 | p[3]; }
 u64 fnv(const u8* p, size_t n, u64 h = 0xCBF29CE484222325ull) {
     for (size_t i = 0; i < n; i++) h = (h ^ p[i]) * 0x100000001B3ull;
     return h;
