@@ -56,6 +56,7 @@ GameCube's was, and the port adds to it. In the code, `(our fork)` and `(project
 | The port says when a picture is shown, and may leave one out | an even pace, and the 30 a second mode | `lib/gfx/frame.cpp`, `lib/gfx/present_target.cpp`, `lib/gfx/present_target.hpp` |
 | The picture sent to the display can be written to a file | tests that read what the player sees, with no window in front | `lib/gfx/present_picture.cpp`, `lib/gfx/present_picture.hpp` |
 | ImGui's textures can be updated in place, and drawn added or screened | the port's menus are animated | `include/aurora/imgui.h`, `lib/imgui.cpp` |
+| The copies of ImGui's lists are freed by ImGui | they came from `malloc` and went to `delete` (AddressSanitizer) | `lib/imgui.cpp` |
 
 ### Systems
 

@@ -232,9 +232,14 @@ void blend_callback(const ImDrawList*, const ImDrawCmd* cmd) {
 }
 } // namespace
 
+// (CloneOutput's copies come from ImGui's own allocator, and go back to it)
+struct DrawListDelete {
+  void operator()(ImDrawList* list) const { IM_DELETE(list); }
+};
+
 struct DrawData::Impl {
   ImDrawData drawData;
-  std::vector<std::unique_ptr<ImDrawList>> drawLists;
+  std::vector<std::unique_ptr<ImDrawList, DrawListDelete>> drawLists;
   std::vector<wgpu::TextureView> textures;
 };
 
