@@ -112,6 +112,10 @@ own launcher opens first (the settings, the discs and the extra content). Not th
 `MGSTT_SOFTWARE_GPU=1` (with `MGSTT_DEV=1`) accepts a Vulkan driver that draws on the processor, for tests on a
 computer without a graphics card.
 
+`-DMGSTT_SANITIZE=ON` puts AddressSanitizer and UndefinedBehaviorSanitizer in the runtime and in Aurora (not in the generated
+code, which only goes through the game's own memory). It is slow and meant to be played by a test; what they see goes to the
+error output.
+
 64-bit ARM builds the same way, with a toolchain file for `aarch64-linux-gnu` and, when building on x86-64,
 `CMAKE_CROSSCOMPILING_EMULATOR` set to QEMU (the recompiler runs during the build).
 

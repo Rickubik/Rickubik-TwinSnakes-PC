@@ -51,6 +51,13 @@ if(MSVC)
     add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/GR->")
     add_compile_definitions("$<$<COMPILE_LANGUAGE:CXX>:_HAS_STATIC_RTTI=0>")
 endif()
+# (Linux) the whole program watched for reads and writes out of place and for what C++ leaves undefined, except the
+# generated code, which only goes through the game's own memory: slow, to be played by a test
+option(MGSTT_SANITIZE "AddressSanitizer and UndefinedBehaviorSanitizer in the runtime and in Aurora" OFF)
+if(MGSTT_SANITIZE)
+    add_compile_options(-g1 -fno-omit-frame-pointer -fsanitize=address,undefined)
+    add_link_options(-fsanitize=address,undefined)
+endif()
 # CMake's RelWithDebInfo for MSVC-style compilers inlines only functions marked inline (/Ob1):
 # the bridge's small helpers (vertexSize, isPalette, cmdLength, ...) and Aurora's stayed calls
 # on paths taken for every draw. Full inlining, as in Release.
@@ -206,6 +213,9 @@ if(MGSTT_ARCH)
 endif()
 set(_mgstt_fp "${_mgstt_clang}-ffp-contract=off")
 target_compile_options(mgstt_game PRIVATE ${_mgstt_arch} ${_mgstt_fp})
+if(MGSTT_SANITIZE)
+    target_compile_options(mgstt_game PRIVATE -fno-sanitize=all)
+endif()
 
 # --- rcheevos (RetroAchievements client): extern/rcheevos, MIT ------------------------------
 file(GLOB MGSTT_RCHEEVOS_SOURCES
@@ -219,6 +229,9 @@ add_library(rcheevos STATIC ${MGSTT_RCHEEVOS_SOURCES}
     extern/rcheevos/src/rc_version.c)
 target_include_directories(rcheevos PUBLIC extern/rcheevos/include)
 target_compile_definitions(rcheevos PUBLIC RC_CLIENT_SUPPORTS_HASH PRIVATE _CRT_SECURE_NO_WARNINGS)
+if(MGSTT_SANITIZE)
+    target_compile_options(rcheevos PRIVATE -fno-sanitize=undefined)  # (it adds nothing to null pointers, everywhere)
+endif()
 
 # --- runtime ----------------------------------------------------------------------------
 set(MGSTT_RUNTIME_SOURCES

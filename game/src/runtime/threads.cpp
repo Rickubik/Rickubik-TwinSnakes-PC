@@ -19,6 +19,12 @@
 #include <windows.h>
 #else
 #include <sys/mman.h>
+#if __has_feature(address_sanitizer)
+#include <pthread.h>
+#include <sanitizer/asan_interface.h>
+#include <sanitizer/common_interface_defs.h>
+#define MGSTT_ADDRESS_SANITIZER 1
+#endif
 #endif
 
 #include <unordered_map>
@@ -134,15 +140,26 @@ IrqFrame* frameAlloc() {
 void frameFree(IrqFrame* f) { s_frameUsed[f - s_framePool] = false; }
 
 // --- stacks and switching -------------------------------------------------------------------
-// The TEB's stack bounds follow the fiber running (stack probes, exception dispatch).
+// The TEB's stack bounds follow the fiber running (stack probes, exception dispatch); AddressSanitizer keeps its own.
 void setTebStack(void* base, void* limit, void* dealloc) {
 #ifdef _WIN32
     NT_TIB* tib = reinterpret_cast<NT_TIB*>(NtCurrentTeb());
     tib->StackBase = base;
     tib->StackLimit = limit;
     *reinterpret_cast<void**>(reinterpret_cast<u8*>(tib) + 0x1478) = dealloc;  // TEB64 DeallocationStack
+#elif defined(MGSTT_ADDRESS_SANITIZER)
+    (void)dealloc;
+    __sanitizer_start_switch_fiber(nullptr, limit, size_t(static_cast<u8*>(base) - static_cast<u8*>(limit)));
+    __sanitizer_finish_switch_fiber(nullptr, nullptr, nullptr);
 #else
     (void)base, (void)limit, (void)dealloc;  // (Linux keeps no stack bounds per thread)
+#endif
+}
+
+// (AddressSanitizer) what the frames of a stack that starts over, or that a save state writes, had marked is no more
+void forgetStack([[maybe_unused]] const HostFiber* f) {
+#ifdef MGSTT_ADDRESS_SANITIZER
+    __asan_unpoison_memory_region(f->lo, size_t(f->hi - f->lo));
 #endif
 }
 
@@ -181,6 +198,7 @@ void initJb(HostFiber* f) {
     f->jb.sp() = (u64(f->hi) - 64) & ~15ull;
     f->jb.entry() = u64(&fiberEntry);
     f->jb.pc() = u64(&mgsttFiberTrampoline);
+    forgetStack(f);
 }
 
 void loadAll(Ctx& c, u32 ctx) {
@@ -328,6 +346,13 @@ void threadsInit(Ctx*& boot) {
     s_root.base = tib->StackBase;
     s_root.limit = tib->StackLimit;
     s_root.dealloc = *reinterpret_cast<void**>(reinterpret_cast<u8*>(tib) + 0x1478);
+#elif defined(MGSTT_ADDRESS_SANITIZER)
+    pthread_attr_t mine;
+    size_t size = 0;
+    pthread_getattr_np(pthread_self(), &mine);
+    pthread_attr_getstack(&mine, &s_root.limit, &size);
+    pthread_attr_destroy(&mine);
+    s_root.base = static_cast<u8*>(s_root.limit) + size;
 #endif
     HostFiber* f = &s_fibers[0];
     allocStack(f);
@@ -550,6 +575,7 @@ void threadsSaveState(state::Writer& w) {
         const u8* sp = reinterpret_cast<const u8*>(f.jb.sp());
         if (sp < f.lo || sp > f.hi) fatal("fiber %d is not on its stack (sp %p)", f.id, sp);
         w.pod(u64(f.hi - sp));
+        forgetStack(&f);  // (all of it is read, the room between its values too)
         w.bytes(sp, size_t(f.hi - sp));
     }
     w.pod(s_frameUsed);
@@ -573,6 +599,7 @@ void threadsLoadState(state::Reader& r) {
         r.pod(f.used);
         if (!f.used) continue;
         allocStack(&f);
+        forgetStack(&f);
         r.pod(f.jb);
         r.pod(f.bootEntry);
         r.pod(f.ctx);
