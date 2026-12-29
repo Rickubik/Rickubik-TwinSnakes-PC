@@ -44,6 +44,16 @@ struct Canvas {
         const ImU32 l = colour(c, a), r = colour(c, b);
         dl->AddRectFilledMultiColor(at(x0, y0), at(x1, y1), l, r, r, l);
     }
+    // from nothing at both ends to its strength in the middle of the frame
+    void glow(float x0, float y0, float x1, float y1, Rgb c, float a) const {
+        fade(x0, y0, 960, y1, c, 0, a), fade(960, y0, x1, y1, c, a, 0);
+    }
+    // the chosen row's bar, around y
+    void chosen(float x0, float x1, float y, float a) const {
+        glow(x0, y - 27, x1, y + 27, kLine, .32f * a);
+        glow(x0, y - 28, x1, y - 26, kGreen, .8f * a);
+        glow(x0, y + 26, x1, y + 28, kGreen, .8f * a);
+    }
     void drop(float x0, float y0, float x1, float y1, Rgb c, float a, float b) const {
         const ImU32 t = colour(c, a), u = colour(c, b);
         dl->AddRectFilledMultiColor(at(x0, y0), at(x1, y1), t, t, u, u);

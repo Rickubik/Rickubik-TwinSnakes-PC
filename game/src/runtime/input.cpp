@@ -462,6 +462,21 @@ void curveTrigger(u8& v, bool clicked) {
     v = t <= kRest ? 0 : u8(std::min(170l, std::lround(30.f + (t - kRest) / (full - kRest) * 140.f)));
 }
 
+// a virtual gamepad for the two tests below; none: said in the log
+SDL_Joystick* testPad(const char* test) {
+    const std::string name = std::string("MGSTT ") + test + " pad";
+    SDL_VirtualJoystickDesc desc;
+    SDL_INIT_INTERFACE(&desc);
+    desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+    desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
+    desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+    desc.name = name.c_str();
+    const SDL_JoystickID id = SDL_AttachVirtualJoystick(&desc);
+    SDL_Joystick* joy = id ? SDL_OpenJoystick(id) : nullptr;
+    logf("input", "%s: virtual gamepad %s", test, joy ? "attached" : SDL_GetError());
+    return joy;
+}
+
 // MGSTT_TRIGGER_TEST=<seconds> (automated runs, with MGSTT_BG_PADS=1): a virtual gamepad takes port 1
 // with a full right trigger, then holds it at several depths and logs what port 1 gets; then
 // the right trigger's click is bound at half travel (a rebind from before 1.1) and set up again:
@@ -472,20 +487,11 @@ void triggerTest(const PADStatus& p1) {  // JoystickAccess held
     static const auto t0 = std::chrono::steady_clock::now();
     const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() - start;
     static SDL_Joystick* joy = nullptr;
-    static SDL_JoystickID id = 0;
     static int step = -1;
     constexpr int kSteps = 14, kRebind = 9;
     if (t < 0 || step >= kSteps) return;
     if (!joy) {
-        SDL_VirtualJoystickDesc desc;
-        SDL_INIT_INTERFACE(&desc);
-        desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
-        desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
-        desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
-        desc.name = "MGSTT trigger test pad";
-        id = SDL_AttachVirtualJoystick(&desc);
-        joy = id ? SDL_OpenJoystick(id) : nullptr;
-        logf("input", "trigger test: virtual gamepad %s", joy ? "attached" : SDL_GetError());
+        joy = testPad("trigger test");
         if (!joy) step = 99;
         return;
     }
@@ -529,15 +535,7 @@ void stickTest(const PADStatus& p1) {  // JoystickAccess held
     constexpr int kN = int(std::size(kDefl));
     if (step >= kN) return;
     if (!joy) {
-        SDL_VirtualJoystickDesc desc;
-        SDL_INIT_INTERFACE(&desc);
-        desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
-        desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
-        desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
-        desc.name = "MGSTT stick test pad";
-        const SDL_JoystickID id = SDL_AttachVirtualJoystick(&desc);
-        joy = id ? SDL_OpenJoystick(id) : nullptr;
-        logf("input", "stick test: virtual gamepad %s", joy ? "attached" : SDL_GetError());
+        joy = testPad("stick test");
         if (!joy) step = 99;
         return;
     }

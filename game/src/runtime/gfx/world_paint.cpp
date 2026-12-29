@@ -428,21 +428,11 @@ void draw(const aurora::gfx::DrawContext& ctx, const wgpu::RenderPassEncoder& pa
         const wgpu::BindGroupEntry bge[] = {{.binding = 0, .buffer = pp.uniform, .size = 16}};
         pp.bg = passGroup(ctx, "world paint", pp.bgl, bge);
     }
-    const float tw = float(layout.colorAttachments[0].width), th = float(layout.colorAttachments[0].height);
-    if (tw <= 0.f || th <= 0.f || (!p.whole && (p.vp[4] <= 0.f || p.vp[5] <= 0.f))) return;
-    const float kx = p.whole ? 0.f : tw / p.vp[4], ky = p.whole ? 0.f : th / p.vp[5];  // (as the snow's)
+    PassView view;
+    if (!passView(ctx, p.whole ? nullptr : p.vp, view)) return;
     const float u[4] = {p.scale[0], p.scale[1], 0.f, 0.f};
     ctx.queue.WriteBuffer(pp.uniform, 0, u, sizeof u);
-    const float hx = std::fabs(p.vp[2]), hy = std::fabs(p.vp[3]);
-    const float left = std::clamp((p.vp[0] - hx) * kx, 0.f, tw), top = std::clamp((p.vp[1] - hy) * ky, 0.f, th);
-    const float vw = p.whole ? tw : std::min(2.f * hx * kx, tw - left), vh = p.whole ? th : std::min(2.f * hy * ky, th - top);
-    if (vw < 1.f || vh < 1.f) return;
-    pass.SetPipeline(pp.pipeline);
-    pass.SetBindGroup(0, pp.bg);
-    pass.SetVertexBuffer(0, ctx.vertexBuffer, p.verts.offset, p.verts.size);
-    pass.SetViewport(left, top, vw, vh, 0.f, 1.f);
-    pass.SetScissorRect(0, 0, u32(tw), u32(th));
-    pass.Draw(p.count);
+    drawThrough(ctx, pass, pp, pp.bg, view, p.verts, p.count);
 }
 
 bool fresh(size_t i) { return s_sheets[i].at != ~0ull && s_frames - s_sheets[i].at <= 6; }

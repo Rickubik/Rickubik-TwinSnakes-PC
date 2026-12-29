@@ -74,9 +74,7 @@ void window(Canvas& c, float t) {
         y += 74;
     }
     const float step = 62, by = y + (s_bar + .5f) * step;
-    c.fade(x0 + 60, by - 27, 960, by + 27, kLine, 0, .32f * words), c.fade(960, by - 27, x1 - 60, by + 27, kLine, .32f * words, 0);
-    c.fade(x0 + 60, by - 28, 960, by - 26, kGreen, 0, .8f * words), c.fade(960, by - 28, x1 - 60, by - 26, kGreen, .8f * words, 0);
-    c.fade(x0 + 60, by + 26, 960, by + 28, kGreen, 0, .8f * words), c.fade(960, by + 26, x1 - 60, by + 28, kGreen, .8f * words, 0);
+    c.chosen(x0 + 60, x1 - 60, by, words);
     const bool english = settings::languageNow() == "en";
     for (int i = first; i < 3; i++) {
         const bool here = i == e.row;

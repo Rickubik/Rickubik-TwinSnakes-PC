@@ -21,6 +21,7 @@
 // (CONFIGURAÇÕES DO PC), where A on it opens this port's menu (hle_game.cpp
 // hle_OptionsUpdate), its help line is ours (hle_MsgGet).
 #include "../ctx.h"
+#include "strokes.h"
 #include "../runtime.h"
 #include "../settings.h"
 #include "mgs_menu_glyphs.h"
@@ -160,17 +161,10 @@ bool isPtOptionValue(const std::string& pt) {
     return false;
 }
 
-float segDist(float px, float py, float ax, float ay, float bx, float by) {
-    const float dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
-    const float t = l2 > 0.f ? std::clamp(((px - ax) * dx + (py - ay) * dy) / l2, 0.f, 1.f) : 0.f;
-    const float ex = px - (ax + t * dx), ey = py - (ay + t * dy);
-    return std::sqrt(ex * ex + ey * ey);
-}
-
 // a mark's ink at (x, y), the line's rows (0-14); cx the letter's middle; top / base the capitals' rows
 float markInk(int mark, float cx, float top, float base, float x, float y) {
     const float hi = 0.3f, lo = top - 0.4f, r = 0.42f;  // the room above the capitals
-    auto seg = [&](float ax, float ay, float bx, float by) { return segDist(x, y, ax, ay, bx, by) <= r; };
+    auto seg = [&](float ax, float ay, float bx, float by) { return strokeDistance(x, y, ax, ay, bx, by) <= r; };
     switch (mark) {
     case 1: return seg(cx - 1.2f, lo, cx + 1.4f, hi) ? 1.f : 0.f;
     case 2: return seg(cx + 1.2f, lo, cx - 1.4f, hi) ? 1.f : 0.f;

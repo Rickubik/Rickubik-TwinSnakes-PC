@@ -39,4 +39,15 @@ wgpu::BindGroup passGroup(const aurora::gfx::DrawContext& ctx, const char* label
 void drawWhole(const aurora::gfx::DrawContext& ctx, const wgpu::RenderPassEncoder& pass, const PassPipe& pipe,
                const wgpu::BindGroup& group, u32 vertices);
 
+// The game's viewport (middle x and y, half its width and height, the frame it is in: width and height) on the target,
+// cut to it; without `vp`, the whole target. False: nothing of it is there.
+struct PassView {
+    float left, top, width, height;
+};
+bool passView(const aurora::gfx::DrawContext& ctx, const float* vp, PassView& out);
+// the vertices (or instances) of `verts` through that view
+void drawThrough(const aurora::gfx::DrawContext& ctx, const wgpu::RenderPassEncoder& pass, const PassPipe& pipe,
+                 const wgpu::BindGroup& group, const PassView& view, const aurora::gfx::Range& verts, u32 vertices,
+                 u32 instances = 1);
+
 }  // namespace rt::gfx

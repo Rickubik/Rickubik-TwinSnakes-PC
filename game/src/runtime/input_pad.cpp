@@ -71,19 +71,9 @@ bool padScript() {
                      {"start", kPhysStart}, {"rb", kPhysRb},     {"lb", kPhysLb},     {"view", 0},
                      {"pad", 1u << 30},     {"l3", kPhysL3},     {"r3", kPhysR3},  // (pad: no button's bit)
                      {"lt", kPhysLt},       {"rt", kPhysRt}};
-        while (s && *s) {
-            char* end;
-            const double at = strtod(s, &end);
-            if (*end != ':') break;
-            s = end + 1;
-            std::string name;
-            while (*s && *s != '*' && *s != ',') name += *s++;
-            double len = 0.2;
-            if (*s == '*') len = strtod(s + 1, const_cast<char**>(&s));
+        for (ScriptEntry e; nextScripted(s, e);)
             for (auto& n : names)
-                if (name == n.name) s_padScript.push_back({at, len, n.bits});
-            while (*s == ',') s++;
-        }
+                if (e.name == n.name) s_padScript.push_back({e.at, e.len, n.bits});
         if (!s_padScript.empty()) {
             state = 1;
             logf("input", "%zu scripted controller presses (MGSTT_PAD_SCRIPT)", s_padScript.size());

@@ -423,24 +423,15 @@ void snowDraw(const aurora::gfx::DrawContext& ctx, const wgpu::RenderPassEncoder
         const wgpu::BindGroupEntry bge[] = {{.binding = 0, .buffer = pp.uniform, .size = 16}};
         pp.bg = passGroup(ctx, "snow", pp.bgl, bge);
     }
-    const float tw = float(layout.colorAttachments[0].width), th = float(layout.colorAttachments[0].height);
-    if (tw <= 0.f || th <= 0.f || sp.vp[4] <= 0.f || sp.vp[5] <= 0.f) return;
+    PassView view;
+    if (!passView(ctx, sp.vp, view)) return;
     // Aurora's widescreen for 3D: the logical frame stretched over the target, x of the projection times the logical
     // aspect over the target's (command_processor.cpp widescreen_factor)
-    const float kx = tw / sp.vp[4], ky = th / sp.vp[5];
+    const float tw = float(layout.colorAttachments[0].width), th = float(layout.colorAttachments[0].height);
     const float wide = (tw / th) / (sp.vp[4] / sp.vp[5]);
     const float u[4] = {std::fabs(wide - 1.f) < 0.002f ? 1.f : 1.f / wide, 0.f, 0.f, 0.f};
     ctx.queue.WriteBuffer(pp.uniform, 0, u, sizeof u);
-    const float hx = std::fabs(sp.vp[2]), hy = std::fabs(sp.vp[3]);
-    const float left = std::clamp((sp.vp[0] - hx) * kx, 0.f, tw), top = std::clamp((sp.vp[1] - hy) * ky, 0.f, th);
-    const float vw = std::min(2.f * hx * kx, tw - left), vh = std::min(2.f * hy * ky, th - top);
-    if (vw < 1.f || vh < 1.f) return;
-    pass.SetPipeline(pp.pipeline);
-    pass.SetBindGroup(0, pp.bg);
-    pass.SetVertexBuffer(0, ctx.vertexBuffer, sp.verts.offset, sp.verts.size);
-    pass.SetViewport(left, top, vw, vh, 0.f, 1.f);
-    pass.SetScissorRect(0, 0, u32(tw), u32(th));
-    pass.Draw(6, sp.count);
+    drawThrough(ctx, pass, pp, pp.bg, view, sp.verts, 6, sp.count);
 }
 
 // the scene of this pass is complete: advance the flakes once a frame, project them, push the draw

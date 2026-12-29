@@ -1,4 +1,5 @@
 // The settings menu: the window, the pause menu and the footer.
+#include "../bytes.h"
 #include "menu_internal.h"
 #include "../audio_source.h"
 #include "../effect_sound.h"
@@ -295,32 +296,41 @@ std::vector<int16_t> dspDecode(const std::string& spd, u32 startNib, u32 endNib,
     return out;
 }
 
+// The game's own menu sounds: bank 001 of the disc, a table (.spt) and the samples (.spd)
+struct SoundBank {
+    std::string spt, spd;
+    bool open(const std::string& discPath, std::string& err) {
+        auto img = disc::open(discPath, err);
+        return img && disc::readFile(*img, "shared/audio/banks/bank001.spt", spt, err) &&
+               disc::readFile(*img, "shared/audio/banks/bank001.spd", spd, err) && spt.size() >= 4;
+    }
+    // the sound `i` decoded, and its rate; false: the bank has none
+    bool read(u32 i, std::vector<int16_t>& pcm, int& rate) const {
+        const u8* t = reinterpret_cast<const u8*>(spt.data());
+        const u32 count = be32(t);
+        const size_t coefBase = 4 + size_t(count) * 28;
+        if (i >= count || coefBase + (size_t(i) + 1) * 46 > spt.size()) return false;
+        const u8* r = t + 4 + size_t(i) * 28;
+        int16_t coefs[16];
+        for (int c = 0; c < 16; c++) coefs[c] = int16_t(be16(t + coefBase + size_t(i) * 46 + 2 * c));
+        rate = int(be32(r + 4));
+        pcm = dspDecode(spd, be32(r + 20), be32(r + 16), coefs);
+        return true;
+    }
+};
+
 void alertLoad(std::string path) {
-    std::string err, spt, spd;
-    auto img = disc::open(path, err);
-    if (!img || !disc::readFile(*img, "shared/audio/banks/bank001.spt", spt, err) ||
-        !disc::readFile(*img, "shared/audio/banks/bank001.spd", spd, err) || spt.size() < 4) {
+    std::string err;
+    SoundBank bank;
+    if (!bank.open(path, err)) {
         logf("menu", "secret menu: the game's alert sound not found (%s)", err.c_str());
         s_alertState = 3;
         return;
     }
-    auto be32 = [&](size_t o) {
-        return u32(u8(spt[o])) << 24 | u32(u8(spt[o + 1])) << 16 | u32(u8(spt[o + 2])) << 8 | u32(u8(spt[o + 3]));
-    };
-    const u32 count = be32(0);
-    const size_t coefBase = 4 + size_t(count) * 28;
     std::vector<int16_t> ch[2];
     int rate = 0;
-    for (int k = 0; k < 2; k++) {
-        const u32 i = 218 + u32(k);
-        if (i >= count || coefBase + (i + 1) * 46 > spt.size()) break;
-        const size_t r = 4 + size_t(i) * 28;
-        rate = int(be32(r + 4));
-        int16_t coefs[16];
-        for (int c = 0; c < 16; c++)
-            coefs[c] = int16_t(u16(u8(spt[coefBase + i * 46 + 2 * c])) << 8 | u8(spt[coefBase + i * 46 + 2 * c + 1]));
-        ch[k] = dspDecode(spd, be32(r + 20), be32(r + 16), coefs);
-    }
+    for (u32 k = 0; k < 2; k++)
+        if (!bank.read(218 + k, ch[k], rate)) break;
     if (ch[0].empty() || rate <= 0) {
         logf("menu", "secret menu: the game's alert sound could not be read");
         s_alertState = 3;
@@ -430,31 +440,16 @@ std::atomic<int> s_menuSeState{0};  // 0 not loaded, 1 loading, 2 ready, 3 not t
 SDL_AudioStream* s_menuSeStream = nullptr;
 
 void menuSeLoad(std::string path) {
-    std::string err, spt, spd;
-    auto img = disc::open(path, err);
-    if (!img || !disc::readFile(*img, "shared/audio/banks/bank001.spt", spt, err) ||
-        !disc::readFile(*img, "shared/audio/banks/bank001.spd", spd, err) || spt.size() < 4) {
+    std::string err;
+    SoundBank bank;
+    if (!bank.open(path, err)) {
         logf("menu", "menu sounds: bank001 not found (%s)", err.c_str());
         s_menuSeState = 3;
         return;
     }
-    auto be32 = [&](size_t o) {
-        return u32(u8(spt[o])) << 24 | u32(u8(spt[o + 1])) << 16 | u32(u8(spt[o + 2])) << 8 | u32(u8(spt[o + 3]));
-    };
-    const u32 count = be32(0);
-    const size_t coefBase = 4 + size_t(count) * 28;
     const u32 ids[SeCount] = {196, 195, 197};
-    for (int k = 0; k < SeCount; k++) {
-        const u32 i = ids[k];
-        if (i >= count || coefBase + (i + 1) * 46 > spt.size()) continue;
-        const size_t r = 4 + size_t(i) * 28;
-        int16_t coefs[16];
-        for (int c = 0; c < 16; c++)
-            coefs[c] = int16_t(u16(u8(spt[coefBase + i * 46 + 2 * c])) << 8 | u8(spt[coefBase + i * 46 + 2 * c + 1]));
-        s_menuSe[k].pcm = dspDecode(spd, be32(r + 20), be32(r + 16), coefs);
-        s_menuSe[k].rate = int(be32(r + 4));
-        s_menuSe[k].channels = 1;
-    }
+    for (int k = 0; k < SeCount; k++)
+        if (bank.read(ids[k], s_menuSe[k].pcm, s_menuSe[k].rate)) s_menuSe[k].channels = 1;
     const bool psx = psxMenuSeOn();
     if (psx) {
         const char* files[2] = {"ps1se_031.wav", "ps1se_033.wav"};

@@ -142,22 +142,25 @@ KeyPress scriptKey(const std::string& name) {
     } else k.code = int(SDL_GetScancodeFromName(name.c_str()));
     return k;
 }
+bool nextScripted(const char*& s, ScriptEntry& e) {
+    if (!s || !*s) return false;
+    char* end;
+    e = {};
+    e.at = strtod(s, &end);
+    if (*end != ':') return false;
+    s = end + 1;
+    while (*s && *s != '*' && *s != ',') e.name += *s++;
+    if (*s == '*') e.len = strtod(s + 1, const_cast<char**>(&s));
+    while (*s == ',') s++;
+    return true;
+}
 void parseKeyScript() {
     const char* s = rt::envGet("MGSTT_KEY_SCRIPT");
-    while (s && *s) {
-        char* end;
-        const double at = strtod(s, &end);
-        if (*end != ':') break;
-        s = end + 1;
-        std::string name;
-        while (*s && *s != '*' && *s != ',') name += *s++;
-        double len = 0.2;
-        if (*s == '*') len = strtod(s + 1, const_cast<char**>(&s));
-        KeyPress k = scriptKey(name);
-        k.at = at, k.len = len;
+    for (ScriptEntry e; nextScripted(s, e);) {
+        KeyPress k = scriptKey(e.name);
+        k.at = e.at, k.len = e.len;
         if (k.code != int(SDL_SCANCODE_UNKNOWN)) s_keyScript.push_back(k);
-        else logf("input", "MGSTT_KEY_SCRIPT: no key '%s'", name.c_str());
-        while (*s == ',') s++;
+        else logf("input", "MGSTT_KEY_SCRIPT: no key '%s'", e.name.c_str());
     }
     if (!s_keyScript.empty()) logf("input", "%zu scripted keys (MGSTT_KEY_SCRIPT)", s_keyScript.size());
 }

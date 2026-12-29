@@ -1,6 +1,8 @@
 // A drawing of ours inside Aurora's render pass (see pass_draw.h).
 #include "gfx/pass_draw.h"
+#include <algorithm>
 #include <array>
+#include <cmath>
 
 namespace rt::gfx {
 namespace {
@@ -100,6 +102,29 @@ void drawWhole(const aurora::gfx::DrawContext& ctx, const wgpu::RenderPassEncode
     pass.SetViewport(0.f, 0.f, float(w), float(h), 0.f, 1.f);
     pass.SetScissorRect(0, 0, w, h);
     pass.Draw(vertices);
+}
+
+bool passView(const aurora::gfx::DrawContext& ctx, const float* vp, PassView& out) {
+    const float tw = float(ctx.layout.colorAttachments[0].width), th = float(ctx.layout.colorAttachments[0].height);
+    if (tw <= 0.f || th <= 0.f) return false;
+    out = {0.f, 0.f, tw, th};
+    if (!vp) return tw >= 1.f && th >= 1.f;
+    if (vp[4] <= 0.f || vp[5] <= 0.f) return false;
+    const float kx = tw / vp[4], ky = th / vp[5], hx = std::fabs(vp[2]), hy = std::fabs(vp[3]);
+    out.left = std::clamp((vp[0] - hx) * kx, 0.f, tw), out.top = std::clamp((vp[1] - hy) * ky, 0.f, th);
+    out.width = std::min(2.f * hx * kx, tw - out.left), out.height = std::min(2.f * hy * ky, th - out.top);
+    return out.width >= 1.f && out.height >= 1.f;
+}
+
+void drawThrough(const aurora::gfx::DrawContext& ctx, const wgpu::RenderPassEncoder& pass, const PassPipe& pipe,
+                 const wgpu::BindGroup& group, const PassView& view, const aurora::gfx::Range& verts, u32 vertices,
+                 u32 instances) {
+    pass.SetPipeline(pipe.pipeline);
+    pass.SetBindGroup(0, group);
+    pass.SetVertexBuffer(0, ctx.vertexBuffer, verts.offset, verts.size);
+    pass.SetViewport(view.left, view.top, view.width, view.height, 0.f, 1.f);
+    pass.SetScissorRect(0, 0, ctx.layout.colorAttachments[0].width, ctx.layout.colorAttachments[0].height);
+    pass.Draw(vertices, instances);
 }
 
 }  // namespace rt::gfx

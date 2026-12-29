@@ -106,6 +106,20 @@ bool s_pageUp = false;
 }  // namespace
 
 namespace {
+// What the theater is drawn with: places in a frame 360 high whatever the window (k pixels each), sizes by the height of
+// their capitals
+struct TheaterPen {
+    ImDrawList* dl;
+    float k;
+    ImVec2 at(float x, float y) const { return {x * k, y * k}; }
+    float size(float cap) const { return cap * k / kMgsCap; }
+    float wide(float cap, const char* s) const { return textWidth(s_font, size(cap), s) / k; }
+    void text(float x, float y, float cap, ImU32 col, const char* s, ImU32 glow = 0) const {
+        const float px = size(cap);
+        drawText(dl, s_font, px, ImVec2(x * k, y * k - capTop(px)), col, s, 0.f, glow);
+    }
+};
+
 void theaterKeys(int n, int kWhole, int kMake, bool input, int cols, int rows, int missing) {
     if (input) {
         const int before = s_sel;
@@ -126,15 +140,16 @@ void theaterKeys(int n, int kWhole, int kMake, bool input, int cols, int rows, i
     }
 }
 
-void theaterRows(float t, const std::vector<const LibPart*>& parts, int n, float k, ImDrawList* dl, auto& P,
-                 auto& font, auto& text, auto& wide, float gx, float top, float bottom, int cols, float card,
+void theaterRows(float t, const std::vector<const LibPart*>& parts, int n, const TheaterPen& pen, float gx, float top, float bottom, int cols, float card,
                  float step, auto& place, auto& mouse) {
+    ImDrawList* dl = pen.dl;
+    const float k = pen.k;
     for (int i = 0; i < n; i++) {
         const LibPart& p = *parts[size_t(i)];
         const float x = gx + float(i % cols) * step, y = top + place(i).x - s_scroll;
         if (y > bottom + 4.f || y + card < top - 4.f) continue;
         const bool on = s_sel == i;
-        const ImVec2 a = P(x, y), b = P(x + card, y + card);
+        const ImVec2 a = pen.at(x, y), b = pen.at(x + card, y + card);
         mouse(i, a, b);
         if (on)  // (a soft light round the chosen card)
             for (int r = 4; r >= 1; r--)
@@ -150,66 +165,67 @@ void theaterRows(float t, const std::vector<const LibPart*>& parts, int n, float
             const ImU32 tint = !here ? IM_COL32(84, 92, 94, 255) : on ? IM_COL32_WHITE : IM_COL32(178, 190, 192, 255);
             if (p.kind == LibKind::Codec) {  // (as wide as the card, under the two plates: both faces whole)
                 const float ph = std::min(card - 13.5f, card * float(pic.h) / float(pic.w));
-                drawPicture(dl, pic, P(x, y + 13.5f), P(x + card, y + 13.5f + ph), tint, true);
+                drawPicture(dl, pic, pen.at(x, y + 13.5f), pen.at(x + card, y + 13.5f + ph), tint, true);
             } else {
                 drawPicture(dl, pic, a, b, tint);
             }
         } else {  // (not made yet: the number, on lines as a tube's)
             for (float ly = a.y; ly < b.y; ly += 3.f * std::max(1.f, k * 0.5f))
                 dl->AddRectFilled(ImVec2(a.x, ly), ImVec2(b.x, ly + std::max(1.f, k * 0.4f)), IM_COL32(60, 130, 138, 26));
-            const float cap = 22.f, w = wide(cap, num);
-            text(x + (card - w) * 0.5f, y + card * 0.36f - cap * 0.5f, cap, IM_COL32(64, 128, 136, on ? 190 : 120), num);
+            const float cap = 22.f, w = pen.wide(cap, num);
+            pen.text(x + (card - w) * 0.5f, y + card * 0.36f - cap * 0.5f, cap, IM_COL32(64, 128, 136, on ? 190 : 120), num);
         }
-        dl->AddRectFilledMultiColor(P(x, y + card * 0.45f), b, IM_COL32(0, 0, 0, 0), IM_COL32(0, 0, 0, 0),
+        dl->AddRectFilledMultiColor(pen.at(x, y + card * 0.45f), b, IM_COL32(0, 0, 0, 0), IM_COL32(0, 0, 0, 0),
                                     IM_COL32(0, 5, 6, 238), IM_COL32(0, 5, 6, 238));
         // its number and its length, on small plates in the upper corners
         const auto plate = [&](float px0, const char* s, bool right) {
-            const float w = wide(4.8f, s) + 6.f, left = right ? px0 - w : px0;
-            dl->AddRectFilled(P(left, y + 3.f), P(left + w, y + 12.6f), IM_COL32(0, 8, 10, 205));
-            text(left + 3.f, y + 5.4f, 4.8f, on ? kSelText : kText, s);
+            const float w = pen.wide(4.8f, s) + 6.f, left = right ? px0 - w : px0;
+            dl->AddRectFilled(pen.at(left, y + 3.f), pen.at(left + w, y + 12.6f), IM_COL32(0, 8, 10, 205));
+            pen.text(left + 3.f, y + 5.4f, 4.8f, on ? kSelText : kText, s);
         };
         plate(x + 3.f, num, false);
         const std::string len = lengthOf(p);
         if (!len.empty()) plate(x + card - 3.f, len.c_str(), true);
         float cap = 5.2f;
-        std::vector<std::string> lines = wrapAtMost(lang::t(p.title), font(cap), (card - 10.f) * k, 9);
+        std::vector<std::string> lines = wrapAtMost(lang::t(p.title), pen.size(cap), (card - 10.f) * k, 9);
         const auto fits = [&] {
             return lines.size() <= 3 && std::none_of(lines.begin(), lines.end(), [&](const std::string& l) {
-                       return wide(cap, l.c_str()) > card - 9.f;
+                       return pen.wide(cap, l.c_str()) > card - 9.f;
                    });
         };
         // (an article alone in a line, "A / SUSPEITA / DE MILLER": letters a little smaller, if that saves the line)
         for (float c = cap - 0.2f; lines.size() > 1 && c > 4.3f; c -= 0.3f)
-            if (auto fewer = wrapAtMost(lang::t(p.title), font(c), (card - 10.f) * k, 9); fewer.size() < lines.size()) {
+            if (auto fewer = wrapAtMost(lang::t(p.title), pen.size(c), (card - 10.f) * k, 9); fewer.size() < lines.size()) {
                 lines = std::move(fewer);
                 cap = c;
                 break;
             }
-        while (!fits() && cap > 3.6f) lines = wrapAtMost(lang::t(p.title), font(cap *= 0.95f), (card - 10.f) * k, 9);
+        while (!fits() && cap > 3.6f) lines = wrapAtMost(lang::t(p.title), pen.size(cap *= 0.95f), (card - 10.f) * k, 9);
         if (lines.size() > 3) lines.resize(3);
         for (size_t l = 0; l < lines.size(); l++)
-            text(x + 5.f, y + card - 5.f - cap - float(lines.size() - 1 - l) * (cap + 3.6f), cap, on ? kSelText : kText,
+            pen.text(x + 5.f, y + card - 5.f - cap - float(lines.size() - 1 - l) * (cap + 3.6f), cap, on ? kSelText : kText,
                  lines[l].c_str());
         if (p.kind == LibKind::Codec && !pic.id)  // (a part that is only a call says so, until its picture does)
-            text(x + 5.f, y + card - 5.f - 4.2f - float(lines.size()) * (cap + 3.6f), 4.2f, kAmber, lang::t("CODEC"));
+            pen.text(x + 5.f, y + card - 5.f - 4.2f - float(lines.size()) * (cap + 3.6f), 4.2f, kAmber, lang::t("CODEC"));
         dl->AddRect(a, b, on ? kSelText : IM_COL32(110, 165, 172, 90), 0.f, 0, (on ? 1.5f : 0.6f) * k);
     }
 }
 
 // the chosen one, large, in the theater's strip of film
-void theaterChosen(const std::vector<const LibPart*>& parts, int n, int kWhole, float k, float x0, ImDrawList* dl,
-                   auto& P, auto& font, auto& text, auto& wide, float kSide, float top, float bottom) {
+void theaterChosen(const std::vector<const LibPart*>& parts, int n, int kWhole, const TheaterPen& pen, float x0, float kSide, float top, float bottom) {
+    ImDrawList* dl = pen.dl;
+    const float k = pen.k;
     {
         const LibPart* p = s_sel >= 0 && s_sel < n ? parts[size_t(s_sel)] : nullptr;
         const LibPart* face = p ? p : parts.empty() ? nullptr : parts[size_t(std::clamp(sceneLibCursor(), 0, n - 1))];
         const float ph = 108.f, y = top;
-        dl->AddRectFilled(P(x0, y), P(x0 + kSide, y + ph + 20.f), IM_COL32(6, 9, 10, 255));
+        dl->AddRectFilled(pen.at(x0, y), pen.at(x0 + kSide, y + ph + 20.f), IM_COL32(6, 9, 10, 255));
         for (int i = 0; i < 14; i++) {
             const float hx = x0 + 5.f + float(i) * (kSide - 10.f) / 14.f + 2.7f;
             for (const float hy : {y + 3.f, y + ph + 13.f})
-                dl->AddRectFilled(P(hx, hy), P(hx + 8.f, hy + 4.f), IM_COL32(110, 116, 118, 255), 0.6f * k);
+                dl->AddRectFilled(pen.at(hx, hy), pen.at(hx + 8.f, hy + 4.f), IM_COL32(110, 116, 118, 255), 0.6f * k);
         }
-        const ImVec2 a = P(x0, y + 10.f), b = P(x0 + kSide, y + 10.f + ph);
+        const ImVec2 a = pen.at(x0, y + 10.f), b = pen.at(x0 + kSide, y + 10.f + ph);
         dl->AddRectFilled(a, b, IM_COL32(3, 16, 19, 255));
         if (face)
             if (const Picture& pic = pictureOf(*face); pic.id)
@@ -222,16 +238,16 @@ void theaterChosen(const std::vector<const LibPart*>& parts, int n, int kWhole, 
         if (p) {
             char num[16];
             snprintf(num, sizeof num, "%02d", s_sel + 1);
-            text(x0, ty, 13.f, kAmber, num, IM_COL32(90, 200, 210, 60));
-            const float nw = wide(13.f, num);
+            pen.text(x0, ty, 13.f, kAmber, num, IM_COL32(90, 200, 210, 60));
+            const float nw = pen.wide(13.f, num);
             snprintf(num, sizeof num, "/ %d", n);
-            text(x0 + nw + 6.f, ty + 7.f, 6.f, kDim, num);
+            pen.text(x0 + nw + 6.f, ty + 7.f, 6.f, kDim, num);
             const std::string len = lengthOf(*p);
-            text(x0 + room - wide(8.f, len.c_str()), ty + 5.f, 8.f, kText, len.c_str());
+            pen.text(x0 + room - pen.wide(8.f, len.c_str()), ty + 5.f, 8.f, kText, len.c_str());
             ty += 25.f;
         }
-        for (const std::string& l : wrapAtMost(title, font(8.f), room * k, 4)) {
-            text(x0, ty, 8.f, kGold, l.c_str());
+        for (const std::string& l : wrapAtMost(title, pen.size(8.f), room * k, 4)) {
+            pen.text(x0, ty, 8.f, kGold, l.c_str());
             ty += 14.f;
         }
         ty += 3.f;
@@ -248,9 +264,9 @@ void theaterChosen(const std::vector<const LibPart*>& parts, int n, int kWhole, 
         } else {
             info = lang::t("The game runs by itself, unseen, and takes one picture of each part. A few minutes; it can be stopped.");
         }
-        for (const std::string& l : wrapAtMost(info, font(5.6f), room * k, 6)) {
+        for (const std::string& l : wrapAtMost(info, pen.size(5.6f), room * k, 6)) {
             if (ty + 6.f > bottom) break;
-            text(x0, ty, 5.6f, kHolo, l.c_str());
+            pen.text(x0, ty, 5.6f, kHolo, l.c_str());
             ty += 10.f;
         }
     }
@@ -289,26 +305,20 @@ void theaterPage(float t) {
     const float W = disp.x / k, H = disp.y / k;
     const float width = std::min(W - 56.f, 776.f), x0 = (W - width) * 0.5f;
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
-    const auto P = [&](float x, float y) { return ImVec2(x * k, y * k); };
-    const auto font = [&](float cap) { return cap * k / kMgsCap; };  // (a size by its capitals' height)
-    const auto text = [&](float x, float y, float cap, ImU32 col, const char* s, ImU32 glow = 0) {
-        const float px = font(cap);
-        drawText(dl, s_font, px, ImVec2(x * k, y * k - capTop(px)), col, s, 0.f, glow);
-    };
-    const auto wide = [&](float cap, const char* s) { return textWidth(s_font, font(cap), s) / k; };
+    const TheaterPen pen{dl, k};
     dl->AddRectFilled(ImVec2(0, 0), disp, IM_COL32(0, 3, 4, 255));
     dl->AddRectFilledMultiColor(ImVec2(0, 0), disp, IM_COL32(0, 26, 30, 150), IM_COL32(0, 12, 15, 90),
                                 IM_COL32(0, 4, 5, 40), IM_COL32(0, 14, 17, 110));
     // the head: the game's own names for it
-    text(x0, 17.f, 10.f, kGold, lang::t("DEMO THEATER"), IM_COL32(90, 200, 210, 70));
+    pen.text(x0, 17.f, 10.f, kGold, lang::t("DEMO THEATER"), IM_COL32(90, 200, 210, 70));
     {
         const std::string c = chapterText();
         float cap = 7.f;
-        const float room = width - wide(10.f, lang::t("DEMO THEATER")) - 24.f, w = wide(cap, c.c_str());
+        const float room = width - pen.wide(10.f, lang::t("DEMO THEATER")) - 24.f, w = pen.wide(cap, c.c_str());
         if (w > room) cap *= room / w;
-        text(x0 + width - wide(cap, c.c_str()), 20.f, cap, kHolo, c.c_str());
+        pen.text(x0 + width - pen.wide(cap, c.c_str()), 20.f, cap, kHolo, c.c_str());
     }
-    dl->AddRectFilled(P(x0, 36.f), P(x0 + width, 36.6f), kLine);
+    dl->AddRectFilled(pen.at(x0, 36.f), pen.at(x0 + width, 36.6f), kLine);
 
     // the cards
     constexpr float kSide = 196.f, kGap = 7.f, kBar = 19.f;
@@ -351,37 +361,37 @@ void theaterPage(float t) {
         if (moved) s_sel = i;
         if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) clicked = i, s_sel = i;
     };
-    dl->PushClipRect(P(gx - 6.f, top - 3.f), P(gx + gw + 6.f, bottom + 3.f), true);
+    dl->PushClipRect(pen.at(gx - 6.f, top - 3.f), pen.at(gx + gw + 6.f, bottom + 3.f), true);
     const auto bar = [&](int i, const std::string& label, const std::string& value) {
         const float y = top + place(i).x - s_scroll;
-        const ImVec2 a = P(gx, y), b = P(gx + gw, y + kBar);
+        const ImVec2 a = pen.at(gx, y), b = pen.at(gx + gw, y + kBar);
         mouse(i, a, b);
         const bool on = s_sel == i;
         dl->AddRectFilled(a, b, on ? IM_COL32(16, 58, 64, 235) : IM_COL32(4, 18, 22, 220));
         dl->AddRect(a, b, on ? kSelText : kLine, 0.f, 0, (on ? 1.4f : 0.6f) * k);
-        const float vw = value.empty() ? 0.f : wide(5.6f, value.c_str());
+        const float vw = value.empty() ? 0.f : pen.wide(5.6f, value.c_str());
         float cap = 6.4f;
-        const float room = gw - 20.f - (vw ? vw + 12.f : 0.f), w = wide(cap, label.c_str());
+        const float room = gw - 20.f - (vw ? vw + 12.f : 0.f), w = pen.wide(cap, label.c_str());
         if (w > room) cap *= room / w;
-        text(gx + 9.f, y + (kBar - cap) * 0.5f, cap, on ? kSelText : kText, label.c_str());
-        if (vw) text(gx + gw - 9.f - vw, y + (kBar - 5.6f) * 0.5f, 5.6f, on ? kAmber : kDim, value.c_str());
+        pen.text(gx + 9.f, y + (kBar - cap) * 0.5f, cap, on ? kSelText : kText, label.c_str());
+        if (vw) pen.text(gx + gw - 9.f - vw, y + (kBar - 5.6f) * 0.5f, 5.6f, on ? kAmber : kDim, value.c_str());
     };
     int total = 0;
     for (const LibPart* p : parts) total += p->seconds;
     bar(kWhole, lang::t("WATCH THE WHOLE CHAPTER"), clockText(total));
     if (missing) bar(kMake, lang::t("MAKE THE CARDS' PICTURES"), std::to_string(missing));
-    theaterRows(t, parts, n, k, dl, P, font, text, wide, gx, top, bottom, cols, card, step, place, mouse);
+    theaterRows(t, parts, n, pen, gx, top, bottom, cols, card, step, place, mouse);
     dl->PopClipRect();
     if (most > 0.f) {  // where the list stands
         const float bx = gx + gw + 5.f, bh = view * view / content, by = top + (view - bh) * s_scroll / most;
-        dl->AddRectFilled(P(bx, top), P(bx + 1.6f, bottom), IM_COL32(110, 165, 172, 40));
-        dl->AddRectFilled(P(bx, by), P(bx + 1.6f, by + bh), kAmber);
+        dl->AddRectFilled(pen.at(bx, top), pen.at(bx + 1.6f, bottom), IM_COL32(110, 165, 172, 40));
+        dl->AddRectFilled(pen.at(bx, by), pen.at(bx + 1.6f, by + bh), kAmber);
     }
 
-    theaterChosen(parts, n, kWhole, k, x0, dl, P, font, text, wide, kSide, top, bottom);
+    theaterChosen(parts, n, kWhole, pen, x0, kSide, top, bottom);
     // the buttons, as the game's own theater lists them
     {
-        const float px = font(6.f), y = H - 21.f;
+        const float px = pen.size(6.f), y = H - 21.f;
         const bool card1 = s_sel >= 0 && s_sel < n;
         std::vector<std::pair<std::string, const char*>> h;
         h.push_back({s_usingPad ? padName("A", "CROSS") : lang::t("ENTER"), card1 ? lang::t("PLAY THIS PART") : lang::t("OK")});
@@ -392,7 +402,7 @@ void theaterPage(float t) {
             w += textWidth(s_font, px, (key + " ").c_str()) + px * 0.3f + textWidth(s_font, px, what) + px * 1.5f;
         if (w > width * k) fit *= width * k / w, w = width * k;
         ImVec2 at((x0 + width) * k - w, y * k - capTop(fit));
-        dl->AddRectFilled(P(x0, H - 29.f), P(x0 + width, H - 28.4f), kLine);
+        dl->AddRectFilled(pen.at(x0, H - 29.f), pen.at(x0 + width, H - 28.4f), kLine);
         for (const auto& [key, what] : h) at.x = hint(dl, at, fit, key, what);
     }
     if (!input) return;
@@ -418,17 +428,11 @@ void theaterOverlay(float t) {
     const float k = std::min(disp.x / 640.f, disp.y / 360.f);
     const float W = disp.x / k, H = disp.y / k;
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
-    const auto P = [&](float x, float y) { return ImVec2(x * k, y * k); };
-    const auto font = [&](float cap) { return cap * k / kMgsCap; };
-    const auto text = [&](float x, float y, float cap, ImU32 col, const char* s, ImU32 glow = 0) {
-        const float px = font(cap);
-        drawText(dl, s_font, px, ImVec2(x * k, y * k - capTop(px)), col, s, 0.f, glow);
-    };
-    const auto wide = [&](float cap, const char* s) { return textWidth(s_font, font(cap), s) / k; };
+    const TheaterPen pen{dl, k};
     const auto centred = [&](float y, float cap, ImU32 col, const std::string& s) {
-        const float room = W - 60.f, w = wide(cap, s.c_str());
+        const float room = W - 60.f, w = pen.wide(cap, s.c_str());
         if (w > room) cap *= room / w;
-        text((W - wide(cap, s.c_str())) * 0.5f, y, cap, col, s.c_str());
+        pen.text((W - pen.wide(cap, s.c_str())) * 0.5f, y, cap, col, s.c_str());
     };
     char num[16];
     snprintf(num, sizeof num, "%02d", o.card + 1);
@@ -440,8 +444,8 @@ void theaterOverlay(float t) {
             centred(mid - 24.f, 9.f, kGold, lang::t("MAKING THE CARDS' PICTURES"));
             const float bw = std::min(260.f, W - 80.f), bx = (W - bw) * 0.5f;
             const float part = o.toMake ? std::clamp(float(o.made) / float(o.toMake), 0.f, 1.f) : 0.f;
-            dl->AddRect(P(bx, mid), P(bx + bw, mid + 5.f), kLine, 0.f, 0, 0.6f * k);
-            dl->AddRectFilled(P(bx + 1.2f, mid + 1.2f), P(bx + 1.2f + (bw - 2.4f) * part, mid + 3.8f), kAmber);
+            dl->AddRect(pen.at(bx, mid), pen.at(bx + bw, mid + 5.f), kLine, 0.f, 0, 0.6f * k);
+            dl->AddRectFilled(pen.at(bx + 1.2f, mid + 1.2f), pen.at(bx + 1.2f + (bw - 2.4f) * part, mid + 3.8f), kAmber);
             char b[32];
             snprintf(b, sizeof b, "%d / %d", o.made, o.toMake);
             centred(mid + 13.f, 6.f, kText, b);
@@ -454,9 +458,9 @@ void theaterOverlay(float t) {
         }
         if (st != LibState::Pictures) {  // (alive: a light that goes along a line)
             const float bw = 90.f, bx = (W - bw) * 0.5f, at = std::fmod(t * 0.7f, 1.f), y = H * 0.5f + 28.f;
-            dl->AddRectFilled(P(bx, y), P(bx + bw, y + 0.6f), IM_COL32(110, 165, 172, 60));
+            dl->AddRectFilled(pen.at(bx, y), pen.at(bx + bw, y + 0.6f), IM_COL32(110, 165, 172, 60));
             const float l = std::max(0.f, at - 0.22f), r = std::min(1.f, at);
-            dl->AddRectFilled(P(bx + bw * l, y - 0.4f), P(bx + bw * r, y + 1.f), kAmber);
+            dl->AddRectFilled(pen.at(bx + bw * l, y - 0.4f), pen.at(bx + bw * r, y + 1.f), kAmber);
         }
         return;
     }
@@ -482,14 +486,14 @@ void theaterOverlay(float t) {
         // FF, in a corner, with its arrows drawn
         char b[8];
         snprintf(b, sizeof b, "x%d", o.speed);
-        const float x = W - 26.f - wide(9.f, b), y = 20.f, s = 4.6f;
+        const float x = W - 26.f - pen.wide(9.f, b), y = 20.f, s = 4.6f;
         const ImU32 shade = IM_COL32(0, 0, 0, 150), ink = IM_COL32(232, 248, 250, int(205.f + 45.f * std::sin(t * 3.f)));
         for (const auto& [d, col] : {std::pair{0.8f, shade}, std::pair{0.f, ink}}) {
             for (int i = 0; i < 2; i++) {
                 const float ax = x - 24.f + float(i) * (s * 1.55f) + d;
-                dl->AddTriangleFilled(P(ax, y + d), P(ax + s * 1.6f, y + s + d), P(ax, y + 2.f * s + d), col);
+                dl->AddTriangleFilled(pen.at(ax, y + d), pen.at(ax + s * 1.6f, y + s + d), pen.at(ax, y + 2.f * s + d), col);
             }
-            text(x + d, y + d, 9.f, col, b);
+            pen.text(x + d, y + d, 9.f, col, b);
         }
     }
     // its name and the buttons, for a moment
@@ -499,7 +503,7 @@ void theaterOverlay(float t) {
         const int al = int(255.f * a);
         const float y = H - 13.f;
         float cap = 5.f;
-        dl->AddRectFilled(P(0, y - 4.f), disp, IM_COL32(0, 0, 0, int(170.f * a)));
+        dl->AddRectFilled(pen.at(0, y - 4.f), disp, IM_COL32(0, 0, 0, int(170.f * a)));
         const std::string head = std::string(num) + "   " + lang::t(p->title);
         char sp[32];
         snprintf(sp, sizeof sp, "%s x%d", lang::t("SPEED"), o.speed);
@@ -507,12 +511,12 @@ void theaterOverlay(float t) {
             {gameButton("Y"), sp}, {gameButton("START"), lang::t("SKIP")}, {gameButton("B"), lang::t("HOLD: THE LIST")}};
         const auto buttonsWide = [&] {
             float w = -cap * 1.5f;
-            for (const auto& [key, what] : h) w += wide(cap, (key + " ").c_str()) + wide(cap, what.c_str()) + cap * 2.6f;
+            for (const auto& [key, what] : h) w += pen.wide(cap, (key + " ").c_str()) + pen.wide(cap, what.c_str()) + cap * 2.6f;
             return w;
         };
-        while (cap > 3.4f && wide(cap, head.c_str()) + buttonsWide() > W - 64.f) cap *= 0.96f;
-        const float px = font(cap);
-        text(20.f, y, cap, alpha(kGold, al), head.c_str());
+        while (cap > 3.4f && pen.wide(cap, head.c_str()) + buttonsWide() > W - 64.f) cap *= 0.96f;
+        const float px = pen.size(cap);
+        pen.text(20.f, y, cap, alpha(kGold, al), head.c_str());
         ImVec2 at((W - 20.f - buttonsWide()) * k, y * k - capTop(px));
         for (const auto& [key, what] : h) {
             const std::string kk = key + " ";
@@ -524,10 +528,10 @@ void theaterOverlay(float t) {
     }
     if (o.hold > 0.2f) {  // Back held
         const float w = 120.f, x = (W - w) * 0.5f, y = H - 26.f;
-        dl->AddRectFilled(P(x - 8.f, y - 14.f), P(x + w + 8.f, y + 7.f), IM_COL32(0, 8, 10, 200));
+        dl->AddRectFilled(pen.at(x - 8.f, y - 14.f), pen.at(x + w + 8.f, y + 7.f), IM_COL32(0, 8, 10, 200));
         centred(y - 9.f, 5.6f, kText, lang::t("BACK TO THE LIST"));
-        dl->AddRectFilled(P(x, y + 1.f), P(x + w, y + 2.6f), IM_COL32(110, 165, 172, 70));
-        dl->AddRectFilled(P(x, y + 1.f), P(x + w * o.hold, y + 2.6f), kAmber);
+        dl->AddRectFilled(pen.at(x, y + 1.f), pen.at(x + w, y + 2.6f), IM_COL32(110, 165, 172, 70));
+        dl->AddRectFilled(pen.at(x, y + 1.f), pen.at(x + w * o.hold, y + 2.6f), kAmber);
     }
 }
 

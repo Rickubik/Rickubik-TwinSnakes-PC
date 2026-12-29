@@ -32,6 +32,7 @@
 // keyboard): pictures set from the game's own letters in the HD pack's redraws (PNG files in
 // ui-reference/prompts, pre-rendered), cut as the English ones are.
 #include "../ctx.h"
+#include "strokes.h"
 #include "../runtime.h"
 #include "../settings.h"
 #include "../mods.h"
@@ -58,7 +59,6 @@
 namespace rt::gfx {
 namespace detail {
 std::vector<u8> upscaleRgbaBilinear(const std::vector<u8>& src, u32 w, u32 h, u32 factor);
-float distanceToSegment(float px, float py, float x0, float y0, float x1, float y1);
 }  // namespace detail
 
 namespace {
@@ -257,18 +257,11 @@ Col column(const Layout& l, int x) {
 }
 
 
-// White with coverage as alpha, so the game tints the button like the surrounding text.
-std::vector<u8> drawIcon(int style, u32 w, u32 h, u32 s, bool menu, float up = 0.f) {
-    auto inside = [style, menu](float x, float y) {
-        auto in = [&](float x0, float y0, float x1, float y1) { return x >= x0 && x < x1 && y >= y0 && y < y1; };
-        if (menu) return in(4, 2.5f, 14, 4) || in(4, 5.25f, 14, 6.75f) || in(4, 8, 14, 9.5f);
-        if (style == 1)
-            return in(8, 2, 10, 8) || detail::distanceToSegment(x, y, 3.5f, 3.f, 6.5f, 8.f) <= 1.f ||
-                   detail::distanceToSegment(x, y, 14.5f, 3.f, 11.5f, 8.f) <= 1.f;
-        const bool frontOuter = in(6, 5, 18, 12);
-        return (frontOuter && !in(8, 7, 16, 10)) || (in(0, 2, 12, 9) && !in(2, 4, 10, 7) && !frontOuter);
-    };
-    constexpr int ss = 4;  // samples per pixel and axis
+// w x h texture pixels at s pixels each, white, their alpha how much of each `inside` says is ink (at a place in texture
+// pixels): 4 x 4 samples a pixel
+template <class Inside>
+std::vector<u8> coverage(u32 w, u32 h, u32 s, const Inside& inside) {
+    constexpr int ss = 4;
     std::vector<u8> out(size_t(w) * s * h * s * 4);
     for (u32 py = 0; py < h * s; py++)
         for (u32 px = 0; px < w * s; px++) {
@@ -276,12 +269,26 @@ std::vector<u8> drawIcon(int style, u32 w, u32 h, u32 s, bool menu, float up = 0
             for (int j = 0; j < ss; j++)
                 for (int i = 0; i < ss; i++)
                     n += inside((float(px) + (float(i) + 0.5f) / ss) / float(s),
-                                (float(py) + (float(j) + 0.5f) / ss) / float(s) + up);
+                                (float(py) + (float(j) + 0.5f) / ss) / float(s));
             u8* o = &out[(size_t(py) * w * s + px) * 4];
             o[0] = o[1] = o[2] = 255;
             o[3] = u8(n * 255 / (ss * ss));
         }
     return out;
+}
+
+// White with coverage as alpha, so the game tints the button like the surrounding text.
+std::vector<u8> drawIcon(int style, u32 w, u32 h, u32 s, bool menu, float up = 0.f) {
+    auto inside = [style, menu](float x, float y) {
+        auto in = [&](float x0, float y0, float x1, float y1) { return x >= x0 && x < x1 && y >= y0 && y < y1; };
+        if (menu) return in(4, 2.5f, 14, 4) || in(4, 5.25f, 14, 6.75f) || in(4, 8, 14, 9.5f);
+        if (style == 1)
+            return in(8, 2, 10, 8) || strokeDistance(x, y, 3.5f, 3.f, 6.5f, 8.f) <= 1.f ||
+                   strokeDistance(x, y, 14.5f, 3.f, 11.5f, 8.f) <= 1.f;
+        const bool frontOuter = in(6, 5, 18, 12);
+        return (frontOuter && !in(8, 7, 16, 10)) || (in(0, 2, 12, 9) && !in(2, 4, 10, 7) && !frontOuter);
+    };
+    return coverage(w, h, s, [&](float x, float y) { return inside(x, y + up); });
 }
 
 // --- key caps (keyboard styles) ---------------------------------------------------------------
@@ -457,7 +464,7 @@ int keyIconPart(const KeyIcon& k, float x, float y, float w, float h, bool fille
         const float gx = x0 + float(i) * 7.2f * u;
         for (const auto& line : glyphLines(k.label[i]))
             for (size_t j = 2; j + 1 < line.size(); j += 2)
-                if (detail::distanceToSegment(x, y, gx + line[j - 2] * u, y0 + line[j - 1] * u, gx + line[j] * u,
+                if (strokeDistance(x, y, gx + line[j - 2] * u, y0 + line[j - 1] * u, gx + line[j] * u,
                                               y0 + line[j + 1] * u) <= half)
                     return 2;
     }
@@ -468,22 +475,8 @@ int keyIconPart(const KeyIcon& k, float x, float y, float w, float h, bool fille
 // font's capital rows), s pixels per texture pixel; white with the coverage as alpha
 std::vector<u8> drawKeyIcon(const KeyIcon& k, u32 w, u32 h, u32 s, float top, float capH) {
     const float cw = keyIconWidth(k, capH, false), left = (float(w) - cw) * 0.5f;
-    constexpr int ss = 4;
-    std::vector<u8> out(size_t(w) * s * h * s * 4);
-    for (u32 py = 0; py < h * s; py++)
-        for (u32 px = 0; px < w * s; px++) {
-            int n = 0;
-            for (int j = 0; j < ss; j++)
-                for (int i = 0; i < ss; i++) {
-                    const float x = (float(px) + (float(i) + 0.5f) / ss) / float(s) - left;
-                    const float y = (float(py) + (float(j) + 0.5f) / ss) / float(s) - top;
-                    n += keyIconPart(k, x, y, cw, capH, false) >= 2;
-                }
-            u8* o = &out[(size_t(py) * w * s + px) * 4];
-            o[0] = o[1] = o[2] = 255;
-            o[3] = u8(n * 255 / (ss * ss));
-        }
-    return out;
+    return coverage(w, h, s,
+                    [&](float x, float y) { return keyIconPart(k, x - left, y - top, cw, capH, false) >= 2; });
 }
 
 // --- the torture box ---------------------------------------------------------------------------
@@ -519,12 +512,12 @@ bool boxColor(int icon, int style, float x, float y, float rgb[3]) {
         const float m = std::max(std::abs(u), std::abs(v));
         glyph = m <= 0.46f && m >= 0.28f;
     } else if (icon == 0) {
-        glyph = detail::distanceToSegment(u, v, -0.42f, -0.42f, 0.42f, 0.42f) <= 0.14f ||
-                detail::distanceToSegment(u, v, -0.42f, 0.42f, 0.42f, -0.42f) <= 0.14f;
+        glyph = strokeDistance(u, v, -0.42f, -0.42f, 0.42f, 0.42f) <= 0.14f ||
+                strokeDistance(u, v, -0.42f, 0.42f, 0.42f, -0.42f) <= 0.14f;
     } else if (style == 1) {
-        glyph = detail::distanceToSegment(u, v, 0.f, -0.55f, 0.f, 0.1f) <= 0.11f ||
-                detail::distanceToSegment(u, v, -0.55f, -0.4f, -0.2f, 0.2f) <= 0.11f ||
-                detail::distanceToSegment(u, v, 0.55f, -0.4f, 0.2f, 0.2f) <= 0.11f;
+        glyph = strokeDistance(u, v, 0.f, -0.55f, 0.f, 0.1f) <= 0.11f ||
+                strokeDistance(u, v, -0.55f, -0.4f, -0.2f, 0.2f) <= 0.11f ||
+                strokeDistance(u, v, 0.55f, -0.4f, 0.2f, 0.2f) <= 0.11f;
     } else {
         constexpr float t = 0.13f;
         const bool front = box(-0.2f, -0.15f, 0.55f, 0.45f);
@@ -567,6 +560,28 @@ bool boxBlockCleared(u32 s, u32 bx, u32 by) {
 }
 
 
+// A BC7 block of mode 6 (one subset) written out: its two endpoints (RGBA, 7 bits each and a p-bit), and per pixel which
+// of the 16 steps between them. The first pixel's index has 3 bits (its top bit is 0): else the endpoints swap.
+void bc7Mode6(u32 (&e)[2][4], u32 (&pb)[2], int (&idx)[16], u8 out[16]) {
+    if (idx[0] >= 8) {
+        for (int k = 0; k < 4; k++) std::swap(e[0][k], e[1][k]);
+        std::swap(pb[0], pb[1]);
+        for (int& v : idx) v = 15 - v;
+    }
+    memset(out, 0, 16);
+    int bit = 0;
+    auto put = [&](u32 v, int n) {
+        for (int i = 0; i < n; i++, bit++)
+            if ((v >> i) & 1) out[bit >> 3] |= u8(1u << (bit & 7));
+    };
+    put(1u << 6, 7);  // mode 6
+    for (int k = 0; k < 4; k++) put(e[0][k], 7), put(e[1][k], 7);
+    put(pb[0], 1);
+    put(pb[1], 1);
+    put(u32(idx[0]), 3);
+    for (int i = 1; i < 16; i++) put(u32(idx[i]), 4);
+}
+
 // One BC7 block of white with these alphas (16, row by row): mode 6 (one subset, RGBA endpoints with
 // a p-bit each), endpoints (254,254,254,0) and (255,255,255,255), the nearest of 16 steps per pixel.
 void bc7WhiteAlpha(const u8 alpha[16], u8 out[16]) {
@@ -580,27 +595,8 @@ void bc7WhiteAlpha(const u8 alpha[16], u8 out[16]) {
         }
         idx[i] = best;
     }
-    // the first pixel's index has 3 bits (its top bit is 0): else the endpoints swap
-    u32 a0 = 0, a1 = 127, p0 = 0, p1 = 1;
-    if (idx[0] >= 8) {
-        std::swap(a0, a1);
-        std::swap(p0, p1);
-        for (int& v : idx) v = 15 - v;
-    }
-    memset(out, 0, 16);
-    int bit = 0;
-    auto put = [&](u32 v, int n) {
-        for (int i = 0; i < n; i++, bit++)
-            if ((v >> i) & 1) out[bit >> 3] |= u8(1u << (bit & 7));
-    };
-    put(1u << 6, 7);  // mode 6
-    for (int c = 0; c < 3; c++) put(127, 7), put(127, 7);  // R, G, B: 127 << 1 | p = 254 / 255
-    put(a0, 7);
-    put(a1, 7);
-    put(p0, 1);
-    put(p1, 1);
-    put(u32(idx[0]), 3);
-    for (int i = 1; i < 16; i++) put(u32(idx[i]), 4);
+    u32 e[2][4] = {{127, 127, 127, 0}, {127, 127, 127, 127}}, pb[2] = {0, 1};  // 127 << 1 | p = 254 / 255
+    bc7Mode6(e, pb, idx, out);
 }
 
 // One BC7 block of any 16 RGBA pixels (row by row): mode 6, the two pixels farthest apart as the
@@ -637,23 +633,7 @@ void bc7Rgba(const u8 px[64], u8 out[16]) {
         }
         idx[i] = best;
     }
-    if (idx[0] >= 8) {  // the first pixel's index has 3 bits: else the endpoints swap
-        for (int k = 0; k < 4; k++) std::swap(e[0][k], e[1][k]);
-        std::swap(pb[0], pb[1]);
-        for (int& v : idx) v = 15 - v;
-    }
-    memset(out, 0, 16);
-    int bit = 0;
-    auto put = [&](u32 v, int n) {
-        for (int i = 0; i < n; i++, bit++)
-            if ((v >> i) & 1) out[bit >> 3] |= u8(1u << (bit & 7));
-    };
-    put(1u << 6, 7);  // mode 6
-    for (int k = 0; k < 4; k++) put(e[0][k], 7), put(e[1][k], 7);
-    put(pb[0], 1);
-    put(pb[1], 1);
-    put(u32(idx[0]), 3);
-    for (int i = 1; i < 16; i++) put(u32(idx[i]), 4);
+    bc7Mode6(e, pb, idx, out);
 }
 
 // one palette of one prompt: its pictures, kept for Aurora (it holds views of them)

@@ -458,16 +458,7 @@ void pageInstall(settings::Settings& s) {
     }
     const unsigned long long total = s_inst.total, done = s_inst.done;
     const float f = total ? float(double(done) / double(total)) : (state == 2 ? 1.f : 0.f);
-    {
-        const ImVec2 p = ImGui::GetCursorScreenPos();
-        const float w = ImGui::GetContentRegionAvail().x, h = 26.f * s_ui;
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-        dl->AddRect(p, ImVec2(p.x + w, p.y + h), alpha(kAmber, 140), 0.f, 0, 1.f);
-        dl->AddRectFilled(ImVec2(p.x + 3.f, p.y + 3.f),
-                          ImVec2(p.x + 3.f + (w - 6.f) * std::clamp(f, 0.f, 1.f), p.y + h - 3.f),
-                          state == 3 ? kAlert : alpha(kGold, 220));
-        ImGui::Dummy(ImVec2(w, h + 8.f * s_ui));
-    }
+    progressBar(f, state == 3 ? kAlert : alpha(kGold, 220));
     char pct[64];
     snprintf(pct, sizeof pct, "%d%%  (%.1f / %.1f GB)", int(f * 100.f + 0.5f), double(done) / 1e9, double(total) / 1e9);
     infoRow(lang::t("Progress"), pct, nullptr, kText);

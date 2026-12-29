@@ -226,29 +226,16 @@ void audioSpansBuild(const Overlay& o, disc::Image& img, int number) {
         fst.resize(fstSize);
         if (!img.read(fstOff, fst.data(), fstSize)) return;
     }
-    const u32 n = be32(&fst[8]);
-    if (u64(n) * 12 > fst.size()) return;
+    if (fst.size() < 12 || u64(be32(&fst[8])) * 12 > fst.size()) return;
     if (o.voices)  // (vox.dat's length there reaches past its own end, to the calls' places)
         for (const auto& v : o.voices->spans()) spans.push_back({v.off, v.end, 2, v.codec ? 2 : 0, v.codec ? "vox.dat" : ""});
     const auto voices = [&](const std::string& lowerPath) { return o.voices && lowerPath == "shared/vox.dat"; };
-    const char* names = reinterpret_cast<const char*>(&fst[n * 12]);
-    const size_t namesLen = fst.size() - n * 12;
-    std::vector<std::pair<std::string, u32>> dirs{{"", n}};
-    for (u32 i = 1; i < n; i++) {
-        while (dirs.size() > 1 && i >= dirs.back().second) dirs.pop_back();
-        const u8* e = &fst[i * 12];
-        const u32 no = be32(e) & 0xFFFFFF;
-        if (no >= namesLen) continue;
-        const std::string path = dirs.back().first + std::string(names + no, strnlen(names + no, namesLen - no));
-        if (e[0]) {
-            dirs.push_back({path + "/", be32(e + 8)});
-            continue;
-        }
+    eachFile(fst, [&](u32, const std::string& path, u32 at, u32 size) {
         const std::string lp = lower(path);
         const int kind = audioKindOfPath(lp), pcm = pcmSourceOfPath(lp);
         const char* name = pcm == 1 ? "movie.dat" : lp == "demo.dat" ? "demo.dat" : "vox.dat";
-        if (kind && be32(e + 8) && !voices(lp)) spans.push_back({be32(e + 4), u64(be32(e + 4)) + be32(e + 8), kind, pcm, name});
-    }
+        if (kind && size && !voices(lp)) spans.push_back({at, u64(at) + size, kind, pcm, name});
+    });
     // a replaced file's own place too (the death call drawn: the game's recording, read from the disc)
     for (const Replaced& r : o.files)
         if (const int kind = r.origSize && !voices(lower(r.path)) ? audioKindOfPath(lower(r.path)) : 0)

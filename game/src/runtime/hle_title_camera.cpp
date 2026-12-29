@@ -287,6 +287,22 @@ static u32 roofZonesTestMask() {
     return m;
 }
 
+// orig run with the camera's list as our own camera needs it (hide bits off, its zones open), put back after; how many
+// objects had been hidden
+static size_t roofAround(Ctx& c, GuestFn orig, u32 cam) {
+    std::vector<u32> objs;
+    std::vector<std::pair<u32, u32>> zoned;
+    const u32 testMask = roofZonesTestMask(), mask = rd32(kRoof.zoneMask);
+    if (testMask) wr32(kRoof.zoneMask, testMask);
+    roofClearList(rd32(cam + 0x38C), objs);
+    roofZonesList(rd32(cam + 0x38C), zoned);
+    orig(c);
+    if (testMask) wr32(kRoof.zoneMask, mask);
+    roofRestore(objs);
+    for (const auto& [obj, zones] : zoned) wr32(obj + 0x54, zones);
+    return objs.size();
+}
+
 // RenderView(camera record r3, r4, r5, r6): one camera's picture (its own pass draws the map's models: the same
 // hide bit and zone tests as ObjDrawList)
 static void roofRenderView(Ctx& c, GuestFn orig) {
@@ -302,17 +318,7 @@ static void roofRenderView(Ctx& c, GuestFn orig) {
         orig(c);
         return;
     }
-    std::vector<u32> objs;
-    std::vector<std::pair<u32, u32>> zoned;
-    const u32 testMask = roofZonesTestMask(), mask = rd32(kRoof.zoneMask);
-    if (testMask) wr32(kRoof.zoneMask, testMask);
-    roofClearList(rd32(cam + 0x38C), objs);
-    roofZonesList(rd32(cam + 0x38C), zoned);
-    orig(c);
-    if (testMask) wr32(kRoof.zoneMask, mask);
-    roofRestore(objs);
-    for (const auto& [obj, zones] : zoned) wr32(obj + 0x54, zones);
-    roofLog("view", objs.size());
+    roofLog("view", roofAround(c, orig, cam));
 }
 // ObjDrawList(camera record r3): its list's objects drawn (a pass callback)
 static void roofObjDrawList(Ctx& c, GuestFn orig) {
@@ -321,16 +327,7 @@ static void roofObjDrawList(Ctx& c, GuestFn orig) {
         orig(c);
         return;
     }
-    std::vector<u32> objs;
-    std::vector<std::pair<u32, u32>> zoned;
-    const u32 testMask = roofZonesTestMask(), mask = rd32(kRoof.zoneMask);
-    if (testMask) wr32(kRoof.zoneMask, testMask);
-    roofClearList(rd32(cam + 0x38C), objs);
-    roofZonesList(rd32(cam + 0x38C), zoned);
-    orig(c);
-    if (testMask) wr32(kRoof.zoneMask, mask);
-    roofRestore(objs);
-    for (const auto& [obj, zones] : zoned) wr32(obj + 0x54, zones);
+    roofAround(c, orig, cam);
 }
 // ObjSelect(object r3): one object's matrix and visibility for the camera being set up (its mask at 0x80571A70)
 static void roofObjSelect(Ctx& c, GuestFn orig) {

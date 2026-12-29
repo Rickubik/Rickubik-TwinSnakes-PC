@@ -414,6 +414,8 @@ extern bool s_confirmSave;
 extern std::string s_modsStatus;
 std::string gigabytes(uint64_t b);
 std::string fitText(const std::string& text, float w);
+std::vector<std::string> linesOf(const std::string& text);  // split at its line ends
+void progressBar(float f, ImU32 color);  // across the page, f of it done
 // The MODS page's folder browser: a pack can stay where it was unpacked (~/Downloads, an SD card)
 // instead of going into MGSTT's own folder. It is part of the menu, driven like every page: a
 // system file dialog or file manager does not show in the Steam Deck's Game Mode.

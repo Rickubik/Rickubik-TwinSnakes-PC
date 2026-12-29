@@ -1,5 +1,6 @@
 // The settings menu: the game's menu letters.
 #include "menu_letters_internal.h"
+#include "strokes.h"
 
 namespace rt::gfx {
 std::vector<MgsGlyph> s_mgsGlyphs;
@@ -56,13 +57,6 @@ bool mgsMap(unsigned cp, unsigned char& b, unsigned char& b2, unsigned char& mar
     b = static_cast<unsigned char>(kBase[u]);
     mark = kMark[u];
     return true;
-}
-
-float mgsSegDist(float px, float py, float ax, float ay, float bx, float by) {
-    const float dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
-    const float t = l2 > 0.f ? std::clamp(((px - ax) * dx + (py - ay) * dy) / l2, 0.f, 1.f) : 0.f;
-    const float ex = px - (ax + t * dx), ey = py - (ay + t * dy);
-    return std::sqrt(ex * ex + ey * ey);
 }
 
 // The letters' outlines, in cell units: round their cells' ink, with the short steps of a slanted stroke (K, R, V, X, %: two
@@ -172,7 +166,7 @@ float mgsMarkAt(const MgsGlyph& g, float x, float y) {
     // the marks, in these proportions (h = 14 rows, top = row 2, bottom = row 12)
     const float cx = total * 0.5f, top = 2.f, bot = 12.f, t = 1.54f * 0.5f;
     auto seg = [&](float ax, float ay, float bx, float by) {
-        if (mgsSegDist(x, y, ax, ay, bx, by) <= t) ink = 1.f;
+        if (strokeDistance(x, y, ax, ay, bx, by) <= t) ink = 1.f;
     };
     switch (g.mark) {
     case 1: seg(cx - 1.4f, top - 0.98f, cx + 1.96f, top - 4.2f); break;

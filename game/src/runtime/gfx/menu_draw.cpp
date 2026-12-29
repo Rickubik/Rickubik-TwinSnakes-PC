@@ -941,13 +941,7 @@ void drawAchievementToast(settings::Settings& s, u64 now, const ImGuiIO& io, flo
                               : goldKind ? IM_COL32(255, 236, 170, 255)
                                          : IM_COL32(255, 140, 140, 255);
         // the text: its title (small, the accent), then the name (bright), then the rest (dim)
-        std::vector<std::string> lines;
-        for (size_t p0 = 0; p0 <= it->text.size();) {
-            const size_t nl = it->text.find('\n', p0);
-            lines.push_back(it->text.substr(p0, nl == std::string::npos ? std::string::npos : nl - p0));
-            if (nl == std::string::npos) break;
-            p0 = nl + 1;
-        }
+        std::vector<std::string> lines = linesOf(it->text);
         const float tpx = 15.f * ui, npx = 22.f * ui, dpx = 16.f * ui, badge = 76.f * ui, pad = 14.f * ui;
         void* tex = ra::image(it->badgeUrl);
         const bool hasBadge = !it->badgeUrl.empty() || it->unlock;
@@ -1037,13 +1031,7 @@ void drawAchievementsClassic(u64 now, const ImGuiIO& io, float ui, ImDrawList* f
         const float a = float(std::min({1.0, age / 0.25, (kShow - age) / 0.5}));
         const float px = 19.f * ui, tpx = 16.f * ui, badge = 64.f * ui, padIn = 12.f * ui;
         // the text: a title line, then the text's lines (split at '\n')
-        std::vector<std::string> lines;
-        for (size_t p0 = 0; p0 <= it->text.size();) {
-            const size_t nl = it->text.find('\n', p0);
-            lines.push_back(it->text.substr(p0, nl == std::string::npos ? std::string::npos : nl - p0));
-            if (nl == std::string::npos) break;
-            p0 = nl + 1;
-        }
+        const std::vector<std::string> lines = linesOf(it->text);
         float tw = textWidth(s_font, tpx, it->title.c_str(), 2.f * ui);
         for (const auto& l : lines) tw = std::max(tw, textWidth(s_font, px, l.c_str(), 0.f));
         void* tex = ra::image(it->badgeUrl);
@@ -1127,6 +1115,17 @@ void drawExitQuestion(settings::Settings& s, float t) {
     }
 }
 }  // namespace
+
+std::vector<std::string> linesOf(const std::string& text) {
+    std::vector<std::string> lines;
+    for (size_t from = 0; from <= text.size();) {
+        const size_t to = text.find('\n', from);
+        lines.push_back(text.substr(from, to == std::string::npos ? std::string::npos : to - from));
+        if (to == std::string::npos) break;
+        from = to + 1;
+    }
+    return lines;
+}
 
 void menuDraw() {
     startOnce();

@@ -370,4 +370,12 @@ void kbmApply(PADStatus& p, bool muted, bool padActive);
 void coverKeys(const PADStatus& p, bool muted);
 void wheelLook(PADStatus* p, bool muted, bool resumed);
 
+// The next of a script's entries, "<seconds>:<name>[*<seconds held>],..." (MGSTT_PAD_SCRIPT, MGSTT_KEY_SCRIPT); false: no
+// more, or not one. Held 0.2 s unless given.
+struct ScriptEntry {
+    double at = 0, len = 0.2;
+    std::string name;
+};
+bool nextScripted(const char*& s, ScriptEntry& e);
+
 }  // namespace rt::input

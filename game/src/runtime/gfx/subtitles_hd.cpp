@@ -67,6 +67,7 @@ struct Kind {
     int32_t priority;
     const char* label;
     std::deque<Line> lines;  // newest last
+    u32 told = 0;            // lines of the log so far
 };
 Kind s_areas{576, 64, -10, "HD area name", {}};  // below the packs (0): their art wins
 
@@ -74,48 +75,76 @@ float cubic(float a, float b, float c, float d, float t) {  // Catmull-Rom
     return b + 0.5f * t * (c - a + t * (2.f * a - 5.f * b + 4.f * c - d + t * (3.f * (b - c) + d - a)));
 }
 
-// the coverage (alpha) enlarged kScale times: rows first, then columns; edges firmed up
-void enlarge(const std::vector<u8>& src, u32 w, u32 h, std::vector<u8>& out) {
+// a picture of `channels` floats a pixel enlarged kScale times: rows first, then columns
+std::vector<float> enlargeFloats(const std::vector<float>& src, u32 w, u32 h, u32 channels) {
     const u32 W = w * kScale, H = h * kScale;
+    // the four around place `at` of the enlarged side, in the `n` of the source's, and how far between the middle two
+    const auto around = [](u32 at, u32 n, size_t (&four)[4]) {
+        const float s = (float(at) + 0.5f) / float(kScale) - 0.5f;
+        const int first = int(std::floor(s));
+        for (int k = 0; k < 4; k++) four[k] = size_t(std::clamp(first - 1 + k, 0, int(n) - 1));
+        return s - float(first);
+    };
+    std::vector<float> rows(size_t(W) * h * channels), out(size_t(W) * H * channels);
+    size_t four[4];
+    for (u32 x = 0; x < W; x++) {
+        const float t = around(x, w, four);
+        for (u32 y = 0; y < h; y++) {
+            const float* r = &src[size_t(y) * w * channels];
+            for (u32 c = 0; c < channels; c++)
+                rows[(size_t(y) * W + x) * channels + c] = cubic(r[four[0] * channels + c], r[four[1] * channels + c],
+                                                                 r[four[2] * channels + c], r[four[3] * channels + c], t);
+        }
+    }
+    const size_t line = size_t(W) * channels;
+    for (u32 y = 0; y < H; y++) {
+        const float t = around(y, h, four);
+        for (size_t x = 0; x < line; x++)
+            out[y * line + x] = cubic(rows[four[0] * line + x], rows[four[1] * line + x], rows[four[2] * line + x],
+                                      rows[four[3] * line + x], t);
+    }
+    return out;
+}
+
+// firm edges: the coverage through a smoothstep around its middle (strokes keep their weight; the soft fringe of the
+// blown-up 16 levels becomes a short clean ramp)
+float firmed(float c) {
+    const float e0 = 0.18f, e1 = 0.82f, s = std::clamp((c - e0) / (e1 - e0), 0.f, 1.f);
+    return s * s * (3.f - 2.f * s);
+}
+
+// the coverage (alpha) enlarged kScale times, edges firmed up
+void enlarge(const std::vector<u8>& src, u32 w, u32 h, std::vector<u8>& out) {
     std::vector<float> cov(size_t(w) * h);
     for (size_t i = 0; i < cov.size(); i++) cov[i] = float(src[i * 4 + 3]) / 255.f;
-    // horizontal: w x h -> W x h
-    std::vector<float> rows(size_t(W) * h);
-    for (u32 x = 0; x < W; x++) {
-        const float sx = (float(x) + 0.5f) / float(kScale) - 0.5f;
-        const int x1 = int(std::floor(sx));
-        const float t = sx - float(x1);
-        int xs[4];
-        for (int k = 0; k < 4; k++) xs[k] = std::clamp(x1 - 1 + k, 0, int(w) - 1);
-        for (u32 y = 0; y < h; y++) {
-            const float* r = &cov[size_t(y) * w];
-            rows[size_t(y) * W + x] = cubic(r[xs[0]], r[xs[1]], r[xs[2]], r[xs[3]], t);
-        }
-    }
-    // vertical: W x h -> W x H
-    out.assign(size_t(W) * H * 4, 0);
-    const float e0 = 0.18f, e1 = 0.82f;
-    for (u32 y = 0; y < H; y++) {
-        const float sy = (float(y) + 0.5f) / float(kScale) - 0.5f;
-        const int y1 = int(std::floor(sy));
-        const float t = sy - float(y1);
-        const float* r[4];
-        for (int k = 0; k < 4; k++) r[k] = &rows[size_t(std::clamp(y1 - 1 + k, 0, int(h) - 1)) * W];
-        u8* o = &out[size_t(y) * W * 4];
-        for (u32 x = 0; x < W; x++, o += 4) {
-            float c = std::clamp(cubic(r[0][x], r[1][x], r[2][x], r[3][x], t), 0.f, 1.f);
-            // firm edges: the coverage through a smoothstep around its middle (strokes keep their
-            // weight; the soft fringe of the blown-up 16 levels becomes a short clean ramp)
-            const float s = std::clamp((c - e0) / (e1 - e0), 0.f, 1.f);
-            c = s * s * (3.f - 2.f * s);
-            o[0] = o[1] = o[2] = o[3] = u8(std::lround(c * 255.f));  // (I4 decodes to I, I, I, I)
-        }
-    }
+    const std::vector<float> big = enlargeFloats(cov, w, h, 1);
+    out.resize(big.size() * 4);
+    for (size_t i = 0; i < big.size(); i++)  // (I4 decodes to I, I, I, I)
+        memset(&out[i * 4], u8(std::lround(firmed(std::clamp(big[i], 0.f, 1.f)) * 255.f)), 4);
 }
 
 void dropAll(Kind& k) {
     for (auto& l : k.lines) aurora::texture::unregister_replacement(l.reg);
     k.lines.clear();
+}
+
+// a picture of w x h, enlarged in `l`, in the place of the game's; the oldest of its kind makes room
+void putLine(Kind& k, Line&& l, const aurora::texture::TextureSourceKey& key, u32 w, u32 h, int32_t priority) {
+    k.lines.push_back(std::move(l));
+    Line& n = k.lines.back();
+    aurora::texture::RawTextureReplacement r{.bytes = {n.rgba.data(), n.rgba.size()},
+                                             .width = w * kScale,
+                                             .height = h * kScale,
+                                             .mipCount = 1,
+                                             .gxFormat = GX_TF_RGBA8_PC,
+                                             .label = k.label};
+    n.reg = aurora::texture::register_replacement(key, r, {.priority = priority});
+    if (k.told < 6 && ++k.told)
+        logf("gfx", "%s: %s enlarged to %ux%u", k.label, n.name.c_str(), w * kScale, h * kScale);
+    while (k.lines.size() > kKeep) {
+        aurora::texture::unregister_replacement(k.lines.front().reg);
+        k.lines.pop_front();
+    }
 }
 
 constexpr u32 kCaptionWidth = 504, kCaptionHeight = 80;
@@ -633,22 +662,8 @@ void note(Kind& k, bool on, u32 fmt, u32 w, u32 h, const u8* data, u32 bytes) {
         }
     }
     if (l.rgba.empty()) enlarge(rgba, w, h, l.rgba);
-    k.lines.push_back(std::move(l));
-    Line& n = k.lines.back();
-    aurora::texture::RawTextureReplacement r{.bytes = {n.rgba.data(), n.rgba.size()},
-                                             .width = w * kScale,
-                                             .height = h * kScale,
-                                             .mipCount = 1,
-                                             .gxFormat = GX_TF_RGBA8_PC,
-                                             .label = k.label};
     // (a PT-BR card: above the packs - their English art would win)
-    n.reg = aurora::texture::register_replacement(*key, r, {.priority = ptCard ? 10 : k.priority});
-    static u32 logs = 0;
-    if (logs < 6 && ++logs) logf("gfx", "%s: %s enlarged to %ux%u", k.label, name.c_str(), w * kScale, h * kScale);
-    while (k.lines.size() > kKeep) {
-        aurora::texture::unregister_replacement(k.lines.front().reg);
-        k.lines.pop_front();
-    }
+    putLine(k, std::move(l), *key, w, h, ptCard ? 10 : k.priority);
 }
 
 // The Brazilian Portuguese translation's area name cards (its stage.dat): a 536x168
@@ -769,57 +784,24 @@ Kind s_overlays{0, 0, -10, "codec overlay 4x", {}};  // (the mouths and eyes: th
 // subtitles' (the lettering stays sharp); the HD pack's own art for any of them wins (higher priority)
 Kind s_panel{0, 0, -10, "codec panel 4x", {}};
 
-void enlargeRgba(const std::vector<u8>& src, u32 w, u32 h, std::vector<u8>& out, bool firm = false);
-void enlargeRgbaImpl(const std::vector<u8>& src, u32 w, u32 h, std::vector<u8>& out);
+// colour and alpha enlarged kScale times (premultiplied while it is); `firm`: the alpha's edges firmed up
 void enlargeRgba(const std::vector<u8>& src, u32 w, u32 h, std::vector<u8>& out, bool firm) {
-    enlargeRgbaImpl(src, w, h, out);
-    if (!firm) return;
-    const float e0 = 0.18f, e1 = 0.82f;
-    for (size_t i = 3; i < out.size(); i += 4) {
-        const float c = float(out[i]) / 255.f;
-        const float s = std::clamp((c - e0) / (e1 - e0), 0.f, 1.f);
-        out[i] = u8(std::lround(s * s * (3.f - 2.f * s) * 255.f));
-    }
-}
-void enlargeRgbaImpl(const std::vector<u8>& src, u32 w, u32 h, std::vector<u8>& out) {
-    const u32 W = w * kScale, H = h * kScale;
     std::vector<float> pm(size_t(w) * h * 4);
     for (size_t i = 0; i < size_t(w) * h; i++) {
         const float a = float(src[i * 4 + 3]) / 255.f;
         for (int c = 0; c < 3; c++) pm[i * 4 + c] = float(src[i * 4 + c]) / 255.f * a;
         pm[i * 4 + 3] = a;
     }
-    std::vector<float> rows(size_t(W) * h * 4);
-    for (u32 x = 0; x < W; x++) {
-        const float sx = (float(x) + 0.5f) / float(kScale) - 0.5f;
-        const int x1 = int(std::floor(sx));
-        const float t = sx - float(x1);
-        int xs[4];
-        for (int k = 0; k < 4; k++) xs[k] = std::clamp(x1 - 1 + k, 0, int(w) - 1);
-        for (u32 y = 0; y < h; y++) {
-            const float* r = &pm[size_t(y) * w * 4];
-            for (int c = 0; c < 4; c++)
-                rows[(size_t(y) * W + x) * 4 + c] =
-                    cubic(r[xs[0] * 4 + c], r[xs[1] * 4 + c], r[xs[2] * 4 + c], r[xs[3] * 4 + c], t);
+    const std::vector<float> big = enlargeFloats(pm, w, h, 4);
+    out.resize(big.size());
+    for (size_t i = 0; i < big.size(); i += 4) {
+        const float a = std::clamp(big[i + 3], 0.f, 1.f);
+        for (size_t c = 0; c < 3; c++) {
+            const float v = std::clamp(big[i + c], 0.f, 1.f);
+            out[i + c] = u8(std::lround(a > 0.f ? std::min(1.f, v / a) * 255.f : 0.f));
         }
-    }
-    out.assign(size_t(W) * H * 4, 0);
-    for (u32 y = 0; y < H; y++) {
-        const float sy = (float(y) + 0.5f) / float(kScale) - 0.5f;
-        const int y1 = int(std::floor(sy));
-        const float t = sy - float(y1);
-        const float* r[4];
-        for (int k = 0; k < 4; k++) r[k] = &rows[size_t(std::clamp(y1 - 1 + k, 0, int(h) - 1)) * W * 4];
-        u8* o = &out[size_t(y) * W * 4];
-        for (u32 x = 0; x < W; x++, o += 4) {
-            float v[4];
-            for (int c = 0; c < 4; c++)
-                v[c] =
-                    std::clamp(cubic(r[0][x * 4 + c], r[1][x * 4 + c], r[2][x * 4 + c], r[3][x * 4 + c], t), 0.f, 1.f);
-            const float a = v[3];
-            for (int c = 0; c < 3; c++) o[c] = u8(std::lround(a > 0.f ? std::min(1.f, v[c] / a) * 255.f : 0.f));
-            o[3] = u8(std::lround(a * 255.f));
-        }
+        out[i + 3] = u8(std::lround(a * 255.f));
+        if (firm) out[i + 3] = u8(std::lround(firmed(float(out[i + 3]) / 255.f) * 255.f));
     }
 }
 
@@ -839,21 +821,7 @@ void faceNote(Kind& k, bool on, u32 fmt, u32 w, u32 h, const u8* data, u32 tlutF
     Line l;
     l.name = name;
     enlargeRgba(rgba, w, h, l.rgba, &k == &s_panel);
-    k.lines.push_back(std::move(l));
-    Line& n = k.lines.back();
-    aurora::texture::RawTextureReplacement r{.bytes = {n.rgba.data(), n.rgba.size()},
-                                             .width = w * kScale,
-                                             .height = h * kScale,
-                                             .mipCount = 1,
-                                             .gxFormat = GX_TF_RGBA8_PC,
-                                             .label = k.label};
-    n.reg = aurora::texture::register_replacement(*key, r, {.priority = k.priority});
-    static u32 logs = 0;
-    if (logs < 4 && ++logs) logf("gfx", "%s: %s enlarged to %ux%u", k.label, name.c_str(), w * kScale, h * kScale);
-    while (k.lines.size() > kKeep) {
-        aurora::texture::unregister_replacement(k.lines.front().reg);
-        k.lines.pop_front();
-    }
+    putLine(k, std::move(l), *key, w, h, k.priority);
 }
 
 }  // namespace

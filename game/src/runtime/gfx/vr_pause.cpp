@@ -41,11 +41,9 @@ void vrPauseDraw() {
     c.all = std::min(1.f, .3f + s_open);
     panel(c, x0, y0, x1, y1, kGreen, ease(0, 1, s_open));
     c.text(lang::t("PAUSE"), 960, y0 + 54, 54, kGold, words);
-    c.fade(x0 + 50, y0 + 97, 960, y0 + 99, kGreen, 0, .9f * words), c.fade(960, y0 + 97, x1 - 50, y0 + 99, kGreen, .9f * words, 0);
+    c.glow(x0 + 50, y0 + 97, x1 - 50, y0 + 99, kGreen, .9f * words);
     const float by = y + (s_bar + .5f) * step;
-    c.fade(x0 + 60, by - 27, 960, by + 27, kLine, 0, .32f * words), c.fade(960, by - 27, x1 - 60, by + 27, kLine, .32f * words, 0);
-    c.fade(x0 + 60, by - 28, 960, by - 26, kGreen, 0, .8f * words), c.fade(960, by - 28, x1 - 60, by - 26, kGreen, .8f * words, 0);
-    c.fade(x0 + 60, by + 26, 960, by + 28, kGreen, 0, .8f * words), c.fade(960, by + 26, x1 - 60, by + 28, kGreen, .8f * words, 0);
+    c.chosen(x0 + 60, x1 - 60, by, words);
     const bool english = settings::languageNow() == "en";
     for (int i = 0; i < 3; i++) {
         const std::string s = english ? kRows[i].en : lang::t(kRows[i].key);

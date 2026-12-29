@@ -412,6 +412,25 @@ bool cardCurrentImage(int slot, std::vector<u8>& out) {
     return true;
 }
 
+// a change of the card's file made outside the game: everything written first, and the file closed
+static bool cardLetGo(MemCard& m, std::string& error) {
+    cardFlush(m);
+    if (m.dirtyLo < m.dirtyHi) {
+        error = "card flush failed";
+        return false;
+    }
+    if (m.file) {
+        fclose(m.file);
+        m.file = nullptr;
+    }
+    return true;
+}
+static void cardNow(MemCard& m, std::vector<u8>& image) {
+    m.data.swap(image);
+    m.readFrom = nullptr;
+    ++m.generation;
+}
+
 // Called only after a fresh native row identity confirmation on the title LOAD list.
 // No DEV overlay, no active EXI command, no detached image, no stale disk overwrite.
 bool cardDuplicateConfirmed(const std::vector<u8>& expected, std::string& error) {
@@ -422,22 +441,12 @@ bool cardDuplicateConfirmed(const std::vector<u8>& expected, std::string& error)
         error = "card not ready for duplicate";
         return false;
     }
-    cardFlush(m);
-    if (m.dirtyLo < m.dirtyHi) {
-        error = "card flush failed";
-        return false;
-    }
-    if (m.file) {
-        fclose(m.file);
-        m.file = nullptr;
-    }
+    if (!cardLetGo(m, error)) return false;
     std::vector<u8> after;
     std::string backup, name;
     const bool ok = card::persistConfirmedDuplicate(m.path, m.data, expected, after, backup, name, error);
     if (ok) {
-        m.data.swap(after);
-        m.readFrom = nullptr;
-        ++m.generation;
+        cardNow(m, after);
         logf("card", "duplicate: transaction committed, new native name %s, original backup %s", name.c_str(),
              backup.c_str());
     }
@@ -451,22 +460,12 @@ bool cardDeleteConfirmed(const std::vector<u8>& expected, std::string& error) {
         error = "card is not ready for deletion";
         return false;
     }
-    cardFlush(m);
-    if (m.dirtyLo < m.dirtyHi) {
-        error = "card flush failed";
-        return false;
-    }
-    if (m.file) {
-        fclose(m.file);
-        m.file = nullptr;
-    }
+    if (!cardLetGo(m, error)) return false;
     std::vector<u8> after;
     std::string backup;
     const bool ok = card::persistConfirmedDeletion(m.path, m.data, expected, after, backup, error);
     if (ok) {
-        m.data.swap(after);
-        m.readFrom = nullptr;
-        ++m.generation;
+        cardNow(m, after);
         logf("card", "delete: transaction committed; original backup %s", backup.c_str());
     }
     m.file = fopen(m.path.c_str(), "r+b");

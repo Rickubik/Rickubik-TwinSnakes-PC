@@ -12,6 +12,7 @@
 // GameCube positions, and A = cross, B = circle, X = square, Y = triangle on a PlayStation one,
 // Aurora's standard layout), so the prompt shows the button to press.
 #include "../ctx.h"
+#include "strokes.h"
 #include "../runtime.h"
 #include "../settings.h"
 #include "tex_dump.h"
@@ -56,14 +57,6 @@ std::vector<u8> upscaleRgbaBilinear(const std::vector<u8>& src, u32 w, u32 h, u3
     return out;
 }
 
-float distanceToSegment(float px, float py, float x0, float y0, float x1, float y1) {
-    const float dx = x1 - x0, dy = y1 - y0;
-    const float lengthSquared = dx * dx + dy * dy;
-    const float projection =
-        lengthSquared > 0.f ? std::clamp(((px - x0) * dx + (py - y0) * dy) / lengthSquared, 0.f, 1.f) : 0.f;
-    const float ex = x0 + projection * dx - px, ey = y0 + projection * dy - py;
-    return std::sqrt(ex * ex + ey * ey);
-}
 }  // namespace detail
 
 namespace {
@@ -176,7 +169,7 @@ std::vector<u8> drawButton(const Face& f, Style style, u32 kSize = rt::gfx::kSiz
     auto letterCover = [&](float px, float py) {  // pixel coordinates
         const float ux = (px - c) / letterH, uy = (py - c) / letterH;
         float d = 1e9f;
-        for (const Seg& s : strokes) d = std::min(d, detail::distanceToSegment(ux, uy, s.x0, s.y0, s.x1, s.y1));
+        for (const Seg& s : strokes) d = std::min(d, strokeDistance(ux, uy, s.x0, s.y0, s.x1, s.y1));
         return std::clamp(half - d * letterH + 0.5f, 0.f, 1.f);
     };
     for (u32 y = 0; y < kSize; y++)

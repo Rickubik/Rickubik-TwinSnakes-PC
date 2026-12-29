@@ -234,15 +234,16 @@ std::atomic<u32> s_extrasVi{0}, s_extrasAlpha{255};
 std::atomic<u64> s_extrasFrame{0};  // the host frame + 1 the row was last drawn in
 std::atomic<float> s_extrasOffsetX{0.f}, s_extrasOffsetY{0.f};
 std::atomic<u32> s_extrasFrameAlpha{0};  // its brightest alpha in that frame
+// where a vertex's parts after its position start: the matrix indices (a byte each) and the position before them
+u32 afterPosition(u32 lo, u32 A) {
+    const u32 posType = (lo >> 9) & 3, comps = (A & 1) ? 3 : 2, cs = compSize((A >> 1) & 7);
+    return u32(__builtin_popcount(lo & 0x1FF)) + (posType == 1 ? comps * cs : posType == 2 ? 1 : posType == 3 ? 2 : 0);
+}
 u32 drawVertexAlpha(const u8* p, u32 len) {  // the brightest colour-0 alpha of a draw's vertices; 255: none
     const u32 fmt = p[0] & 7, count = be16(p + 1);
     if (!count || (len - 3) % count) return 255;
     const u32 vs = (len - 3) / count, lo = s_vcdLo, A = s_vatA[fmt];
-    u32 off = 0;
-    for (int i = 0; i < 9; i++)
-        if (lo & (1u << i)) off += 1;
-    const u32 posType = (lo >> 9) & 3, comps = (A & 1) ? 3 : 2, cs = compSize((A >> 1) & 7);
-    off += posType == 1 ? comps * cs : posType == 2 ? 1 : posType == 3 ? 2 : 0;
+    const u32 off = afterPosition(lo, A);
     if ((lo >> 11) & 3) return 255;  // (normals: not a label)
     const u32 colType = (lo >> 13) & 3, colFmt = (A >> 14) & 7;
     if (!colType) return 255;
@@ -596,11 +597,7 @@ const u8* titleExtrasWatch(const u8* p, u32 len, std::vector<u8>& patched) {
     // the vertex colours (direct RGBA8 only): the label back to its unselected 128, the glow off
     const u32 fmt = p[0] & 7, count = be16(p + 1), lo = s_vcdLo, A = s_vatA[fmt];
     if (((lo >> 13) & 3) != 1 || ((A >> 14) & 7) != 5 || ((lo >> 11) & 3) || !count || (len - 3) % count) return p;
-    u32 off = 0;
-    for (int i = 0; i < 9; i++)
-        if (lo & (1u << i)) off += 1;
-    const u32 posType = (lo >> 9) & 3, comps = (A & 1) ? 3 : 2, cs = compSize((A >> 1) & 7);
-    off += posType == 1 ? comps * cs : posType == 2 ? 1 : posType == 3 ? 2 : 0;
+    const u32 off = afterPosition(lo, A);
     const u32 vs = (len - 3) / count;
     patched.assign(p, p + len);
     for (u32 i = 0; i < count; i++)

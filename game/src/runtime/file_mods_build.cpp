@@ -467,25 +467,11 @@ void build(Overlay& o, disc::Image& img, int number) {
     }
     // the disc's files: lower-case path -> entry
     std::vector<u8>& fst = o.fst;
-    const u32 n = be32(&fst[8]);
-    if (u64(n) * 12 > fst.size()) {
-        o.fst.clear();
-        return;
-    }
-    const char* names = reinterpret_cast<const char*>(&fst[n * 12]);
-    const size_t namesLen = fst.size() - n * 12;
     std::map<std::string, u32> entries;
     std::map<u32, std::string> paths;
-    std::vector<std::pair<std::string, u32>> dirs{{"", n}};
-    for (u32 i = 1; i < n; i++) {
-        while (dirs.size() > 1 && i >= dirs.back().second) dirs.pop_back();
-        const u8* e = &fst[i * 12];
-        const u32 no = be32(e) & 0xFFFFFF;
-        if (no >= namesLen) continue;
-        const std::string name(names + no, strnlen(names + no, namesLen - no));
-        const std::string path = dirs.back().first + name;
-        if (e[0]) dirs.push_back({path + "/", be32(e + 8)});
-        else entries[lower(path)] = i, paths[i] = path;
+    if (!eachFile(fst, [&](u32 i, const std::string& path, u32, u32) { entries[lower(path)] = i, paths[i] = path; })) {
+        o.fst.clear();
+        return;
     }
     // each disc file the first mod (by name) has
     u64 voff = kVirtualBase;
