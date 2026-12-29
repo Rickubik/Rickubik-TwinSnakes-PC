@@ -16,7 +16,7 @@ This is a beta. It went out after a shorter round of final tests than we had pla
 
 ### Controls
 
-- In the first person view the right stick turned the view to the wrong side: right looked left. It now looks where it is pushed. **Invert X axis**, in CONTROLS, turns both sticks and the mouse round for those who want it.
+- In the first person view the right stick turned the view the wrong way: right looked left, and up looked down. It now looks where it is pushed. **Invert X axis** and **Invert Y axis**, in CONTROLS, turn both sticks and the mouse round for those who want it.
 - Walking crouched, Snake no longer goes into crates, barrels and rails that stop him standing.
 - A short tap on the weapon wheel's own button or key swaps the weapon with the one he held before, or with none, as the game's own does.
 
@@ -88,7 +88,7 @@ Esta é uma versão beta. Ela saiu depois de uma rodada final de testes menor do
 
 ### Controles
 
-- Na visão em primeira pessoa o analógico direito virava para o lado errado: a direita olhava para a esquerda. Agora ele olha para onde é empurrado. **Inverter eixo X**, em CONTROLES, troca os dois analógicos e o mouse para quem quiser.
+- Na visão em primeira pessoa o analógico direito virava para o lado errado: a direita olhava para a esquerda, e para cima olhava para baixo. Agora ele olha para onde é empurrado. **Inverter eixo X** e **Inverter eixo Y**, em CONTROLES, trocam os dois analógicos e o mouse para quem quiser.
 - Andando agachado, o Snake não entra mais em caixas, barris e grades que o param em pé.
 - Um toque curto no botão ou na tecla próprios da roda de armas troca a arma pela que ele tinha antes, ou por nenhuma, como o do próprio jogo.
 

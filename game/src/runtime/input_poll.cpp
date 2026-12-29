@@ -509,15 +509,15 @@ void cardListPads(PADStatus (&st)[4], u32 scripted) {
     }
 }
 
-// The right stick in the first person view (issue 16). The game turns the view against it there: pushed right he looks left,
-// on the disc as here, while its main stick and every other camera of the port look where they are pushed. So its X goes to
-// the game turned round, and Invert X and Y stand for it as for the other. The last thing done to it: the weapon wheel and the
-// windows have had it as it was pushed.
+// The right stick in the first person view (issue 16). The game turns the view against it there: pushed right he looks left
+// and pushed up he looks down, on the disc as here, while its main stick and every other camera of the port look where they
+// are pushed. So it goes to the game turned round, and Invert X and Y stand for it as for the other. The last thing done to
+// it: the weapon wheel and the windows have had it as it was pushed.
 void rightStickLooks(PADStatus& pad, bool aims) {
     if (!aims || pad.err != PAD_ERR_NONE) return;
     const auto turned = [](s8 v) { return s8(std::clamp(-int(v), -127, 127)); };
     if (!settings::get().invertX) pad.substickX = turned(pad.substickX);
-    if (settings::get().invertY) pad.substickY = turned(pad.substickY);
+    if (!settings::get().invertY) pad.substickY = turned(pad.substickY);
 }
 }  // namespace
 
