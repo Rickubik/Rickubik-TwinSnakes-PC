@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <bitset>
 #include <cctype>
+#include <charconv>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -49,6 +50,14 @@ std::string fmt(const char* f, ...) {
     if (written != length) return {};
     out.resize(size_t(length));
     return out;
+}
+
+// a double as a C++ literal, digit for digit the same on every system (printf's %a is not)
+std::string hexDouble(double v) {
+    char digits[40];
+    const auto end = std::to_chars(digits, digits + sizeof digits, v, std::chars_format::hex).ptr;
+    const std::string s(digits, end);
+    return s[0] == '-' ? "-0x" + s.substr(1) : "0x" + s;
 }
 
 std::string R(u32 n) { return fmt("c.r[%u]", n); }
@@ -291,9 +300,6 @@ bool Emitter::insn(const Function& f, u32 pc, u32 w, std::string& o, bool& usesJ
     auto recIf = [&](const std::string& reg) {
         if (rc(w)) line("c.rec(" + reg + ");");
     };
-    auto fpRec = [&]() {
-        if (rc(w)) line("c.setcr1();");
-    };
     auto branchTo = [&](u32 t, const std::string& c) {
         // intra-function goto or tail call into another entry
         const bool intra = f.labels.count(t) && std::binary_search(f.insns.begin(), f.insns.end(), t);
@@ -314,7 +320,7 @@ bool Emitter::insn(const Function& f, u32 pc, u32 w, std::string& o, bool& usesJ
         line(fmt("if (%s) { @F@ trap(c, %s); @R@ }", trapCond(D, R(A), hex(u32(simm(w)))).c_str(), hex(pc).c_str()));
         return true;
     case 4: return ps(f, pc, w, o);
-    case 7: line(fmt("%s = u32(s32(%s) * %d);", R(D).c_str(), R(A).c_str(), simm(w))); return true;
+    case 7: line(fmt("%s = %s * 0x%08Xu;", R(D).c_str(), R(A).c_str(), u32(simm(w)))); return true;
     case 8:
         line(fmt("{ u64 t = u64(~%s) + %s + 1; %s = u32(t); c.ca = u32(t >> 32); }", R(A).c_str(),
                  hex(u32(simm(w))).c_str(), R(D).c_str()));
@@ -497,7 +503,7 @@ bool Emitter::insn(const Function& f, u32 pc, u32 w, std::string& o, bool& usesJ
     // --- FP loads/stores ---
     case 48:
         if (auto it = cfg_.constants.find(pc); it != cfg_.constants.end()) {  // (timing.txt)
-            line(fmt("%s = %s = %s;", F(D).c_str(), P(D).c_str(), fmt("%a", it->second).c_str()));
+            line(fmt("%s = %s = %s;", F(D).c_str(), P(D).c_str(), hexDouble(it->second).c_str()));
             return true;
         }
         line(fmt("%s = %s = s2d(rd32(%s));", F(D).c_str(), P(D).c_str(), eaD(w).c_str()));
@@ -508,7 +514,7 @@ bool Emitter::insn(const Function& f, u32 pc, u32 w, std::string& o, bool& usesJ
         return true;
     case 50:
         if (auto it = cfg_.constants.find(pc); it != cfg_.constants.end()) {  // (timing.txt)
-            line(fmt("%s = %s;", F(D).c_str(), fmt("%a", it->second).c_str()));
+            line(fmt("%s = %s;", F(D).c_str(), hexDouble(it->second).c_str()));
             return true;
         }
         line(fmt("%s = bdbl(rd64(%s));", F(D).c_str(), eaD(w).c_str()));
@@ -609,7 +615,9 @@ bool Emitter::op31(u32 pc, u32 w, std::string& o) const {
     case 235:  // mullw
         if (ovf)
             line(fmt("{ s64 p = s64(s32(%s)) * s32(%s); c.ov = p != s32(p); c.so |= c.ov; }", ra.c_str(), rb.c_str()));
-        line(fmt("%s = u32(s32(%s) * s32(%s));", rd.c_str(), ra.c_str(), rb.c_str()));
+        // (unsigned: the low word is the same, and a signed product that overflows is undefined - clang took the sign of a
+        // square for known, and mullw. rD,rA,rA set the wrong condition)
+        line(fmt("%s = %s * %s;", rd.c_str(), ra.c_str(), rb.c_str()));
         rec(rd);
         return true;
     case 75:

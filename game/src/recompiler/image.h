@@ -33,14 +33,8 @@ struct Image {
     bool load(const std::string& path) {
         FILE* f = fopen(path.c_str(), "rb");
         if (!f) return false;
-        fseek(f, 0, SEEK_END);
-        file.resize(size_t(ftell(f)));
-        fseek(f, 0, SEEK_SET);
-        if (fread(file.data(), 1, file.size(), f) != file.size()) {
-            fclose(f);
-            return false;
-        }
-        fclose(f);
+        file.resize(0x480);  // (the start tells a disc image from a main.dol: 1.4 GB need not be read for it)
+        file.resize(fread(file.data(), 1, file.size(), f));
         // A disc image (ISO/GCM with the GameCube magic, RVZ/WIA or GCZ): take its main.dol.
         const bool rvz =
             file.size() >= 4 && (!memcmp(file.data(), "RVZ\x01", 4) || !memcmp(file.data(), "WIA\x01", 4) ||
@@ -48,6 +42,13 @@ struct Image {
         const bool iso =
             file.size() > 0x440 && file[0x1C] == 0xC2 && file[0x1D] == 0x33 && file[0x1E] == 0x9F && file[0x1F] == 0x3D;
         sourcePath = path;
+        if (!rvz && !iso) {
+            uint8_t block[65536];
+            for (size_t n; (n = fread(block, 1, sizeof block, f)) != 0;) file.insert(file.end(), block, block + n);
+        }
+        const bool read = !ferror(f);
+        fclose(f);
+        if (!read) return false;
         if (rvz || iso) {
             std::string err, dol;
             file.clear();

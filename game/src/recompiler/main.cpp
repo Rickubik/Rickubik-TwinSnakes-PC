@@ -89,7 +89,7 @@ int main(int argc, char** argv) {
     }
     {
         const std::string listPath = std::string(argv[3]) + "/functions.txt";
-        std::ofstream lst(listPath);
+        std::ofstream lst(listPath, std::ios::binary);
         if (!lst) {
             fprintf(stderr, "cannot write %s\n", listPath.c_str());
             return 1;
