@@ -241,8 +241,8 @@
   "test": "settings",
   "file": "game/src/runtime/settings_table.cpp",
   "why": "a key writes another setting",
-  "from": "number<&Settings::volumeMusic, 0, 100>(\"volume_music\"",
-  "to": "number<&Settings::volumeVoice, 0, 100>(\"volume_music\""
+  "from": "number<&Settings::volumeMusic, 0, 100>(\n",
+  "to": "number<&Settings::volumeVoice, 0, 100>(\n"
  },
  {
   "test": "settings",
