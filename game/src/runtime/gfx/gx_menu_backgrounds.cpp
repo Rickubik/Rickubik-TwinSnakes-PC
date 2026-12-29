@@ -18,6 +18,7 @@
 // which continues it seamlessly, and fades into the copy (a custom Aurora draw sampling a
 // snapshot of the EFB).
 #include "gx_bridge_internal.h"
+#include "gfx/pass_draw.h"
 
 namespace rt::gfx {
 namespace gx_impl {
@@ -171,76 +172,31 @@ void seamDraw(const aurora::gfx::DrawContext& ctx, const wgpu::RenderPassEncoder
     const wgpu::TextureView snapshot = wgpu::TextureView::Acquire(sp.snapshot);
     const auto& layout = ctx.layout;
     if (!layout.colorAttachmentCount || !snapshot) return;
-    // one pipeline per render target layout (render worker thread only)
-    struct Pipe {
-        wgpu::RenderPipeline pipeline;
-        wgpu::BindGroupLayout bgl;
+    struct Pipe : PassPipe {
         wgpu::Buffer uniform;
         float band = -1.f;
     };
     static std::unordered_map<u64, Pipe> pipes;
     Pipe& pp = pipes[layout.key];
     if (!pp.pipeline) {
-        wgpu::ShaderSourceWGSL wgsl{};
-        wgsl.code = kSeamShader;
-        const wgpu::ShaderModuleDescriptor md{.nextInChain = &wgsl, .label = "menu seams"};
-        const wgpu::ShaderModule module = ctx.device.CreateShaderModule(&md);
-        const wgpu::BindGroupLayoutEntry entries[2] = {
-            {.binding = 0,
-             .visibility = wgpu::ShaderStage::Vertex | wgpu::ShaderStage::Fragment,
-             .texture = {.sampleType = wgpu::TextureSampleType::UnfilterableFloat,
-                         .viewDimension = wgpu::TextureViewDimension::e2D}},
-            {.binding = 1,
-             .visibility = wgpu::ShaderStage::Vertex | wgpu::ShaderStage::Fragment,
-             .buffer = {.type = wgpu::BufferBindingType::Uniform, .minBindingSize = 16}},
-        };
-        const wgpu::BindGroupLayoutDescriptor bd{.label = "menu seams", .entryCount = 2, .entries = entries};
-        pp.bgl = ctx.device.CreateBindGroupLayout(&bd);
-        const wgpu::PipelineLayoutDescriptor pld{
-            .label = "menu seams", .bindGroupLayoutCount = 1, .bindGroupLayouts = &pp.bgl};
-        const wgpu::PipelineLayout pl = ctx.device.CreatePipelineLayout(&pld);
-        std::array<wgpu::ColorTargetState, aurora::gfx::MaxColorAttachments> targets{};
-        for (u32 i = 0; i < layout.colorAttachmentCount; i++)
-            targets[i] = {.format = layout.colorAttachments[i].format,
-                          .writeMask = i == aurora::gfx::SceneColorAttachmentIndex && !envFlag("MGSTT_SKY_NOCOLOR")
-                                           ? wgpu::ColorWriteMask::All
-                                           : wgpu::ColorWriteMask::None};
-        const wgpu::FragmentState fs{.module = module,
-                                     .entryPoint = "fs_main",
-                                     .targetCount = layout.colorAttachmentCount,
-                                     .targets = targets.data()};
-        const wgpu::DepthStencilState ds{.format = layout.depthStencilFormat,
-                                         .depthWriteEnabled = false,
-                                         .depthCompare = wgpu::CompareFunction::Always};
-        const wgpu::RenderPipelineDescriptor rd{
-            .label = "menu seams",
-            .layout = pl,
-            .vertex = {.module = module, .entryPoint = "vs_main"},
-            .primitive = {.topology = wgpu::PrimitiveTopology::TriangleList},
-            .depthStencil = layout.depthStencilFormat != wgpu::TextureFormat::Undefined ? &ds : nullptr,
-            .multisample = {.count = layout.sampleCount},
-            .fragment = &fs,
-        };
-        pp.pipeline = ctx.device.CreateRenderPipeline(&rd);
-        const wgpu::BufferDescriptor ubd{
-            .label = "menu seams", .usage = wgpu::BufferUsage::Uniform | wgpu::BufferUsage::CopyDst, .size = 16};
-        pp.uniform = ctx.device.CreateBuffer(&ubd);
+        const wgpu::ShaderStage both = wgpu::ShaderStage::Vertex | wgpu::ShaderStage::Fragment;
+        const wgpu::BindGroupLayoutEntry entries[] = {
+            textureEntry(0, both, wgpu::TextureSampleType::UnfilterableFloat), uniformEntry(1, both, 16)};
+        static_cast<PassPipe&>(pp) = makePassPipe(
+            ctx, {.label = "menu seams",
+                  .shader = kSeamShader,
+                  .entries = entries,
+                  .write = envFlag("MGSTT_SKY_NOCOLOR") ? wgpu::ColorWriteMask::None : wgpu::ColorWriteMask::All});
+        pp.uniform = passUniform(ctx, "menu seams", 16);
     }
     if (pp.band != sp.band) {
         const float u[4] = {sp.band, 0.f, 0.f, 0.f};
         ctx.queue.WriteBuffer(pp.uniform, 0, u, sizeof u);
         pp.band = sp.band;
     }
-    const wgpu::BindGroupEntry bge[2] = {{.binding = 0, .textureView = snapshot},
-                                         {.binding = 1, .buffer = pp.uniform, .size = 16}};
-    const wgpu::BindGroupDescriptor bgd{.label = "menu seams", .layout = pp.bgl, .entryCount = 2, .entries = bge};
-    const wgpu::BindGroup bg = ctx.device.CreateBindGroup(&bgd);
-    const u32 w = layout.colorAttachments[0].width, h = layout.colorAttachments[0].height;
-    pass.SetPipeline(pp.pipeline);
-    pass.SetBindGroup(0, bg);
-    pass.SetViewport(0.f, 0.f, float(w), float(h), 0.f, 1.f);
-    pass.SetScissorRect(0, 0, w, h);
-    pass.Draw(12);
+    const wgpu::BindGroupEntry bge[] = {{.binding = 0, .textureView = snapshot},
+                                        {.binding = 1, .buffer = pp.uniform, .size = 16}};
+    drawWhole(ctx, pass, pp, passGroup(ctx, "menu seams", pp.bgl, bge), 12);
 }
 
 // After a run of tiles (and their copies): blend the seams on what is in the EFB now.
@@ -276,45 +232,11 @@ fn fs_main() -> @location(0) vec4<f32> {
 )";
 aurora::gfx::DrawTypeId s_blackType = aurora::gfx::InvalidDrawType;
 void blackDraw(const aurora::gfx::DrawContext& ctx, const wgpu::RenderPassEncoder& pass, const void*, size_t, void*) {
-    const auto& layout = ctx.layout;
-    if (!layout.colorAttachmentCount) return;
-    static std::unordered_map<u64, wgpu::RenderPipeline> pipes;  // (render worker thread only)
-    wgpu::RenderPipeline& pipe = pipes[layout.key];
-    if (!pipe) {
-        wgpu::ShaderSourceWGSL wgsl{};
-        wgsl.code = kBlackShader;
-        const wgpu::ShaderModuleDescriptor md{.nextInChain = &wgsl, .label = "black fill"};
-        const wgpu::ShaderModule module = ctx.device.CreateShaderModule(&md);
-        const wgpu::PipelineLayoutDescriptor pld{.label = "black fill", .bindGroupLayoutCount = 0};
-        const wgpu::PipelineLayout pl = ctx.device.CreatePipelineLayout(&pld);
-        std::array<wgpu::ColorTargetState, aurora::gfx::MaxColorAttachments> targets{};
-        for (u32 i = 0; i < layout.colorAttachmentCount; i++)
-            targets[i] = {.format = layout.colorAttachments[i].format,
-                          .writeMask = i == aurora::gfx::SceneColorAttachmentIndex ? wgpu::ColorWriteMask::All
-                                                                                   : wgpu::ColorWriteMask::None};
-        const wgpu::FragmentState fs{.module = module,
-                                     .entryPoint = "fs_main",
-                                     .targetCount = layout.colorAttachmentCount,
-                                     .targets = targets.data()};
-        const wgpu::DepthStencilState ds{.format = layout.depthStencilFormat,
-                                         .depthWriteEnabled = false,
-                                         .depthCompare = wgpu::CompareFunction::Always};
-        const wgpu::RenderPipelineDescriptor rd{
-            .label = "black fill",
-            .layout = pl,
-            .vertex = {.module = module, .entryPoint = "vs_main"},
-            .primitive = {.topology = wgpu::PrimitiveTopology::TriangleList},
-            .depthStencil = layout.depthStencilFormat != wgpu::TextureFormat::Undefined ? &ds : nullptr,
-            .multisample = {.count = layout.sampleCount},
-            .fragment = &fs,
-        };
-        pipe = ctx.device.CreateRenderPipeline(&rd);
-    }
-    const u32 w = layout.colorAttachments[0].width, h = layout.colorAttachments[0].height;
-    pass.SetPipeline(pipe);
-    pass.SetViewport(0.f, 0.f, float(w), float(h), 0.f, 1.f);
-    pass.SetScissorRect(0, 0, w, h);
-    pass.Draw(3);
+    if (!ctx.layout.colorAttachmentCount) return;
+    static std::unordered_map<u64, PassPipe> pipes;
+    PassPipe& pp = pipes[ctx.layout.key];
+    if (!pp.pipeline) pp = makePassPipe(ctx, {.label = "black fill", .shader = kBlackShader});
+    drawWhole(ctx, pass, pp, nullptr, 3);
 }
 void blackFill() {
     if (aurora::gfx::is_offscreen()) return;

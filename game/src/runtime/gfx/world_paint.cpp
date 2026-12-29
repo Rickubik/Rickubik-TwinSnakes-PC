@@ -4,6 +4,7 @@
 #include "world_paint.h"
 
 #include "gx_bridge_internal.h"
+#include "gfx/pass_draw.h"
 
 #include <SDL3/SDL_timer.h>
 
@@ -400,56 +401,32 @@ void draw(const aurora::gfx::DrawContext& ctx, const wgpu::RenderPassEncoder& pa
     memcpy(&p, payload, sizeof p);
     const auto& layout = ctx.layout;
     if (!layout.colorAttachmentCount || !p.count || !p.verts.size) return;
-    struct Pipe {
-        wgpu::RenderPipeline pipeline;
+    struct Pipe : PassPipe {
         wgpu::Buffer uniform;
         wgpu::BindGroup bg;
     };
     static std::unordered_map<u64, Pipe> pipes;
     Pipe& pp = pipes[layout.key];
     if (!pp.pipeline) {
-        wgpu::ShaderSourceWGSL wgsl{};
-        wgsl.code = kShader.c_str();
-        const wgpu::ShaderModuleDescriptor md{.nextInChain = &wgsl, .label = "world paint"};
-        const wgpu::ShaderModule module = ctx.device.CreateShaderModule(&md);
-        const wgpu::BindGroupLayoutEntry entry{
-            .binding = 0, .visibility = wgpu::ShaderStage::Vertex, .buffer = {.type = wgpu::BufferBindingType::Uniform, .minBindingSize = 16}};
-        const wgpu::BindGroupLayoutDescriptor bd{.label = "world paint", .entryCount = 1, .entries = &entry};
-        const wgpu::BindGroupLayout bgl = ctx.device.CreateBindGroupLayout(&bd);
-        const wgpu::PipelineLayoutDescriptor pld{.label = "world paint", .bindGroupLayoutCount = 1, .bindGroupLayouts = &bgl};
-        const wgpu::PipelineLayout pl = ctx.device.CreatePipelineLayout(&pld);
-        const wgpu::BlendState blend{.color = {.operation = wgpu::BlendOperation::Add, .srcFactor = wgpu::BlendFactor::One, .dstFactor = wgpu::BlendFactor::OneMinusSrcAlpha},
-                                     .alpha = {.operation = wgpu::BlendOperation::Add, .srcFactor = wgpu::BlendFactor::Zero, .dstFactor = wgpu::BlendFactor::One}};
-        std::array<wgpu::ColorTargetState, aurora::gfx::MaxColorAttachments> targets{};
-        for (u32 i = 0; i < layout.colorAttachmentCount; i++) {
-            const bool scene = i == aurora::gfx::SceneColorAttachmentIndex;
-            targets[i] = {.format = layout.colorAttachments[i].format,
-                          .blend = scene ? &blend : nullptr,
-                          .writeMask = scene ? wgpu::ColorWriteMask::All : wgpu::ColorWriteMask::None};
-        }
-        const wgpu::FragmentState fs{.module = module, .entryPoint = "fs_main", .targetCount = layout.colorAttachmentCount, .targets = targets.data()};
-        const wgpu::DepthStencilState ds{.format = layout.depthStencilFormat,
-                                         .depthWriteEnabled = false,
-                                         .depthCompare = p.reversedZ ? wgpu::CompareFunction::GreaterEqual : wgpu::CompareFunction::LessEqual};
-        const wgpu::VertexAttribute attrs[3] = {{.format = wgpu::VertexFormat::Float32x4, .offset = 0, .shaderLocation = 0},
-                                                {.format = wgpu::VertexFormat::Float32x4, .offset = 16, .shaderLocation = 1},
-                                                {.format = wgpu::VertexFormat::Float32x4, .offset = 32, .shaderLocation = 2}};
-        const wgpu::VertexBufferLayout vbl{.stepMode = wgpu::VertexStepMode::Vertex, .arrayStride = sizeof(Vertex), .attributeCount = 3, .attributes = attrs};
-        const wgpu::RenderPipelineDescriptor rd{
-            .label = "world paint",
-            .layout = pl,
-            .vertex = {.module = module, .entryPoint = "vs_main", .bufferCount = 1, .buffers = &vbl},
-            .primitive = {.topology = wgpu::PrimitiveTopology::TriangleList},
-            .depthStencil = layout.depthStencilFormat != wgpu::TextureFormat::Undefined ? &ds : nullptr,
-            .multisample = {.count = layout.sampleCount},
-            .fragment = &fs,
-        };
-        pp.pipeline = ctx.device.CreateRenderPipeline(&rd);
-        const wgpu::BufferDescriptor ubd{.label = "world paint", .usage = wgpu::BufferUsage::Uniform | wgpu::BufferUsage::CopyDst, .size = 16};
-        pp.uniform = ctx.device.CreateBuffer(&ubd);
-        const wgpu::BindGroupEntry bge{.binding = 0, .buffer = pp.uniform, .size = 16};
-        const wgpu::BindGroupDescriptor bgd{.label = "world paint", .layout = bgl, .entryCount = 1, .entries = &bge};
-        pp.bg = ctx.device.CreateBindGroup(&bgd);
+        const wgpu::BindGroupLayoutEntry entries[] = {uniformEntry(0, wgpu::ShaderStage::Vertex, 16)};
+        const wgpu::VertexAttribute attrs[3] = {
+            {.format = wgpu::VertexFormat::Float32x4, .offset = 0, .shaderLocation = 0},
+            {.format = wgpu::VertexFormat::Float32x4, .offset = 16, .shaderLocation = 1},
+            {.format = wgpu::VertexFormat::Float32x4, .offset = 32, .shaderLocation = 2}};
+        const wgpu::VertexBufferLayout vbl{.stepMode = wgpu::VertexStepMode::Vertex,
+                                           .arrayStride = sizeof(Vertex),
+                                           .attributeCount = 3,
+                                           .attributes = attrs};
+        static_cast<PassPipe&>(pp) = makePassPipe(
+            ctx, {.label = "world paint",
+                  .shader = kShader.c_str(),
+                  .entries = entries,
+                  .blend = &kBlendPremultiplied,
+                  .depth = p.reversedZ ? wgpu::CompareFunction::GreaterEqual : wgpu::CompareFunction::LessEqual,
+                  .vertices = &vbl});
+        pp.uniform = passUniform(ctx, "world paint", 16);
+        const wgpu::BindGroupEntry bge[] = {{.binding = 0, .buffer = pp.uniform, .size = 16}};
+        pp.bg = passGroup(ctx, "world paint", pp.bgl, bge);
     }
     const float tw = float(layout.colorAttachments[0].width), th = float(layout.colorAttachments[0].height);
     if (tw <= 0.f || th <= 0.f || (!p.whole && (p.vp[4] <= 0.f || p.vp[5] <= 0.f))) return;

@@ -11,6 +11,7 @@
 // width (widescreen). Not in cutscenes or with the codec, nor when the camera record does not
 // hold a rotation (another region's layout).
 #include "gx_bridge_internal.h"
+#include "gfx/pass_draw.h"
 
 namespace rt::gfx {
 namespace gx_impl {
@@ -105,68 +106,25 @@ void skyDraw(const aurora::gfx::DrawContext& ctx, const wgpu::RenderPassEncoder&
         logf("gfx", "night sky: ColdNight loaded (%ux%u)", kSkyW, kSkyH);
     }
     if (!view) return;
-    struct Pipe {
-        wgpu::RenderPipeline pipeline;
-        wgpu::BindGroupLayout bgl;
+    struct Pipe : PassPipe {
         wgpu::Buffer uniform;
         wgpu::BindGroup bg;
     };
     static std::unordered_map<u64, Pipe> pipes;
     Pipe& pp = pipes[layout.key];
     if (!pp.pipeline) {
-        wgpu::ShaderSourceWGSL wgsl{};
-        wgsl.code = kSkyShader;
-        const wgpu::ShaderModuleDescriptor md{.nextInChain = &wgsl, .label = "night sky"};
-        const wgpu::ShaderModule module = ctx.device.CreateShaderModule(&md);
-        const wgpu::BindGroupLayoutEntry entries[3] = {
-            {.binding = 0,
-             .visibility = wgpu::ShaderStage::Fragment,
-             .texture = {.sampleType = wgpu::TextureSampleType::Float,
-                         .viewDimension = wgpu::TextureViewDimension::e2D}},
-            {.binding = 1,
-             .visibility = wgpu::ShaderStage::Fragment,
-             .sampler = {.type = wgpu::SamplerBindingType::Filtering}},
-            {.binding = 2,
-             .visibility = wgpu::ShaderStage::Vertex | wgpu::ShaderStage::Fragment,
-             .buffer = {.type = wgpu::BufferBindingType::Uniform, .minBindingSize = 64}},
-        };
-        const wgpu::BindGroupLayoutDescriptor bd{.label = "night sky", .entryCount = 3, .entries = entries};
-        pp.bgl = ctx.device.CreateBindGroupLayout(&bd);
-        const wgpu::PipelineLayoutDescriptor pld{
-            .label = "night sky", .bindGroupLayoutCount = 1, .bindGroupLayouts = &pp.bgl};
-        const wgpu::PipelineLayout pl = ctx.device.CreatePipelineLayout(&pld);
-        std::array<wgpu::ColorTargetState, aurora::gfx::MaxColorAttachments> targets{};
-        for (u32 i = 0; i < layout.colorAttachmentCount; i++)
-            targets[i] = {.format = layout.colorAttachments[i].format,
-                          .writeMask = i == aurora::gfx::SceneColorAttachmentIndex ? wgpu::ColorWriteMask::All
-                                                                                   : wgpu::ColorWriteMask::None};
-        const wgpu::FragmentState fs{.module = module,
-                                     .entryPoint = "fs_main",
-                                     .targetCount = layout.colorAttachmentCount,
-                                     .targets = targets.data()};
+        const wgpu::BindGroupLayoutEntry entries[] = {
+            textureEntry(0, wgpu::ShaderStage::Fragment, wgpu::TextureSampleType::Float), samplerEntry(1),
+            uniformEntry(2, wgpu::ShaderStage::Vertex | wgpu::ShaderStage::Fragment, 64)};
         // (MGSTT_SKY_DEBUG=2: the red sky also takes the near depth - a test of whether it lands at all)
         static const bool nearDepth = rt::envGet("MGSTT_SKY_DEBUG") && atoi(rt::envGet("MGSTT_SKY_DEBUG")) == 2;
-        const wgpu::DepthStencilState ds{.format = layout.depthStencilFormat,
-                                         .depthWriteEnabled = nearDepth,
-                                         .depthCompare = wgpu::CompareFunction::Always};
-        const wgpu::RenderPipelineDescriptor rd{
-            .label = "night sky",
-            .layout = pl,
-            .vertex = {.module = module, .entryPoint = "vs_main"},
-            .primitive = {.topology = wgpu::PrimitiveTopology::TriangleList},
-            .depthStencil = layout.depthStencilFormat != wgpu::TextureFormat::Undefined ? &ds : nullptr,
-            .multisample = {.count = layout.sampleCount},
-            .fragment = &fs,
-        };
-        pp.pipeline = ctx.device.CreateRenderPipeline(&rd);
-        const wgpu::BufferDescriptor ubd{
-            .label = "night sky", .usage = wgpu::BufferUsage::Uniform | wgpu::BufferUsage::CopyDst, .size = 64};
-        pp.uniform = ctx.device.CreateBuffer(&ubd);
-        const wgpu::BindGroupEntry bge[3] = {{.binding = 0, .textureView = view},
-                                             {.binding = 1, .sampler = sampler},
-                                             {.binding = 2, .buffer = pp.uniform, .size = 64}};
-        const wgpu::BindGroupDescriptor bgd{.label = "night sky", .layout = pp.bgl, .entryCount = 3, .entries = bge};
-        pp.bg = ctx.device.CreateBindGroup(&bgd);
+        static_cast<PassPipe&>(pp) = makePassPipe(
+            ctx, {.label = "night sky", .shader = kSkyShader, .entries = entries, .depthWrite = nearDepth});
+        pp.uniform = passUniform(ctx, "night sky", 64);
+        const wgpu::BindGroupEntry bge[] = {{.binding = 0, .textureView = view},
+                                            {.binding = 1, .sampler = sampler},
+                                            {.binding = 2, .buffer = pp.uniform, .size = 64}};
+        pp.bg = passGroup(ctx, "night sky", pp.bgl, bge);
     }
     const u32 w = layout.colorAttachments[0].width, h = layout.colorAttachments[0].height;
     static int told = 0;
@@ -441,68 +399,29 @@ void snowDraw(const aurora::gfx::DrawContext& ctx, const wgpu::RenderPassEncoder
     memcpy(&sp, payload, sizeof sp);
     const auto& layout = ctx.layout;
     if (!layout.colorAttachmentCount || !sp.count || !sp.verts.size) return;
-    struct Pipe {
-        wgpu::RenderPipeline pipeline;
+    struct Pipe : PassPipe {
         wgpu::Buffer uniform;
         wgpu::BindGroup bg;
     };
     static std::unordered_map<u64, Pipe> pipes;
     Pipe& pp = pipes[layout.key];
     if (!pp.pipeline) {
-        wgpu::ShaderSourceWGSL wgsl{};
-        wgsl.code = kSnowShader;
-        const wgpu::ShaderModuleDescriptor md{.nextInChain = &wgsl, .label = "snow"};
-        const wgpu::ShaderModule module = ctx.device.CreateShaderModule(&md);
-        const wgpu::BindGroupLayoutEntry entry{
-            .binding = 0,
-            .visibility = wgpu::ShaderStage::Vertex,
-            .buffer = {.type = wgpu::BufferBindingType::Uniform, .minBindingSize = 16}};
-        const wgpu::BindGroupLayoutDescriptor bd{.label = "snow", .entryCount = 1, .entries = &entry};
-        const wgpu::BindGroupLayout bgl = ctx.device.CreateBindGroupLayout(&bd);
-        const wgpu::PipelineLayoutDescriptor pld{.label = "snow", .bindGroupLayoutCount = 1, .bindGroupLayouts = &bgl};
-        const wgpu::PipelineLayout pl = ctx.device.CreatePipelineLayout(&pld);
-        const wgpu::BlendState blend{.color = {.operation = wgpu::BlendOperation::Add,
-                                               .srcFactor = wgpu::BlendFactor::SrcAlpha,
-                                               .dstFactor = wgpu::BlendFactor::OneMinusSrcAlpha},
-                                     .alpha = {.operation = wgpu::BlendOperation::Add,
-                                               .srcFactor = wgpu::BlendFactor::Zero,
-                                               .dstFactor = wgpu::BlendFactor::One}};
-        std::array<wgpu::ColorTargetState, aurora::gfx::MaxColorAttachments> targets{};
-        for (u32 i = 0; i < layout.colorAttachmentCount; i++) {
-            const bool scene = i == aurora::gfx::SceneColorAttachmentIndex;
-            targets[i] = {.format = layout.colorAttachments[i].format,
-                          .blend = scene ? &blend : nullptr,
-                          .writeMask = scene ? wgpu::ColorWriteMask::All : wgpu::ColorWriteMask::None};
-        }
-        const wgpu::FragmentState fs{.module = module,
-                                     .entryPoint = "fs_main",
-                                     .targetCount = layout.colorAttachmentCount,
-                                     .targets = targets.data()};
-        const wgpu::DepthStencilState ds{
-            .format = layout.depthStencilFormat,
-            .depthWriteEnabled = false,
-            .depthCompare = sp.reversedZ ? wgpu::CompareFunction::GreaterEqual : wgpu::CompareFunction::LessEqual};
+        const wgpu::BindGroupLayoutEntry entries[] = {uniformEntry(0, wgpu::ShaderStage::Vertex, 16)};
         const wgpu::VertexAttribute attrs[2] = {
             {.format = wgpu::VertexFormat::Float32x4, .offset = 0, .shaderLocation = 0},
             {.format = wgpu::VertexFormat::Float32x2, .offset = 16, .shaderLocation = 1}};
         const wgpu::VertexBufferLayout vbl{
             .stepMode = wgpu::VertexStepMode::Instance, .arrayStride = 24, .attributeCount = 2, .attributes = attrs};
-        const wgpu::RenderPipelineDescriptor rd{
-            .label = "snow",
-            .layout = pl,
-            .vertex = {.module = module, .entryPoint = "vs_main", .bufferCount = 1, .buffers = &vbl},
-            .primitive = {.topology = wgpu::PrimitiveTopology::TriangleList},
-            .depthStencil = layout.depthStencilFormat != wgpu::TextureFormat::Undefined ? &ds : nullptr,
-            .multisample = {.count = layout.sampleCount},
-            .fragment = &fs,
-        };
-        pp.pipeline = ctx.device.CreateRenderPipeline(&rd);
-        const wgpu::BufferDescriptor ubd{
-            .label = "snow", .usage = wgpu::BufferUsage::Uniform | wgpu::BufferUsage::CopyDst, .size = 16};
-        pp.uniform = ctx.device.CreateBuffer(&ubd);
-        const wgpu::BindGroupEntry bge{.binding = 0, .buffer = pp.uniform, .size = 16};
-        const wgpu::BindGroupDescriptor bgd{.label = "snow", .layout = bgl, .entryCount = 1, .entries = &bge};
-        pp.bg = ctx.device.CreateBindGroup(&bgd);
+        static_cast<PassPipe&>(pp) = makePassPipe(
+            ctx, {.label = "snow",
+                  .shader = kSnowShader,
+                  .entries = entries,
+                  .blend = &kBlendOver,
+                  .depth = sp.reversedZ ? wgpu::CompareFunction::GreaterEqual : wgpu::CompareFunction::LessEqual,
+                  .vertices = &vbl});
+        pp.uniform = passUniform(ctx, "snow", 16);
+        const wgpu::BindGroupEntry bge[] = {{.binding = 0, .buffer = pp.uniform, .size = 16}};
+        pp.bg = passGroup(ctx, "snow", pp.bgl, bge);
     }
     const float tw = float(layout.colorAttachments[0].width), th = float(layout.colorAttachments[0].height);
     if (tw <= 0.f || th <= 0.f || sp.vp[4] <= 0.f || sp.vp[5] <= 0.f) return;

@@ -229,6 +229,7 @@ set(MGSTT_RUNTIME_SOURCES
     src/runtime/gfx/world_paint.cpp
     src/runtime/gfx/gx_ambient_occlusion.cpp
     src/runtime/gfx/gx_scene_picture.cpp
+    src/runtime/gfx/pass_draw.cpp
     src/runtime/gfx/gx_menus.cpp
     src/runtime/gfx/gx_commands.cpp
     src/runtime/gfx/codec_hud.cpp

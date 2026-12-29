@@ -9,6 +9,7 @@
 // the wings, so the axis is the wing's center plus the offset to the fuselage measured before
 // (the sprites move together).
 #include "gx_bridge_internal.h"
+#include "gfx/pass_draw.h"
 
 namespace rt::gfx {
 namespace gx_impl {
@@ -327,96 +328,48 @@ void exitDraw(const aurora::gfx::DrawContext& ctx, const wgpu::RenderPassEncoder
             sampler = ctx.device.CreateSampler(&sd);
         }
     }
-    struct Pipe {
-        wgpu::RenderPipeline pipeline;
-        wgpu::BindGroupLayout bgl;
-    };
-    static std::unordered_map<u64, Pipe> pipes;
-    Pipe& pp = pipes[layout.key];
+    static std::unordered_map<u64, PassPipe> pipes;
+    PassPipe& pp = pipes[layout.key];
     if (!pp.pipeline) {
-        wgpu::ShaderSourceWGSL wgsl{};
-        wgsl.code = kExitShader;
-        const wgpu::ShaderModuleDescriptor md{.nextInChain = &wgsl, .label = "title exit"};
-        const wgpu::ShaderModule module = ctx.device.CreateShaderModule(&md);
-        const wgpu::BindGroupLayoutEntry entries[3] = {
-            {.binding = 0,
-             .visibility = wgpu::ShaderStage::Fragment,
-             .texture = {.sampleType = wgpu::TextureSampleType::Float,
-                         .viewDimension = wgpu::TextureViewDimension::e2D}},
-            {.binding = 1,
-             .visibility = wgpu::ShaderStage::Fragment,
-             .sampler = {.type = wgpu::SamplerBindingType::Filtering}},
-            {.binding = 2,
-             .visibility = wgpu::ShaderStage::Vertex | wgpu::ShaderStage::Fragment,
-             .buffer = {.type = wgpu::BufferBindingType::Uniform, .minBindingSize = 48}},
-        };
-        const wgpu::BindGroupLayoutDescriptor bd{.label = "title exit", .entryCount = 3, .entries = entries};
-        pp.bgl = ctx.device.CreateBindGroupLayout(&bd);
-        const wgpu::PipelineLayoutDescriptor pld{
-            .label = "title exit", .bindGroupLayoutCount = 1, .bindGroupLayouts = &pp.bgl};
-        const wgpu::PipelineLayout pl = ctx.device.CreatePipelineLayout(&pld);
-        const wgpu::BlendState blend{.color = {.operation = wgpu::BlendOperation::Add,
-                                               .srcFactor = wgpu::BlendFactor::SrcAlpha,
-                                               .dstFactor = wgpu::BlendFactor::OneMinusSrcAlpha},
-                                     .alpha = {.operation = wgpu::BlendOperation::Add,
-                                               .srcFactor = wgpu::BlendFactor::Zero,
-                                               .dstFactor = wgpu::BlendFactor::One}};
-        std::array<wgpu::ColorTargetState, aurora::gfx::MaxColorAttachments> targets{};
-        for (u32 i = 0; i < layout.colorAttachmentCount; i++)
-            targets[i] = {.format = layout.colorAttachments[i].format,
-                          .blend = i == aurora::gfx::SceneColorAttachmentIndex ? &blend : nullptr,
-                          .writeMask = i == aurora::gfx::SceneColorAttachmentIndex ? wgpu::ColorWriteMask::All
-                                                                                   : wgpu::ColorWriteMask::None};
-        const wgpu::FragmentState fs{.module = module,
-                                     .entryPoint = "fs_main",
-                                     .targetCount = layout.colorAttachmentCount,
-                                     .targets = targets.data()};
-        const wgpu::DepthStencilState ds{.format = layout.depthStencilFormat,
-                                         .depthWriteEnabled = false,
-                                         .depthCompare = wgpu::CompareFunction::Always};
-        const wgpu::RenderPipelineDescriptor rd{
-            .label = "title exit",
-            .layout = pl,
-            .vertex = {.module = module, .entryPoint = "vs_main"},
-            .primitive = {.topology = wgpu::PrimitiveTopology::TriangleList},
-            .depthStencil = layout.depthStencilFormat != wgpu::TextureFormat::Undefined ? &ds : nullptr,
-            .multisample = {.count = layout.sampleCount},
-            .fragment = &fs,
-        };
-        pp.pipeline = ctx.device.CreateRenderPipeline(&rd);
+        const wgpu::BindGroupLayoutEntry entries[] = {
+            textureEntry(0, wgpu::ShaderStage::Fragment, wgpu::TextureSampleType::Float), samplerEntry(1),
+            uniformEntry(2, wgpu::ShaderStage::Vertex | wgpu::ShaderStage::Fragment, 48)};
+        pp = makePassPipe(
+            ctx, {.label = "title exit", .shader = kExitShader, .entries = entries, .blend = &kBlendOver});
     }
     // a uniform buffer of its own per draw: two pictures in one Aurora frame keep their own alpha
     const float u[12] = {ep.quad[0], ep.quad[1], ep.quad[2], ep.quad[3], ep.uv[0], ep.uv[1],
                          ep.uv[2],   ep.uv[3],   ep.alpha,   0.f,        0.f,      0.f};
-    const wgpu::BufferDescriptor ubd{
-        .label = "title exit", .usage = wgpu::BufferUsage::Uniform | wgpu::BufferUsage::CopyDst, .size = 48};
-    const wgpu::Buffer ub = ctx.device.CreateBuffer(&ubd);
+    const wgpu::Buffer ub = passUniform(ctx, "title exit", 48);
     ctx.queue.WriteBuffer(ub, 0, u, sizeof u);
-    const wgpu::BindGroupEntry bge[3] = {{.binding = 0, .textureView = art.view},
-                                         {.binding = 1, .sampler = sampler},
-                                         {.binding = 2, .buffer = ub, .size = 48}};
-    const wgpu::BindGroupDescriptor bgd{.label = "title exit", .layout = pp.bgl, .entryCount = 3, .entries = bge};
-    const wgpu::BindGroup bg = ctx.device.CreateBindGroup(&bgd);
-    const u32 w = layout.colorAttachments[0].width, h = layout.colorAttachments[0].height;
-    pass.SetPipeline(pp.pipeline);
-    pass.SetBindGroup(0, bg);
-    pass.SetViewport(0.f, 0.f, float(w), float(h), 0.f, 1.f);
-    pass.SetScissorRect(0, 0, w, h);
-    pass.Draw(6);
+    const wgpu::BindGroupEntry bge[] = {{.binding = 0, .textureView = art.view},
+                                        {.binding = 1, .sampler = sampler},
+                                        {.binding = 2, .buffer = ub, .size = 48}};
+    drawWhole(ctx, pass, pp, passGroup(ctx, "title exit", pp.bgl, bge), 6);
+}
+// a quad in fractions of the PICTURE (the game's NDC frame: x -1..1 left to right, y 1..-1 top to bottom) into
+// fractions of the target, the frame buffer, where the game's viewport places that NDC (placed by the picture
+// fractions alone SAIR sat right of and below EXTRAS) - so through the viewport as sent, its projection shift too.
+// False: no viewport yet, the quad is as it came.
+bool throughViewport(float quad[4]) {
+    if (!(s_vpSent[4] > 0.f && s_vpSent[5] > 0.f && s_vpSent[2] != 0.f && s_vpSent[3] != 0.f)) return false;
+    for (int k = 0; k < 4; k += 2) {
+        const float nx = 2.f * quad[k] - 1.f + s_projShiftX, ny = 1.f - 2.f * quad[k + 1] + s_projShiftY;
+        quad[k] = (s_vpSent[0] + nx * s_vpSent[2]) / s_vpSent[4];
+        quad[k + 1] = (s_vpSent[1] + ny * s_vpSent[3]) / s_vpSent[5];
+    }
+    return true;
+}
+void pushExitDraw(const ExitPayload& ep) {
+    if (s_exitType == aurora::gfx::InvalidDrawType)
+        s_exitType = aurora::gfx::register_draw_type({.label = "title exit", .draw = exitDraw});
+    aurora::gfx::push_custom_draw(s_exitType, &ep, sizeof ep);
 }
 void titleExitInPicture(int labelAlpha) {
     if (aurora::gfx::is_offscreen()) return;
     ExitPayload ep{};
     if (!titleExitQuad(labelAlpha, ep.pixels, ep.w, ep.h, ep.quad, ep.uv, ep.alpha) || ep.alpha <= 0.004f) return;
-    // the quad comes in fractions of the PICTURE (the game's NDC frame: x -1..1 left to right, y 1..-1 top to bottom);
-    // the target is the frame buffer, where the game's viewport places that NDC (placed by the picture
-    // fractions alone SAIR sat right of and below EXTRAS) - so through the viewport as sent, its projection shift too
-    if (s_vpSent[4] > 0.f && s_vpSent[5] > 0.f && s_vpSent[2] != 0.f && s_vpSent[3] != 0.f) {
-        for (int k = 0; k < 4; k += 2) {
-            const float nx = 2.f * ep.quad[k] - 1.f + s_projShiftX, ny = 1.f - 2.f * ep.quad[k + 1] + s_projShiftY;
-            ep.quad[k] = (s_vpSent[0] + nx * s_vpSent[2]) / s_vpSent[4];
-            ep.quad[k + 1] = (s_vpSent[1] + ny * s_vpSent[3]) / s_vpSent[5];
-        }
+    if (throughViewport(ep.quad)) {
         static int told = 0;
         if (told < 4 && envFlag("MGSTT_TITLE_EXIT_TRACE"))
             told++,
@@ -426,9 +379,7 @@ void titleExitInPicture(int labelAlpha) {
                     s_vpSent[0], s_vpSent[1], s_vpSent[2], s_vpSent[3], s_vpSent[4], s_vpSent[5], s_projShiftX,
                     s_projShiftY, ep.quad[0], ep.quad[1], ep.quad[2], ep.quad[3]);
     }
-    if (s_exitType == aurora::gfx::InvalidDrawType)
-        s_exitType = aurora::gfx::register_draw_type({.label = "title exit", .draw = exitDraw});
-    aurora::gfx::push_custom_draw(s_exitType, &ep, sizeof ep);
+    pushExitDraw(ep);
 }
 
 // The save list in play (Mei Ling's save, card modes 1/2) in the mod's look: it stood on plain black, the window only an
@@ -449,15 +400,8 @@ void pictureArtCut(ExitPayload ep, const float q[4], std::array<float, 4> uv, fl
     memcpy(ep.quad, q, sizeof ep.quad);
     memcpy(ep.uv, uv.data(), sizeof ep.uv);
     ep.alpha = alpha;
-    if (s_vpSent[4] > 0.f && s_vpSent[5] > 0.f && s_vpSent[2] != 0.f && s_vpSent[3] != 0.f)
-        for (int k = 0; k < 4; k += 2) {
-            const float nx = 2.f * ep.quad[k] - 1.f + s_projShiftX, ny = 1.f - 2.f * ep.quad[k + 1] + s_projShiftY;
-            ep.quad[k] = (s_vpSent[0] + nx * s_vpSent[2]) / s_vpSent[4];
-            ep.quad[k + 1] = (s_vpSent[1] + ny * s_vpSent[3]) / s_vpSent[5];
-        }
-    if (s_exitType == aurora::gfx::InvalidDrawType)
-        s_exitType = aurora::gfx::register_draw_type({.label = "title exit", .draw = exitDraw});
-    aurora::gfx::push_custom_draw(s_exitType, &ep, sizeof ep);
+    throughViewport(ep.quad);
+    pushExitDraw(ep);
 }
 void pictureArtInPicture(const std::vector<unsigned char>* pixels, int w, int h, const float q[4], float alpha) {
     ExitPayload ep{};

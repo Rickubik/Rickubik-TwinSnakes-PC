@@ -10,6 +10,7 @@
 #include "../cut_trim.h"
 #include "../scene_remake.h"
 #include "gx_bridge_internal.h"
+#include "gfx/pass_draw.h"
 
 namespace rt::gfx {
 namespace gx_impl {
@@ -99,11 +100,7 @@ void draw(const aurora::gfx::DrawContext& ctx, const wgpu::RenderPassEncoder& pa
         s = s_slots[p.slot % kSlots];
     }
     if (!s.now) return;
-    struct Pipe {
-        wgpu::RenderPipeline pipeline;
-        wgpu::BindGroupLayout bgl;
-    };
-    static std::unordered_map<u64, Pipe> pipes;
+    static std::unordered_map<u64, PassPipe> pipes;
     static wgpu::Sampler sampler;
     if (!sampler) {
         const wgpu::SamplerDescriptor sd{.label = "scene picture",
@@ -111,66 +108,24 @@ void draw(const aurora::gfx::DrawContext& ctx, const wgpu::RenderPassEncoder& pa
                                          .minFilter = wgpu::FilterMode::Linear};
         sampler = ctx.device.CreateSampler(&sd);
     }
-    Pipe& pp = pipes[layout.key];
+    PassPipe& pp = pipes[layout.key];
     if (!pp.pipeline) {
-        wgpu::ShaderSourceWGSL wgsl{};
-        wgsl.code = kShader;
-        const wgpu::ShaderModuleDescriptor md{.nextInChain = &wgsl, .label = "scene picture"};
-        const wgpu::ShaderModule module = ctx.device.CreateShaderModule(&md);
-        wgpu::BindGroupLayoutEntry entries[4]{};
-        for (u32 i = 0; i < 4; i++) {
-            entries[i].binding = i;
-            entries[i].visibility = wgpu::ShaderStage::Fragment;
-            if (i < 2)
-                entries[i].texture = {.sampleType = wgpu::TextureSampleType::Float,
-                                      .viewDimension = wgpu::TextureViewDimension::e2D};
-            else if (i == 2) entries[i].sampler = {.type = wgpu::SamplerBindingType::Filtering};
-            else entries[i].buffer = {.type = wgpu::BufferBindingType::Uniform, .minBindingSize = 64};
-        }
-        const wgpu::BindGroupLayoutDescriptor bd{.label = "scene picture", .entryCount = 4, .entries = entries};
-        pp.bgl = ctx.device.CreateBindGroupLayout(&bd);
-        const wgpu::PipelineLayoutDescriptor pld{
-            .label = "scene picture", .bindGroupLayoutCount = 1, .bindGroupLayouts = &pp.bgl};
-        const wgpu::PipelineLayout pl = ctx.device.CreatePipelineLayout(&pld);
-        std::array<wgpu::ColorTargetState, aurora::gfx::MaxColorAttachments> targets{};
-        for (u32 i = 0; i < layout.colorAttachmentCount; i++) {
-            const bool scene = i == aurora::gfx::SceneColorAttachmentIndex;  // (its alpha kept: the game's)
-            targets[i] = {.format = layout.colorAttachments[i].format,
-                          .writeMask = scene ? wgpu::ColorWriteMask::Red | wgpu::ColorWriteMask::Green |
-                                                   wgpu::ColorWriteMask::Blue
-                                             : wgpu::ColorWriteMask::None};
-        }
-        const wgpu::FragmentState fs{.module = module,
-                                     .entryPoint = "fs_main",
-                                     .targetCount = layout.colorAttachmentCount,
-                                     .targets = targets.data()};
-        const wgpu::DepthStencilState ds{.format = layout.depthStencilFormat,
-                                         .depthWriteEnabled = false,
-                                         .depthCompare = wgpu::CompareFunction::Always};
-        const wgpu::RenderPipelineDescriptor rd{
-            .label = "scene picture",
-            .layout = pl,
-            .vertex = {.module = module, .entryPoint = "vs_main"},
-            .primitive = {.topology = wgpu::PrimitiveTopology::TriangleList},
-            .depthStencil = layout.depthStencilFormat != wgpu::TextureFormat::Undefined ? &ds : nullptr,
-            .multisample = {.count = layout.sampleCount},
-            .fragment = &fs,
-        };
-        pp.pipeline = ctx.device.CreateRenderPipeline(&rd);
+        const wgpu::BindGroupLayoutEntry entries[] = {
+            textureEntry(0, wgpu::ShaderStage::Fragment, wgpu::TextureSampleType::Float),
+            textureEntry(1, wgpu::ShaderStage::Fragment, wgpu::TextureSampleType::Float), samplerEntry(2),
+            uniformEntry(3, wgpu::ShaderStage::Fragment, 64)};
+        pp = makePassPipe(ctx, {.label = "scene picture",
+                                .shader = kShader,
+                                .entries = entries,
+                                .write = wgpu::ColorWriteMask::Red | wgpu::ColorWriteMask::Green |
+                                         wgpu::ColorWriteMask::Blue});  // (its alpha kept: the game's)
     }
-    const wgpu::BindGroupEntry bge[4] = {
+    const wgpu::BindGroupEntry bge[] = {
         {.binding = 0, .textureView = s.now},
         {.binding = 1, .textureView = s.last ? s.last : s.now},
         {.binding = 2, .sampler = sampler},
         {.binding = 3, .buffer = ctx.uniformBuffer, .offset = p.uni.offset, .size = 64}};
-    const wgpu::BindGroupDescriptor bgd{.label = "scene picture", .layout = pp.bgl, .entryCount = 4, .entries = bge};
-    const wgpu::BindGroup bg = ctx.device.CreateBindGroup(&bgd);
-    const u32 w = layout.colorAttachments[0].width, h = layout.colorAttachments[0].height;
-    pass.SetPipeline(pp.pipeline);
-    pass.SetBindGroup(0, bg);
-    pass.SetViewport(0.f, 0.f, float(w), float(h), 0.f, 1.f);
-    pass.SetScissorRect(0, 0, w, h);
-    pass.Draw(3);
+    drawWhole(ctx, pass, pp, passGroup(ctx, "scene picture", pp.bgl, bge), 3);
 }
 
 // the picture as it left here, kept for the next one

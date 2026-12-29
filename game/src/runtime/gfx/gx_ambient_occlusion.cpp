@@ -9,6 +9,7 @@
 // rises above the surface's plane (normal from the nearest neighbours), fading with distance from
 // the pixel and, far off, with the scene's depth. Not drawn into offscreen passes.
 #include "gx_bridge_internal.h"
+#include "gfx/pass_draw.h"
 
 namespace rt::gfx {
 namespace gx_impl {
@@ -105,75 +106,21 @@ void aoDraw(const aurora::gfx::DrawContext& ctx, const wgpu::RenderPassEncoder& 
         depth = s_aoViews[ap.slot % 8];
     }
     if (!depth) return;
-    struct Pipe {
-        wgpu::RenderPipeline pipeline;
-        wgpu::BindGroupLayout bgl;
-    };
-    static std::unordered_map<u64, Pipe> pipes;
-    Pipe& pp = pipes[layout.key];
+    static std::unordered_map<u64, PassPipe> pipes;
+    PassPipe& pp = pipes[layout.key];
     if (!pp.pipeline) {
-        wgpu::ShaderSourceWGSL wgsl{};
-        wgsl.code = kAoShader;
-        const wgpu::ShaderModuleDescriptor md{.nextInChain = &wgsl, .label = "ambient occlusion"};
-        const wgpu::ShaderModule module = ctx.device.CreateShaderModule(&md);
-        const wgpu::BindGroupLayoutEntry entries[2] = {
-            {.binding = 0,
-             .visibility = wgpu::ShaderStage::Fragment,
-             .texture = {.sampleType = wgpu::TextureSampleType::UnfilterableFloat,
-                         .viewDimension = wgpu::TextureViewDimension::e2D}},
-            {.binding = 1,
-             .visibility = wgpu::ShaderStage::Fragment,
-             .buffer = {.type = wgpu::BufferBindingType::Uniform, .minBindingSize = 64}},
-        };
-        const wgpu::BindGroupLayoutDescriptor bd{.label = "ambient occlusion", .entryCount = 2, .entries = entries};
-        pp.bgl = ctx.device.CreateBindGroupLayout(&bd);
-        const wgpu::PipelineLayoutDescriptor pld{
-            .label = "ambient occlusion", .bindGroupLayoutCount = 1, .bindGroupLayouts = &pp.bgl};
-        const wgpu::PipelineLayout pl = ctx.device.CreatePipelineLayout(&pld);
+        const wgpu::BindGroupLayoutEntry entries[] = {
+            textureEntry(0, wgpu::ShaderStage::Fragment, wgpu::TextureSampleType::UnfilterableFloat),
+            uniformEntry(1, wgpu::ShaderStage::Fragment, 64)};
         // the colour times the shader's output; alpha kept
-        const wgpu::BlendState blend{.color = {.operation = wgpu::BlendOperation::Add,
-                                               .srcFactor = wgpu::BlendFactor::Zero,
-                                               .dstFactor = wgpu::BlendFactor::Src},
-                                     .alpha = {.operation = wgpu::BlendOperation::Add,
-                                               .srcFactor = wgpu::BlendFactor::Zero,
-                                               .dstFactor = wgpu::BlendFactor::One}};
-        std::array<wgpu::ColorTargetState, aurora::gfx::MaxColorAttachments> targets{};
-        for (u32 i = 0; i < layout.colorAttachmentCount; i++) {
-            const bool scene = i == aurora::gfx::SceneColorAttachmentIndex;
-            targets[i] = {.format = layout.colorAttachments[i].format,
-                          .blend = scene ? &blend : nullptr,
-                          .writeMask = scene ? wgpu::ColorWriteMask::All : wgpu::ColorWriteMask::None};
-        }
-        const wgpu::FragmentState fs{.module = module,
-                                     .entryPoint = "fs_main",
-                                     .targetCount = layout.colorAttachmentCount,
-                                     .targets = targets.data()};
-        const wgpu::DepthStencilState ds{.format = layout.depthStencilFormat,
-                                         .depthWriteEnabled = false,
-                                         .depthCompare = wgpu::CompareFunction::Always};
-        const wgpu::RenderPipelineDescriptor rd{
-            .label = "ambient occlusion",
-            .layout = pl,
-            .vertex = {.module = module, .entryPoint = "vs_main"},
-            .primitive = {.topology = wgpu::PrimitiveTopology::TriangleList},
-            .depthStencil = layout.depthStencilFormat != wgpu::TextureFormat::Undefined ? &ds : nullptr,
-            .multisample = {.count = layout.sampleCount},
-            .fragment = &fs,
-        };
-        pp.pipeline = ctx.device.CreateRenderPipeline(&rd);
+        pp = makePassPipe(
+            ctx,
+            {.label = "ambient occlusion", .shader = kAoShader, .entries = entries, .blend = &kBlendMultiply});
     }
-    const wgpu::BindGroupEntry bge[2] = {
+    const wgpu::BindGroupEntry bge[] = {
         {.binding = 0, .textureView = depth},
         {.binding = 1, .buffer = ctx.uniformBuffer, .offset = ap.uni.offset, .size = 64}};
-    const wgpu::BindGroupDescriptor bgd{
-        .label = "ambient occlusion", .layout = pp.bgl, .entryCount = 2, .entries = bge};
-    const wgpu::BindGroup bg = ctx.device.CreateBindGroup(&bgd);
-    const u32 w = layout.colorAttachments[0].width, h = layout.colorAttachments[0].height;
-    pass.SetPipeline(pp.pipeline);
-    pass.SetBindGroup(0, bg);
-    pass.SetViewport(0.f, 0.f, float(w), float(h), 0.f, 1.f);
-    pass.SetScissorRect(0, 0, w, h);
-    pass.Draw(3);
+    drawWhole(ctx, pass, pp, passGroup(ctx, "ambient occlusion", pp.bgl, bge), 3);
 }
 
 float envFloat(const char* name, float def) {
