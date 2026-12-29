@@ -129,7 +129,28 @@ PerfCategory classify(const std::string& name) {
     return PerfCategory::Other;
 }
 
+// MGSTT_PROFILE_RAW=<file>: every address sampled in the game's module and how often, a line each after a line with the time:
+// with the .pdb llvm-symbolizer has the line of the source for each
+void writeRaw(const std::unordered_map<u64, u32>& hits) {
+    static const char* const to = rt::envGet("MGSTT_PROFILE_RAW");
+    if (!to || !*to) return;
+    HMODULE us = nullptr;
+    GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                       reinterpret_cast<LPCSTR>(&writeRaw), &us);
+    FILE* f = fopen(to, "a");
+    if (!f) return;
+    fprintf(f, "@ %.0f\n", double(tbNow()) / 40500.);
+    for (const auto& [rip, n] : hits)
+        if (HMODULE in = nullptr;
+            GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                               reinterpret_cast<LPCSTR>(rip), &in) &&
+            in == us)
+            fprintf(f, "%llx %u\n", (unsigned long long)(rip - u64(us)), n);
+    fclose(f);
+}
+
 void report(const std::unordered_map<u64, u32>& hits, u64 total, int secs) {
+    writeRaw(hits);
     std::lock_guard lock(s_symMu);
     std::unordered_map<std::string, u32> byName;
     for (auto& [rip, n] : hits) {
