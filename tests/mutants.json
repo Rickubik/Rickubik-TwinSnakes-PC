@@ -674,6 +674,13 @@
  {
   "test": "launcher-update",
   "file": "launcher/src/Updater.cs",
+  "why": "an update may write over the player's saves",
+  "from": "{ \"Profile/\", \"Discs/\", \"update/\" }",
+  "to": "{ \"Discs/\", \"update/\" }"
+ },
+ {
+  "test": "launcher-update",
+  "file": "launcher/src/Updater.cs",
   "why": "what could not be put back is said to be",
   "from": "Err.Ignore(e);\n            return false;",
   "to": "Err.Ignore(e);\n            return true;"

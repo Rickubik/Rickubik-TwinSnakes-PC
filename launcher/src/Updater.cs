@@ -70,6 +70,8 @@ static class Updater
     [System.Runtime.InteropServices.DllImport("kernel32.dll")]
     static extern bool IsProcessorFeaturePresent(uint feature);
     // (40: PF_AVX2_INSTRUCTIONS_AVAILABLE; MGSTT_NO_AVX2=1: as on a processor without it, for tests)
+    static readonly string[] PlayersOwn = { "Profile/", "Discs/", "update/" };
+
     public static bool NoAvx2 => Env.On("MGSTT_NO_AVX2") || !IsProcessorFeaturePresent(40);
     public static bool LacksCpuModule(string root)
     {
@@ -399,6 +401,11 @@ static class Updater
             Directory.CreateDirectory(staging);
             File.WriteAllText(of, m.version);
             long total = Math.Max(1, files.Sum(f => f.bytes)), done = 0;
+            // the player's own folders are not the update's to write in, whatever a list says
+            string own =
+                files.Select(f => f.path.Replace('\\', '/'))
+                    .FirstOrDefault(p => PlayersOwn.Any(d => p.StartsWith(d, StringComparison.OrdinalIgnoreCase)));
+            if (own != null) return Lang.F("atualização recusada: a lista pede para mudar um arquivo seu ({0})", own);
             // 1) everything downloaded and checked first: nothing installed is touched yet
             foreach (var f in files)
             {

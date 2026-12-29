@@ -107,6 +107,20 @@ class UpdateTest
             Is(e != null && s.From.All(f => f == 0) && File.ReadAllText(game) == "old", "a different file is refused");
             Is(!File.Exists(staged), "and not kept");
 
+            // a list that names a file of the player's own: refused before anything is asked for
+            foreach (string own in new[] { "Profile/settings.ini", "profile\\saves\\GGSEA4_A.raw", "Discs/1.iso",
+                                           "update/staging-version" })
+            {
+                var bad = M("9.0.5", s);
+                bad.files.Add(
+                    new UpdateFile { path = own, bytes = data.Length, sha256 = Hash.Of(data), url = s.Url + "/file" });
+                s.Asked = 0;
+                e = Updater.Apply(root, inst, bad, null);
+                Is(e != null && s.Asked == 0 && File.ReadAllText(game) == "old" &&
+                       File.ReadAllText(Path.Combine(root, "Profile", "settings.ini")) == "old",
+                   "a list that changes " + own + " is refused");
+            }
+
             // a processor without AVX2: its module is offered with the latest version installed, fetched by it alone, and
             // once it is there nothing is offered; the others never see it
             string module = Path.Combine(root, "bin", "mgstt_GGSEA4_base.dll"),
@@ -153,7 +167,7 @@ class UpdateTest
         }
         Console.WriteLine(
             "PASS: " + checks +
-            " checks: cuts, no resume, no network, next try, different file, a file that is gone, files in " +
+            " checks: cuts, no resume, no network, next try, different file, a player's own file, a file that is gone, files in " +
             "use, no permission, a full disk, ended halfway");
         return 0;
     }

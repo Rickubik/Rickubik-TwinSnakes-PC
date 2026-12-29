@@ -1651,6 +1651,14 @@ static class Lang
                     "aggiornamento rifiutato: file senza indirizzo GitHub o senza SHA-256 ({0})",
                     "更新を拒否：GitHubのアドレスかSHA-256がないファイル（{0}）",
                     "업데이트 거부: GitHub 주소나 SHA-256이 없는 파일({0})" },
+        ["atualização recusada: a lista pede para mudar um arquivo seu ({0})"] =
+            new[] { "update refused: its list asks to change a file of yours ({0})",
+                    "mise à jour refusée : sa liste demande de modifier un de vos fichiers ({0})",
+                    "Update abgelehnt: Die Liste will eine Ihrer Dateien ändern ({0})",
+                    "actualización rechazada: su lista pide cambiar un archivo tuyo ({0})",
+                    "aggiornamento rifiutato: l'elenco chiede di modificare un tuo file ({0})",
+                    "更新を拒否：お使いのファイルを変更しようとする一覧です（{0}）",
+                    "업데이트 거부: 목록이 사용자의 파일을 바꾸려고 합니다({0})" },
         ["atualização desfeita: {0} chegou diferente do esperado (tamanho ou SHA-256)"] =
             new[] { "update undone: {0} arrived different from expected (size or SHA-256)",
                     "mise à jour annulée : {0} est arrivé différent de l'attendu (taille ou SHA-256)",
