@@ -203,6 +203,12 @@ def third_party(root, names):
     return out
 
 
+def third_party_list(root):
+    """docs/THIRD-PARTY.md as game/tools/third_party.py writes it from what the build reads, or why not"""
+    r = subprocess.run([sys.executable, str(root / "game/tools/third_party.py"), "--check"], capture_output=True, text=True, encoding="utf-8")
+    return [] if r.returncode == 0 else [((r.stdout + r.stderr).strip().splitlines() or ["game/tools/third_party.py: missing"])[-1]]
+
+
 def loose_downloads(root, names):
     """what the build or CI takes from the network without saying which bytes: no SHA-256, or an action by its tag (a commit says)"""
     out = []
@@ -245,6 +251,7 @@ def measure(root):
     r["folders_untold"] = sorted(f for f in folders if not told(root, f))
     r["dead_links"] = dead_links(root, names)
     r["third_party_untold"] = third_party(root, names)
+    r["third_party_list"] = third_party_list(root)
     r["loose_downloads"] = loose_downloads(root, names)
     r["loose_environment"] = [(n, i, l.strip()[:120]) for n, t in text.items() if n.startswith(("game/src", "launcher/src")) and not n.endswith(GATES)
                               for i, l in enumerate(t.split("\n"), 1) if KEY_READ.search(l)]
@@ -262,7 +269,7 @@ def main():
     limit = {k: int(v) for k, v in (x.split("=") for x in o.limit)}
     bad = 0
     print("%d files, %d lines" % (r["files"], r["lines"]))
-    for rule in ("long_files", "long_functions", "fixed_paths", "loose_addresses", "clones", "folders_untold", "dead_links", "third_party_untold", "loose_downloads", "loose_environment"):
+    for rule in ("long_files", "long_functions", "fixed_paths", "loose_addresses", "clones", "folders_untold", "dead_links", "third_party_untold", "third_party_list", "loose_downloads", "loose_environment"):
         n, top = len(r[rule]), limit.get(rule, 0)
         bad += n > top
         print("%-4s %-24s %d (limit %d)" % ("ok" if n <= top else "FAIL", rule, n, top))

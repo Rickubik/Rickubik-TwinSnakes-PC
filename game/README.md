@@ -8,7 +8,8 @@
 - `platforms/android/`: the system's own part of the Android app, in Java: the start screen where the discs are picked
   and SDL's activity, with their texts in each language. The game itself stays C++.
 - `res/`: the Windows program's icon, manifest and version information.
-- `tools/`: `build_info.cmake` writes the commit into the program at every build, `third_party_notices.py` the
+- `tools/`: `build_info.cmake` writes the commit into the program at every build, `gen_diff.py` tells what changed in the recompiler's
+  output, `third_party.py` writes `docs/THIRD-PARTY.md` (each piece's version, license and SHA-256), `third_party_notices.py` the
   licences' file of a package, `vr_changes.py` what a version changes in the published VR content. `tools/licenses/`
   has the licences that do not come with their source.
 - `extern/`: third-party code kept in the tree, with this project's changes: [extern/README.md](extern/README.md).
