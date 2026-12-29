@@ -673,7 +673,7 @@ static void applyFrameGeneration() {
         if (const SDL_DisplayMode* m = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(w))) hz = m->refresh_rate;
     const int fps = settings::appliedFps(s.fps);
     bool on = s.frameGen && s.vsync && hz >= 1.9f * float(fps);
-    if (const char* e = std::getenv("MGSTT_FRAMEGEN"); e && *e) on = e[0] != '0';
+    if (const char* e = envGet("MGSTT_FRAMEGEN"); e && *e) on = e[0] != '0';
     static int was = -1;
     if (int(on) != was) {
         aurora_set_frame_generation(on);

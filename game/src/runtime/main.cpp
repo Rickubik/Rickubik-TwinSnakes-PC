@@ -325,6 +325,7 @@ constexpr const char* kPlayerKeys[] = {
     "MGSTT_LAUNCHER",
     "MGSTT_BOOT_TO_TITLE",
     "MGSTT_RELAUNCHED",
+    "MGSTT_UPDATED_FROM",
     "MGSTT_SAVE_MENU",
     "MGSTT_SAVE_MENU_GLASS",
     "MGSTT_SAVE_MENU_GLASS_ALPHA",

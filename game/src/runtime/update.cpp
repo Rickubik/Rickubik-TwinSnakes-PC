@@ -89,7 +89,7 @@ void installNow();
 void checkNow() {
     phase(Phase::Checking);
     // (tests, MGSTT_DEV=1: MGSTT_UPDATE_LATEST=<url> answers in GitHub's place)
-    const char* other = envFlag("MGSTT_DEV") ? getenv("MGSTT_UPDATE_LATEST") : nullptr;
+    const char* other = envGet("MGSTT_UPDATE_LATEST");
     const http::Response res = http::fetch(request(other && *other ? other : kLatest));
     content::Json rel;
     if (!res.ok || res.status != 200 || !content::Json::parse(res.body, rel)) {
@@ -122,7 +122,7 @@ void checkNow() {
          !newer ? ": up to date" : url.empty() ? ": no AppImage in it, only its page" : ": offered in the menu");
     // (tests: MGSTT_UPDATE_TEST=install puts it in place at once; the menu restarts into it, menu_page_game.cpp)
     if (newer && !url.empty() && !sums.empty()) {
-        const char* t = getenv("MGSTT_UPDATE_TEST");
+        const char* t = envGet("MGSTT_UPDATE_TEST");
         if (t && !strcmp(t, "install")) installNow();
     }
 }
@@ -216,7 +216,7 @@ void init() {
         logf("update", "MGSTT %s: not an AppImage, automatic updates off", version());
         return;
     }
-    if (const char* from = getenv("MGSTT_UPDATED_FROM"); from && *from) {
+    if (const char* from = envGet("MGSTT_UPDATED_FROM"); from && *from) {
         std::lock_guard lk(s_m);
         s_st.phase = Phase::Updated;
         s_st.from = from;
