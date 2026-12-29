@@ -57,7 +57,7 @@ GameCube's was, and the port adds to it. In the code, `(our fork)` and `(project
 | The time of each pass by the graphics card's own clock, told to the port when it asks | where the time goes on a slower card, without a profiler attached | `include/aurora/gfx.h`, `lib/gfx/encoding.cpp`, `lib/webgpu/gpu.cpp`, `lib/webgpu/gpu_prof.cpp`, `lib/webgpu/gpu_prof.hpp` |
 | The picture sent to the display can be written to a file | tests that read what the player sees, with no window in front | `lib/gfx/present_picture.cpp`, `lib/gfx/present_picture.hpp` |
 | ImGui's textures can be updated in place, and drawn added or screened | the port's menus are animated | `include/aurora/imgui.h`, `lib/imgui.cpp` |
-| The copies of ImGui's lists are freed by ImGui | they came from `malloc` and went to `delete` (AddressSanitizer) | `lib/imgui.cpp` |
+| The copies of ImGui's lists are freed by ImGui, and an empty one is not copied | they came from `malloc` and went to `delete` (AddressSanitizer); a `memcpy` of nothing from nowhere (UndefinedBehaviorSanitizer) | `lib/imgui.cpp` |
 
 ### Systems
 

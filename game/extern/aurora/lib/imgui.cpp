@@ -383,6 +383,14 @@ void new_frame(const AuroraWindowSize& size) noexcept {
   input::reconcile();
 }
 
+// (our fork) ImGui copies a vector that was emptied, but still has its memory, with a memcpy to nowhere: it goes without.
+template <typename T>
+static void drop_empty(ImVector<T>& vector) {
+  if (vector.empty()) {
+    vector.clear();
+  }
+}
+
 DrawData freeze() noexcept {
   ZoneScoped;
   ImGui::Render();
@@ -390,10 +398,14 @@ DrawData freeze() noexcept {
   auto* data = ImGui::GetDrawData();
   data->FramebufferScale = ImGui::GetIO().DisplayFramebufferScale;
   auto frozen = std::make_shared<DrawData::Impl>();
+  drop_empty(data->CmdLists);
   frozen->drawData = *data;
   frozen->drawLists.reserve(data->CmdListsCount);
   frozen->drawData.CmdLists.resize(data->CmdListsCount);
   for (int i = 0; i < data->CmdListsCount; ++i) {
+    drop_empty(data->CmdLists[i]->CmdBuffer);
+    drop_empty(data->CmdLists[i]->IdxBuffer);
+    drop_empty(data->CmdLists[i]->VtxBuffer);
     frozen->drawLists.emplace_back(data->CmdLists[i]->CloneOutput());
     frozen->drawData.CmdLists[i] = frozen->drawLists.back().get();
     if (!g_useSdlRenderer) {
