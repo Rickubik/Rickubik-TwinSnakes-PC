@@ -73,7 +73,9 @@ Vertex vertex(const float at[3], const PaintColour& c, float u, float v, Kind ki
 
 static float s_eye[3], s_ahead[3];
 static bool s_viewed = false;
+static u64 s_viewAsked = 0;  // the picture it was last asked for in
 bool paintView(float eye[3], float ahead[3]) {
+    s_viewAsked = gx_impl::s_frames;
     std::copy(s_eye, s_eye + 3, eye), std::copy(s_ahead, s_ahead + 3, ahead);
     return s_viewed;
 }
@@ -504,26 +506,34 @@ void pushCover() {
     aurora::gfx::push_custom_draw(s_type, &p, sizeof p);
 }
 
-void push() {
-    s_done = true;
-    if (aurora::gfx::is_offscreen()) return;
+// the world's camera as it is drawn now, kept for paintView
+bool worldView(float v[16]) {
     // the world's own pass only (512 wide, not the smaller pictures drawn before it)
-    if (std::fabs(s_vp[2]) != 256.f || std::fabs(s_vp[3]) < 112.f || std::fabs(s_vp[3]) > 224.f) return;
+    if (std::fabs(s_vp[2]) != 256.f || std::fabs(s_vp[3]) < 112.f || std::fabs(s_vp[3]) > 224.f) return false;
     static const u32 camAt = gameSym("CameraRecord");
     const u8* cam = physPtr(camAt & 0x03FFFFFF, 0x3B4);
-    if (!cam || be32(cam + 0x398) != 512 || be32(cam + 0x39C) != 448) return;
-    float v[16];
+    if (!cam || be32(cam + 0x398) != 512 || be32(cam + 0x39C) != 448) return false;
     for (int i = 0; i < 16; i++) {
         v[i] = asFloat(be32(cam + 0x40 + 4 * i));
-        if (!std::isfinite(v[i])) return;
+        if (!std::isfinite(v[i])) return false;
     }
+    for (int i = 0; i < 3; i++) {
+        s_eye[i] = -(v[4 * i] * v[12] + v[4 * i + 1] * v[13] + v[4 * i + 2] * v[14]);
+        s_ahead[i] = -v[4 * i + 2];
+    }
+    return s_viewed = true;
+}
+// (what paints only what the camera sees asks for the view first: it is kept with nothing painted yet too)
+bool wanted() { return anything() || (s_viewAsked && s_frames - s_viewAsked <= 2); }
+
+void push() {
+    s_done = true;
+    float v[16];
+    if (aurora::gfx::is_offscreen() || !worldView(v) || !anything()) return;
     const bool reversed = aurora::gfx::uses_reversed_z();
     // the view's right and up, and where it looks from, in the world
     const float right[3] = {v[0], v[4], v[8]}, upward[3] = {v[1], v[5], v[9]};
-    float eye[3];
-    for (int i = 0; i < 3; i++) eye[i] = -(v[4 * i] * v[12] + v[4 * i + 1] * v[13] + v[4 * i + 2] * v[14]);
-    for (int i = 0; i < 3; i++) s_eye[i] = eye[i], s_ahead[i] = -v[4 * i + 2];
-    s_viewed = true;
+    const float* const eye = s_eye;
     static std::vector<Vertex> out;
     out.clear();
     fifo::drain();  // (its worker first: a draw of the game's must not be joined to these vertices)
@@ -631,7 +641,7 @@ void paintBeforeDraw() {
         return;
     }
     if (!s_flat) s_flat = true, s_flats++;
-    if (s_done || !anything()) return;
+    if (s_done || !wanted()) return;
     // The HUD is the last of the picture's flat runs. Which one that is: by how much of the world has been drawn, or, when a
     // good part of it is gone since the picture before (a shot's kick, a blast that ends), by its number among them - it
     // was put in at the very end then, over the HUD and a scope's black, for one picture
@@ -641,7 +651,7 @@ void paintBeforeDraw() {
         push();
 }
 void paintAtCopy() {
-    if (!s_done && s_world >= 4 && anything()) push();
+    if (!s_done && s_world >= 4 && wanted()) push();
     if (behind() && s_behind.covers) pushCover();
     s_worldBefore[s_pass & 3] = s_world, s_flatsBefore[s_pass & 3] = s_flat ? s_flats : 0;
     s_pass++;
