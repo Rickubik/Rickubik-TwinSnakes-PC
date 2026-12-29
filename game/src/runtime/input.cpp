@@ -64,7 +64,7 @@ void parseScript(const char* s) {
     logf("input", "%zu scripted presses", s_script.total());
 }
 
-void applyScriptSample(PADStatus& pad, ScriptSample sample, bool flipY) {
+void applyScriptSample(PADStatus& pad, ScriptSample sample, StickFlip flip) {
     if (!sample.buttons) return;
     pad.err = PAD_ERR_NONE;
     pad.button |= u16(sample.buttons);
@@ -72,11 +72,11 @@ void applyScriptSample(PADStatus& pad, ScriptSample sample, bool flipY) {
     if (sample.buttons & kTrigR) pad.triggerRight = sample.right;
 
     // A scripted stick stands for a thumb on it; preserve the original direction precedence.
-    const s8 up = flipY ? -127 : 127;
+    const s8 up = flip.y ? -127 : 127, right = flip.x ? -127 : 127;
     if (sample.buttons & kStickUp) pad.stickY = up;
     if (sample.buttons & kStickDown) pad.stickY = -up;
-    if (sample.buttons & kStickLeft) pad.stickX = -127;
-    if (sample.buttons & kStickRight) pad.stickX = 127;
+    if (sample.buttons & kStickLeft) pad.stickX = -right;
+    if (sample.buttons & kStickRight) pad.stickX = right;
     if (sample.buttons & kCUp) pad.substickY = 127;
     if (sample.buttons & kCDown) pad.substickY = -127;
     if (sample.buttons & kCLeft) pad.substickX = -127;

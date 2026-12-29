@@ -429,11 +429,11 @@ void kbmApply(PADStatus& p, bool muted, bool padActive) {
     if (look && st.mouseRaw && rawMouseLookAvailable()) {
         // raw (the default): straight into the view angles at the game's next pad update, no top speed
         const float units = kUnitsPerCount * float(std::clamp(st.mouseSpeed, 25, 400)) / 100.f;
-        firstPersonTurn(-mdx * units, (st.invertY ? -mdy : mdy) * units);
+        firstPersonTurn((st.invertX ? mdx : -mdx) * units, (st.invertY ? -mdy : mdy) * units);
         s_lookX = s_lookY = 0.f;
     } else if (look) {
         const float units = kUnitsPerCount * float(std::clamp(st.mouseSpeed, 25, 400)) / 100.f, most = 4.f * 38.f;
-        s_lookX = std::clamp(s_lookX + mdx * units, -most, most);
+        s_lookX = std::clamp(s_lookX + (st.invertX ? -mdx : mdx) * units, -most, most);
         s_lookY = std::clamp(s_lookY + (st.invertY ? mdy : -mdy) * units, -most, most);
         if (const int c = takeLook(s_lookX)) p.stickX = s8(c > 0 ? kStickDead + c : -(kStickDead - c));
         if (const int c = takeLook(s_lookY)) p.stickY = s8(c > 0 ? kStickDead + c : -(kStickDead - c));

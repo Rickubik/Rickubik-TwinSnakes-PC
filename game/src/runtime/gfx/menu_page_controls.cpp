@@ -300,6 +300,10 @@ void stickRows() {
                         "GameCube, where a full push straight to a diagonal walks (the stick reaches less far there; a "
                         "known bug of the original). Works for the keyboard's diagonals too.")))
             s_changed = true;
+        if (toggleRow(lang::t("Invert X axis"), st.invertX,
+                      lang::t("First-person view (RB held, or the GameCube Z button): stick or mouse right looks left, "
+                              "and left looks right. The other cameras, walking and menus stay as they are.")))
+            s_changed = true;
         if (toggleRow(
                 lang::t("Invert Y axis"), st.invertY,
                 lang::t("First-person view (RB held, or the GameCube Z button): stick up looks down and down looks up. "

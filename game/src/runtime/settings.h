@@ -393,6 +393,7 @@ struct Settings {
     StickCurve stickCurve = StickCurve::GameCube;  // the game's own response
     // First-person view (Z / RB held): stick up looks down and down looks up. Not in the crawl view, where up crawls ahead (input.cpp poll).
     bool invertY = false;
+    bool invertX = false;  // the same view: stick right looks left and left looks right
     // A full push of the control stick runs in every direction (hle_game.cpp hle_PADClampCircle).
     // The game clamps the stick to a circle, and its engine (MGS2's, made for a PS2 stick that
     // reaches its corners) runs only when one direction reads near full: at a diagonal the circle

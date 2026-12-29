@@ -566,6 +566,7 @@ const Row kRows[] = {
     number<&Settings::cStickSensitivity, 25, 200>("cstick_sensitivity", nullptr),
     named<&Settings::stickCurve, stickCurveName, int(StickCurve::Count)>(
         "stick_curve", "# how turning follows the control stick: smooth, linear or gamecube (the game's own curve)\n"),
+    flag<&Settings::invertX>("invert_x", "# first-person view: stick right looks left, left looks right (1)\n"),
     flag<&Settings::invertY>("invert_y", "# first-person view: stick up looks down, down looks up (1)\n"),
     flag<&Settings::diagonalRun>(
         "diagonal_run",

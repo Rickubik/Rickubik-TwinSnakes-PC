@@ -147,12 +147,13 @@ public:
     }
 };
 
-static void shapePadSample(PADStatus (&pads)[PAD_CHANMAX], bool flipY) {
+static void shapePadSample(PADStatus (&pads)[PAD_CHANMAX], StickFlip flip) {
     for (int i = 0; i < PAD_CHANMAX; ++i) {
         auto& pad = pads[i];
         if (pad.err != PAD_ERR_NONE) continue;
         mainStickToGame(float(pad.stickX) / 127.f, float(pad.stickY) / 127.f, pad.stickX, pad.stickY);
-        if (flipY && i == 0) pad.stickY = s8(std::clamp(-int(pad.stickY), -127, 127));
+        if (flip.x && i == 0) pad.stickX = s8(std::clamp(-int(pad.stickX), -127, 127));
+        if (flip.y && i == 0) pad.stickY = s8(std::clamp(-int(pad.stickY), -127, 127));
         cStickToGame(float(pad.substickX) / 127.f, float(pad.substickY) / 127.f, pad.substickX, pad.substickY);
         curvePort(pad, i);
     }
@@ -160,7 +161,7 @@ static void shapePadSample(PADStatus (&pads)[PAD_CHANMAX], bool flipY) {
     s_port1Tb = tbNow();
 }
 
-static void sampleControllers(PADStatus (&pads)[PAD_CHANMAX], bool flipY) {
+static void sampleControllers(PADStatus (&pads)[PAD_CHANMAX], StickFlip flip) {
     if (!s_pads) {
         for (auto& pad : pads) pad.err = PAD_ERR_NO_CONTROLLER;
         return;
@@ -168,7 +169,7 @@ static void sampleControllers(PADStatus (&pads)[PAD_CHANMAX], bool flipY) {
     JoystickAccess access;
     if (!access) {
         memcpy(pads, s_lastPads, sizeof pads);
-        shapePadSample(pads, flipY);
+        shapePadSample(pads, flip);
         gyro::apply(pads[0], false);
         return;
     }
@@ -187,7 +188,7 @@ static void sampleControllers(PADStatus (&pads)[PAD_CHANMAX], bool flipY) {
     memcpy(s_lastPads, pads, sizeof pads);
     applyRumble();
     applyLightbar();
-    shapePadSample(pads, flipY);
+    shapePadSample(pads, flip);
     stickTest(pads[0]);
     gyro::apply(pads[0], true);
 }
@@ -515,11 +516,12 @@ void poll() {
     PADStatus st[PAD_CHANMAX] = {};
     // the sticks' deadzone and sensitivity (settings) and the triggers' travel, then gyro aiming
     // on port 1's main stick (its own scale: not through the thumb's deadzone and sensitivity)
-    // Invert Y (settings invert_y): in first-person view the stick looks up when
-    // pushed up; flipped there only (the crawl view, menus and walking keep up = up). Gyro aiming
+    // Invert X and Y (settings invert_x, invert_y): in first-person view the stick looks where it is
+    // pushed; flipped there only (the crawl view, menus and walking keep up = up). Gyro aiming
     // has its own Invert setting.
-    const bool flipY = settings::get().invertY && firstPersonAim();
-    sampleControllers(st, flipY);
+    const bool aims = firstPersonAim();
+    const StickFlip flip{settings::get().invertX && aims, settings::get().invertY && aims};
+    sampleControllers(st, flip);
     static u32 pauses = 0;
     const bool resumed = gfx::pausesEnded() != pauses;  // (no poll ran while the port held the game)
     pauses = gfx::pausesEnded();
@@ -566,7 +568,7 @@ void poll() {
     liveScript(t);
     const auto sample = s_script.sample(t);
     scripted = sample.buttons;
-    applyScriptSample(st[0], sample, flipY);
+    applyScriptSample(st[0], sample, flip);
     // Quick change on trigger taps (setting trigger_quick): in play the triggers' click does not reach the
     // game, only the pull - a short pull quick-changes the item / weapon and a held one opens the window,
     // as a tap and a hold do in the Master Collection. Measured in the hangar (scripted, 6 retraces):

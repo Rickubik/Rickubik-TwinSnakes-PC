@@ -111,7 +111,10 @@ public:
 extern PressSchedule s_script;
 extern u64 s_vblank;
 void parseScript(const char* s);
-void applyScriptSample(PADStatus& pad, ScriptSample sample, bool flipY);
+struct StickFlip {
+    bool x = false, y = false;
+};
+void applyScriptSample(PADStatus& pad, ScriptSample sample, StickFlip flip);
 bool automatedInput();
 void useAuroraKeyboard(int keyboardLayout);
 extern PADStatus s_lastPads[PAD_CHANMAX];
