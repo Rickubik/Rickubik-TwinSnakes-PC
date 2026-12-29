@@ -57,6 +57,12 @@ static class Updater
     const string Repo = "Rickubik/Rickubik-TwinSnakes-PC";
     const string Asset = "mgstt-update.json";
     public const string CurrentVersion = "2.1.14";  // (the version this launcher was built as; installed.json wins)
+    // "2.1.14 (0123456789)": with the commit build.ps1 made it from; the version alone in the tests' own builds
+    public static string Build =>
+        ((System.Reflection.AssemblyInformationalVersionAttribute)Attribute.GetCustomAttribute(
+             typeof(Updater).Assembly, typeof(System.Reflection.AssemblyInformationalVersionAttribute)))
+            ?.InformationalVersion ??
+        CurrentVersion;
 
     public static bool Enabled => Env.Get("MGSTT_UPDATE") != "0";
 

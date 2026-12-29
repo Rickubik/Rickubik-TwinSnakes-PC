@@ -36,7 +36,7 @@ static class Report
         }
         var sb = new StringBuilder();
         sb.AppendLine("MGSTT install report");
-        sb.AppendLine("launcher: " + Updater.CurrentVersion + " | " + WindowsName() + " | language " + Lang.Code);
+        sb.AppendLine("launcher: " + Updater.Build + " | " + WindowsName() + " | language " + Lang.Code);
         if (code > 0 || !string.IsNullOrEmpty(error))
             sb.AppendLine("error: " + (code > 0 ? "E" + code + " (" + Err.Title(code) + ")" : "-") +
                           (string.IsNullOrEmpty(error) ? "" : " | Local error details omitted for privacy"));

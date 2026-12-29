@@ -434,8 +434,12 @@ add_custom_target(mgstt_build_info ALL
     COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -DOUT=${MGSTT_BUILD_INFO_DIR}/build_info.h
             -P ${CMAKE_SOURCE_DIR}/tools/build_info.cmake
     BYPRODUCTS ${MGSTT_BUILD_INFO_DIR}/build_info.h)
-add_dependencies(mgstt_runtime mgstt_build_info)
-target_include_directories(mgstt_runtime PRIVATE "${MGSTT_BUILD_INFO_DIR}")
+foreach(_t mgstt_runtime mgstt_host mgstt_start)
+    if(TARGET ${_t})
+        add_dependencies(${_t} mgstt_build_info)
+        target_include_directories(${_t} PRIVATE "${MGSTT_BUILD_INFO_DIR}")
+    endif()
+endforeach()
 # The product version comes from VERSION
 file(STRINGS "${CMAKE_SOURCE_DIR}/VERSION" MGSTT_VERSION LIMIT_COUNT 1)
 # (the Windows files' version resource, res/mgstt.rc.in: 2.1.9 -> 2,1,9,0)
@@ -444,7 +448,8 @@ list(APPEND _mgstt_version_parts 0 0 0 0)
 list(SUBLIST _mgstt_version_parts 0 4 _mgstt_version_parts)
 string(REPLACE ";" "," MGSTT_VERSION_RC "${_mgstt_version_parts}")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/VERSION")
-set_source_files_properties(src/runtime/update.cpp PROPERTIES COMPILE_DEFINITIONS "MGSTT_VERSION=\"${MGSTT_VERSION}\"")
+set_source_files_properties(src/runtime/update.cpp src/unified/host.cpp src/unified/host_linux.cpp src/android/start.cpp
+    PROPERTIES COMPILE_DEFINITIONS "MGSTT_VERSION=\"${MGSTT_VERSION}\"")
 # Discord Rich Presence (discord_presence.cpp): the MGSTT application's ID from Discord's developer
 # portal (empty: no Rich Presence) and the two buttons the profile shows
 set(MGSTT_DISCORD_APP_ID "" CACHE STRING "Discord application ID for Rich Presence (empty: none)")

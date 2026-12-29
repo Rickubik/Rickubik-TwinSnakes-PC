@@ -14,6 +14,7 @@
 
 #include "../common/edition.h"
 #include "../common/environment.h"
+#include "build_info.h"
 
 namespace fs = std::filesystem;
 
@@ -85,6 +86,7 @@ int main(int argc, char** argv) {
             else return false;
             return true;
         };
+        if (a == "--version") return puts("MGSTT " MGSTT_VERSION " (" MGSTT_GIT_COMMIT ", " MGSTT_GIT_DATE ")"), 0;
         if (a == "--data" && i + 1 < argc) i++;
         else if (a == "--identificar") identify = true;
         else if (!value("--disc", disc1) && !value("--disc1", disc1)) value("--disc2", disc2);

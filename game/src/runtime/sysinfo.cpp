@@ -35,12 +35,6 @@
 #include "settings.h"
 #include "update.h"
 
-#ifndef MGSTT_GIT_DATE
-#define MGSTT_GIT_DATE "?"
-#endif
-#ifndef MGSTT_GIT_COMMIT
-#define MGSTT_GIT_COMMIT "?"
-#endif
 namespace rt::sysinfo {
 namespace {
 

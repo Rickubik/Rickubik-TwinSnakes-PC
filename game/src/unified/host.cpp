@@ -27,6 +27,7 @@
 #include "../common/cpu_level.h"
 #include "../common/disc_image.h"
 #include "../common/environment.h"
+#include "build_info.h"
 
 namespace {
 
@@ -56,6 +57,8 @@ void say(const std::string& line) {
     DWORD w = 0;
     if (e && e != INVALID_HANDLE_VALUE) WriteFile(e, s.data(), DWORD(s.size()), &w, nullptr);
 }
+
+constexpr char kBuild[] = MGSTT_VERSION " (" MGSTT_GIT_COMMIT ", " MGSTT_GIT_DATE ")";
 
 int refuse(int code, const std::string& text) {
     say("recusado (" + std::to_string(code) + "): " + text);
@@ -168,6 +171,7 @@ int main(int argc, char** argv) {
         else if (!a.compare(0, 8, "--disc2=")) d2 = a.substr(8);
         else if (a == "--prepare") prepare = true;
         else if (a == "--identificar") identify = true;  // (only which edition the discs are; never the game)
+        else if (a == "--version") return say(kBuild), 0;
         else if (a == "--data" && i + 1 < args.size()) i++;
     }
     if (!d1.compare(0, 3, "fd:")) d1.clear();
@@ -215,7 +219,8 @@ int main(int argc, char** argv) {
             why += missing[0] ? "; processador sem " + utf8(missing) : std::string("; módulo para qualquer x86-64");
         }
     }
-    say("edição " + config + " (" + editionName(config) + "), " + why + "; módulo " + utf8(module));
+    say(std::string(kBuild) + "; edição " + config + " (" + editionName(config) + "), " + why + "; módulo " +
+        utf8(module));
     if (GetFileAttributesW(module.c_str()) == INVALID_FILE_ATTRIBUTES)
         return refuse(4, std::string("Falta o módulo da edição ") + editionName(config) + " (" + utf8(module) +
                              "). Reinstale o MGSTT.");

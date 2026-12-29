@@ -9,6 +9,11 @@
 #include <string>
 
 #include "../common/edition.h"
+#include "build_info.h"
+
+// what this library was made from, for whoever looks at the file
+extern "C" __attribute__((visibility("default"), used)) const char mgsttBuild[] =
+    "MGSTT " MGSTT_VERSION " (" MGSTT_GIT_COMMIT ", " MGSTT_GIT_DATE ")";
 
 namespace {
 constexpr uintptr_t kFixedAddress = 0x0000003000000000;  // (after the guest's memory and stacks, runtime/memory.cpp)
