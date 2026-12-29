@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Measures the shape of our own source: long files, long functions, fixed paths, loose game addresses, copied code and
-folders without a README. Only the standard library; reads what git tracks.
+"""Measures the shape of our own source: long files, long functions, fixed paths, loose game addresses, copied code,
+folders no README tells about, READMEs that point at nothing, changes to third-party code without a reason and downloads not held to a SHA-256. Only the standard library; reads what git tracks.
 
-  structure.py [--root FOLDER] [--json FILE] [--list]     prints one line per rule; leaves with 1 when a rule is broken
+  structure.py [--root FOLDER] [--json FILE] [--list] [--limit RULE=N]     prints one line per rule; leaves with 1 when a rule is broken
 """
 import argparse
 import hashlib
@@ -21,9 +21,23 @@ BRACES = {".cpp", ".c", ".h", ".hpp", ".inc", ".cs", ".java"}
 OURS = ("game/src/", "game/tools/", "game/platforms/", "game/CMakeLists.txt", "launcher/", "tests/", "tools/", ".github/")
 # a table is data: its length is no complexity
 TABLE = re.compile(r"(_table|_tables|tables|Lang)\.(inc|cs|cpp)$|\.inc$")
-# text shown to the player, and Windows' own folders, are no path of the computer that builds
-PATH = re.compile(r"(?<![A-Za-z0-9_])(?:[A-Z]:(?:/|\\\\?)(?!Windows)[A-Za-z0-9_.{]|/mnt/[a-z]/|/home/[a-z]|/Users/[A-Za-z])")
+# Windows' own folders and the examples given to the player (in the eight languages) are no path of a computer that builds
+EXAMPLES = "Windows|Jogos|Games|Giochi|Jeux|Juegos|Spiele|MGS Twin Snakes|Program Files|Users\\\\\\\\?Name"
+PATH = re.compile(r"(?<![A-Za-z0-9_])(?:[A-Z]:(?:/|\\\\?)(?!%s|[0-3][0-7]{2})[A-Za-z0-9_.{]|/mnt/[a-z]/|/home/[a-z]|/Users/[A-Za-z])" % EXAMPLES)
 ADDRESS = re.compile(r"\b0x(?:8[01][0-9A-Fa-f]{6}|7[EF][0-9A-Fa-f]{6})[uU]?\b")
+# the tests of what a report leaves out are made of such paths
+ABOUT_PATHS = ("tests/launcher-security/", "tests/launcher-report/")
+# numbers that only look like an address of the game's
+NOT_ADDRESS = {
+    0x80000000: "where memory starts, and a sign bit", 0x81800000: "where it ends", 0x7FFFFFFF: "a mask", 0x7F800000: "a float's exponent", 0x7F7F7F7F: "a mask",
+    0x7E000000: "where virtual memory starts", 0x7F000000: "where a module's virtual memory starts",
+    0x80000001: "a CPUID leaf, a mask", 0x80000004: "a test of a branch", 0x7FFFFFFC: "a test of a branch", 0x7FFFFF00: "a mask",
+    0x801F0100: "an instruction", 0x80630000: "an instruction", 0x811C9DC5: "FNV-1a's start", 0x80DEB1FE: "SHA-256's constant",
+    0x81C2C92E: "SHA-256's constant", 0x80F3A001: "the DSP's mail", 0x80F3C002: "the DSP's mail", 0x80F3A002: "the DSP's mail",
+    0x80F3B002: "the DSP's mail", 0x80F3D001: "the DSP's mail", 0x8071FEED: "the DSP's mail",
+    **{0x7E5C5220 + i + 16 * k: "the port's own mark in the command stream" for i in (0, 1) for k in range(3)},
+}
+LISTS = re.compile(r"(?m)^[ \t]*(?:using [\w.= ]+;|#[ \t]*include\b.*)$")          # what a file uses is no copy of another's
 TOKEN = re.compile(r"[A-Za-z_]\w*|\d[\w.']*|\"\"|''|[^\s\w]")
 NOT_FUNCTION = {"if", "for", "while", "switch", "catch", "using", "lock", "foreach", "fixed", "return", "sizeof", "do", "else"}
 
@@ -106,7 +120,7 @@ def clones(files, size=CLONE_TOKENS):
     """runs of the same tokens in two places: (file, line, file, line, lines)"""
     seen, out, tokens = {}, [], {}
     for name, text in files.items():
-        toks = [(m.group(), m.start()) for m in TOKEN.finditer(blank(text))]
+        toks = [(m.group(), m.start()) for m in TOKEN.finditer(LISTS.sub(lambda m: " " * len(m.group()), blank(text)))]
         lines = [0]
         for m in re.finditer("\n", text):
             lines.append(m.end())
@@ -135,6 +149,72 @@ def clones(files, size=CLONE_TOKENS):
     return out
 
 
+def told(root, folder):
+    """a README of its own, or a line in the one above it"""
+    if (root / folder / "README.md").is_file():
+        return True
+    up = root / folder
+    while up != root:
+        up = up.parent
+        if (up / "README.md").is_file():
+            return re.search(r"`(?:[\w./-]*/)?%s/[^`]*`" % re.escape(Path(folder).name), (up / "README.md").read_text(encoding="utf-8")) is not None
+    return False
+
+
+def dead_links(root, names):
+    """what a README names and is not there: links, and names in backticks that look like a file or a folder"""
+    out, there = [], {n.rsplit("/", 1)[-1] for n in names}
+    for n in names:
+        if not n.endswith(".md") or "/extern/aurora/" in n or "/extern/rcheevos/" in n or not (root / n).is_file():
+            continue
+        text = (root / n).read_text(encoding="utf-8")
+        for m in re.finditer(r"\]\((?!https?:|#|mailto:|(?:\.\./)+issues/)([^)#\s]+)", text):
+            if not (root / n).parent.joinpath(m.group(1)).exists():
+                out.append((n, text.count("\n", 0, m.start()) + 1, m.group(1)))
+        if n.endswith("README.md") and n != "README.md":
+            for m in re.finditer(r"`([\w.-]+(?:/[\w.-]+)*/?)`", text):
+                word = m.group(1)
+                looks = word.endswith("/") or re.search(r"\.(cpp|h|hpp|inc|cs|py|ps1|md|txt|json|cmake|java)$", word)
+                places = [(root / n).parent, root, root / "game/src", root / "game/src/runtime", root / "game/extern/aurora"]
+                if looks and not any((p / word).exists() for p in places) and not ("/" not in word and word in there):
+                    out.append((n, text.count("\n", 0, m.start()) + 1, word))
+    return out
+
+
+def third_party(root, names):
+    """files that are not the ones of the version they came from and have no line in game/extern/README.md, and lines too many"""
+    folder = root / "game/extern"
+    if not (folder / "bases.json").is_file():
+        return [("game/extern/bases.json", "missing")]
+    lines = set(re.findall(r"`([\w./-]+)`", (folder / "README.md").read_text(encoding="utf-8")))
+    out = []
+    for part, base in json.loads((folder / "bases.json").read_text(encoding="utf-8")).items():
+        head = "game/extern/%s/" % part
+        mine = [n[len(head):] for n in names if n.startswith(head) and (root / n).is_file()]
+        for n in mine:
+            data = (folder / part / n).read_bytes()
+            ids = [hashlib.sha1(b"blob %d\0" % len(d) + d).hexdigest() for d in ([data] if b"\0" in data else [data, data.replace(b"\r\n", b"\n")])]
+            changed = base["files"].get(n) not in ids
+            if changed != (n in lines and part == "aurora"):
+                out.append((head + n, "changed, and no line says why" if changed else "a line for it, and it is the original"))
+    return out
+
+
+def loose_downloads(root, names):
+    """what the build or CI takes from the network without saying which bytes: no SHA-256, or an action by its tag (a commit says)"""
+    out = []
+    for n in names:
+        if n.endswith(("CMakeLists.txt", ".cmake")) and "NodProvider" not in n:      # (nod reads discs in Aurora's own way: never built here)
+            text = (root / n).read_text(encoding="utf-8")
+            for m in re.finditer(r"FetchContent_Declare\(([^)]*)\)", text):
+                if not re.search(r"URL_HASH SHA256=[0-9a-fA-F]{64}|\$\{_\w+_held\}|dawn/archive/\$\{AURORA_DAWN_REF\}", m.group(1)):
+                    out.append((n, text.count("\n", 0, m.start()) + 1, m.group(1).split()[0]))
+        elif n.startswith(".github/workflows/") and (root / n).is_file():
+            text = (root / n).read_text(encoding="utf-8")
+            out += [(n, text.count("\n", 0, m.start()) + 1, m.group(1)) for m in re.finditer(r"uses: *(\S+)", text) if not re.search(r"@[0-9a-f]{40}$", m.group(1))]
+    return out
+
+
 def measure(root):
     names = subprocess.run(["git", "-C", str(root), "ls-files", "-co", "--exclude-standard"], capture_output=True, text=True, encoding="utf-8", check=True).stdout.splitlines()
     ours = [n for n in names if n.startswith(OURS) and (Path(n).suffix in CODE or n.endswith("CMakeLists.txt")) and (root / n).is_file()]
@@ -149,16 +229,20 @@ def measure(root):
     r["fixed_paths"], r["loose_addresses"] = [], []
     for n, t in text.items():
         for i, l in enumerate(t.split("\n"), 1):
-            if PATH.search(l) and "qa-path-ok" not in l:
+            if PATH.search(l) and not n.startswith(ABOUT_PATHS):
                 r["fixed_paths"].append((n, i, l.strip()[:120]))
-            if n.startswith("game/src/runtime"):
-                r["loose_addresses"] += [(n, i, m.group()) for m in ADDRESS.finditer(l.split("//")[0])]
+        if n.startswith("game/src"):
+            for i, l in enumerate(blank(t).split("\n"), 1):
+                r["loose_addresses"] += [(n, i, m.group()) for m in ADDRESS.finditer(l) if int(m.group().rstrip("uU"), 16) not in NOT_ADDRESS]
     code = {n: t for n, t in text.items() if Path(n).suffix in BRACES and not TABLE.search(n)}
     r["clones"] = sorted(clones(code), key=lambda x: -x[4])
     folders = {str(Path(n).parent).replace("\\", "/") for n in ours} | {p for n in ours for p in [str(x).replace("\\", "/") for x in Path(n).parents] if p != "."}
     folders = {f for f in folders if f.startswith(("game/src", "game/tools", "game/config", "game/platforms", "launcher", "tests", "tools")) and "/java" not in f and "/res" not in f}
     r["folders"] = len(folders)
-    r["folders_without_readme"] = sorted(f for f in folders if not (root / f / "README.md").is_file())
+    r["folders_untold"] = sorted(f for f in folders if not told(root, f))
+    r["dead_links"] = dead_links(root, names)
+    r["third_party_untold"] = third_party(root, names)
+    r["loose_downloads"] = loose_downloads(root, names)
     return r
 
 
@@ -173,7 +257,7 @@ def main():
     limit = {k: int(v) for k, v in (x.split("=") for x in o.limit)}
     bad = 0
     print("%d files, %d lines" % (r["files"], r["lines"]))
-    for rule in ("long_files", "long_functions", "fixed_paths", "loose_addresses", "clones", "folders_without_readme"):
+    for rule in ("long_files", "long_functions", "fixed_paths", "loose_addresses", "clones", "folders_untold", "dead_links", "third_party_untold", "loose_downloads"):
         n, top = len(r[rule]), limit.get(rule, 0)
         bad += n > top
         print("%-4s %-24s %d (limit %d)" % ("ok" if n <= top else "FAIL", rule, n, top))

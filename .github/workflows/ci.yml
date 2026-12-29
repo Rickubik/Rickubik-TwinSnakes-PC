@@ -1,0 +1,76 @@
+# Everything that can be checked without the game's discs. Each job runs a command of the repository that works the same
+# on anyone's computer: tests/README.md.
+name: CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests-linux:
+    name: Tests (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Packages
+        run: sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends clang zlib1g-dev libzstd-dev
+      - name: Tests
+        run: python3 tests/run.py
+      - name: The same with AddressSanitizer and UndefinedBehaviorSanitizer
+        run: python3 tests/run.py --sanitize
+      - name: The recompiler with its disc reader
+        run: >
+          clang++ -std=c++20 -O2 -Wall -Wextra -Werror game/src/recompiler/{main,analysis,emit,regflow,ppc}.cpp
+          game/src/common/disc_image.cpp -lzstd -lz -o mgsrecomp
+  defects:
+    name: Defects put in, tests must fail
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Packages
+        run: sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends clang zlib1g-dev
+      - name: tests/mutants.json
+        run: python3 tests/run.py --mutants --jobs 2
+  source:
+    name: Shape of the source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Long files and functions, fixed paths, copies
+        run: python3 tests/structure.py
+  tests-windows:
+    name: Tests and launcher (Windows)
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Tests
+        run: python tests/run.py
+      - name: The launcher, built in two folders, is the same file
+        shell: powershell
+        run: ./tests/launcher-twice.ps1
+  program-linux:
+    name: Program (Linux, ${{ matrix.edition }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [GGSEA4, GGSPA4, GGSJA4, GGSJA4-KO]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Packages
+        run: >
+          sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends clang lld cmake ninja-build pkg-config
+          zlib1g-dev libpng-dev libfreetype-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev
+          libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols libegl1-mesa-dev libgles2-mesa-dev
+          libdrm-dev libgbm-dev libasound2-dev libpulse-dev libdbus-1-dev libudev-dev
+      - name: The whole program, without a disc and without a warning
+        run: python3 tests/program.py "$RUNNER_TEMP/program" --edition ${{ matrix.edition }} -D CMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld
