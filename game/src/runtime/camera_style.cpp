@@ -26,7 +26,7 @@
 // and choosing a style in the options goes to the mod's (camera.h). Holding the first person view's button and
 // pressing the action button (Triangle) locks first person - Snake walks and fights seen from his eyes - until the
 // same again (or the camera button): the game's own first person view (its button held for the player, input.cpp),
-// the camera styles idle under it. MGSTT_CAM_STYLE_LOG=1: a line a second with the points.
+// the camera styles idle under it. MGSTT_CAM_STYLE_LOG=1: a line a second with the points; =2: a line for every look.
 // Where the game's own camera has the picture for a while (camera_native.h) the player's is kept, not switched: the mod's
 // mode word says 2 meanwhile. The picture goes over from the one to the other in a fifth of a second when nothing is
 // between them and the turn is a small one, else at once (passOver); after it the player's camera looks as it did if Snake is
@@ -425,6 +425,15 @@ void modLook(Ctx& c) {
     wrv(kEye, st.outEye), wrv(kTarget, st.outTarget);
     if (sh.fp < 0.5f && sh.side > 0.4f * shoulderSide() && &st == &mainCam()) s_overShoulderAt = retrace + 1;
 
+    static const bool each = envf("MGSTT_CAM_STYLE_LOG", 0.f) > 1.f;
+    if (each)
+        logf(
+            "camera",
+            "look %08X vi=%u dt %.3f: mod's eye %.0f away, height %.0f, turn %.4f -> eye %.1f %.1f %.1f point %.1f %.1f %.1f "
+            "(dist %.3f way %.3f side %.3f up %.3f over %.3f beside %.1f turned %.4f lower %.4f)",
+            st.caller, retrace, dt, d0, off.y, std::atan2(off.x, off.z), st.outEye.x, st.outEye.y, st.outEye.z,
+            st.outTarget.x, st.outTarget.y, st.outTarget.z, sh.dist, st.way, st.sideWay, st.upWay, st.over, st.aside,
+            st.turned, st.lower);
     static u64 logged = 0;
     if (log && now - logged > 1000) {
         logged = now;
