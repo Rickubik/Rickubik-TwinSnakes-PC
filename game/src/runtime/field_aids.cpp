@@ -123,14 +123,14 @@ struct Flown {
 };
 std::map<u32, Flown> s_flown;
 
-void throwGuide(const Ctx& c, u32 me, u32 room, u32 vi) {
+bool throwGuide(const Ctx& c, u32 me, u32 room, u32 vi) {  // (whether it drew one)
     const Game& g = game();
     const u32 weapon = rd32(me + kWeapon), state = rd32(me + kState), action = rd32(me + kAction);
     const bool ready = settings::get().throwGuide && GuestRays::surfaces() &&
                        (weapon == kChaff || weapon == kStun || weapon == kGrenade || weapon == kMagazine) &&
                        (state == g.throws || state == g.other || state == g.inView || action == g.inView) &&
                        rd32(me + kPart) == 1;
-    if (!ready) return;
+    if (!ready) return false;
     Guess s;
     const u32 hi = rd32(g.slot - kStatusHi), lo = rd32(g.slot - kStatusLo);
     s.low = lo & kLow, s.back = hi & kOverShoulder, s.view = lo & kFirstPerson;
@@ -177,6 +177,7 @@ void throwGuide(const Ctx& c, u32 me, u32 room, u32 vi) {
     gfx::paintPoint(last, wide * 1.4f, {1, .85f, .5f, .12f});
     gfx::paintEnd(gfx::PaintOwner::Throw);
     s_guess = s;
+    return true;
 }
 
 // (the log: what became of it)
@@ -216,17 +217,18 @@ void thrown(u32 me, u32 vi) {
 // --- the claymore ---
 // where it is left, from his place and as he faces; what sets it off: a box before it, its middle and its halves
 constexpr V kLaid{-40, 0, 588}, kZone{0, 339, 886}, kZoneHalf{400, 400, 800};
-void claymoreGuide(const Ctx& c, u32 me, u32 room) {
+bool claymoreGuide(const Ctx& c, u32 me, u32 room) {  // (whether it drew one)
     const Game& g = game();
     const u32 lo = rd32(g.slot - kStatusLo);
-    if (!settings::get().claymoreGuide || rd32(me + kWeapon) != kClaymore || (lo & kFirstPerson) || codecOpen()) return;
+    if (!settings::get().claymoreGuide || rd32(me + kWeapon) != kClaymore || (lo & kFirstPerson) || codecOpen())
+        return false;
     const float yaw = float(rd16s(me + kFacing));
     const V him = place(me + kAt);
     V at = him + ThrowPath::turned({kLaid.x, 0, kLaid.z}, yaw, 0);
     GuestRays q(c);
     q.map = room;
     const float from[3] = {him.x, him.y, him.z}, to[3] = {at.x, him.y, at.z};
-    if (q.between(from, to, kThrown, kThrownAlso) || !q.floorUnder(at.x, him.y, at.z, at.y)) return;
+    if (q.between(from, to, kThrown, kThrownAlso) || !q.floorUnder(at.x, him.y, at.z, at.y)) return false;
     at.y += 10;
     const auto of = [&](float side, float ahead) {
         const V p = at + ThrowPath::turned({side, 0, ahead}, yaw, 0);
@@ -248,6 +250,7 @@ void claymoreGuide(const Ctx& c, u32 me, u32 room) {
     gfx::paintLine(of(-90, 230).data(), of(0, 330).data(), 16, kMine);
     gfx::paintLine(of(90, 230).data(), of(0, 330).data(), 16, kMine);
     gfx::paintEnd(gfx::PaintOwner::Claymore);
+    return true;
 }
 
 void laid(u32 me, u32 vi) {
@@ -351,9 +354,10 @@ void fieldAidsTick(Ctx& c, u32 me) {
     const u32 room = rd32(control + kMap);
     if (!room) return;
     itemLights(c, room, vi);
-    throwGuide(c, me, room, vi);
+    const int drawn = int(throwGuide(c, me, room, vi)) + 2 * int(claymoreGuide(c, me, room));
+    if (static int told = 0; logs() && drawn != told)
+        logf("aids", "guides drawn: throw %d, claymore %d", drawn & 1, drawn >> 1), told = drawn;
     thrown(me, vi);
-    claymoreGuide(c, me, room);
     laid(me, vi);
     snakeOutline(me);
 }
