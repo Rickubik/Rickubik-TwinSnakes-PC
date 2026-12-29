@@ -92,13 +92,6 @@ static class DiscImage
         return s.Length;
     }
 
-    // a compressed container (its ISO is written out on install)
-    public static bool IsContainer(string p)
-    {
-        using var s = Open(p);
-        return !(s is FileStream);
-    }
-
     public static readonly string[] Extensions = { ".iso", ".gcm", ".rvz", ".wia", ".gcz", ".ciso" };
 
     internal static uint Be32(byte[] b, int o) => (uint)(b[o] << 24 | b[o + 1] << 16 | b[o + 2] << 8 | b[o + 3]);

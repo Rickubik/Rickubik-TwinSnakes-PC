@@ -34,6 +34,30 @@ sealed partial class MainForm : Form
         return over;
     }
 
+    // the three steps' names over a line, `done` of it drawn
+    void Steps(Graphics g, string[] names, int at, float done, Color colour, float x, float y, float w)
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            float sx = x + i * (w / 3f);
+            bool on = at >= i;
+            Txt(g, (i + 1).ToString("00"), fHead, on ? colour : Color.FromArgb(90, 150, 160), sx, y);
+            Txt(g, names[i], fSmall, on ? Color.White : Color.FromArgb(110, 140, 150), sx + 28, y + 3);
+        }
+        using (var p = new Pen(Color.FromArgb(50, Scene.Teal), 2f)) g.DrawLine(p, x, y + 26, x + w, y + 26);
+        using (var p = new Pen(colour, 2f)) g.DrawLine(p, x, y + 26, x + w * done, y + 26);
+    }
+    // what went wrong, in a red box; `beside`: the width its text leaves free
+    void ErrorBox(Graphics g, RectangleF box, string text, float beside)
+    {
+        using (var bb = new SolidBrush(Color.FromArgb(90, 110, 14, 14))) g.FillRectangle(bb, box);
+        using (var bp = new Pen(Color.FromArgb(210, 255, 110, 110), 1f))
+            g.DrawRectangle(bp, box.X, box.Y, box.Width, box.Height);
+        using (var tb = new SolidBrush(Color.FromArgb(255, 255, 200, 200)))
+            g.DrawString(text, fSmall, tb,
+                         new RectangleF(box.X + 10, box.Y + 7, box.Width - beside, box.Height - 10));
+    }
+
     void DrawInstaller(Graphics g, double t, float ease)
     {
         if (unRoot != null)
@@ -45,16 +69,7 @@ sealed partial class MainForm : Form
         float x = r.X + 28, y = r.Y + 26, w = r.Width - 56;
         // steps with an animated line
         string[] names = { Lang.S("DISCOS"), Lang.S("DESTINO"), Lang.S("INSTALAÇÃO") };
-        for (int i = 0; i < 3; i++)
-        {
-            float sx = x + i * (w / 3f);
-            bool on = step >= i;
-            Txt(g, (i + 1).ToString("00"), fHead, on ? Scene.Teal : Color.FromArgb(90, 150, 160), sx, y);
-            Txt(g, names[i], fSmall, on ? Color.White : Color.FromArgb(110, 140, 150), sx + 28, y + 3);
-        }
-        using (var p = new Pen(Color.FromArgb(50, Scene.Teal), 2f)) g.DrawLine(p, x, y + 26, x + w, y + 26);
-        using (var p = new Pen(Scene.Teal, 2f))
-            g.DrawLine(p, x, y + 26, x + (float)(w * Math.Min(1, (stepAnim + 1) / 3.0)), y + 26);
+        Steps(g, names, step, (float)Math.Min(1, (stepAnim + 1) / 3.0), Scene.Teal, x, y, w);
         y += 52;
         if (step < 0)
         {
@@ -140,12 +155,7 @@ sealed partial class MainForm : Form
         if (!string.IsNullOrEmpty(error))
         {
             var box = new RectangleF(x, y + 24, w, Math.Max(52, r.Bottom - 96 - (y + 24)));
-            using (var bb = new SolidBrush(Color.FromArgb(90, 110, 14, 14))) g.FillRectangle(bb, box);
-            using (var bp = new Pen(Color.FromArgb(210, 255, 110, 110), 1f))
-                g.DrawRectangle(bp, box.X, box.Y, box.Width, box.Height);
-            using (var tb = new SolidBrush(Color.FromArgb(255, 255, 200, 200)))
-                g.DrawString(Lang.S(error) + (reportNote.Length > 0 ? "\n\n" + reportNote : ""), fSmall, tb,
-                             new RectangleF(box.X + 10, box.Y + 7, box.Width - 210, box.Height - 10));
+            ErrorBox(g, box, Lang.S(error) + (reportNote.Length > 0 ? "\n\n" + reportNote : ""), 210);
             // one click: the dump's hashes, the error code and the versions, ready to send (Report.cs)
             string rl = reportJob != null ? Lang.F("GERANDO… {0:0}%", (reportPr?.Fraction ?? 0) * 100)
                                           : Lang.S("ENVIAR RELATÓRIO");

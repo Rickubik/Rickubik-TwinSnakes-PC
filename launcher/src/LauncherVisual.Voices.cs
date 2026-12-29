@@ -47,9 +47,10 @@ partial class LauncherVisual
                      Lang.S("Todos os arquivos") + " (*.*)|*.*"
         }) if (d.ShowDialog(this) == DialogResult.OK) ImportVoices(d.FileName);
     }
-    void ImportVoices(string image)
+    // before a work on the voices: their page in front, the game closed (if not, said in its line); false: not now
+    bool StartVoices(string gameOpen)
     {
-        if (preview || installation == null || askLang || importingVoices || updating) return;
+        if (preview || installation == null || askLang || importingVoices || updating) return false;
         if (preferences) ApplySidebar(false);
         if (section != 2)
         {
@@ -58,13 +59,18 @@ partial class LauncherVisual
         }
         if (GameOpen())
         {
-            voicesNote = () => Err.Prefix(207) + Lang.S("Feche o jogo antes de importar as falas.");
+            voicesNote = () => Err.Prefix(207) + Lang.S(gameOpen);
             UiSound.Play(UiSound.Kind.Alert);
             saveStamp++;
             RefreshSection();
-            return;
+            return false;
         }
         importingVoices = true;
+        return true;
+    }
+    void ImportVoices(string image)
+    {
+        if (!StartVoices("Feche o jogo antes de importar as falas.")) return;
         int percent = 0;
         voicesNote = () => Lang.F("Montando as falas: {0}%", percent);
         saveStamp++;

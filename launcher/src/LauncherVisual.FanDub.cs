@@ -83,22 +83,7 @@ partial class LauncherVisual
     }
     void FanDubWork(Action work, Func<string> after)
     {
-        if (preview || installation == null || askLang || importingVoices || updating) return;
-        if (preferences) ApplySidebar(false);
-        if (section != 2)
-        {
-            section = 2;
-            transition.Restart();
-        }
-        if (GameOpen())
-        {
-            voicesNote = () => Err.Prefix(207) + Lang.S("Feche o jogo antes de mudar o fandub.");
-            UiSound.Play(UiSound.Kind.Alert);
-            saveStamp++;
-            RefreshSection();
-            return;
-        }
-        importingVoices = true;
+        if (!StartVoices("Feche o jogo antes de mudar o fandub.")) return;
         fanDubPercent = 0;
         voicesNote = () => Lang.F("Preparando o fandub: {0}%", fanDubPercent);
         saveStamp++;

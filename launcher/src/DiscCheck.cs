@@ -14,7 +14,6 @@ using System.Threading;
 
 static class DiscCheck
 {
-    public const long FullSize = 1459978240;  // a GameCube disc, whole
     // the content of the discs this installer knows (--disc-content <iso> on the reference discs)
     // An edition may have more than one: the Korean patch's versions (1.11 and 1.12 differ in 4 bytes of the game's
     // module; the game runs both), told apart after the ':'

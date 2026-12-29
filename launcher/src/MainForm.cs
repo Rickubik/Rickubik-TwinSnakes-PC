@@ -297,7 +297,7 @@ sealed partial class MainForm : Form
         using (var top = new SolidBrush(Color.FromArgb(150, 4, 9, 12))) g.FillRectangle(top, 0, 0, W, 58);
         using (var line = new Pen(Color.FromArgb(60, Scene.Teal), 1f)) g.DrawLine(line, 0, 58, W, 58);
         using (var red = new SolidBrush(Scene.Red)) g.FillRectangle(red, 0, 0, 4, H);
-        Cube(g, 26, 12, 1.05f, t);
+        GameCube.Draw(g, 26, 12, 1.05f, t);
         Txt(g, "RICKUBIK", fTitle, Color.White, 74, 9);
         Txt(g, "MGSTT 2.1  ·  THE TWIN SNAKES  ·  PC", fMono, Color.FromArgb(160, Scene.Teal), 76, 37);
         Button(g, "min", new RectangleF(W - 140, 12, 38, 32), "—", false, true);
@@ -414,34 +414,6 @@ sealed partial class MainForm : Form
         }
         TextCenter(g, label, primary ? fHead : fBtn, enabled ? Color.White : Color.FromArgb(90, 200, 200, 200),
                    rr.X + rr.Width / 2, rr.Y + rr.Height / 2 - (primary ? 9 : 8));
-    }
-
-    static void Cube(Graphics g, float x, float y, float s, double t)
-    {
-        Color[] colors = { Color.FromArgb(42, 218, 212), Color.FromArgb(94, 225, 126), Color.FromArgb(159, 92, 235) };
-        PointF[][] faces = { new[] { new PointF(x, y + 8 * s), new PointF(x + 15 * s, y),
-                                     new PointF(x + 30 * s, y + 8 * s), new PointF(x + 15 * s, y + 16 * s) },
-                             new[] { new PointF(x, y + 8 * s), new PointF(x + 15 * s, y + 16 * s),
-                                     new PointF(x + 15 * s, y + 33 * s), new PointF(x, y + 25 * s) },
-                             new[] { new PointF(x + 15 * s, y + 16 * s), new PointF(x + 30 * s, y + 8 * s),
-                                     new PointF(x + 30 * s, y + 25 * s), new PointF(x + 15 * s, y + 33 * s) } };
-        for (int f = 0; f < 3; f++)
-        {
-            var q = faces[f];
-            for (int i = 0; i < 3; i++)
-                for (int j = 0; j < 3; j++)
-                {
-                    PointF Pt(float a, float b) => new PointF(q[0].X + (q[1].X - q[0].X) * a + (q[3].X - q[0].X) * b,
-                                                              q[0].Y + (q[1].Y - q[0].Y) * a + (q[3].Y - q[0].Y) * b);
-                    var r = new[] { Pt((i + .06f) / 3, (j + .06f) / 3), Pt((i + .94f) / 3, (j + .06f) / 3),
-                                    Pt((i + .94f) / 3, (j + .94f) / 3), Pt((i + .06f) / 3, (j + .94f) / 3) };
-                    // a light sweep travels over the stickers
-                    double wave = Math.Sin(t * 1.6 - (f * 3 + i + j) * 0.55);
-                    int alpha = (int)(185 + 60 * Math.Max(0, wave) + ((i + j) % 2) * 10);
-                    using var br = new SolidBrush(Color.FromArgb(Math.Min(255, alpha), colors[f]));
-                    g.FillPolygon(br, r);
-                }
-        }
     }
 
     static GraphicsPath Round(RectangleF r, float rad)

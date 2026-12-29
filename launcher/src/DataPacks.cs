@@ -577,7 +577,7 @@ static class DataPacks
     }
 
     // the parts read one after another as one stream
-    sealed class PartsStream : Stream
+    sealed class PartsStream : ForwardStream
     {
         readonly List<string> paths;
         int next;
@@ -603,19 +603,6 @@ static class DataPacks
             if (disposing) cur?.Dispose();
             base.Dispose(disposing);
         }
-        public override bool CanRead => true;
-        public override bool CanSeek => false;
-        public override bool CanWrite => false;
-        public override long Length => throw new NotSupportedException();
-        public override long Position
-        {
-            get => throw new NotSupportedException();
-            set => throw new NotSupportedException();
-        }
-        public override void Flush() { }
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-        public override void SetLength(long value) => throw new NotSupportedException();
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
     static void ReadEntries(Pack pack, Stream outp, Dictionary<string, PackFile> want, string stage, string patchDir,

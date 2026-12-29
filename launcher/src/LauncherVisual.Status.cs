@@ -154,7 +154,7 @@ partial class LauncherVisual
         var mark = g.Save();
         g.TranslateTransform(24, 5);
         g.ScaleTransform(1.3f, 1.3f);
-        Cube(g, 0, 0);
+        GameCube.Draw(g, 0, 0);
         g.Restore(mark);
         T(g, "RICKUBIK", 77, 11, 24, white, FontStyle.Bold);
         T(g, "MGSTT 2.1 / PC EDITION", 79, 37, 9, teal, FontStyle.Regular, "Consolas");

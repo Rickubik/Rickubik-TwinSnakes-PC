@@ -556,31 +556,6 @@ partial class LauncherVisual : Form
         PlaySound();
         RefreshSection();
     }
-    void Cube(Graphics g, float x, float y)
-    {
-        Color[] colors = { Color.FromArgb(42, 218, 212), Color.FromArgb(94, 225, 126), Color.FromArgb(159, 92, 235) };
-        PointF[][] faces = { new[] { new PointF(x, y + 8), new PointF(x + 15, y), new PointF(x + 30, y + 8),
-                                     new PointF(x + 15, y + 16) },
-                             new[] { new PointF(x, y + 8), new PointF(x + 15, y + 16), new PointF(x + 15, y + 33),
-                                     new PointF(x, y + 25) },
-                             new[] { new PointF(x + 15, y + 16), new PointF(x + 30, y + 8), new PointF(x + 30, y + 25),
-                                     new PointF(x + 15, y + 33) } };
-        for (int f = 0; f < 3; f++)
-        {
-            var q = faces[f];
-            for (int i = 0; i < 3; i++)
-                for (int j = 0; j < 3; j++)
-                {
-                    Func<float, float, PointF> pt = (a, b) =>
-                        new PointF(q[0].X + (q[1].X - q[0].X) * a + (q[3].X - q[0].X) * b,
-                                   q[0].Y + (q[1].Y - q[0].Y) * a + (q[3].Y - q[0].Y) * b);
-                    var r = new[] { pt((i + .04f) / 3, (j + .04f) / 3), pt((i + .96f) / 3, (j + .04f) / 3),
-                                    pt((i + .96f) / 3, (j + .96f) / 3), pt((i + .04f) / 3, (j + .96f) / 3) };
-                    using (var br = new SolidBrush(Color.FromArgb(205 + ((i + j) % 2) * 50, colors[f])))
-                        g.FillPolygon(br, r);
-                }
-        }
-    }
     void DrawCase(Graphics g)
     {
         if (manual)

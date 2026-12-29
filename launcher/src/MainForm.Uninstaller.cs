@@ -24,15 +24,7 @@ sealed partial class MainForm : Form
         var r = Panel(g, ease);
         float x = r.X + 28, y = r.Y + 26, w = r.Width - 56;
         string[] names = { Lang.S("CONFIRMAR"), Lang.S("REMOÇÃO"), Lang.S("CONCLUÍDO") };
-        for (int i = 0; i < 3; i++)
-        {
-            float sx = x + i * (w / 3f);
-            bool on = unStep >= i;
-            Txt(g, (i + 1).ToString("00"), fHead, on ? Scene.Red : Color.FromArgb(90, 150, 160), sx, y);
-            Txt(g, names[i], fSmall, on ? Color.White : Color.FromArgb(110, 140, 150), sx + 28, y + 3);
-        }
-        using (var p = new Pen(Color.FromArgb(50, Scene.Teal), 2f)) g.DrawLine(p, x, y + 26, x + w, y + 26);
-        using (var p = new Pen(Scene.Red, 2f)) g.DrawLine(p, x, y + 26, x + w * (unStep + 1) / 3f, y + 26);
+        Steps(g, names, unStep, (unStep + 1) / 3f, Scene.Red, x, y, w);
         y += 52;
         const double GB = 1024.0 * 1024 * 1024;
         if (unStep == 0)
@@ -56,11 +48,7 @@ sealed partial class MainForm : Form
             if (!string.IsNullOrEmpty(error))
             {
                 var box = new RectangleF(x, y, w, Math.Max(44, r.Bottom - 146 - y));
-                using (var bb = new SolidBrush(Color.FromArgb(90, 110, 14, 14))) g.FillRectangle(bb, box);
-                using (var bp = new Pen(Color.FromArgb(210, 255, 110, 110), 1f))
-                    g.DrawRectangle(bp, box.X, box.Y, box.Width, box.Height);
-                using (var tb = new SolidBrush(Color.FromArgb(255, 255, 200, 200))) g.DrawString(
-                    Lang.S(error), fSmall, tb, new RectangleF(box.X + 10, box.Y + 7, box.Width - 20, box.Height - 10));
+                ErrorBox(g, box, Lang.S(error), 20);
             }
             Toggle(g, "keepsaves", Lang.S("Guardar os saves em Documentos"), keepSaves, x, r.Bottom - 128);
             Button(g, "uncancel", new RectangleF(x, r.Bottom - 84, 150, 48), Lang.S("CANCELAR"), false, true);
