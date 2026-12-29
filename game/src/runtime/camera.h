@@ -32,6 +32,13 @@ bool cameraPassing();
 void cameraKeepWay(signed char& stickX, signed char& stickY, bool lists);
 // the player's camera is one of the mod's, and the game's own stands in for it
 bool cameraModLent();
+// crawling in third person (crawl_camera.h): the mod's camera goes low behind him, under what is over him: `room` over the
+// floor at `ground`. And how far it is clear behind him down there, under 0: not measured
+void cameraCrawls(bool on, float ground, float room);
+// Snake hanging from an edge by his hands: the player's camera behind him as he takes hold of it, far enough back for the whole of
+// him to be seen, and the player's to turn from there on
+void cameraHangs(bool on);
+float cameraRoomBehind();
 // savestate.cpp: a state was loaded
 void cameraStateLoaded();
 

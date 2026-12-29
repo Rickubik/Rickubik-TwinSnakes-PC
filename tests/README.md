@@ -28,7 +28,7 @@ and prints. On Linux the tests of damaged files want zlib, zstd and xxhash (`zli
 | `damaged/` | discs in every format, memory cards, save states, content packs, patches, tables: whole, cut in every place, with bytes changed |
 | `environment/`, `launcher-environment/` | no test's key in the environment counts without `MGSTT_DEV=1` |
 | `characters/` | the playable characters' packs; given discs, their own `stage.dat` too |
-| `camera-frame/`, `camera-native/` | the free camera's geometry |
+| `camera-frame/`, `camera-native/`, `crawl-camera/` | the free camera's geometry, and when the game's own has the picture |
 | `codec-ring/` | a call the Codec gets: when Select answers it, when it is answered for the player, and never twice |
 | `dpad-keys/`, `stick-clicks/`, `posture-button/`, `wheel-core/`, `tap-or-hold/` | what a press comes to: the directions, L3 and R3 in a Codec call, crouching, the weapon wheel, a tap on its button |
 | `guest-math/`, `vertex-indices/` | the game's matrix sums and the largest index of a draw done many numbers at a time, against doing them one by one |

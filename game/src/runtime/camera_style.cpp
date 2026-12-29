@@ -35,6 +35,7 @@
 #include "../../config/addresses.h"
 #include "camera.h"
 #include "camera_native.h"
+#include "crawl_camera.h"
 #include "camera_frame.h"
 #include "hle_game_internal.h"
 #include "vr/vr.h"
@@ -110,6 +111,7 @@ struct State {
     V3 smoothEye, smoothTarget;
     float way = 1.f, sideWay = 1.f, upWay = 1.f;  // (keepInRoom) how much of the way to the eye, the side, up is clear
     float over = 0.f;  // (keepInRoom) how far over his head the camera went for want of room
+    float low = 0.f;  // (crawling) how far it is on its way down behind him
     float aside = 0.f, turned = 0.f,
           lower = 0.f;  // (keepInPicture) units to his side; radians it looks to his side, and lower
     u64 lastMs = 0;
@@ -126,6 +128,19 @@ State& mainCam() {
         if (st.calls > best->calls) best = &st;
     return *best;
 }
+
+// crawling where the game would go to his eyes, or where he cannot stand up (cameraCrawls)
+struct {
+    bool on = false;
+    float ground = 0.f, room = 0.f;
+    float behind = -1.f;  // clear behind him, as the camera last looked
+    bool turn = false;  // it looks along a wall, and straight behind him there is room
+    u32 at = 0;
+} s_crawl;
+constexpr float kHisBack = 260.f, kLowEye = 480.f, kUnderRoof = 110.f, kBehind = 1900.f;
+
+std::atomic<bool> s_hangs{false}, s_hangTurn{false};  // (cameraHangs) by his hands from an edge; just now
+constexpr float kHangBack = 3700.f, kHangLift = -150.f;  // the whole of him, from his hands to his feet
 
 std::atomic<u32> s_overShoulderAt{0};  // the last retrace whose picture was seen from over his shoulder (+ 1)
 
@@ -198,7 +213,7 @@ void keepInRoom(Ctx& c, State& st, V3 body, V3& pivot, V3& eye, float dt, bool c
     constexpr float kRoom = 1100.f, kOver = 850.f;
     const float off = std::hypot(eye.x - body.x, eye.z - body.z);
     const float over = std::clamp((kRoom - off) / (kRoom - 300.f), 0.f, 1.f);
-    const V3 up{0.f, kOver + body.y - eye.y, 0.f};
+    const V3 up{0.f, st.low < 0.5f ? kOver + body.y - eye.y : 0.f, 0.f};  // (not where something is over him)
     if (up.y > 0.f) ease(st.upWay, shortOf(eye, eye + up));
     const float most = up.y > 0.f ? over * st.upWay : 0.f;
     st.over += (most - st.over) * (cut ? 1.f : 1.f - std::exp(-dt / 0.12f));
@@ -238,6 +253,59 @@ void keepInPicture(Ctx& c, State& st, V3 chest, float share, float low, V3& pivo
         belowMiddle(eye.y - chest.y, std::hypot(chest.x - eye.x, chest.z - eye.z), rise, flat) - std::max(low, 0.274f);
     st.lower += (std::max(under, 0.f) - st.lower) * k;
     pivot.y = eye.y - lookLower(rise, flat, st.lower);
+}
+
+// in a duct, under something: the camera low behind him, looking along the floor. The point it looks at then (his back)
+V3 lowBehindHim(Ctx& c, State& st, V3 target, V3 dir, V3 right, float dist, float dt, bool cut, V3& pivot, V3& eye) {
+    st.low += (float(s_crawl.on) - st.low) * (cut ? 1.f : 1.f - std::exp(-dt / 0.18f));
+    const V3 back{target.x, s_crawl.ground + std::min(kHisBack, s_crawl.room * 0.5f), target.z};
+    if (st.low <= 0.001f) return back;
+    const float level = std::hypot(dir.x, dir.z);
+    V3 far = back + (level > 1e-3f ? V3{dir.x / level, 0.f, dir.z / level} : right) * std::min(dist, kBehind);
+    if (s_crawl.on && &st == &mainCam()) {
+        const u32 ctl = snakeControl();
+        CrawlCamera::Look is{-1.f, false};
+        if (ctl) {
+            const float a = float(rd16s(ctl + 0x22)) * 6.2831853f / 4096.f;
+            const V3 way = far - back, faces{std::sin(a), 0.f, std::cos(a)}, his = back - faces * len(way);
+            const u32 map = rd32(ctl + 0xA4);
+            is = CrawlCamera::look(clearWay(c, map, back, far) * len(way), clearWay(c, map, back, his) * len(way),
+                                   (way.x * faces.x + way.z * faces.z) / std::max(len(way), 1.f));
+        }
+        s_crawl.behind = is.behind, s_crawl.turn = is.turn, s_crawl.at = viRetraceCount();
+    }
+    far.y = s_crawl.ground + std::min(kLowEye, s_crawl.room - kUnderRoof);
+    pivot = lerp(pivot, back, st.low), eye = lerp(eye, far, st.low);
+    return back;
+}
+
+float shoulderSide() {  // how far beside him the point is that the shoulder camera looks at
+    static const float side = envf("MGSTT_CAM_SIDE", 450.f);
+    return side;
+}
+// the shape the style in use, aiming or hanging asks for; d0: the mod's own distance
+Shape wantedShape(int style, bool aiming, float d0, float speed) {
+    // (over the shoulder and aiming: at most this far - the mod's own distance changes from room to room). Snake stands
+    // ~1550 units from his feet to his eyes (the mod's point is 200 above his feet): the shoulder camera looks at a point
+    // beside his chest from ~2 m behind - him on the left third, his head near the upper third (the Dock, three framings
+    // side by side) - the aim from ~1 m, nearer the shoulder.
+    static const float otsDist = envf("MGSTT_CAM_OTS_DIST", 1800.f), otsLift = envf("MGSTT_CAM_LIFT", 450.f),
+                       aimDist = envf("MGSTT_CAM_AIM_DIST", 950.f), aimSide = envf("MGSTT_CAM_AIM_SIDE", 520.f),
+                       aimLift = envf("MGSTT_CAM_AIM_LIFT", 800.f);
+    // (with the walls tested here the mod's own shortening, to a hand's breadth of his back, is not needed)
+    const bool walls = settings::get().cameraCollision && snakeControl();
+    const float otsMult = walls ? otsDist / d0 : std::min(1.f, otsDist / d0);
+    const float aimMult = walls ? aimDist / d0 : std::min(1.f, aimDist / d0);
+    Shape want;
+    switch (style) {
+    case 1: want.dist = 0.85f + 0.32f * std::clamp(speed / 4000.f, 0.f, 1.f); break;
+    case 2: want = {otsMult, shoulderSide(), otsLift, 0.f, 1.f}; break;
+    case 3: want = {0.f, 0.f, 0.f, 1.f, 1.f}; break;
+    default: break;
+    }
+    if (aiming) want = {aimMult, aimSide, aimLift, 0.f, 0.78f};
+    if (s_hangs && style != 3) want = {std::max(want.dist, kHangBack / d0), 0.f, kHangLift, 0.f, 1.f};
+    return want;
 }
 
 void modLook(Ctx& c) {
@@ -290,25 +358,7 @@ void modLook(Ctx& c) {
     const V3 off = eye - target;
     const float d0 = len(off);
     if (d0 < 1.f) return;
-    // (over the shoulder and aiming: at most this far - the mod's own distance changes from room to room). Snake stands
-    // ~1550 units from his feet to his eyes (the mod's point is 200 above his feet): the shoulder camera looks at a point
-    // beside his chest from ~2 m behind - him on the left third, his head near the upper third (the Dock, three framings
-    // side by side) - the aim from ~1 m, nearer the shoulder.
-    static const float otsDist = envf("MGSTT_CAM_OTS_DIST", 1800.f), otsSide = envf("MGSTT_CAM_SIDE", 450.f),
-                       otsLift = envf("MGSTT_CAM_LIFT", 450.f), aimDist = envf("MGSTT_CAM_AIM_DIST", 950.f),
-                       aimSide = envf("MGSTT_CAM_AIM_SIDE", 520.f), aimLift = envf("MGSTT_CAM_AIM_LIFT", 800.f);
-    // (with the walls tested here the mod's own shortening, to a hand's breadth of his back, is not needed)
-    const bool walls = set.cameraCollision && snakeControl();
-    const float otsMult = walls ? otsDist / d0 : std::min(1.f, otsDist / d0);
-    const float aimMult = walls ? aimDist / d0 : std::min(1.f, aimDist / d0);
-    Shape want;
-    switch (style) {
-    case 1: want.dist = 0.85f + 0.32f * std::clamp(speed / 4000.f, 0.f, 1.f); break;
-    case 2: want = {otsMult, otsSide, otsLift, 0.f, 1.f}; break;
-    case 3: want = {0.f, 0.f, 0.f, 1.f, 1.f}; break;
-    default: break;
-    }
-    if (aiming) want = {aimMult, aimSide, aimLift, 0.f, 0.78f};
+    const Shape want = wantedShape(style, aiming, d0, speed);
     const float k = cut ? 1.f : 1.f - std::exp(-dt / 0.16f);
     st.shape = lerp(st.shape, want, k);
     st.side += ((set.cameraShoulder ? -1.f : 1.f) - st.side) * (cut ? 1.f : 1.f - std::exp(-dt / 0.12f));
@@ -327,7 +377,8 @@ void modLook(Ctx& c) {
         pivot = pivot + (a > 600.f ? ahead * (600.f / a) : ahead);
     }
     const float dist = d0 * std::max(sh.dist, 0.05f) * float(set.cameraDistance) / 100.f;
-    const V3 e3 = pivot + dir * dist;
+    V3 e3 = pivot + dir * dist;
+    const V3 back = lowBehindHim(c, st, target, dir, right, dist, dt, cut, pivot, e3);
 
     V3 outEye = e3, outTarget = pivot;
     if (sh.fp > 0.001f) {
@@ -361,8 +412,9 @@ void modLook(Ctx& c) {
     static u64 wallNs = 0, wallRuns = 0;
     if (sh.fp < 0.5f) {
         const u64 t0 = log ? SDL_GetTicksNS() : 0;
-        keepInRoom(c, st, target + V3{0.f, std::max(liftUnits, 600.f), 0.f}, st.outTarget, st.outEye, dt, cut);
-        const V3 chest = target + V3{0.f, 200.f, 0.f};
+        keepInRoom(c, st, lerp(target + V3{0.f, std::max(liftUnits, 600.f), 0.f}, back, st.low), st.outTarget,
+                   st.outEye, dt, cut);
+        const V3 chest = lerp(target + V3{0.f, 200.f, 0.f}, back, st.low);
         keepInPicture(c, st, chest, std::abs(sideUnits) / std::max(dist, 1.f),
                       belowMiddle(e3.y - chest.y, std::hypot(e3.x - chest.x, e3.z - chest.z), e3.y - pivot.y,
                                   std::hypot(e3.x - pivot.x, e3.z - pivot.z)),
@@ -371,7 +423,7 @@ void modLook(Ctx& c) {
     }
     st.valid = true;
     wrv(kEye, st.outEye), wrv(kTarget, st.outTarget);
-    if (sh.fp < 0.5f && sh.side > 0.4f * otsSide && &st == &mainCam()) s_overShoulderAt = retrace + 1;
+    if (sh.fp < 0.5f && sh.side > 0.4f * shoulderSide() && &st == &mainCam()) s_overShoulderAt = retrace + 1;
 
     static u64 logged = 0;
     if (log && now - logged > 1000) {
@@ -480,23 +532,30 @@ void cameraBack(bool lent, bool foreign) {
     if (!ctl || !s_inPlay) return;
     const V3 at = rdv(ctl);
     if (lent && !s_away.on) s_away = {true, at};
-    if (lent) return;
+    if (lent) {
+        s_hangTurn = false;
+        return;
+    }
     const bool moved = s_away.on && len(at - s_away.at) > 1500.f;
     s_away.on = false;
     if (s_newArea.exchange(false)) behindHim("a new area");
+    else if (s_hangTurn.exchange(false)) behindHim("he hangs from an edge");
     else if (moved) behindHim("he is somewhere else");
 }
 
 // dynamic third person: behind him while he runs and the right stick rests
 // (over the shoulder too, sooner and gentler: the camera settles behind him as in the shoulder games)
+float turnLeft(float want, float cur) {  // the way round to it, the shorter one
+    float d = want - cur;
+    while (d > 3.14159265f) d -= 6.2831853f;
+    while (d < -3.14159265f) d += 6.2831853f;
+    return d;
+}
 void turnTo(float want, float step) {
     const float yx = rdf(kYawX), yz = rdf(kYawZ);
     if (!std::isfinite(yx) || !std::isfinite(yz) || std::abs(yx * yx + yz * yz - 1.f) > 0.05f) return;
     const float cur = std::atan2(yx, yz);
-    float d = want - cur;
-    while (d > 3.14159265f) d -= 6.2831853f;
-    while (d < -3.14159265f) d += 6.2831853f;
-    d = std::clamp(d, -step, step);
+    const float d = std::clamp(turnLeft(want, cur), -step, step);
     wrf(kYawX, std::sin(cur + d)), wrf(kYawZ, std::cos(cur + d));
 }
 
@@ -523,6 +582,18 @@ void followBehind(float dt, bool shoulder) {
     static float rest = 0.f;
     const int sx = s32(rd32(kStickX)), sy = s32(rd32(kStickX + 4));
     rest = (std::abs(sx) < 20 && std::abs(sy) < 20) ? rest + dt : 0.f;
+    if (s_crawl.on) {  // (round the bends with him)
+        const u32 ctl = snakeControl();
+        if (!ctl || (speed <= 60.f && !s_crawl.turn) || rest <= (s_crawl.turn ? 0.05f : 0.3f)) return;
+        const float behind = float(rd16s(ctl + 0x22)) * 6.2831853f / 4096.f + 3.14159265f;
+        if (s_crawl.turn && std::abs(turnLeft(behind, std::atan2(rdf(kYawX), rdf(kYawZ)))) > 1.9f) {
+            behindHim("no room for it on the other side");  // (at once: round him it would go through him in here)
+            mainCam().valid = false;
+        } else {
+            turnTo(behind, (s_crawl.turn ? 6.f : 1.6f) * dt);
+        }
+        return;
+    }
     if (speed < (shoulder ? 900.f : 1500.f) || rest < (shoulder ? 0.6f : 1.2f)) return;
     turnTo(std::atan2(-st.vel.x, -st.vel.z), (shoulder ? 0.9f : 1.1f) * dt);  // (radians a second)
 }
@@ -544,6 +615,19 @@ void cameraStyleFamasAim(bool on) {
         if (lines++ < 40) logf("camera", "the FAMAS over the shoulder %s", on ? "on" : "off");
     }
 }
+
+void cameraCrawls(bool on, float ground, float room) {
+    if (on != s_crawl.on)
+        logf("camera", "crawling in third person %s (%.0f from the floor to what is over him)", on ? "on" : "over",
+             room);
+    s_crawl.on = on;
+    if (on) s_crawl.ground = ground, s_crawl.room = std::max(room, 300.f);
+    else s_crawl.turn = false;
+}
+void cameraHangs(bool on) {
+    if (on != s_hangs.exchange(on)) s_hangTurn = on;
+}
+float cameraRoomBehind() { return s_crawl.on && viRetraceCount() - s_crawl.at < 5 ? s_crawl.behind : -1.f; }
 
 int cameraPicked() { return s_picked.load(); }
 bool cameraOverShoulder() {
@@ -713,7 +797,8 @@ void cameraStyleTick() {
     const float dt = last ? std::min(float(now - last) / 1000.f, 0.1f) : 0.f;
     last = now;
     const int style = styleNow(set);
-    if ((style == 1 || style == 2 || mainCam().aiming) && s_inPlay && !codecOpen() && input::cameraModActive())
+    if ((style == 1 || style == 2 || s_crawl.on || mainCam().aiming) && s_inPlay && !codecOpen() &&
+        input::cameraModActive())
         followBehind(dt, style == 2);
 }
 

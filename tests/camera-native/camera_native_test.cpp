@@ -16,13 +16,39 @@ static void want(uint32_t is, uint32_t should, const char* what) {
     if (is != should) bad++, printf("FAILS: %s (%u, wanted %u)\n", what, is, should);
 }
 
+// an ordinary place: a level floor, a ceiling far up, the area's own camera
+static W::In here() {
+    W::In i;
+    i.play = true, i.status = 0, i.level = 6, i.touches = 3, i.floor = 0x000037C3, i.room = 4000.f;
+    return i;
+}
+
+static void hanging() {  // by his hands from an edge: over it the game's, hanging the player's, whichever way it ends
+    for (const uint32_t none : {0x2000u, 0x40000000u, 0x40002000u}) {
+        W n;
+        auto i = here();
+        i.status = none;
+        want(n.update(i), W::kTaken, "going over the edge");
+        want(n.hangs(), 0, "no hold of it yet");
+        i.hangs = true;
+        for (int k = 0; k < 500; k++) want(n.update(i), 0, "hanging, for as long as his hands hold out");
+        want(n.hangs(), 1, "hangs");
+        i.level = 1;
+        want(n.update(i), W::kScene, "a camera that notices him");
+        i.level = 6, i.hangs = false;
+        want(n.update(i), 0, "let go of it: down to the floor with him");
+        i.status = 0;
+        want(n.update(i), 0, "on his feet");
+        want(n.hangs(), 0, "and not hanging");
+        i.status = none;
+        want(n.update(i), W::kTaken, "the next action of the game's is the game's");
+        i.hangs = true, n.update(i), n.forget(), i.hangs = false;
+        want(n.update(i), W::kTaken, "a state loaded: what was before it is nothing");
+    }
+}
+
 int main() {
-    // an ordinary place: a level floor, a ceiling far up, the area's own camera
-    const auto here = [] {
-        W::In i;
-        i.play = true, i.status = 0, i.level = 6, i.touches = 3, i.floor = 0x000037C3, i.room = 4000.f;
-        return i;
-    };
+    hanging();
     {
         W n;
         auto i = here();

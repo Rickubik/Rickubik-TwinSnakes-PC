@@ -394,6 +394,8 @@ const Row kRows[] = {
     number<&Settings::cameraSensitivity, 25, 300>("camera_sensitivity", nullptr),
     number<&Settings::cameraSmoothing, 0, 100>("camera_smoothing", nullptr),
     flag<&Settings::cameraCollision>("camera_collision", nullptr),
+    flag<&Settings::crawlCamera>("crawl_camera",
+                                 "# the camera mod's camera kept in ducts and under things where it has room\n"),
     words<&Settings::modCover, kCoverWords>(
         "mod_cover",
         "# flat against a wall with the camera mod's cameras: manual (the Cover button) or auto (pushed into it)\n"),

@@ -268,6 +268,8 @@ struct Settings {
     int cameraSensitivity = 100;  // percent: 25..300
     int cameraSmoothing = 50;  // 0..100
     bool cameraCollision = true;
+    bool crawlCamera =
+        false;  // the camera mod's camera kept in ducts and under things where it has room (crawl_camera.h)
     // cover with the camera mod's cameras (cover.cpp): 0 on its button (LB / L1, Left Ctrl), 1 the game's own way (pushed
     // into the wall), as with the game's own cameras always
     int modCover = 0;

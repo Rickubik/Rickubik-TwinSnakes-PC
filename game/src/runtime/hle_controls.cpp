@@ -6,6 +6,7 @@
 #include "hle_game_internal.h"
 #include "camera.h"
 #include "camera_native.h"
+#include "crawl_camera.h"
 #include "stair_flights.h"
 #include "cover.h"
 #include "dev_saves.h"
@@ -181,6 +182,19 @@ void hle_MantisReadCard(Ctx& c) {
 static CameraNative s_native;
 static std::atomic<u32> s_nativeWhy{0};
 static bool s_cameraLoaded = false;
+// Crawling in third person: the player's camera has the passages too while there is room for it (crawl_camera.h). The game
+// asks each frame he lies whether he is where it goes to his eyes, and is told he is not
+static CrawlCamera s_crawl;
+static bool s_crawls = false;
+static u32 s_zoneAt = 0;  // the retrace it last was so (+ 1)
+void hle_CrawlZone(Ctx& c) {
+    static const GuestFn orig = lookupOrig(gameSym("CrawlZone"));
+    if (!orig) fatal("hle_CrawlZone: CrawlZone is not hooked at its symbols.txt address");
+    orig(c);
+    if (!c.r[3]) return;
+    s_zoneAt = viRetraceCount() + 1;
+    if (s_crawls) c.r[3] = 0;
+}
 void cameraStateLoaded() { s_cameraLoaded = true; }
 unsigned cameraNativeWhy() { return s_nativeWhy.load(); }
 static float rdf32(u32 addr) {
@@ -204,6 +218,15 @@ bool guestPeek(u32 a, void* to, u32 bytes) {
         out += n, a += n, bytes -= n;
     }
     return true;
+}
+// by his hands from an edge, once he has hold of it: his state's function is one of those
+static bool hangsFromEdge() {
+    static const u32 slot = gameSym("PlayerSlot"), first = gameSym("SnakeHangs"), end = gameSym("SnakeHangsEnd");
+    constexpr u32 kState = 0xA44;
+    const u32 him = slot ? rd32(slot) : 0;
+    if (!isMem1(him) || !isMem1(him + kState)) return false;
+    const u32 state = rd32(him + kState);
+    return state >= first && state < end;
 }
 static CameraNative::In nativeSigns() {
     static const u32 slot = gameSym("PlayerSlot"), status = gameSym("ViewMode");
@@ -235,7 +258,16 @@ static void nativeCameraTick(bool loaded) {
     static const u32 mask = rt::envGet("MGSTT_CAM_NATIVE") ? u32(atoi(rt::envGet("MGSTT_CAM_NATIVE"))) : 15u;
     if (loaded) s_native.forget();
     else if (codecOpen()) return;  // (a call over the whole screen: what was before it is after it)
-    const u32 why = s_native.update(nativeSigns()) & mask, was = s_nativeWhy.exchange(why);
+    CameraNative::In signs = nativeSigns();
+    const bool zone = s_zoneAt && viRetraceCount() + 1 - s_zoneAt < 4, low = signs.play && CameraNative::low(signs);
+    if (loaded || !signs.play) s_crawl.forget();
+    s_crawls = s_crawl.update({settings::get().crawlCamera && cameraPicked() != kCameraGame && !cameraFpLocked(), zone,
+                               low, cameraRoomBehind()});
+    signs.crawls = s_crawls;
+    signs.hangs = signs.play && hangsFromEdge();
+    cameraCrawls(s_crawls && (zone || low), signs.ground, low ? signs.room : CameraNative::kLow);
+    const u32 why = s_native.update(signs) & mask, was = s_nativeWhy.exchange(why);
+    cameraHangs(s_native.hangs());
     if (why == was) return;
     static const struct {
         u32 bit;
@@ -279,6 +311,16 @@ void cameraRetrace() {
         // distance: to and fro with every few steps there. The walls are seen to here (camera_style.cpp keepInRoom).
         constexpr u32 kCellShare = addr::kCameraModCells, kQuarter = 0x3E800000u;
         if (rd32(kCellShare) == kQuarter) wr32(kCellShare, 0);
+        // And under a ceiling too low to stand up under, unless the player's camera stays there
+        constexpr u32 kLowRoom = addr::kCameraModLow, kStandsUp = 0x44898000u /* 1100 */, kNever = 0x41200000u /* 10 */;
+        const u32 lowNow = rd32(kLowRoom), lowWant = s_crawls ? kNever : kStandsUp;
+        if ((lowNow == kStandsUp || lowNow == kNever) && lowNow != lowWant) wr32(kLowRoom, lowWant);
+        // And while an action of the game's own goes on. Hanging from an edge is one, with the player's camera all the same: the
+        // test is made to find none (an instruction of the mod's program, which runs in the interpreter, code_patch.h)
+        constexpr u32 kTakenTest = addr::kCameraModTaken, kAsks = 0x754B4000u /* andis. r11, r10, 0x4000 */,
+                      kFindsNone = 0x754B0000u;
+        const u32 testNow = rd32(kTakenTest), testWant = s_native.hangs() ? kFindsNone : kAsks;
+        if ((testNow == kAsks || testNow == kFindsNone) && testNow != testWant) wr32(kTakenTest, testWant);
     }
     cameraWordTick(s_nativeWhy.load() != 0, loaded);
     cameraStyleTick();

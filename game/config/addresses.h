@@ -51,7 +51,9 @@ constexpr uint32_t kCameraModPitch = 0x80003940;   // its pitch's sine and cosin
 constexpr uint32_t kCameraModMode = 0x80004D8C;    // 0: its camera; anything else: the game's
 constexpr uint32_t kCameraModAside = 0x80004D94;   // it does not drive this picture, by its own reasons
 constexpr uint32_t kCameraModFar = 0x80004DCC;     // how far a camera of the game's may look before it is a scene's
+constexpr uint32_t kCameraModLow = 0x80004CBC;     // under how low a ceiling it gives the picture to the game's
 constexpr uint32_t kCameraModCells = 0x80004E1C;   // the holding cells' share
+constexpr uint32_t kCameraModTaken = 0x800047E4;   // its andis. on his status: an action of the game's own, whose picture it leaves alone
 
 // ---- the graphics library in the European main program (hle_memory_card.cpp adds the other discs' shift)
 constexpr uint32_t kGXBegin = 0x80042458;

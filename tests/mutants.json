@@ -196,6 +196,20 @@
   "to": "kLow = 100.f,"
  },
  {
+  "test": "crawl-camera",
+  "file": "game/src/runtime/crawl_camera.h",
+  "why": "one bend is enough to give the picture up",
+  "from": "tight_ = i.behind >= 0.f && i.behind < kEnough ? tight_ + (i.behind < kInHim ? 3 : 1) : 0;",
+  "to": "tight_ = i.behind >= 0.f && i.behind < kEnough ? tight_ + (i.behind < kInHim ? 3 : 1) : tight_;"
+ },
+ {
+  "test": "crawl-camera",
+  "file": "game/src/runtime/crawl_camera.h",
+  "why": "the picture goes to and fro in a duct",
+  "from": "tight_ = i.behind >= 0.f && i.behind < kEnough ? tight_ + (i.behind < kInHim ? 3 : 1) : 0;",
+  "to": "tight_ = i.behind >= 0.f && i.behind < kEnough ? tight_ + 1 : (given_ = false, 0);"
+ },
+ {
   "test": "handheld",
   "file": "game/src/runtime/handheld.h",
   "why": "every Legion is a Legion Go",
@@ -901,5 +915,47 @@
   "why": "an index at an odd place read with the ones at even places",
   "from": "from > 14 || (from & 1)",
   "to": "from > 14"
+ },
+ {
+  "test": "camera-native",
+  "file": "game/src/runtime/camera_native.h",
+  "why": "hanging: the camera changes as he lets go",
+  "from": "hung_ = i.hangs || (hung_ && taken);",
+  "to": "hung_ = i.hangs;"
+ },
+ {
+  "test": "camera-native",
+  "file": "game/src/runtime/camera_native.h",
+  "why": "hanging: never over",
+  "from": "hung_ = i.hangs || (hung_ && taken);",
+  "to": "hung_ = i.hangs || hung_;"
+ },
+ {
+  "test": "crawl-camera",
+  "file": "game/src/runtime/crawl_camera.h",
+  "why": "crawling across a duct: given up with room behind him",
+  "from": "return {camera > him ? camera : him, camera < kEnough && him > camera + 100.f};",
+  "to": "return {camera, camera < kEnough && him > camera + 100.f};"
+ },
+ {
+  "test": "crawl-camera",
+  "file": "game/src/runtime/crawl_camera.h",
+  "why": "crawling: turned against the player's stick where it has room",
+  "from": "camera < kEnough && him > camera + 100.f}",
+  "to": "him + 1e4f > camera}"
+ },
+ {
+  "test": "crawl-camera",
+  "file": "game/src/runtime/crawl_camera.h",
+  "why": "crawling: the camera left inside him as long as beside a bend",
+  "from": "(i.behind < kInHim ? 3 : 1)",
+  "to": "1"
+ },
+ {
+  "test": "crawl-camera",
+  "file": "game/src/runtime/crawl_camera.h",
+  "why": "crawling: the camera inside his head",
+  "from": "camera -= kReach * ahead;",
+  "to": "camera -= 0.f * ahead;"
  }
 ]

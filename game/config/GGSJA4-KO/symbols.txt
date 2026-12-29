@@ -119,6 +119,9 @@
 7F293C00 SnakeWallProbe          # (his work): the wall the stick pushes him into, every frame before his state (cover.cpp)
 7F290A78 SnakeStateSet           # (his work, a state's function): from the next frame on
 7F29E4D8 SnakeStand              # his states' functions (his work, frames in it): standing
+7F29AF54 CrawlZone               # (his work): he lies where the game goes to his eyes, a duct or a gap under something; his crawling states ask each frame
+7F2B6170 SnakeHangs              # his states by the hands from an edge, once he has hold of it: climbing back, along it, letting go, the fall and the landing
+7F2B7818 SnakeHangsEnd           # (past the last of them)
 7F29E9E8 SnakeRun                # running
 7F29E968 SnakeRunEnds            # (his work): what running leaves when another state takes over
 7F2A0364 SnakeCrouch             # crouched

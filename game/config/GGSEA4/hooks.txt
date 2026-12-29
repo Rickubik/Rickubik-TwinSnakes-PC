@@ -138,6 +138,8 @@ inject  before 7F0247A8 { void sceneCaptionShown(); sceneCaptionShown(); }
 # cover on a button with the camera mod's cameras (cover.cpp): each frame of Snake's work (r31), after the game's probe
 # of the wall the stick pushes him into and before his state's function
 inject  before 7F2B7E38 { void coverTick(Ctx&, u32); coverTick(c, c.r[31]); }
+# crawling seen from the camera mod's cameras (crawl_camera.h; src/runtime/hle_controls.cpp)
+hle     CrawlZone
 # The sums the game does most, four numbers at a time with the same bits, and its cache upkeep, which is nothing here
 # (src/runtime/native_math.cpp)
 hle     RowTimes44

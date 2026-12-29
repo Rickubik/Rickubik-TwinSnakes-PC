@@ -17,14 +17,19 @@ Mostly a maintenance version, with what players asked for since 2.1.14. Everythi
 - Walking crouched, Snake no longer goes into crates, barrels and rails that stop him standing.
 - A short tap on the weapon wheel's own button or key swaps the weapon with the one he held before, or with none, as the game's own does.
 
+### Camera
+
+- Hanging from a rail, the 3D cameras stay yours: behind Snake, with all of him in the picture, and the right stick turns them. The game's fixed camera used to take over until he was up or down. The original camera is as it was.
+
 ### In the field
 
-Four aids, each on its own, in MODS > GAMEPLAY AND INTERFACE:
+Five aids, each on its own, the first four in MODS > GAMEPLAY AND INTERFACE:
 
 - **Item lights**: with the 3D cameras, a soft light on the items there to be taken, where the camera sees them.
 - **Throw guide**: where a grenade held ready will go, come down and stop.
 - **Claymore guide**: where the mine will lie, which way it faces and what sets it off.
 - **Snake's outline**: with the 3D cameras, his own outline where something hides him.
+- **Crawl in third person**, in MODS > CAMERA: in ducts and under things the 3D camera stays behind him, low down, while there is room for it.
 
 ### Cutscenes
 
@@ -64,14 +69,19 @@ Uma versão principalmente de manutenção, com o que os jogadores pediram depoi
 - Andando agachado, o Snake não entra mais em caixas, barris e grades que o param em pé.
 - Um toque curto no botão ou na tecla próprios da roda de armas troca a arma pela que ele tinha antes, ou por nenhuma, como o do próprio jogo.
 
+### Câmera
+
+- Pendurado numa grade, as câmeras 3D continuam suas: atrás do Snake, com ele inteiro na imagem, e o analógico direito as gira. Antes a câmera fixa do jogo tomava o lugar até ele subir ou descer. A câmera original está como era.
+
 ### Em campo
 
-Quatro ajudas, cada uma por si, em MODS > GAMEPLAY E INTERFACE:
+Cinco ajudas, cada uma por si, as quatro primeiras em MODS > GAMEPLAY E INTERFACE:
 
 - **Luz nos itens**: com as câmeras 3D, uma luz suave nos itens que dá para pegar, onde a câmera os vê.
 - **Guia de arremesso**: por onde uma granada pronta vai passar, bater e parar.
 - **Guia da Claymore**: onde a mina vai ficar, para onde aponta e o que a dispara.
 - **Contorno do Snake**: com as câmeras 3D, o contorno dele próprio onde algo o esconde.
+- **Rastejar em terceira pessoa**, em MODS > CÂMERA: em dutos e embaixo de objetos a câmera 3D fica atrás dele, perto do chão, enquanto houver espaço.
 
 ### Cenas
 

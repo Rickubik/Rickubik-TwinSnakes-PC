@@ -331,6 +331,11 @@ void pageMods(settings::Settings& s) {
                   lang::t("The camera stops at the walls instead of going through them, and goes back as there is "
                           "room again.")))
         s_changed = true;
+    if (toggleRow(lang::t("Crawl in third person"), s.crawlCamera,
+                  lang::t("In ducts and under things the camera mod's camera stays behind Snake, low down, while there "
+                          "is room for it. Where there is none the game's own view comes, until he is out. Off: "
+                          "always the game's own view there.")))
+        s_changed = true;
     if (ourModState("vr-missions") >= 0) {
         heading(lang::t("VR MISSIONS"));
         ourModRow(
