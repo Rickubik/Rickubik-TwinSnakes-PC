@@ -58,7 +58,7 @@ An independent fan project that brings **Metal Gear Solid: The Twin Snakes** to 
 
 Updates arrive through the launcher: it checks this page's releases and only installs files that were verified first. Since 2.1.12 it also brings the game's new content: it tells you the size and downloads only what is missing or changed.
 
-📖 **Step-by-step guides with pictures:** [How to install (using your disc dumps)](docs/TUTORIAL-INSTALAR.md#english) · [Import your GameCube / Dolphin saves, any region](docs/TUTORIAL-SAVES.md#english) · [Accepted dumps and hashes](docs/DUMPS.md#english) · [Picture, saves and game options](docs/OPTIONS.md#english)
+📖 **Step-by-step guides with pictures:** [How to install (using your disc dumps)](docs/TUTORIAL-INSTALAR.md#english) · [Import your GameCube / Dolphin saves, any region](docs/TUTORIAL-SAVES.md#english) · [Accepted dumps and hashes](docs/DUMPS.md#english) · [Picture, saves and game options](docs/OPTIONS.md#english) · [Known limits](docs/LIMITS.md#english)
 
 ### Found a bug? Report it in 4 easy steps
 
@@ -222,7 +222,7 @@ Projeto independente de fã que leva **Metal Gear Solid: The Twin Snakes** ao PC
 
 As atualizações chegam pelo launcher: ele consulta os releases desta página e só instala arquivos conferidos antes. Desde a 2.1.12 ele também traz o conteúdo novo do jogo: mostra o tamanho e baixa só o que falta ou mudou.
 
-📖 **Passo a passo com imagens:** [Como instalar (com as dumps dos seus discos)](docs/TUTORIAL-INSTALAR.md#português) · [Importar seus saves do GameCube / Dolphin, de qualquer região](docs/TUTORIAL-SAVES.md#português) · [Dumps aceitas e hashes](docs/DUMPS.md#português) · [Opções de imagem, saves e jogo](docs/OPTIONS.md#português)
+📖 **Passo a passo com imagens:** [Como instalar (com as dumps dos seus discos)](docs/TUTORIAL-INSTALAR.md#português) · [Importar seus saves do GameCube / Dolphin, de qualquer região](docs/TUTORIAL-SAVES.md#português) · [Dumps aceitas e hashes](docs/DUMPS.md#português) · [Opções de imagem, saves e jogo](docs/OPTIONS.md#português) · [Limites conhecidos](docs/LIMITS.md#português)
 
 ### Achou um bug? Reporte em 4 passos fáceis
 
