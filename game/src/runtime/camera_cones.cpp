@@ -15,6 +15,7 @@
 #include "camera_cones.h"
 
 #include "gfx/world_paint.h"
+#include "guest_rays.h"
 #include "hle_game_internal.h"
 #include "vr/vr.h"
 
@@ -26,9 +27,7 @@
 #include <vector>
 
 namespace rt {
-extern volatile u32 g_irqLine;  // (events.cpp)
 namespace {
-constexpr u32 kLevels = 12, kLevelSize = 0x44;  // (the actor lists, as guards.cpp)
 constexpr u32 kOver = 0x324 /* bit 0: it is gone */, kEye = 0x35C, kState = 0x7D9;
 constexpr u32 kPlace = 0, kPitch = 8, kYaw = 0xA, kPitchHalf = 0x10, kYawHalf = 0x12, kRange = 0x18, kMap = 0x40,
               kSees = 0x44 /* bit 0: him */;
@@ -37,8 +36,6 @@ constexpr u32 kSightMarks = 0x10000;
 constexpr int kWays = 512, kCells = 20, kEachTick = 4;
 constexpr float kNear = 120, kJump = 150, kTurn = 6.2831853f;
 
-float rdf(u32 a) { return std::bit_cast<float>(rd32(a)); }
-void wrf(u32 a, float v) { wr32(a, std::bit_cast<u32>(v)); }
 float part(float a, float b, float v) {
     const float t = std::clamp((v - a) / (b - a), 0.f, 1.f);
     return t * t * (3 - 2 * t);
@@ -58,52 +55,9 @@ struct Camera {
 };
 std::vector<Camera> s_cameras;
 
-// The game's own rays, on a copy of its registers
-struct Rays {
-    Ctx g;
-    u32 from, to, map = 0;
-    int asked = 0;
-    GuestFn ray, point;
-    Rays(const Ctx& c, GuestFn ray, GuestFn point) : g(c), ray(ray), point(point) {
-        g.r[1] = (c.r[1] - 0x800u) & ~0xFu;
-        from = g.r[1] + 0x400, to = from + 0x10;
-        g.msr &= ~0x8000u;
-        r = std::vector<u32>(g.r, g.r + 32);
-    }
-    ~Rays() {
-        if (asked && g_irqLine) g_irqPending = 1;
-    }
-    bool between(const float a[3], const float b[3], u32 marks) {
-        for (u32 i = 0; i < 3; i++) wrf(from + 4 * i, a[i]), wrf(to + 4 * i, b[i]);
-        wrf(from + 12, 1), wrf(to + 12, 1);
-        std::copy(r.begin(), r.end(), g.r);
-        g.r[3] = map, g.r[4] = from, g.r[5] = to, g.r[6] = 0xF, g.r[7] = marks, g.r[8] = marks, g.lr = 0;
-        ray(g), asked++;
-        return g.r[3] != 0;
-    }
-    void met(float p[3]) {
-        std::copy(r.begin(), r.end(), g.r);
-        g.r[3] = to, g.lr = 0;
-        point(g);
-        for (u32 i = 0; i < 3; i++) p[i] = rdf(to + 4 * i);
-    }
-    // the first floor under (x, from y, z); false: none
-    bool floorUnder(float x, float y, float z, float& floor) {
-        const float a[3] = {x, y, z}, b[3] = {x, y - 9000, z};
-        if (!between(a, b, 0)) return false;
-        float p[3];
-        met(p);
-        floor = p[1];
-        return true;
-    }
-
-private:
-    std::vector<u32> r;
-};
-
 float stepAt(const Camera& k, int i) { return kNear + (k.reach - kNear) * float(i) / kCells; }
 
-void lookAlong(Rays& q, const Camera& k, int way, int tall) {
+void lookAlong(GuestRays& q, const Camera& k, int way, int tall) {
     Way& w = const_cast<Way&>(k.ways[size_t(way)]);
     const float a = float(way) * kTurn / kWays, s = std::sin(a), t = std::cos(a);
     bool seen[kCells + 1];
@@ -217,37 +171,25 @@ void paint(const Camera& k, const View& v, float tall) {
     }
 }
 
-std::vector<u32> cameraActors() {
-    std::vector<u32> out;
-    static const u32 lists = gameSym("ActorLists"), tick = gameSym("WatchCameraUpdate");
-    if (!lists || !tick) return out;
-    for (u32 l = 0; l < kLevels; ++l) {
-        u32 n = 0;
-        for (u32 a = rd32(lists + l * kLevelSize); isMem1(a) && n < 512; a = rd32(a), ++n)
-            if (rd32(a + 4) == tick && isMem1(a + kState) && out.size() < 24) out.push_back(a);
-    }
-    return out;
-}
 }  // namespace
 
 void cameraConesTick(Ctx& c, u32 me) {
-    static const GuestFn ray = lookupFn(gameSym("SightRay")), point = lookupFn(gameSym("SightRayPoint"));
-    static const u32 slot = gameSym("PlayerSlot");
+    static const u32 slot = gameSym("PlayerSlot"), update = gameSym("WatchCameraUpdate");
     static const bool log = envFlag("MGSTT_CONES_LOG");
-    if (!settings::get().cameraCones || !(s_inPlay || vr::inPlay()) || !ray || !point || !slot) {
+    if (!settings::get().cameraCones || !(s_inPlay || vr::inPlay()) || !GuestRays::whole() || !slot) {
         s_cameras.clear();
         return;
     }
     const u32 control = rd32(slot - 4), vi = viRetraceCount();
     if (!isMem1(control)) return;
-    const std::vector<u32> actors = cameraActors();
+    const std::vector<u32> actors = actorsThatRun(update, kState);
     std::erase_if(s_cameras,
                   [&](const Camera& k) { return std::find(actors.begin(), actors.end(), k.actor) == actors.end(); });
     if (actors.empty()) return;
 
     const u64 t0 = SDL_GetTicksNS();
-    Rays q(c, ray, point);
-    const float him[3] = {rdf(control), rdf(control + 4), rdf(control + 8)};
+    GuestRays q(c);
+    const float him[3] = {guestFloat(control), guestFloat(control + 4), guestFloat(control + 8)};
     // how high of the floor what they look for is: by steps, as he stands, crouches or lies
     static int tall = 1000;
     q.map = rd32(control + 0xA4);
@@ -263,13 +205,13 @@ void cameraConesTick(Ctx& c, u32 me) {
         const u32 e = actor + kEye, place = rd32(e + kPlace), map = rd32(e + kMap);
         const s8 state = s8(rd8(actor + kState));
         const View v{float(rd16s(e + kPitch)), float(rd16s(e + kYaw)), float(rd16s(e + kPitchHalf)),
-                     float(rd16s(e + kYawHalf)), rdf(e + kRange)};
+                     float(rd16s(e + kYawHalf)), guestFloat(e + kRange)};
         auto it = std::find_if(s_cameras.begin(), s_cameras.end(), [&](const Camera& k) { return k.actor == actor; });
         const bool works = !(rd32(actor + kOver) & 1) && state != kBroken && state != kChaff;
         if (!isMem1(place) || !(v.range > 300 && v.range < 60000) || v.yawHalf < 8 || v.pitchHalf < 8 ||
             v.yawHalf > 2048)
             continue;
-        const float at[3] = {rdf(place), rdf(place + 4), rdf(place + 8)};
+        const float at[3] = {guestFloat(place), guestFloat(place + 4), guestFloat(place + 8)};
         if (!at[0] && !at[1] && !at[2]) continue;  // (it has just been made)
         if (it == s_cameras.end()) {
             s_cameras.push_back({.actor = actor}), it = s_cameras.end() - 1;

@@ -21,10 +21,11 @@
 // begins, and the game, which never walks him so, would let him through. Whatever hangs before him at the height he stands
 // at stops him, and he goes along it as along a wall.
 // A roll is the game's: the button while he runs, and held to its end he stays down as he always did.
-// MGSTT_POSTURE_LOG=1: a line each time his state, motion or posture changes.
+// MGSTT_POSTURE_LOG=1: a line each time his state, motion or posture changes; and, ten times a second, how near he is to what
+// stops him, all round, at three heights - for the lab to see him go into something.
 #include "posture.h"
 
-#include "hle_game_internal.h"
+#include "guest_rays.h"
 #include "posture_button.h"
 #include "vr/vr.h"
 
@@ -61,7 +62,7 @@ constexpr u32 kAnim = 0x7BC;  // before SnakeStateSet: (his work, motion, from, 
 struct Game {
     u32 slot = gameSym("PlayerSlot"), stand = gameSym("SnakeStand"), run = gameSym("SnakeRun"),
         crouch = gameSym("SnakeCrouch"), set = gameSym("SnakeStateSet"), wall = gameSym("SnakeWall");
-    GuestFn anim = set ? lookupFn(set - kAnim) : nullptr, between = lookupFn(gameSym("WallBetween"));
+    GuestFn anim = set ? lookupFn(set - kAnim) : nullptr;
     bool whole = slot && stand && run && set && anim && crouch == stand + 0x1E8C && wall == stand + 0x3C74;
 };
 const Game& game() {
@@ -135,35 +136,53 @@ s32 walkMotion() {
 
 // A wall that hangs before him that way: there where his chest or his head would be if he stood, and not lower down (one that
 // reaches the floor is the game's to stop him at)
-constexpr u32 kControlMap = 0xA4;  // (his control, the word before his slot: the map he is on)
 constexpr float kUnder = 275 /* the floor is that much lower than his place less his height */, kBefore = 420,
                 kLowRay = 260, kRays[] = {600, 850, 1100};
-bool hangs(Ctx& c, u32 me, int way) {
-    const Game& g = game();
-    const u32 control = rd32(g.slot - 4), map = isMem1(control) ? rd32(control + kControlMap) : 0;
-    if (!g.between || !map) return false;
+bool hangs(const Ctx& c, u32 me, int way) {
+    const u32 control = rd32(game().slot - 4);  // (the word before his slot)
+    if (!GuestRays::whole() || !isMem1(control)) return false;
     const float a = float(way) * 6.2831853f / 4096, floor = rdf(me + kAt + 4) - rdf(me + kSettling) - kUnder;
+    GuestRays q(c);
+    // (what stops him, not only what hides him: a rail, glass or a pipe is seen past)
     const auto wall = [&](float y) {
-        const Ctx saved = c;
-        c.r[1] = (c.r[1] - 0x800u) & ~0xFu;
-        const u32 from = c.r[1] + 0x400, to = from + 0x10;
-        wr32(from, rd32(me + kAt)), wrf(from + 4, floor + y), wr32(from + 8, rd32(me + kAt + 8)), wrf(from + 12, 1);
-        wrf(to, rdf(me + kAt) + std::sin(a) * kBefore), wrf(to + 4, floor + y),
-            wrf(to + 8, rdf(me + kAt + 8) + std::cos(a) * kBefore), wrf(to + 12, 1);
-        c.r[3] = map, c.r[4] = from, c.r[5] = to;
-        c.lr = 0;
-        g.between(c);
-        const bool there = c.r[3] != 0;
-        c = saved;
-        return there;
+        const float from[3] = {rdf(me + kAt), floor + y, rdf(me + kAt + 8)},
+                    to[3] = {from[0] + std::sin(a) * kBefore, from[1], from[2] + std::cos(a) * kBefore};
+        return q.stops(control, from, to);
     };
     if (wall(kLowRay)) return false;
     for (const float y : kRays)
         if (wall(y)) return true;
     return false;
 }
+// (the log) how far from his middle the nearest thing that stops him is, all round, and where: at a knee, at the height he has
+// crouched and at his chest
+void traceWalls(const Ctx& c, u32 me) {
+    static const bool on = envFlag("MGSTT_POSTURE_LOG");
+    static u32 last = 0;
+    const u32 control = rd32(game().slot - 4), vi = viRetraceCount();
+    if (!on || !GuestRays::surfaces() || !isMem1(control) || vi - last < 6) return;
+    last = vi;
+    GuestRays q(c);
+    const float floor = rdf(me + kAt + 4) - rdf(me + kSettling) - kUnder;
+    float nearest[3] = {900, 900, 900};
+    int way[3] = {-1, -1, -1};
+    constexpr float kHeights[3] = {260, 539, 900};
+    for (int h = 0; h < 3; h++)
+        for (int k = 0; k < 32; k++) {
+            const float a = float(k) * 6.2831853f / 32,
+                        from[3] = {rdf(me + kAt), floor + kHeights[h], rdf(me + kAt + 8)},
+                        to[3] = {from[0] + std::sin(a) * 900, from[1], from[2] + std::cos(a) * 900};
+            float at[3];
+            if (!q.stops(control, from, to)) continue;
+            q.met(at);
+            if (const float far = std::hypot(at[0] - from[0], at[2] - from[2]); far < nearest[h])
+                nearest[h] = far, way[h] = k * 128;
+        }
+    logf("posture", "walls %.0f (%d) %.0f (%d) %.0f (%d) at %.0f %.0f %.0f", nearest[0], way[0], nearest[1], way[1],
+         nearest[2], way[2], rdf(me + kAt), rdf(me + kAt + 4), rdf(me + kAt + 8));
+}
 // the way he can go for the one the stick points: that one, or along what hangs there; -1 none
-int wayPast(Ctx& c, u32 me, int way) {
+int wayPast(const Ctx& c, u32 me, int way) {
     if (!hangs(c, me, way)) return way;
     for (const int by : {340, 680, 960})
         for (const int side : {by, -by})
@@ -201,6 +220,7 @@ void postureTick(Ctx& c, u32 me) {
     const u32 fn = rd32(me + kState), at = fn - g.stand, held = rd32(pad + kPadHeld), pressed = rd32(pad + kPadPressed);
     u32 hi = rd32(g.slot - kStatusHi);
     const u32 lo = rd32(g.slot - kStatusLo);
+    traceWalls(c, me);
     const bool walked = fn == g.crouch && s32(rd32(me + kMotion)) == walkMotion();
     if (!postureModern() || !inHand() || codecOpen()) {
         s = {};
