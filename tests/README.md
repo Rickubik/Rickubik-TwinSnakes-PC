@@ -32,10 +32,11 @@ and prints. On Linux the tests of damaged files want zlib, zstd and xxhash (`zli
 | `framegen/`, `upscaler/` | the presentation's shaders: generated pictures, FSR 1, HDR |
 | `recomplauncher/` | `recomplauncher.json` against its schema and the game's settings |
 | `release/` | the packages of a release: the same twice, what is refused in them, and their way to GitHub as a draft first |
-| `launcher-update/`, `launcher-packs/`, `launcher-content/` | downloads over a bad connection: cut, resumed, spoiled, refused |
+| `launcher-update/`, `launcher-packs/`, `launcher-content/` | downloads over a bad connection: cut, resumed, spoiled, refused; an update ended while its files changed places |
 | `launcher-decoders/` | the disc formats' decoders against the reference programs |
 | `launcher-disc-content/`, `launcher-security/` | which discs are known, which packages are refused |
 | `launcher-fandub/`, `launcher-spanish-voices/`, `launcher-save-import/` | what each importer refuses, and that a refusal changes nothing |
+| `launcher-language/`, `launcher-windows/` | every text in the eight languages; every page drawn off the screen, with none cut or left in Portuguese |
 | `launcher-report/` | the problem report: what goes in it, and that nothing personal does |
 
 `common/` is what more than one test uses. `launcher-twice.ps1` builds the launcher in two folders: the same file.

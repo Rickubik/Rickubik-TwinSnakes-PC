@@ -1674,6 +1674,14 @@ static class Lang
              "L'ultimo aggiornamento si è fermato a metà e un file è in uso o protetto. Chiudi il gioco e riapri il launcher.",
              "前回の更新が途中で止まり、使用中か保護されたファイルがあります。ゲームを閉じて、ランチャーを開き直してください。",
              "이전 업데이트가 중간에 멈췄고 사용 중이거나 보호된 파일이 있습니다. 게임을 닫고 런처를 다시 여세요." },
+        ["Instalador incompleto: falta a pasta payload."] =
+            new[] { "Incomplete installer: the payload folder is missing.",
+                    "Installateur incomplet : le dossier payload manque.",
+                    "Installationsprogramm unvollständig: Der Ordner payload fehlt.",
+                    "Instalador incompleto: falta la carpeta payload.",
+                    "Programma di installazione incompleto: manca la cartella payload.",
+                    "インストーラーが不完全です：payloadフォルダーがありません。",
+                    "설치 프로그램이 불완전합니다: payload 폴더가 없습니다." },
         ["Faltando: "] =
             new[] { "Missing: ", "Manquant : ", "Fehlt: ", "Falta: ", "Mancante: ", "見つかりません：", "없음: " },
         ["Instalação inválida"] =

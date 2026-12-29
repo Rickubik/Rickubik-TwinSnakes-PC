@@ -198,7 +198,11 @@ partial class LauncherVisual
         Line(g, 0, 625, W, 625, Color.FromArgb(51, 75, 77));
         Fill(g, new RectangleF(28, 650, 6, 6), preview ? red : teal);
         string msg = Lang.S(message) ?? "";
-        T(g, msg.Length > 90 ? msg.Substring(0, 87) + "..." : msg, 46, 642, 13, muted);
+        // (a long one, as what went wrong and what to do about it, in two lines)
+        if (msg.Length > 110)
+            TW(g, msg, 46, 633, 910, 36, 11.5f, muted);
+        else
+            T(g, msg, 46, 642, 13, muted, room: 910);
         T(g, "LOCAL / v" + ver, 975, 643, 12, teal, FontStyle.Regular, "Consolas");
         if (askLang) DrawFirstLanguage(g);
         if (fade > 0) Fill(g, new RectangleF(268, 55, 440, 570), Color.FromArgb(fade, 10, 15, 19));
@@ -239,7 +243,7 @@ partial class LauncherVisual
         }
         else if (section == 1)
         {
-            T(g, Lang.S("GR\u00c1FICOS"), 292, 120, 30, white, FontStyle.Bold);
+            T(g, Lang.S("GR\u00c1FICOS"), 292, 120, 30, white, FontStyle.Bold, room: 174);  // (DX12 is beside it)
             for (int i = 0; i < 10; i++)
                 T(g, Lang.S(gfxLabels[i]), 292 + (i % 2) * 181, 162 + (i / 2) * 77, 10, teal, FontStyle.Regular,
                   "Consolas");

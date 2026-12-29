@@ -42,6 +42,7 @@ sealed partial class MainForm : Form
             float sx = x + i * (w / 3f);
             bool on = at >= i;
             Txt(g, (i + 1).ToString("00"), fHead, on ? colour : Color.FromArgb(90, 150, 160), sx, y);
+            TextFit.Line(g, names[i], fSmall, sx + 28, w / 3f - 28);
             Txt(g, names[i], fSmall, on ? Color.White : Color.FromArgb(110, 140, 150), sx + 28, y + 3);
         }
         using (var p = new Pen(Color.FromArgb(50, Scene.Teal), 2f)) g.DrawLine(p, x, y + 26, x + w, y + 26);
@@ -53,6 +54,7 @@ sealed partial class MainForm : Form
         using (var bb = new SolidBrush(Color.FromArgb(90, 110, 14, 14))) g.FillRectangle(bb, box);
         using (var bp = new Pen(Color.FromArgb(210, 255, 110, 110), 1f))
             g.DrawRectangle(bp, box.X, box.Y, box.Width, box.Height);
+        TextFit.Box(g, text, fSmall, new SizeF(box.Width - beside, box.Height - 10));
         using (var tb = new SolidBrush(Color.FromArgb(255, 255, 200, 200)))
             g.DrawString(text, fSmall, tb, new RectangleF(box.X + 10, box.Y + 7, box.Width - beside, box.Height - 10));
     }
@@ -77,7 +79,7 @@ sealed partial class MainForm : Form
         }
         if (bundle == null)
         {
-            Txt(g, "Instalador incompleto: falta a pasta payload.", fBody, Color.FromArgb(255, 150, 150), x, y);
+            Txt(g, Lang.S("Instalador incompleto: falta a pasta payload."), fBody, Color.FromArgb(255, 150, 150), x, y);
             return;
         }
         if (step <= 1)
@@ -100,7 +102,7 @@ sealed partial class MainForm : Form
                 TxtBox(g,
                        Lang.F("A versão anterior ficou guardada em {0}. Nada foi apagado.",
                               Path.GetFileName(progress.Kept)),
-                       fSmall, Color.FromArgb(200, Scene.Ink), x, y, w);
+                       fSmall, Color.FromArgb(200, Scene.Ink), x, y, w, 40);
                 y += 40;
             }
             if (progress != null && progress.Without.Count > 0)
@@ -125,7 +127,7 @@ sealed partial class MainForm : Form
                regionGuess != null
                    ? Lang.S("Edição detectada: ") + regionGuess + Lang.S(" (confirmada pelo hash na instalação)")
                    : Lang.S("Arraste as ISOs para a janela ou use PROCURAR. O par é achado sozinho."),
-               fSmall, Color.FromArgb(170, Scene.Ink), x, y, w);
+               fSmall, Color.FromArgb(170, Scene.Ink), x, y, w, 34);
         y += 34;
         Txt(g,
             Over() ? Lang.S("Versão instalada: saves e ajustes vão junto; a antiga fica guardada ao lado.")

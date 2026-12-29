@@ -148,7 +148,10 @@ class TacticalButton : Button
             var br = new SolidBrush(c)) using (var fmt = new StringFormat { LineAlignment = StringAlignment.Center,
                                                                             Trimming = StringTrimming.EllipsisCharacter,
                                                                             FormatFlags = StringFormatFlags.NoWrap })
+        {
+            TextFit.Box(g, label, ft, new SizeF(Width - 67 * z, Height), fmt);
             g.DrawString(label, ft, br, new RectangleF(42 * z + dx, 0, Width - 67 * z, Height), fmt);
+        }
 
         if (f > .02f)
             using (var p = new Pen(Color.FromArgb((int)(f * 230), Accent), 1.4f * z))
@@ -228,9 +231,11 @@ class TacticalButton : Button
                 g.DrawLines(pn, new[] { new PointF(Width - 16 * z, y - 3 * z), new PointF(Width - 12 * z, y),
                                         new PointF(Width - 16 * z, y + 3 * z) });
             }
-            TextRenderer.DrawText(g, Text, Font, new Rectangle((int)(31 * z), 0, Width - (int)(52 * z), Height),
-                                  bookColor,
-                                  TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+            const TextFormatFlags book =
+                TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis;
+            var room = new Rectangle((int)(31 * z), 0, Width - (int)(52 * z), Height);
+            TextFit.Label(g, Text, Font, room.Size, book);
+            TextRenderer.DrawText(g, Text, Font, room, bookColor, book);
             return;
         }
         if (RoundPlay)
@@ -267,9 +272,10 @@ class TacticalButton : Button
         Color c = Primary   ? (Enabled ? Color.FromArgb(10, 24, 25) : Color.FromArgb(182, 202, 199))
                   : Enabled ? Color.FromArgb(222, 233, 229)
                             : Color.FromArgb(136, 151, 151);
-        TextRenderer.DrawText(g, Text, Font, r, c,
-                              TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
-                                  TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
+        const TextFormatFlags centre = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
+                                       TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis;
+        TextFit.Label(g, Text, Font, r.Size, centre);
+        TextRenderer.DrawText(g, Text, Font, r, c, centre);
         if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(g, Rectangle.Inflate(r, -4, -4), c, fill);
     }
 }

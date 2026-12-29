@@ -100,11 +100,15 @@ sealed class Brushwork : IDisposable
         if (string.IsNullOrEmpty(s)) return;
         float z = size, tw = Width(s, z, bold);
         while (tw > w && z > size * .74f) tw = Width(s, z -= .5f, bold);
+        TextFit.Line(G, s, F(z, bold), x, w);
         while (tw > w && s.Length > 4) tw = Width(s = s.Substring(0, s.Length - 4) + "...", z, bold);
         Text(s, x + (w - tw) * align, y + (size - z) * .6f, z, c, bold);
     }
     public void Para(string s, RectangleF r, float size, Color c, bool bold = false)
-    { using (var b = new SolidBrush(C(c))) G.DrawString(s, F(size, bold), b, r, Wrapped); }
+    {
+        TextFit.Box(G, s, F(size, bold), r.Size, Wrapped);
+        using (var b = new SolidBrush(C(c))) G.DrawString(s, F(size, bold), b, r, Wrapped);
+    }
     public float ParaHeight(string s, float w, float size, bool bold = false)
     { return G.MeasureString(s, F(size, bold), new SizeF(w, 2000), Wrapped).Height; }
 

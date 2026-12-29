@@ -866,14 +866,29 @@ partial class LauncherVisual : Form
     void TW(Graphics g, string t, float x, float y, float w, float h, float size, Color c)
     {
         if (string.IsNullOrEmpty(t)) return;
-        using (var f = new Font("Segoe UI", size, FontStyle.Regular, GraphicsUnit.Pixel)) using (
-            var br = new SolidBrush(c)) g.DrawString(t, f, br, new RectangleF(x, y, w, h));
+        using (var f = new Font("Segoe UI", size, FontStyle.Regular, GraphicsUnit.Pixel)) using (var br =
+                                                                                                     new SolidBrush(c))
+        {
+            TextFit.Box(g, t, f, new SizeF(w, h));
+            g.DrawString(t, f, br, new RectangleF(x, y, w, h));
+        }
     }
+    // One line. What is too long for its room (up to the end of its column: the sidebar, the page, the game's case) is
+    // drawn smaller, down to three quarters.
     void T(Graphics g, string t, float x, float y, float size, Color c, FontStyle style = FontStyle.Regular,
-           string face = "Segoe UI")
+           string face = "Segoe UI", float room = 0)
     {
+        if (room == 0 && !askLang) room = (y > 620 ? W : x < 262 ? 256 : x < 716 ? 710 : W - 8) - x;
+        for (float least = size * .74f; room > 0 && size > least; size -= .5f)
+            using (var f = new Font(face, size, style, GraphicsUnit.Pixel)) if (g.MeasureString(
+                                                                                     t, f, PointF.Empty,
+                                                                                     StringFormat.GenericTypographic)
+                                                                                    .Width <= room) break;
         using (var f = new Font(face, size, style, GraphicsUnit.Pixel)) using (var br = new SolidBrush(c))
+        {
+            TextFit.Line(g, t, f, x, room);
             g.DrawString(t, f, br, x, y, StringFormat.GenericTypographic);
+        }
     }
     void Line(Graphics g, float x, float y, float xx, float yy, Color c)
     { using (var p = new Pen(c, 1)) g.DrawLine(p, x, y, xx, yy); }

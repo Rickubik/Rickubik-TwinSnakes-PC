@@ -5,6 +5,7 @@
     --sanitize                AddressSanitizer and UndefinedBehaviorSanitizer (Linux)
     --mutants                 the tests' own test: each line of mutants.json puts a defect in, and its test must fail
     --only START...           those whose names begin so
+    --defect TEXT             with --mutants: those with these words in their "why"
     --jobs N   --keep FOLDER   --json FILE
 
 A test passes only when it says how many checks it made and that is at least the number below: one that stops early, or
@@ -258,9 +259,9 @@ def one(name, f):
         return name, "FAIL", 0, str(e), time.time() - t
 
 
-def mutants(names, jobs, folder):
+def mutants(names, jobs, folder, words=""):
     """a test that passes with a defect in the code it covers tests nothing; nor does one that fails without any"""
-    rows = [m for m in json.loads((ROOT / "tests/mutants.json").read_text(encoding="utf-8")) if not names or m["test"] in names]
+    rows = [m for m in json.loads((ROOT / "tests/mutants.json").read_text(encoding="utf-8")) if (not names or m["test"] in names) and words in m["why"]]
     if set(names) - {m["test"] for m in rows}:
         sys.exit("mutants.json has no defect for " + ", ".join(sorted(set(names) - {m["test"] for m in rows})))
 
@@ -303,6 +304,7 @@ def main():
     ap.add_argument("--sanitize", action="store_true")
     ap.add_argument("--mutants", action="store_true")
     ap.add_argument("--only", nargs="+", default=[], metavar="START")
+    ap.add_argument("--defect", default="")
     ap.add_argument("--jobs", type=int, default=max(2, (os.cpu_count() or 4) // 3))
     ap.add_argument("--keep", type=Path)
     ap.add_argument("--json", type=Path)
@@ -316,7 +318,7 @@ def main():
     t = time.time()
     try:
         if o.mutants:
-            rows = mutants(o.names, o.jobs, folder)
+            rows = mutants(o.names, o.jobs, folder, o.defect)
             for m, state, why in rows:
                 print("%-8s %-14s %s | %s" % (state, m["test"], m["why"], why.replace("\n", " ")[:150]))
             bad = sum(s == "FAIL" for _, s, _ in rows)

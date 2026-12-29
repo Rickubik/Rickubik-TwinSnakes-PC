@@ -663,5 +663,33 @@
   "why": "what could not be put back is said to be",
   "from": "Err.Ignore(e);\n            return false;",
   "to": "Err.Ignore(e);\n            return true;"
+ },
+ {
+  "test": "launcher-windows",
+  "file": "launcher/src/LauncherVisual.cs",
+  "why": "a long line goes on under the case",
+  "from": "room > 0 && size > least;",
+  "to": "false;"
+ },
+ {
+  "test": "launcher-windows",
+  "file": "launcher/src/Lang.cs",
+  "why": "a button left in Portuguese",
+  "from": "\"ANIMATIONEN\"",
+  "to": "\"ANIMAÇÕES\""
+ },
+ {
+  "test": "launcher-language",
+  "file": "launcher/src/Lang.cs",
+  "why": "a translation without the place for the file name",
+  "from": "\"update undone: {0} arrived different from expected (size or SHA-256)\"",
+  "to": "\"update undone: it arrived different from expected (size or SHA-256)\""
+ },
+ {
+  "test": "launcher-language",
+  "file": "launcher/src/Updater.cs",
+  "why": "a text in no language",
+  "from": "Lang.S(\"atualização desfeita, nada mudou: \")",
+  "to": "Lang.S(\"atualização desfeita e nada mudou: \")"
  }
 ]

@@ -389,7 +389,7 @@ sealed partial class MainForm : Form
                                              : Color.FromArgb((int)(110 + 60 * hv), 10, 22, 26))) g.FillPath(b, path);
             using (var p = new Pen(on ? Scene.Teal : Color.FromArgb(60, Scene.Teal), on ? 2f : 1f)) g.DrawPath(p, path);
         }
-        TextCenter(g, label, fBtn, on ? Color.White : Color.FromArgb(180, Scene.Ink), x + w / 2, y + 12);
+        TextCenter(g, label, fBtn, on ? Color.White : Color.FromArgb(180, Scene.Ink), x + w / 2, y + 12, w - 8);
     }
 
     void Button(Graphics g, string id, RectangleF r, string label, bool primary, bool enabled, Color? accent = null)
@@ -413,7 +413,7 @@ sealed partial class MainForm : Form
                 g.DrawPath(p, path);
         }
         TextCenter(g, label, primary ? fHead : fBtn, enabled ? Color.White : Color.FromArgb(90, 200, 200, 200),
-                   rr.X + rr.Width / 2, rr.Y + rr.Height / 2 - (primary ? 9 : 8));
+                   rr.X + rr.Width / 2, rr.Y + rr.Height / 2 - (primary ? 9 : 8), rr.Width - 8);
     }
 
     static GraphicsPath Round(RectangleF r, float rad)
@@ -431,23 +431,35 @@ sealed partial class MainForm : Form
     static void Txt(Graphics g, string s, Font f, Color c, float x, float y)
     {
         using var b = new SolidBrush(c);
+        TextFit.Line(g, s, f, x);
         g.DrawString(s, f, b, x, y);
     }
     // (texto longo: quebra dentro da largura do painel)
-    static void TxtBox(Graphics g, string s, Font f, Color c, float x, float y, float w)
+    // room: what is free below, before the next thing
+    static void TxtBox(Graphics g, string s, Font f, Color c, float x, float y, float w, float room = 200)
     {
         using var b = new SolidBrush(c);
+        TextFit.Box(g, s, f, new SizeF(w, room));
         g.DrawString(s, f, b, new RectangleF(x, y, w, 200));
     }
     static void TextRight(Graphics g, string s, Font f, Color c, float x, float y)
     {
-        var sz = g.MeasureString(s, f);
-        Txt(g, s, f, c, x - sz.Width, y);
+        using var b = new SolidBrush(c);
+        g.DrawString(s, f, b, x - g.MeasureString(s, f).Width, y);
     }
-    static void TextCenter(Graphics g, string s, Font f, Color c, float x, float y)
+    // room: a label wider than this is drawn smaller
+    static void TextCenter(Graphics g, string s, Font f, Color c, float x, float y, float room = 1000)
     {
+        using var b = new SolidBrush(c);
         var sz = g.MeasureString(s, f);
-        Txt(g, s, f, c, x - sz.Width / 2, y);
+        if (sz.Width <= room)
+        {
+            g.DrawString(s, f, b, x - sz.Width / 2, y);
+            return;
+        }
+        using var smaller = new Font(f.FontFamily, f.Size * Math.Max(.7f, room / sz.Width), f.Style, f.Unit);
+        TextFit.Line(g, s, smaller, 0, room);
+        g.DrawString(s, smaller, b, x - g.MeasureString(s, smaller).Width / 2, y + (f.Size - smaller.Size) * .6f);
     }
 
     // ---------------- input ----------------
