@@ -1,4 +1,4 @@
-# Compiles the launcher's sources with each test in tests/launcher-* and runs it (the test's Main is the entry point).
+# Compiles the launcher's sources with each test in tests/launcher-* (and tests/common) and runs it (the test's Main is the entry point).
 #   run-launcher.ps1 [-Only launcher-update]
 param([string]$Only = 'launcher-*')
 
@@ -31,7 +31,7 @@ $out = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
 New-Item -ItemType Directory -Path $out | Out-Null
 try {
     foreach ($dir in Get-ChildItem $PSScriptRoot -Directory -Filter $Only) {
-        $tests = @(Get-ChildItem $dir.FullName -Filter *.cs | ForEach-Object FullName)
+        $tests = @(Get-ChildItem $dir.FullName, (Join-Path $PSScriptRoot 'common') -Filter *.cs | ForEach-Object FullName)
         $main = [IO.Path]::GetFileNameWithoutExtension($tests[0])
         $exe = Join-Path $out "$($dir.Name).exe"
         # (MGSTT_TESTS: the updater's local test server is allowed; build.ps1 leaves it out of a release)

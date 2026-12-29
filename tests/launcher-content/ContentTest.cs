@@ -26,10 +26,6 @@ static class ContentTest
         if (!ok) throw new Exception("failed: " + what);
         checks++;
     }
-    static string Sha(byte[] d)
-    {
-        using (var s = SHA256.Create()) return BitConverter.ToString(s.ComputeHash(d)).Replace("-", "").ToLowerInvariant();
-    }
     static byte[] Bytes(string seed, int n)
     {
         var b = new byte[n];
@@ -134,13 +130,13 @@ static class ContentTest
         }
         var raw = all.ToArray();
         var pack = new Pack { name = name, codec = "none", unpacked = files.Sum(f => (long)f.data.Length), parts = new List<PackPart>(),
-                              files = files.Select(f => new PackFile { path = f.path, bytes = f.data.Length, sha256 = Sha(f.data) }).ToList() };
+                              files = files.Select(f => new PackFile { path = f.path, bytes = f.data.Length, sha256 = Hash.Of(f.data) }).ToList() };
         for (int i = 0; i < parts; i++)
         {
             var part = raw.Skip(i * (raw.Length / parts)).Take(i == parts - 1 ? raw.Length : raw.Length / parts).ToArray();
-            string file = name + "." + Sha(part).Substring(0, 6) + ".rkz";
+            string file = name + "." + Hash.Of(part).Substring(0, 6) + ".rkz";
             s.Files[file] = part;
-            pack.parts.Add(new PackPart { file = file, bytes = part.Length, sha256 = Sha(part) });
+            pack.parts.Add(new PackPart { file = file, bytes = part.Length, sha256 = Hash.Of(part) });
         }
         return pack;
     }
@@ -169,7 +165,7 @@ static class ContentTest
             void Ours(string path, byte[] d)
             {
                 Put(Core.StorePath(path), d);
-                record.Add(new FileEntry { path = path, bytes = d.Length, sha256 = Sha(d), region = "" });
+                record.Add(new FileEntry { path = path, bytes = d.Length, sha256 = Hash.Of(d), region = "" });
             }
             Directory.CreateDirectory(At("rt"));
             Ours("MGSTT.exe", Bytes("launcher", 100));
@@ -193,10 +189,10 @@ static class ContentTest
         public void Wants(Server s, DataManifest m, string url = null)
         {
             var raw = Encoding.UTF8.GetBytes(Core.Json.Serialize(m));
-            string name = "dados-" + Sha(raw).Substring(0, 8) + ".json";
+            string name = "dados-" + Hash.Of(raw).Substring(0, 8) + ".json";
             s.Files[name] = raw;
             Put(ContentUpdater.DescriptorFile, Encoding.UTF8.GetBytes(Core.Json.Serialize(
-                                                   new ContentDescriptor { format = 1, manifest = name, sha256 = Sha(raw), url = url ?? s.Url + "/" })));
+                                                   new ContentDescriptor { format = 1, manifest = name, sha256 = Hash.Of(raw), url = url ?? s.Url + "/" })));
         }
         public ContentPlan Check(bool all = false, bool? art = null) => ContentUpdater.Check(Root, Inst, all, art, new Progress(), none);
         public ContentPlan Apply(bool? art = null, Progress pr = null, CancellationToken ct = default) =>
@@ -207,7 +203,7 @@ static class ContentTest
                                                       .Select(f => f.Substring(Root.Length + 1))
                                                       .Where(f => !f.StartsWith("update\\"))
                                                       .OrderBy(f => f, StringComparer.Ordinal)
-                                                      .Select(f => f + " " + Sha(File.ReadAllBytes(At(f)))));
+                                                      .Select(f => f + " " + Hash.Of(File.ReadAllBytes(At(f)))));
         public string[] Recorded() => Core.Read<List<FileEntry>>(At("installed-resources.json")).Select(f => f.path).ToArray();
     }
     static DataManifest Set(params Pack[] packs) => new DataManifest { version = "2", packs = packs.ToList(), patches = new List<PatchEntry>() };
@@ -509,7 +505,7 @@ static class ContentTest
                                                }).ToArray();
             full = Set(new[] { kept, tex, mods, config, voices, end, art }.Concat(editions).ToArray());
             full.joins = new List<JoinEntry> { new JoinEntry { path = "mods/j/x.bin", prefix = "mods/a/one.bin", prefix_bytes = 100000,
-                                                               tail = "mods/j/x.tail", bytes = joined.Length, sha256 = Sha(joined) } };
+                                                               tail = "mods/j/x.tail", bytes = joined.Length, sha256 = Hash.Of(joined) } };
             OnlyHttps(s);
             EachEdition(s);
             Damaged(s);

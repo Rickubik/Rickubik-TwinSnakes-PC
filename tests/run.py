@@ -41,7 +41,8 @@ CPP = {
     "vr-awards": (2183, ["tests/vr-awards/vr_awards_test.cpp"], [RUNTIME + "/vr"], []),
     "wheel-core": (99, ["tests/wheel-core/wheel_core_test.cpp"], [], []),
 }
-NEEDS_DAWN = {"framegen": "tests/framegen/framegen_test.cpp", "upscaler": "tests/upscaler/fsr1_test.cpp"}
+# drawn by Windows' software adapter through Dawn: least checks, the test, the source with the shader
+SHADERS = {"framegen": (9, "tests/framegen/framegen_test.cpp", "framegen.cpp"), "upscaler": (16, "tests/upscaler/fsr1_test.cpp", "gpu.cpp")}
 SANITIZE = ["-g", "-O1", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined"]
 # what the generated code is full of, and is no defect there
 GENERATED = ["-Wno-unused-label", "-Wno-unused-variable", "-Wno-unused-but-set-variable", "-Wno-self-assign", "-Wno-bitwise-instead-of-logical"]
@@ -73,8 +74,11 @@ class Runner:
 
     def source(self, name):
         """a runtime file for a test that reads it: the one with the defect, if this is a test of the test"""
-        changed = self.folder / name
-        return changed if self.overlay and changed.is_file() else ROOT / RUNTIME / name
+        return self.source_of(ROOT / RUNTIME / name)
+
+    def source_of(self, path):
+        changed = self.folder / path.name
+        return changed if self.overlay and changed.is_file() else path
 
     def build(self, name, sources, includes=(), libraries=(), more=()):
         out = self.folder / (name + (".exe" if WINDOWS else ""))
@@ -102,6 +106,21 @@ class Runner:
             raise NotRun("needs " + ", ".join(libraries))
         given = {"save-sync": [self.folder / "save-sync-work"], "settings": [self.source("settings.h"), self.source("settings_table.cpp")]}
         return self.run(self.build(name, sources, includes, libraries), least, given.get(name, []))
+
+    def shader(self, name):
+        """the presentation's shaders; MGSTT_DAWN: the folder of the Dawn package the program is built with"""
+        dawn, (least, test, source) = os.environ.get("MGSTT_DAWN"), SHADERS[name]
+        if not WINDOWS:
+            raise NotRun("needs Windows' software adapter")
+        if not dawn:
+            raise NotRun("needs Dawn: see tests/README.md")
+        dawn, aurora = Path(dawn), ROOT / "game/extern/aurora"
+        more = ["-isystem", dawn / "include", "-isystem", aurora / "include", "-I" + str(aurora / "lib/webgpu"), dawn / "lib/webgpu_dawn.lib"]
+        program = self.build(name, [test], more=more)
+        for dll in (dawn / "bin").glob("*.dll"):
+            if not (self.folder / dll.name).exists():
+                shutil.copyfile(dll, self.folder / dll.name)
+        return self.run(program, least, [self.source_of(aurora / "lib/webgpu" / source)])
 
     def instructions(self):
         """every instruction form the game uses, translated and interpreted: tests/instructions"""
@@ -152,8 +171,8 @@ def tests(runner):
     all_["recomplauncher"] = runner.manifest
     for d in sorted((ROOT / "tests").glob("launcher-*")):
         all_[d.name] = (lambda n=d.name: runner.launcher(n)) if WINDOWS else not_here("the launcher is Windows' own")
-    for n in NEEDS_DAWN:
-        all_[n] = not_here("needs Dawn: see tests/README.md")
+    for n in SHADERS:
+        all_[n] = lambda n=n: runner.shader(n)
     return all_
 
 

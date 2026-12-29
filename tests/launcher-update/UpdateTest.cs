@@ -20,72 +20,6 @@ class UpdateTest
         checks++;
     }
 
-    // one answer per connection; Cut: bytes sent before the line drops (0: all); Ranges: whether it resumes
-    sealed class Server : IDisposable
-    {
-        readonly TcpListener l = new TcpListener(IPAddress.Loopback, 0);
-        public byte[] Data;
-        public int Cut;
-        public bool Ranges = true, Dead;
-        public int Sent, Asked;
-        public readonly List<long> From = new List<long>();
-        public string Url => "http://127.0.0.1:" + ((IPEndPoint)l.LocalEndpoint).Port + "/file";
-        public Server()
-        {
-            l.Start();
-            new Thread(() =>
-                       {
-                           try
-                           {
-                               for (;;) Answer(l.AcceptTcpClient());
-                           }
-                           catch (SocketException)
-                           {
-                           }  // (stopped)
-                           catch (ObjectDisposedException)
-                           {
-                           }
-                       }) { IsBackground = true }
-                .Start();
-        }
-        void Answer(TcpClient c)
-        {
-            using (c)
-                try
-                {
-                    var s = c.GetStream();
-                    var sb = new StringBuilder();
-                    for (int b; !sb.ToString().EndsWith("\r\n\r\n", StringComparison.Ordinal) && (b = s.ReadByte()) >= 0;)
-                        sb.Append((char)b);
-                    Asked++;
-                    if (Dead) return;
-                    var m = Regex.Match(sb.ToString(), @"Range: bytes=(\d+)-");
-                    long from = m.Success && Ranges ? long.Parse(m.Groups[1].Value) : 0;
-                    From.Add(from);
-                    string h = (from > 0 ? "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes " + from + "-" +
-                                               (Data.Length - 1) + "/" + Data.Length
-                                         : "HTTP/1.1 200 OK") +
-                               "\r\nContent-Length: " + (Data.Length - from) + "\r\nConnection: close\r\n\r\n";
-                    var hb = Encoding.ASCII.GetBytes(h);
-                    s.Write(hb, 0, hb.Length);
-                    int n = (int)(Data.Length - from);
-                    if (Cut > 0) n = Math.Min(n, Cut);
-                    s.Write(Data, (int)from, n);
-                    Sent += n;
-                    s.Flush();
-                }
-                catch (IOException)
-                {
-                }  // (the other side has gone)
-        }
-        public void Dispose() => l.Stop();
-    }
-
-    static string Sha(byte[] d)
-    {
-        using (var s = SHA256.Create()) return BitConverter.ToString(s.ComputeHash(d)).Replace("-", "").ToLowerInvariant();
-    }
-
     static int Main(string[] args)
     {
         string root = args[0];
@@ -102,11 +36,11 @@ class UpdateTest
         new Random(7).NextBytes(data);
         Updater.RetryWait = 5;
 
-        UpdateManifest M(string v, Server s, string sha = null) => new UpdateManifest {
+        UpdateManifest M(string v, LocalServer s, string sha = null) => new UpdateManifest {
             version = v, files = new List<UpdateFile> { new UpdateFile { path = "bin/MGSTT.exe", bytes = data.Length,
-                                                                         sha256 = sha ?? Sha(data), url = s.Url } }
+                                                                         sha256 = sha ?? Hash.Of(data), url = s.Url + "/file" } }
         };
-        using (var s = new Server { Data = data })
+        using (var s = new LocalServer { Data = data })
         {
             Is(Updater.Apply(root, inst, M("9.0.0", s), null) != null && s.Asked == 0, "plain http is refused");
             Environment.SetEnvironmentVariable("MGSTT_UPDATE_ALLOW_FILE", "1");
@@ -166,8 +100,8 @@ class UpdateTest
             var m = M("9.0.3", s);
             File.WriteAllBytes(game, data);
             m.filesNoAvx2 = new List<UpdateFile> {
-                new UpdateFile { path = "bin/mgstt_GGSEA4_base.dll", bytes = data.Length, sha256 = Sha(data), url = s.Url, region = "USA" },
-                new UpdateFile { path = "bin/mgstt_GGSPA4_base.dll", bytes = data.Length, sha256 = Sha(data), url = s.Url, region = "PAL" }
+                new UpdateFile { path = "bin/mgstt_GGSEA4_base.dll", bytes = data.Length, sha256 = Hash.Of(data), url = s.Url + "/file", region = "USA" },
+                new UpdateFile { path = "bin/mgstt_GGSPA4_base.dll", bytes = data.Length, sha256 = Hash.Of(data), url = s.Url + "/file", region = "PAL" }
             };
             File.WriteAllText(list, Core.Json.Serialize(m));
             Environment.SetEnvironmentVariable("MGSTT_UPDATE_URL", new Uri(Path.GetFullPath(list)).AbsoluteUri);
@@ -184,8 +118,8 @@ class UpdateTest
             Is(Updater.CheckAsync(root, true).Result == null, "nothing more to offer");
 
             // a file of the version installed that is gone (an antivirus took it): offered again, and only it is fetched
-            m.files.Add(new UpdateFile { path = "bin/tools/zstd.exe", bytes = data.Length, sha256 = Sha(data), url = s.Url });
-            m.files.Add(new UpdateFile { path = "bin/other.dll", bytes = data.Length, sha256 = Sha(data), url = s.Url, region = "PAL" });
+            m.files.Add(new UpdateFile { path = "bin/tools/zstd.exe", bytes = data.Length, sha256 = Hash.Of(data), url = s.Url + "/file" });
+            m.files.Add(new UpdateFile { path = "bin/other.dll", bytes = data.Length, sha256 = Hash.Of(data), url = s.Url + "/file", region = "PAL" });
             File.WriteAllText(list, Core.Json.Serialize(m));
             string tool = Path.Combine(root, "bin", "tools", "zstd.exe");
             s.Asked = 0;

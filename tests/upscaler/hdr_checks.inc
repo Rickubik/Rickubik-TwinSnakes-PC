@@ -1,81 +1,33 @@
 // hdr.hpp's shader (included by fsr1_test.cpp, which has the device)
-float half(uint16_t h) {
-    const int e = h >> 10 & 31, m = h & 1023;
-    const float v = e ? std::ldexp(1.f + float(m) / 1024.f, e - 15) : std::ldexp(float(m), -24);
-    return h >> 15 ? -v : v;
-}
 
 // 256 x 4, the game a ramp of gray; the interface clear, white, half white, clear; the last row is past the viewport.
 // The light of each pixel's green, in 80 nits
 std::vector<float> hdr(Gpu& gpu, float paper, float peak, float highlights) {
     constexpr uint32_t w = 256, h = 4;
-    wgpu::ShaderSourceWGSL source{};
-    source.code = aurora::webgpu::hdr::ShaderSource;
-    const wgpu::ShaderModuleDescriptor md{.nextInChain = &source};
-    const auto module = gpu.device.CreateShaderModule(&md);
-    std::vector<uint8_t> game(w * h * 4), ui(w * h * 4);
+    Picture game{w, h, std::vector<uint8_t>(w * h * 4)}, ui = game;
     for (uint32_t i = 0; i < w * h; i++) {
-        for (uint32_t c = 0; c < 3; c++) game[i * 4 + c] = uint8_t(i % w);
+        for (uint32_t c = 0; c < 3; c++) game.rgba[i * 4 + c] = uint8_t(i % w);
         const uint8_t over = i / w == 1 ? 255 : i / w == 2 ? 128 : 0;
-        for (uint32_t c = 0; c < 4; c++) ui[i * 4 + c] = over;
+        for (uint32_t c = 0; c < 4; c++) ui.rgba[i * 4 + c] = over;
     }
-    const auto put = [&](const std::vector<uint8_t>& data) {
-        const auto t = gpu.texture(w, h);
-        const wgpu::TexelCopyTextureInfo at{.texture = t};
-        const wgpu::TexelCopyBufferLayout layout{.bytesPerRow = w * 4, .rowsPerImage = h};
-        const wgpu::Extent3D size{w, h, 1};
-        gpu.device.GetQueue().WriteTexture(&at, data.data(), data.size(), &layout, &size);
-        return t;
-    };
-    const auto gameTexture = put(game), uiTexture = put(ui);
+    const auto pipeline = gpu.pipeline(gpu.shader(aurora::webgpu::hdr::ShaderSource), "fs_main", aurora::webgpu::hdr::SurfaceFormat);
     const float u[8] = {0, 0, float(w), 3, paper / 80, peak / 80, highlights, 0};
-    const wgpu::BufferDescriptor ud{.usage = wgpu::BufferUsage::Uniform | wgpu::BufferUsage::CopyDst, .size = sizeof u};
-    const auto uniforms = gpu.device.CreateBuffer(&ud);
-    gpu.device.GetQueue().WriteBuffer(uniforms, 0, u, sizeof u);
-    const wgpu::ColorTargetState ct{.format = aurora::webgpu::hdr::SurfaceFormat};
-    const wgpu::FragmentState fs{.module = module, .entryPoint = "fs_main", .targetCount = 1, .targets = &ct};
-    wgpu::RenderPipelineDescriptor pd{};
-    pd.vertex.module = module;
-    pd.vertex.entryPoint = "vs_main";
-    pd.fragment = &fs;
-    const auto pipeline = gpu.device.CreateRenderPipeline(&pd);
     wgpu::BindGroupEntry e[4]{};
     for (uint32_t i = 0; i < 4; i++) e[i].binding = i;
-    e[0].buffer = uniforms, e[0].size = sizeof u;
+    e[0].buffer = gpu.uniforms(u, sizeof u), e[0].size = sizeof u;
     e[1].sampler = gpu.device.CreateSampler();
-    e[2].textureView = gameTexture.CreateView();
-    e[3].textureView = uiTexture.CreateView();
+    e[2].textureView = gpu.upload(game).CreateView();
+    e[3].textureView = gpu.upload(ui).CreateView();
     const wgpu::BindGroupDescriptor gd{.layout = pipeline.GetBindGroupLayout(0), .entryCount = 4, .entries = e};
-    wgpu::TextureDescriptor td{};
-    td.size = {w, h, 1};
-    td.format = aurora::webgpu::hdr::SurfaceFormat;
-    td.usage = wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::CopySrc;
-    const auto target = gpu.device.CreateTexture(&td);
-    const auto encoder = gpu.device.CreateCommandEncoder();
-    wgpu::RenderPassColorAttachment ca{};
-    ca.view = target.CreateView();
-    ca.loadOp = wgpu::LoadOp::Clear;
-    ca.storeOp = wgpu::StoreOp::Store;
-    const wgpu::RenderPassDescriptor rp{.colorAttachmentCount = 1, .colorAttachments = &ca};
-    const auto pass = encoder.BeginRenderPass(&rp);
-    pass.SetPipeline(pipeline);
-    pass.SetBindGroup(0, gpu.device.CreateBindGroup(&gd));
-    pass.Draw(3);
-    pass.End();
-    const wgpu::BufferDescriptor bd{.usage = wgpu::BufferUsage::MapRead | wgpu::BufferUsage::CopyDst, .size = w * 8 * h};
-    const auto back = gpu.device.CreateBuffer(&bd);
-    const wgpu::TexelCopyTextureInfo from{.texture = target};
-    const wgpu::TexelCopyBufferInfo to{.layout = {.bytesPerRow = w * 8, .rowsPerImage = h}, .buffer = back};
-    const wgpu::Extent3D size{w, h, 1};
-    encoder.CopyTextureToBuffer(&from, &to, &size);
-    const auto commands = encoder.Finish();
-    gpu.device.GetQueue().Submit(1, &commands);
-    gpu.instance.WaitAny(back.MapAsync(wgpu::MapMode::Read, 0, bd.size, wgpu::CallbackMode::WaitAnyOnly,
-                                       [](wgpu::MapAsyncStatus, wgpu::StringView) {}),
-                         UINT64_MAX);
-    std::vector<float> out(w * h, -1.f);
-    if (const auto* d = static_cast<const uint16_t*>(back.GetConstMappedRange()))
-        for (size_t i = 0; i < out.size(); i++) out[i] = half(d[i * 4 + 1]);
+    const auto target = gpu.texture(w, h, aurora::webgpu::hdr::SurfaceFormat);
+    gpu.draw(pipeline, gpu.device.CreateBindGroup(&gd), target);
+    const std::vector<uint8_t> texels = gpu.texels(target, 8);
+    std::vector<float> out(w * h);
+    for (size_t i = 0; i < out.size(); i++) {
+        uint16_t green;
+        memcpy(&green, &texels[i * 8 + 2], sizeof green);
+        out[i] = halfFloat(green);
+    }
     return out;
 }
 
