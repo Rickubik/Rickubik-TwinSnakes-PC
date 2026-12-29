@@ -29,17 +29,11 @@
 
 Escolha o idioma. Ele vale para o instalador, para o launcher e para o jogo, e dá para trocar depois em Configurações.
 
-![Escolher o idioma](img/tutorial/instalar-01-idioma.png)
-
 ### Passo 3: escolher os discos
 
 Clique em **PROCURAR** no **DISCO 1** e escolha a dump do disco 1. Faça o mesmo no **DISCO 2**.
 
-![Escolher os discos](img/tutorial/instalar-02-discos.png)
-
 O instalador lê os discos e mostra a edição que encontrou (PAL, USA, JAP ou KO). A edição é confirmada pelo conteúdo do jogo durante a instalação: se a dump estiver modificada, danificada ou incompleta, ele avisa antes de instalar o resto.
-
-![Discos reconhecidos](img/tutorial/instalar-03-discos-ok.png)
 
 ### Passo 4: escolher a pasta
 
@@ -49,19 +43,13 @@ Em **DESTINO** fica a pasta nova onde o jogo vai ser instalado. Para trocar, cli
 
 Espere a barra chegar ao fim. Cada arquivo é conferido (SHA-256) enquanto é copiado, e nada fora da pasta nova é alterado. Se cancelar, nada fica para trás.
 
-![Instalando](img/tutorial/instalar-04-progresso.png)
-
 ### Passo 6: pronto
 
 Quando aparecer **OPERAÇÃO PRONTA**, clique em **ABRIR O LAUNCHER**. Os seus saves ficam em `Profile\saves`, dentro da pasta do jogo.
 
-![Instalação concluída](img/tutorial/instalar-05-pronto.png)
-
 ### Passo 7: jogar
 
 No launcher, clique no botão redondo **JOGAR**. O launcher também avisa quando sai atualização: é só clicar em **ATUALIZAR**.
-
-![Launcher](img/tutorial/launcher-inicio.png)
 
 ### Deu problema?
 
@@ -98,17 +86,11 @@ Já tem saves do Dolphin ou do GameCube? Veja [como importar seus saves](TUTORIA
 
 Pick your language. It applies to the installer, the launcher and the game, and you can change it later in Settings.
 
-![Pick the language](img/tutorial/instalar-01-idioma.png)
-
 ### Step 3: pick the discs
 
 Click **PROCURAR** (browse) next to **DISCO 1** and choose your disc 1 dump. Do the same for **DISCO 2**. (The pictures show the installer in Portuguese; in English the same buttons are in English.)
 
-![Pick the discs](img/tutorial/instalar-02-discos.png)
-
 The installer reads the discs and shows the edition it found (PAL, USA, JAP or KO). The edition is confirmed by the game's content during the install: a modified, damaged or incomplete dump is reported before the rest is installed.
-
-![Discs recognized](img/tutorial/instalar-03-discos-ok.png)
 
 ### Step 4: pick the folder
 
@@ -118,19 +100,13 @@ The installer reads the discs and shows the edition it found (PAL, USA, JAP or K
 
 Wait for the bar to finish. Every file is checked (SHA-256) while it is copied, and nothing outside the new folder is changed. Cancelling leaves nothing behind.
 
-![Installing](img/tutorial/instalar-04-progresso.png)
-
 ### Step 6: done
 
 When you see **OPERAÇÃO PRONTA** (ready), click **ABRIR O LAUNCHER** (open the launcher). Your saves live in `Profile\saves` inside the game folder.
 
-![Install finished](img/tutorial/instalar-05-pronto.png)
-
 ### Step 7: play
 
 In the launcher, click the round **PLAY** button. The launcher also tells you when an update is out: just click **UPDATE**.
-
-![Launcher](img/tutorial/launcher-inicio.png)
 
 ### Trouble?
 

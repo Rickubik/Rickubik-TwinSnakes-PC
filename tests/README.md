@@ -1,0 +1,37 @@
+# Tests without the game
+
+Everything here runs without a disc. One command, on Windows or Linux:
+
+```
+python tests/run.py                 every test (python tests/run.py settings wheel-core: only those)
+python tests/run.py --sanitize      the C++ ones with AddressSanitizer and UndefinedBehaviorSanitizer
+python tests/run.py --mutants       a defect put into the code, one at a time (mutants.json): its test must fail
+python tests/structure.py           the source's shape: long files and functions, fixed paths, loose addresses, copies
+python tests/program.py <folder> --edition GGSPA4      the whole program, linked, without a disc and without a warning
+```
+
+They need Python 3.9 or newer and clang++; the launcher's need Windows with Visual Studio Build Tools. A test that cannot
+run where it is says so: it never counts as passed. The two of the shaders draw with Dawn on Windows' software adapter:
+set `MGSTT_DAWN` to the folder of the Dawn package the game's build downloaded (`_deps/dawn_prebuilt-src`).
+
+| Test | What it checks |
+| --- | --- |
+| `instructions/` | every instruction form the game uses, recompiled and interpreted from the same state: same result |
+| `recompiler/` | which registers a function hands over, against handing every one over, on random functions |
+| `settings/` | every key of `settings.ini`: written, read back, and an invalid value left at its default |
+| `save-sync/` | the memory card kept the same on two computers through a folder |
+| `characters/` | the playable characters' packs; given discs, their own `stage.dat` too |
+| `camera-frame/`, `camera-native/` | the free camera's geometry |
+| `dpad-keys/`, `stick-clicks/`, `posture-button/`, `wheel-core/` | what a press comes to: the directions, L3 and R3 in a Codec call, crouching, the weapon wheel |
+| `vr-awards/` | the VR Missions' own achievements: rules, words and pictures |
+| `framegen/`, `upscaler/` | the presentation's shaders: generated pictures, FSR 1, HDR |
+| `recomplauncher/` | `recomplauncher.json` against its schema and the game's settings |
+| `launcher-update/`, `launcher-packs/`, `launcher-content/` | downloads over a bad connection: cut, resumed, spoiled, refused |
+| `launcher-decoders/` | the disc formats' decoders against the reference programs |
+| `launcher-disc-content/`, `launcher-security/` | which discs are known, which packages are refused |
+| `launcher-fandub/`, `launcher-spanish-voices/`, `launcher-save-import/` | what each importer refuses, and that a refusal changes nothing |
+| `launcher-report/` | the problem report: what goes in it, and that nothing personal does |
+
+`common/` is what more than one test uses. `launcher-twice.ps1` builds the launcher in two folders: the same file.
+
+A new test goes in a folder of its own, with a line above and one in `run.py`, and at least one defect in `mutants.json`.

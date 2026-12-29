@@ -2,16 +2,14 @@
 
 ## Layout
 
-- `game/src/recompiler`: finds the functions of `main.dol` and of the linked module without symbols and
-  writes one C++ function per PowerPC function.
-- `game/src/runtime`: the console's hardware (CPU state, memory, video, disc, controllers, memory card,
-  audio DSP), the menus, mods and save states.
-- `game/config/<edition>`: what the recompiler needs to know about each edition. `symbols.txt` names
-  addresses (the runtime reads them through `gameSym`), `layout.txt` lists the linked module, and
-  `hooks.txt` lists functions the runtime replaces and the runtime calls placed around single
-  instructions (`inject before|after <address> <statement>`).
-- `game/extern`: Aurora (with this project's renderer changes) and rcheevos, kept in the tree.
-- `launcher/`: the launcher and the installer.
+| Folder | What it is | More |
+| --- | --- | --- |
+| `game/src/recompiler/` | finds the functions of `main.dol` and of the linked module without symbols, and writes one C++ function for each PowerPC function | [game/src](game/src/README.md) |
+| `game/src/runtime/` | the console's hardware (CPU state, memory, video, disc, controllers, memory card, audio DSP), the menus, mods and save states | [game/src/runtime](game/src/runtime/README.md) |
+| `game/config/` | every address of the game's: each edition's names, layout and hooks | [game/config](game/config/README.md) |
+| `game/extern/` | Aurora and rcheevos, with every change to them and why | [game/extern](game/extern/README.md) |
+| `launcher/` | the launcher and the installer | [launcher](launcher/README.md) |
+| `tests/` | what is checked without a disc | [tests](tests/README.md) |
 
 ## Commits
 
@@ -26,18 +24,38 @@ Format the code you change with `git clang-format` (C and C++: `game/.clang-form
 
 ## Tests
 
-`tests/run-launcher.ps1` builds the launcher and runs its tests; CI runs it on every push. These check the
-game's code without a disc:
+`python tests/run.py` runs everything that needs no disc; [tests/README.md](tests/README.md) has each test and the
+other commands. CI (`.github/workflows/ci.yml`) runs the same commands on every push, on clean Linux and Windows
+computers, and builds the four editions. The rest is checked by playing each edition: boot, menus, saves, both discs
+and cutscenes.
 
-| Test | What it checks |
-| --- | --- |
-| `tests/recompiler` | the register analysis against handing every register over, on random functions |
-| `tests/upscaler` | the upscaling and HDR shaders, on Windows' software graphics adapter |
-| `tests/save-sync` | the memory card kept the same through a folder |
-| `tests/characters` | the playable characters' packs; given discs, with their own `stage.dat` too |
-| `tests/recomplauncher` | `recomplauncher.json` against the published schema and the game's settings |
+## Building on Windows
 
-The rest of the game is checked by playing each edition: boot, menus, saves, both discs and cutscenes.
+Windows 10 or 11, 64-bit, with:
+
+- Visual Studio Build Tools 2022 or newer, with the C++ workload (the Windows SDK, `cl`'s libraries, `rc`)
+- LLVM (`clang-cl`, `lld-link`): 22 builds the releases, and CI's Linux uses 18
+- CMake 3.25 or newer, Ninja and Git, and a connection: the build downloads its libraries, each one held to its SHA-256
+
+In *x64 Native Tools Command Prompt for VS*, with your own dump of disc 1 (ISO, GCM, RVZ, WIA or GCZ):
+
+```
+cmake -S game -B build/GGSPA4 -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl ^
+  -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_LINKER=lld-link -DMGSTT_GAME_ID=GGSPA4 -DMGSTT_CONFIG_NAME=GGSPA4 -DMGSTT_DOL=<disc 1>
+cmake --build build/GGSPA4
+powershell -File launcher/build.ps1
+```
+
+| Edition | `MGSTT_GAME_ID` | `MGSTT_CONFIG_NAME` | Also needs |
+| --- | --- | --- | --- |
+| USA | GGSEA4 | GGSEA4 | |
+| Europe | GGSPA4 | GGSPA4 | |
+| Japan | GGSJA4 | GGSJA4 | |
+| Korean patch | GGSJA4 | GGSJA4-KO | the patched Japanese disc |
+
+The result is `mgstt_<edition>.dll`, which `MGSTT.exe` (built with the USA edition) loads. Building the recompiled game
+takes memory: `-DMGSTT_GEN_JOBS=3` keeps it to three of the large files at a time. Without a disc,
+`python tests/program.py <folder> --edition GGSPA4` builds and links everything around a stand-in program, as CI does.
 
 ## Environment keys
 

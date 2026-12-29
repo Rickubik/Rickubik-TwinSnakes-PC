@@ -24,16 +24,12 @@ Já jogou o Twin Snakes no Dolphin, no Nintendont ou num GameCube? Traga o seu p
 
 Feche o jogo, abra o launcher e clique em **SAVES** no menu da esquerda.
 
-![Aba SAVES](img/tutorial/saves-01-aba.png)
-
 ### Passo 2: trazer os saves
 
 Você tem dois jeitos:
 
 - **PROCURAR NO DOLPHIN:** o launcher acha sozinho os cartões do Dolphin e mostra a lista. Os saves que cabem já vêm marcados, os mais novos primeiro. Clique numa linha para marcar ou desmarcar.
 - **ESCOLHER ARQUIVO**, ou **arrastar o arquivo para a janela do launcher:** o save é convertido e gravado **na hora**.
-
-![Lista de saves encontrados](img/tutorial/saves-02-lista.png)
 
 Cada linha mostra a área, a data, o tempo de jogo e a conversão (por exemplo **PAL → USA**). Os símbolos:
 
@@ -45,8 +41,6 @@ Cada linha mostra a área, a data, o tempo de jogo e a conversão (por exemplo *
 ### Passo 3: importar
 
 Clique em **IMPORTAR**. O launcher converte, grava no cartão do jogo e mostra quantos entraram.
-
-![Saves importados](img/tutorial/saves-03-importado.png)
 
 ### Passo 4: jogar
 
@@ -84,16 +78,12 @@ Played Twin Snakes in Dolphin, Nintendont or on a GameCube? Bring your progress.
 
 Close the game, open the launcher and click **SAVES** in the left menu.
 
-![SAVES tab](img/tutorial/saves-01-aba.png)
-
 ### Step 2: bring your saves
 
 Two ways:
 
 - **FIND IN DOLPHIN:** the launcher finds Dolphin's memory cards by itself and lists the saves. The ones that fit are already ticked, newest first. Click a row to tick or untick it.
 - **CHOOSE FILE**, or **drag the file onto the launcher window:** the save is converted and written **right away**.
-
-![Saves found](img/tutorial/saves-02-lista.png)
 
 Each row shows the area, the date, the play time and the conversion (for example **PAL → USA**). The marks:
 
@@ -105,8 +95,6 @@ Each row shows the area, the date, the play time and the conversion (for example
 ### Step 3: import
 
 Click **IMPORT**. The launcher converts the saves, writes them to the game's card and tells you how many went in.
-
-![Saves imported](img/tutorial/saves-03-importado.png)
 
 ### Step 4: play
 
