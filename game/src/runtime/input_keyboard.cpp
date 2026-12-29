@@ -518,12 +518,19 @@ void wheelLook(PADStatus* p, bool muted, bool resumed) {
             for (int i = 0; i < 4; i++)
                 if (does[i] == 2) bits |= phys & kPhysDpad[i];
         }
-        if (play && set.buttonLayout == 0) bits |= s_clicks & padMasks()[size_t(settings::PadWheel)];
+        const u32 own = set.buttonLayout == 0 ? phys & padMasks()[size_t(settings::PadWheel)] : 0;
+        if (resumed) w.button.drop(), w.keyboard.drop(), w.quick = 0;
+        const TapOrHold::Out button = w.button.update(own != 0, play || open, now);
+        if (button.hold) bits |= own;
         if (bits) w.bits |= bits, w.offAt = 0;
         bool key = false;
         for (const int code : bound(settings::KbmWheel)) key |= code && !keyTaken(code, KbmWheel) && inputDown(code);
-        if (key && !w.keyWas && play && !w.bits) w.key = true, w.x = w.y = 0;
-        w.keyWas = key;
+        const TapOrHold::Out held = w.keyboard.update(key, play || open, now);
+        if (held.hold && !w.keyWas && !w.bits) w.key = true, w.x = w.y = 0;
+        w.keyWas = held.hold;
+        if (!play || w.bits || w.key) w.quick = 0;
+        else if (button.tap || held.tap) w.quick = DpadKeys::kQuick;
+        if (w.quick > 0 && p->err == PAD_ERR_NONE) w.quick--, p->triggerRight = std::max<u8>(p->triggerRight, 200);
     }
     if (w.key) {
         bool key = false;

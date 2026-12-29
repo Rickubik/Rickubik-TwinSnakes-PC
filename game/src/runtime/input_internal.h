@@ -36,6 +36,7 @@
 #include "ctx.h"
 #include "cover.h"
 #include "dpad_keys.h"
+#include "tap_or_hold.h"
 #include "weapon_wheel.h"
 #include "file_mods.h"
 #include "mods.h"
@@ -283,6 +284,8 @@ u32 dpadBound();
 void dpadDecide(PADStatus& p, bool muted, bool resumed);
 // what holds the weapon wheel up and points in it (wheelLook, below)
 struct WheelHand {
+    TapOrHold button, keyboard;  // its own button and key
+    int quick = 0;  // retraces the tap is still a trigger's pull for
     u32 bits = 0;  // the controller's buttons
     bool key = false, keyWas = false;  // its key, pressed for it; as it was at the last retrace
     bool left = false;  // the left stick points too
