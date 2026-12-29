@@ -165,7 +165,8 @@ bool applyWindow(PatchFile& patch, Base& base, std::vector<uint8_t>& raw, std::v
         return false;
     uint8_t checksum[4];  // (Adler-32; the whole file's SHA-256 is checked)
     if (indicator & 4 && !patch.bytes(checksum, sizeof checksum)) return false;
-    if (targetSize > kMostWindow || dataSize > kMostWindow || codeSize > kMostWindow || addressSize > kMostWindow)
+    if (targetSize > kMostWindow || dataSize > kMostWindow || codeSize > kMostWindow || addressSize > kMostWindow ||
+        dataSize + codeSize + addressSize > patch.left)
         return false;
     raw.resize(size_t(dataSize + codeSize + addressSize));
     target.resize(size_t(targetSize));
@@ -201,7 +202,7 @@ bool applyWindow(PatchFile& patch, Base& base, std::vector<uint8_t>& raw, std::v
                     from += part, to += part, left -= part;
                 }
                 // (a copy may run into what it is writing itself)
-                for (const uint8_t* own = target.data() + (from - sourceSize); left; left--) *to++ = *own++;
+                for (; left; left--, from++) *to++ = target[size_t(from - sourceSize)];
             }
             at += size_t(size);
         }

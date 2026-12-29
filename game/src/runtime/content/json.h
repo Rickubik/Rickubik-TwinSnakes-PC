@@ -21,7 +21,8 @@ struct Json {
             if (names[i] == name) return values[i];
         return none;
     }
-    uint64_t size() const { return kind == Number && number > 0 ? uint64_t(number) : 0; }
+    // a number of bytes: 0 for what is none (up to 2^53 a double has every whole number)
+    uint64_t size() const { return kind == Number && number > 0 && number < 9007199254740992.0 ? uint64_t(number) : 0; }
 
     static bool parse(const std::string& from, Json& out);
 };

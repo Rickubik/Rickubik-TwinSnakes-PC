@@ -21,6 +21,7 @@ namespace {
 
 constexpr uint32_t kSystemBlocks = 5;
 constexpr uint32_t kMaxFiles = 127;
+constexpr size_t kMostCard = size_t(16) << 20;  // (a table block has room for 4091 blocks: a larger one is no card)
 constexpr uint32_t kDirCheckCode = 0x1FFA, kDirSum = 0x1FFC;  // in a directory block
 constexpr uint32_t kFatSum = 0, kFatCheckCode = 4, kFatFree = 6, kFatLast = 8;  // byte offsets in a table block
 
@@ -75,7 +76,7 @@ bool sameFile(const uint8_t* a, const uint8_t* b) {
 }  // namespace
 
 bool isFormatted(const std::vector<uint8_t>& img) {
-    if (img.size() < kSystemBlocks * kBlockSize) return false;
+    if (img.size() < kSystemBlocks * kBlockSize || img.size() > kMostCard) return false;
     const uint8_t* h = img.data();
     return be16(h + 0x20) == 0 && checksumOk(h, 0x1FC, h + 0x1FC);
 }
@@ -159,9 +160,10 @@ bool listFiles(const std::vector<uint8_t>& img, std::vector<std::vector<uint8_t>
         if (be32(e) == 0xFFFFFFFFu) continue;
         const uint16_t len = be16(e + 0x38);
         uint16_t blk = be16(e + 0x36);
+        if (!len || len > nBlocks - kSystemBlocks) continue;  // (longer than the card: its chain goes round)
         std::vector<uint8_t> gci(e, e + kEntrySize);
         gci.reserve(kEntrySize + size_t(len) * kBlockSize);
-        bool ok = len > 0;
+        bool ok = true;
         for (uint16_t n = 0; ok && n < len; n++) {
             if (blk < kSystemBlocks || blk >= nBlocks) {
                 ok = false;
@@ -527,7 +529,7 @@ bool durableCardWrite(const fs::path& path, const std::vector<uint8_t>& bytes) {
 static bool persistCardChange(const std::string& path, const std::vector<uint8_t>& before, std::vector<uint8_t>& next,
                               std::vector<uint8_t>& after, std::string& backupPath, std::string& err,
                               const char* prefix) {
-    if (path.empty() || before.size() < 5 * kBlockSize || before.size() > 16 * 1024 * 1024) {
+    if (path.empty() || before.size() < 5 * kBlockSize || before.size() > kMostCard) {
         err = "invalid card path/size";
         return false;
     }
