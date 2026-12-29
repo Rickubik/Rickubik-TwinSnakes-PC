@@ -6,6 +6,7 @@
 
 namespace aurora::webgpu::gpu_prof {
 
+bool wanted();  // (MGSTT) Tracy, or aurora_gpu_times
 void initialize();
 void shutdown();
 

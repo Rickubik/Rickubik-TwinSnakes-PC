@@ -6,8 +6,10 @@
 #include <tracy/Tracy.hpp>
 
 #ifdef TRACY_ENABLE
-
 #include <tracy/TracyC.h>
+#endif
+
+#include <aurora/gfx.h>
 
 #include <algorithm>
 #include <array>
@@ -72,6 +74,9 @@ struct TimestampBounds {
   bool valid() const { return begin != 0 && end > begin; }
 };
 
+// (MGSTT) the frame's times handed to the program itself, without Tracy: aurora_gpu_times
+AuroraGpuTimesSink g_sink = nullptr;
+
 bool g_enabled = false;
 bool g_timestampsEnabled = false;
 wgpu::QuerySet g_querySet;
@@ -83,10 +88,12 @@ bool g_frameActive = false;
 bool g_framePending = false;
 uint32_t g_zoneCount = 0;
 
+uint64_t g_lastFrameEnd = 0;
+#ifdef TRACY_ENABLE
 bool g_contextEmitted = false;
 uint16_t g_queryId = 0;
 uint64_t g_lastEmittedTs = 0;
-uint64_t g_lastFrameEnd = 0;
+#endif
 
 int64_t now_ns() {
   return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch())
@@ -107,6 +114,7 @@ const char* intern_name(std::string_view name) {
   return stable;
 }
 
+#ifdef TRACY_ENABLE
 // tracy::GpuContextType not exposed through TracyC.h
 uint8_t tracy_context_type(wgpu::BackendType backend) {
   switch (backend) {
@@ -162,6 +170,8 @@ void emit_zone_end(uint64_t gpuNs) {
   ___tracy_emit_gpu_time_serial({.gpuTime = int64_t(gpuNs), .queryId = queryId, .context = ContextId});
 }
 
+#endif
+
 TimestampBounds event_bounds(const Slot& slot, const uint64_t* ts) {
   TimestampBounds bounds;
   for (const auto& event : slot.events) {
@@ -177,6 +187,30 @@ TimestampBounds event_bounds(const Slot& slot, const uint64_t* ts) {
     }
   }
   return bounds;
+}
+
+// each pass and zone by itself, in the order they were recorded, and the time none of them was at work
+void tell_sink(const Slot& slot, const uint64_t* ts, uint64_t frameBegin, uint64_t frameEnd) {
+  std::vector<AuroraGpuPass> passes;
+  passes.reserve(slot.events.size() / 2);
+  uint64_t busyUntil = frameBegin;
+  uint64_t idleNs = 0;
+  for (const auto& event : slot.events) {
+    if (event.kind == EventKind::End) {
+      continue;
+    }
+    const uint64_t begin = ts[event.query];
+    const uint64_t end = ts[event.query + 1];
+    if (begin == 0 || end < begin) {
+      continue;
+    }
+    if (begin > busyUntil) {
+      idleNs += begin - busyUntil;
+    }
+    busyUntil = std::max(busyUntil, end);
+    passes.push_back({event.name, double(end - begin) * 1e-6});
+  }
+  g_sink(double(frameEnd - frameBegin) * 1e-6, double(idleNs) * 1e-6, passes.data(), uint32_t(passes.size()));
 }
 
 void emit_frame(Slot& slot) {
@@ -214,6 +248,11 @@ void emit_frame(Slot& slot) {
     }
   }
 
+  if (g_sink != nullptr) {
+    tell_sink(slot, ts, frameBegin, frameEnd);
+  }
+
+#ifdef TRACY_ENABLE
   if (!TracyIsConnected) {
     return;
   }
@@ -277,6 +316,7 @@ void emit_frame(Slot& slot) {
   TracyPlot("aurora: gpuFrameMs", double(frameEnd - frameBegin) * 1e-6);
   TracyPlot("aurora: gpuIdleMs", double(idleNs) * 1e-6);
   TracyPlot("aurora: gpuPasses", int64_t(slot.passCount));
+#endif
 }
 
 Slot& record_slot() { return g_slots[g_recordSlot]; }
@@ -289,10 +329,20 @@ uint32_t alloc_zone() {
 }
 } // namespace
 
+bool wanted() {
+#ifdef TRACY_ENABLE
+  return true;
+#else
+  return g_sink != nullptr;
+#endif
+}
+
 void initialize() {
-  g_enabled = g_device.HasFeature(wgpu::FeatureName::TimestampQuery);
+  g_enabled = wanted() && g_device.HasFeature(wgpu::FeatureName::TimestampQuery);
   if (!g_enabled) {
-    Log.info("Timestamp queries unsupported; GPU profiling disabled");
+    if (wanted()) {
+      Log.info("Timestamp queries unsupported; GPU profiling disabled");
+    }
     return;
   }
   g_timestampsEnabled = true; // TODO: check if allow_unsafe_apis enabled?
@@ -467,17 +517,4 @@ Zone::~Zone() {
 
 } // namespace aurora::webgpu::gpu_prof
 
-#else
-
-namespace aurora::webgpu::gpu_prof {
-void initialize() {}
-void shutdown() {}
-void frame_begin(const wgpu::CommandEncoder&) {}
-void frame_end() {}
-void after_submit() {}
-const wgpu::PassTimestampWrites* pass_writes(std::string_view) { return nullptr; }
-Zone::Zone(const wgpu::CommandEncoder&, std::string_view) {}
-Zone::~Zone() = default;
-} // namespace aurora::webgpu::gpu_prof
-
-#endif
+void aurora_gpu_times(AuroraGpuTimesSink sink) { aurora::webgpu::gpu_prof::g_sink = sink; }

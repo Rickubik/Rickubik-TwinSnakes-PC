@@ -340,6 +340,7 @@ bool init(int argc, char** argv, std::string& disc, const std::string& discNote)
     // pipelines are neither derived from the cached shaders nor built from their stored rows
     // (patch 0028) - Aurora's own default is on, and applyDisplaySettings below comes too late.
     AuroraSetUberShaders(uberShaderMode());
+    gpuLogStart();
     const AuroraInfo info = aurora_initialize(argc, argv, &cfg);
     if (presentPaceOn()) aurora_set_pre_present_hook(presentPace);  // (the present pacer, above)
     aurora_set_present_filter(presentFilter30);  // (30 a second at the game's speed)

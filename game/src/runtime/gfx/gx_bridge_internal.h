@@ -87,6 +87,7 @@ void discScreenNoteTexture(const u8* data, u32 bytes);  // (intro4k.cpp: the dis
 }  // namespace rt::gfx
 
 namespace rt::gfx::gx_impl {
+void gpuLogStart();  // (gx_frames.cpp: MGSTT_GPU_LOG)
 extern bool s_inFrame;
 extern u64 s_lastFrameTb;
 extern u64 s_frames;

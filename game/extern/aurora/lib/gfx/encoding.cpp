@@ -241,7 +241,10 @@ void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& passInfo,
       .colorAttachmentCount = passInfo.colorAttachmentCount,
       .colorAttachments = attachments.data(),
       .depthStencilAttachment = depthStencilAttachmentPtr,
-      .timestampWrites = webgpu::gpu_prof::pass_writes(label),
+      // (MGSTT) with how large it draws and how many samples: gpu_prof tells the program too
+      .timestampWrites = webgpu::gpu_prof::pass_writes(
+          fmt::format("{} {}x{}x{}", label, passInfo.colorAttachments[0].size.width,
+                      passInfo.colorAttachments[0].size.height, passInfo.msaaSamples)),
   };
 
   auto pass = cmd.BeginRenderPass(&renderPassDescriptor);

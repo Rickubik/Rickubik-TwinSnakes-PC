@@ -41,6 +41,16 @@ void aurora_enable_vsync(bool enabled);
 void aurora_picture_ask(uint32_t width, uint32_t height);
 bool aurora_picture_take(uint8_t* rgba, size_t size);
 
+// (our fork) Where a frame's time goes on the graphics card, by the card's own clock: the whole of it, how much of that no
+// pass was at work, and each pass. Told on the render worker, some frames after its own. Set before aurora_initialize: the
+// device is asked for its timestamps only then.
+typedef struct {
+  const char* name;
+  double ms;
+} AuroraGpuPass;
+typedef void (*AuroraGpuTimesSink)(double frameMs, double idleMs, const AuroraGpuPass* passes, uint32_t count);
+void aurora_gpu_times(AuroraGpuTimesSink sink);
+
 #ifdef __cplusplus
 }
 #endif

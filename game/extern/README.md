@@ -54,6 +54,7 @@ GameCube's was, and the port adds to it. In the code, `(our fork)` and `(project
 | Colour correction and gamma of the console's displays | the setting for it | `lib/webgpu/gpu.cpp`, `lib/webgpu/gpu.hpp` |
 | FSR 1, generated pictures, HDR, and the last picture dissolved into the next | the settings for them; the save list's flash | `lib/webgpu/fsr1.hpp`, `lib/webgpu/framegen.cpp`, `lib/webgpu/framegen.hpp`, `lib/webgpu/hdr.cpp`, `lib/webgpu/hdr.hpp`, `lib/webgpu/dissolve.cpp`, `lib/webgpu/dissolve.hpp`, `include/aurora/dissolve.h`, `include/aurora/aurora.h`, `lib/aurora.cpp`, `cmake/aurora_core.cmake` |
 | The port says when a picture is shown, and may leave one out | an even pace, and the 30 a second mode | `lib/gfx/frame.cpp`, `lib/gfx/present_target.cpp`, `lib/gfx/present_target.hpp` |
+| The time of each pass by the graphics card's own clock, told to the port when it asks | where the time goes on a slower card, without a profiler attached | `include/aurora/gfx.h`, `lib/gfx/encoding.cpp`, `lib/webgpu/gpu.cpp`, `lib/webgpu/gpu_prof.cpp`, `lib/webgpu/gpu_prof.hpp` |
 | The picture sent to the display can be written to a file | tests that read what the player sees, with no window in front | `lib/gfx/present_picture.cpp`, `lib/gfx/present_picture.hpp` |
 | ImGui's textures can be updated in place, and drawn added or screened | the port's menus are animated | `include/aurora/imgui.h`, `lib/imgui.cpp` |
 | The copies of ImGui's lists are freed by ImGui | they came from `malloc` and went to `delete` (AddressSanitizer) | `lib/imgui.cpp` |

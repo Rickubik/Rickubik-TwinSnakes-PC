@@ -379,6 +379,24 @@ void frameLog(u64 endStart, u64 endDone) {
     }
 }
 
+// MGSTT_GPU_LOG=<file.csv>: where each frame's time goes on the graphics card, by its own clock: when the line was written
+// (ms, as MGSTT_PICTURE_LOG's), the frame, the part of it no pass was at work, and each pass's name=ms.
+void gpuLogStart() {
+    const char* path = rt::envGet("MGSTT_GPU_LOG");
+    static FILE* const f = path && *path ? fopen(path, "wb") : nullptr;
+    if (!f) return;
+    setvbuf(f, nullptr, _IOFBF, 256 * 1024);
+    fputs("mono_ms,frame_ms,idle_ms,passes\n", f);
+    atexit([] { fflush(f); });
+    aurora_gpu_times([](double frame, double idle, const AuroraGpuPass* passes, uint32_t n) {
+        fprintf(f, "%.3f,%.4f,%.4f,", double(SDL_GetTicksNS()) / 1e6, frame, idle);
+        for (uint32_t i = 0; i < n; i++) fprintf(f, "%s%s=%.4f", i ? ";" : "", passes[i].name, passes[i].ms);
+        fputc('\n', f);
+        static int lines = 0;
+        if (++lines % 120 == 0) fflush(f);
+    });
+}
+
 // MGSTT_PICTURE_LOG=<file.csv>: one line per picture presented, for the project's 60 FPS
 // contract (validation thresholds: >= 300 intervals between NEW pictures after the warm-up,
 // >= 59.9 a second, P95 <= 16.949 ms, none >= 25.424 ms). Its columns are the frame-window CSV's:
@@ -389,7 +407,8 @@ void frameLog(u64 endStart, u64 endDone) {
 // mono_ms is the real present: Aurora presents on its render worker, after the game thread hands the frame over
 // (aurora_end_frame returns at once). Aurora's after_present calls presentHook there (our Aurora frame.cpp,
 // aurora_set_present_hook); the times wait in a ring until this thread writes them with the stage as it is now.
-// entrega_ms (an extra column) is the old clock: when the game thread handed the frame to the worker.
+// entrega_ms (an extra column) is the old clock: when the game thread handed the frame to the worker. jogo_ms (another): what
+// the game's thread worked for it, without its waits for the next event, for the renderer and for a frame slot.
 FILE* s_pictureFile = nullptr;
 constexpr u32 kPresentRing = 512;
 std::atomic<u64> s_presentNs[kPresentRing];
@@ -405,7 +424,7 @@ void pictureLog() {
         s_pictureFile = path && *path ? fopen(path, "wb") : nullptr;
         if (s_pictureFile) {
             setvbuf(s_pictureFile, nullptr, _IOFBF, 256 * 1024);
-            fputs("mono_ms,quadro_novo,seq_jogo,area,conteudo,perdidos,entrega_ms\n", s_pictureFile);
+            fputs("mono_ms,quadro_novo,seq_jogo,area,conteudo,perdidos,entrega_ms,jogo_ms\n", s_pictureFile);
             atexit([] { fflush(s_pictureFile); });
             aurora_set_present_hook(presentHook);
         }
@@ -421,6 +440,11 @@ void pictureLog() {
                           : codecOpen()  ? "codec"
                                          : "r_sna";
     const double handed = double(SDL_GetTicksNS()) / 1e6;
+    static u64 lastAt = 0, lastWaits = 0;
+    const u64 at = tbNow(), waits = g_idleTb + s_syncTb + s_beginTb;  // (the last two start again with MGSTT_FRAME_LOG)
+    const u64 since = lastAt ? at - lastAt : 0, waited = waits >= lastWaits ? waits - lastWaits : 0;
+    const double worked = double(since > waited ? since - waited : 0) * 1000.0 / double(kTbClock);
+    lastAt = at, lastWaits = waits;
     const u32 head = s_presentHead.load(std::memory_order_acquire);
     u32 lost = 0;
     if (head - tail > kPresentRing) {
@@ -428,9 +452,9 @@ void pictureLog() {
         tail = head - kPresentRing;
     }
     for (; tail != head; tail++, lost = 0)
-        fprintf(f, "%.3f,1,%llu,%s,%s,%u,%.3f\n",
+        fprintf(f, "%.3f,1,%llu,%s,%s,%u,%.3f,%.3f\n",
                 double(s_presentNs[tail % kPresentRing].load(std::memory_order_relaxed)) / 1e6,
-                (unsigned long long)++seq, area.c_str(), content, lost, handed);
+                (unsigned long long)++seq, area.c_str(), content, lost, handed, worked);
     static u64 flushed = 0;
     if (seq - flushed >= 120) {
         fflush(f);
