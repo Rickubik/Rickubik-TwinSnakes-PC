@@ -10,8 +10,9 @@ void wheelRows() {
             lang::t("Weapon wheel"), st.weaponWheel,
             lang::t("The weapons on a wheel instead of in the game's window, with the game in slow motion behind it. "
                     "Hold the D-pad direction that has WEAPONS, or the wheel's own button or key; point with the "
-                    "right stick or the mouse, then let the stick go back or let go of what you hold. A tap puts the "
-                    "weapon away or takes it out again. A hit closes the wheel. OFF: the game's own window.")))
+                    "right stick or the mouse, then let the stick go back or let go of what you hold. A tap swaps the "
+                    "weapon with the one he held before, or with none, as the game does. A hit closes the wheel. "
+                    "OFF: the game's own window.")))
         s_changed = true;
     if (!st.weaponWheel) return;
     static bool shown = false;

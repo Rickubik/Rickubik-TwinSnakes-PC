@@ -15,7 +15,7 @@ Mostly a maintenance version, with what players asked for since 2.1.14. Everythi
 
 - In the first person view the right stick turned the view to the wrong side: right looked left. It now looks where it is pushed. **Invert X axis**, in CONTROLS, turns both sticks and the mouse round for those who want it.
 - Walking crouched, Snake no longer goes into crates, barrels and rails that stop him standing.
-- A short tap on the weapon wheel's own button or key puts the weapon away and takes it out again.
+- A short tap on the weapon wheel's own button or key swaps the weapon with the one he held before, or with none, as the game's own does.
 
 ### In the field
 
@@ -57,7 +57,7 @@ Uma versão principalmente de manutenção, com o que os jogadores pediram depoi
 
 - Na visão em primeira pessoa o analógico direito virava para o lado errado: a direita olhava para a esquerda. Agora ele olha para onde é empurrado. **Inverter eixo X**, em CONTROLES, troca os dois analógicos e o mouse para quem quiser.
 - Andando agachado, o Snake não entra mais em caixas, barris e grades que o param em pé.
-- Um toque curto no botão ou na tecla próprios da roda de armas guarda a arma e a tira de novo.
+- Um toque curto no botão ou na tecla próprios da roda de armas troca a arma pela que ele tinha antes, ou por nenhuma, como o do próprio jogo.
 
 ### Em campo
 
