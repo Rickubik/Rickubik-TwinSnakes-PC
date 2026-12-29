@@ -19,6 +19,11 @@ def data():
     yield "runs", b"".join(bytes([r.randrange(256)]) * r.choice((1, 3, 4, 5, 255, 259, 260, 1000)) for _ in range(300))
     yield "empty tail", text[:3000] + b"\0" * 40000 + text[:200]
     yield "one", b"x"
+    rows = [bytes(r.randrange(256) for _ in range(16)) for _ in range(6)]      # (each row's fields come from one, two or three rows before)
+    for _ in range(3000):
+        k = r.randrange(1, 16)
+        rows.append(rows[-r.choice((1, 2, 3, 5))][:k] + bytes([r.randrange(256)]) + rows[-r.choice((1, 2, 3))][k + 1:])
+    yield "rows", b"".join(rows)
     yield "far copies", (lambda n: n + b"\1" * 60000 + n)(bytes(r.randrange(256) for _ in range(900)))
 
 

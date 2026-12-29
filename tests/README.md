@@ -12,7 +12,8 @@ python tests/program.py <folder> --edition GGSPA4      the whole program, linked
 
 They need Python 3.9 or newer and clang++; the launcher's need Windows with Visual Studio Build Tools. A test that cannot
 run where it is says so: it never counts as passed. The two of the shaders draw with Dawn on Windows' software adapter:
-set `MGSTT_DAWN` to the folder of the Dawn package the game's build downloaded (`_deps/dawn_prebuilt-src`).
+set `MGSTT_DAWN` to the folder of the Dawn package the game's build downloaded, or to the one `tests/dawn.py` downloads
+and prints.
 
 | Test | What it checks |
 | --- | --- |

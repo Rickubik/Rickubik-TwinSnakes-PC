@@ -1,38 +1,387 @@
 [
- {"test": "instructions", "file": "game/src/recompiler/emit.cpp", "why": "addic without its carry", "from": "line(fmt(\"%s = addCarry(c, %s, %s);\", R(D).c_str(), R(A).c_str(), hex(u32(simm(w))).c_str()));", "to": "line(fmt(\"%s = %s + %s;\", R(D).c_str(), R(A).c_str(), hex(u32(simm(w))).c_str()));"},
- {"test": "instructions", "file": "game/src/recompiler/emit.cpp", "why": "mullw as a signed product (2.1.14 and before)", "from": "line(fmt(\"%s = %s * %s;\", rd.c_str(), ra.c_str(), rb.c_str()));", "to": "line(fmt(\"%s = u32(s32(%s) * s32(%s));\", rd.c_str(), ra.c_str(), rb.c_str()));"},
- {"test": "instructions", "file": "game/src/recompiler/emit.cpp", "why": "cmplw compares signed", "from": "line(fmt(\"c.cmpu(%u, %s, %s);\", crfD(w), ra.c_str(), rb.c_str())); return true;", "to": "line(fmt(\"c.cmps(%u, s32(%s), s32(%s));\", crfD(w), ra.c_str(), rb.c_str())); return true;"},
- {"test": "instructions", "file": "game/src/recompiler/emit.cpp", "why": "crxor is cror", "from": "line(fmt(\"c.setcrbit(%u, c.crbit(%u) ^ c.crbit(%u));\", D, A, B)); return true;", "to": "line(fmt(\"c.setcrbit(%u, c.crbit(%u) | c.crbit(%u));\", D, A, B)); return true;"},
- {"test": "instructions", "file": "game/src/recompiler/emit.cpp", "why": "rlwinm forgets its mask", "from": "if (B == 0) line(fmt(\"%s = %s & %s;\", R(A).c_str(), R(D).c_str(), hex(m).c_str()));", "to": "if (B == 0) line(fmt(\"%s = %s;\", R(A).c_str(), R(D).c_str()));"},
- {"test": "instructions", "file": "game/src/recompiler/emit.cpp", "why": "extsb does not extend the sign", "from": "line(fmt(\"%s = u32(s32(s8(%s)));\", ra.c_str(), rs.c_str()));", "to": "line(fmt(\"%s = u32(u8(%s));\", ra.c_str(), rs.c_str()));"},
- {"test": "instructions", "file": "game/src/recompiler/emit.cpp", "why": "nor is nand", "from": "line(fmt(\"%s = ~(%s | %s);\", ra.c_str(), rs.c_str(), rb.c_str()));", "to": "line(fmt(\"%s = ~(%s & %s);\", ra.c_str(), rs.c_str(), rb.c_str()));"},
- {"test": "instructions", "file": "game/src/recompiler/emit.cpp", "why": "lha does not extend the sign", "from": "line(fmt(\"%s = u32(s32(s16(rd16(%s))));\", R(D).c_str(), eaD(w).c_str())); return true;", "to": "line(fmt(\"%s = rd16(%s);\", R(D).c_str(), eaD(w).c_str())); return true;"},
- {"test": "instructions", "file": "game/src/recompiler/emit.cpp", "why": "stmw leaves r31 out", "from": "for (u32 r = D; r < 32; r++) s += fmt(\" wr32(ea + %u, c.r[%u]);\", (r - D) * 4, r);", "to": "for (u32 r = D; r < 31; r++) s += fmt(\" wr32(ea + %u, c.r[%u]);\", (r - D) * 4, r);"},
- {"test": "instructions", "file": "game/src/recompiler/emit.cpp", "why": "stfsx rounds instead of cutting", "from": "line(fmt(\"wr32(%s, d2s(%s));\", eaX(w).c_str(), F(D).c_str())); return true;", "to": "line(fmt(\"wr32(%s, fbits(float(%s)));\", eaX(w).c_str(), F(D).c_str())); return true;"},
- {"test": "instructions", "file": "game/src/recompiler/emit.cpp", "why": "single-precision results are not rounded", "from": "line(fmt(\"%s = %s = rsingle(%s);\", F(D).c_str(), P(D).c_str(), e.c_str()));", "to": "line(fmt(\"%s = %s = %s;\", F(D).c_str(), P(D).c_str(), e.c_str()));"},
- {"test": "instructions", "file": "game/src/recompiler/emit.cpp", "why": "fmsubs rounds twice", "from": "case 28: e = fmt(\"fma_(%s, %s, -%s)\", F(A).c_str(), F(C).c_str(), F(B).c_str()); break;", "to": "case 28: e = fmt(\"%s * %s - %s\", F(A).c_str(), F(C).c_str(), F(B).c_str()); break;"},
- {"test": "instructions", "file": "game/src/recompiler/emit.cpp", "why": "fctiwz rounds to nearest", "from": "line(fmt(\"%s = ctiwBits(fctiw(c, %s, true));\", F(D).c_str(), F(B).c_str())); return fin();", "to": "line(fmt(\"%s = ctiwBits(fctiw(c, %s, false));\", F(D).c_str(), F(B).c_str())); return fin();"},
- {"test": "instructions", "file": "game/src/recompiler/emit.cpp", "why": "ps_msub takes the wrong lane", "from": "case 28: return lanes(\"fma_(a0, c0, -b0)\", \"fma_(a1, c1, -b1)\", true);", "to": "case 28: return lanes(\"fma_(a0, c0, -b0)\", \"fma_(a1, c0, -b1)\", true);"},
- {"test": "instructions", "file": "game/src/recompiler/emit.cpp", "why": "ps_merge00 merges the wrong lane", "from": "case 528: return lanes(\"a0\", \"b0\", false);", "to": "case 528: return lanes(\"a0\", \"b1\", false);"},
- {"test": "instructions", "file": "game/src/recompiler/emit.cpp", "why": "mtcrf ignores its mask", "from": "case 144: line(fmt(\"c.mtcrf(0x%02X, %s);\", (w >> 12) & 0xFF, rs.c_str())); return true;", "to": "case 144: line(fmt(\"c.mtcrf(0xFF, %s);\", rs.c_str())); return true;"},
- {"test": "instructions", "file": "game/src/runtime/cpu_math.cpp", "why": "fctiw at exactly 2^31", "from": "if (r >= 2147483648.0) return 0x7FFFFFFFu;", "to": "if (r > 2147483648.0) return 0x7FFFFFFFu;"},
- {"test": "instructions", "file": "game/src/runtime/cpu_math.cpp", "why": "psq_st s8 stores the first lane twice", "from": "wr8(a + 1, u8(quantize<s8>(p1, scale)));", "to": "wr8(a + 1, u8(quantize<s8>(p0, scale)));"},
- {"test": "instructions", "file": "game/src/recompiler/regflow.cpp", "why": "the register analysis forgets what a step reads", "from": "            now.merge(steps[i].reads);\n", "to": ""},
- {"test": "regflow", "file": "game/src/recompiler/regflow.cpp", "why": "the analysis forgets what a step reads", "from": "            now.merge(steps[i].reads);\n", "to": ""},
- {"test": "regflow", "file": "game/src/recompiler/regflow.cpp", "why": "the analysis visits each step once", "from": "if (changed[to].merge(after) || !seen[to]) {", "to": "if (!seen[to]) {"},
- {"test": "save-sync", "file": "game/src/runtime/save_sync.cpp", "why": "the older save wins", "from": "else both++, pick = t->time() > m->time() ? t : m;", "to": "else both++, pick = m;"},
- {"test": "save-sync", "file": "game/src/runtime/save_sync.cpp", "why": "a save only this side changed is not told apart", "from": "if (sameSave(m, t) || sameSave(t, b)) pick = m;", "to": "if (sameSave(m, t)) pick = m;"},
- {"test": "camera-frame", "file": "game/src/runtime/camera_frame.h", "why": "the left side is not framed", "from": "return off > most ? off - most : off < -most ? off + most : 0.f;", "to": "return off > most ? off - most : 0.f;"},
- {"test": "posture-button", "file": "game/src/runtime/posture_button.h", "why": "the button must be held twice as long", "from": "kHold = 21;", "to": "kHold = 40;"},
- {"test": "stick-clicks", "file": "game/src/runtime/stick_clicks.h", "why": "two clicks have a third of the time", "from": "kTogether = 8,", "to": "kTogether = 2,"},
- {"test": "wheel-core", "file": "game/src/runtime/wheel_core.h", "why": "the stick must be pushed to its end", "from": "kPush = 0.55f,", "to": "kPush = 0.98f,"},
- {"test": "camera-native", "file": "game/src/runtime/camera_native.h", "why": "a low ceiling is not low", "from": "kLow = 1100.f,", "to": "kLow = 100.f,"},
- {"test": "dpad-keys", "file": "game/src/runtime/dpad_keys.h", "why": "no tap is short enough", "from": "kTap = 12,", "to": "kTap = 2,"},
- {"test": "characters", "file": "game/src/runtime/characters.cpp", "why": "the hips are not lowered", "from": "else if (!parent) addFloat(p + 0x1C, by);", "to": ""},
- {"test": "vr-awards", "file": "game/src/runtime/vr/vr_awards.h", "why": "one rule is read as another", "from": "else if (verb == \"better\") t.kind = Term::Better, good = number(t.many);", "to": "else if (verb == \"better\") t.kind = Term::Run, good = number(t.many);"},
- {"test": "settings", "file": "game/src/runtime/settings_table.cpp", "why": "a key writes another setting", "from": "number<&Settings::volumeMusic, 0, 100>(\"volume_music\"", "to": "number<&Settings::volumeVoice, 0, 100>(\"volume_music\""},
- {"test": "settings", "file": "game/src/runtime/settings_table.cpp", "why": "a setting has no key", "from": "    flag<&Settings::rankNoSaves>(\"rank_no_saves\", nullptr),\n", "to": ""},
- {"test": "settings", "file": "game/src/runtime/settings_table.cpp", "why": "a word counts as the number 0", "from": "    if (end == v.c_str()) return false;\n", "to": ""},
- {"test": "settings", "file": "game/src/runtime/settings_table.cpp", "why": "a list is not read back as it is written", "from": "s += (s.empty() ? \"\" : \",\") + std::string(list[i].key)", "to": "s += (s.empty() ? \"\" : \";\") + std::string(list[i].key)"},
- {"test": "settings", "file": "game/src/runtime/settings_table.cpp", "why": "a scene keeps the way of the one before", "from": "at == std::string::npos ? '0' :", "to": "at == std::string::npos ? '1' :"}
+ {
+  "test": "instructions",
+  "file": "game/src/recompiler/emit.cpp",
+  "why": "addic without its carry",
+  "from": "line(fmt(\"%s = addCarry(c, %s, %s);\", R(D).c_str(), R(A).c_str(), hex(u32(simm(w))).c_str()));",
+  "to": "line(fmt(\"%s = %s + %s;\", R(D).c_str(), R(A).c_str(), hex(u32(simm(w))).c_str()));"
+ },
+ {
+  "test": "instructions",
+  "file": "game/src/recompiler/emit.cpp",
+  "why": "mullw as a signed product (2.1.14 and before)",
+  "from": "line(fmt(\"%s = %s * %s;\", rd.c_str(), ra.c_str(), rb.c_str()));",
+  "to": "line(fmt(\"%s = u32(s32(%s) * s32(%s));\", rd.c_str(), ra.c_str(), rb.c_str()));"
+ },
+ {
+  "test": "instructions",
+  "file": "game/src/recompiler/emit.cpp",
+  "why": "cmplw compares signed",
+  "from": "line(fmt(\"c.cmpu(%u, %s, %s);\", crfD(w), ra.c_str(), rb.c_str())); return true;",
+  "to": "line(fmt(\"c.cmps(%u, s32(%s), s32(%s));\", crfD(w), ra.c_str(), rb.c_str())); return true;"
+ },
+ {
+  "test": "instructions",
+  "file": "game/src/recompiler/emit.cpp",
+  "why": "crxor is cror",
+  "from": "line(fmt(\"c.setcrbit(%u, c.crbit(%u) ^ c.crbit(%u));\", D, A, B)); return true;",
+  "to": "line(fmt(\"c.setcrbit(%u, c.crbit(%u) | c.crbit(%u));\", D, A, B)); return true;"
+ },
+ {
+  "test": "instructions",
+  "file": "game/src/recompiler/emit.cpp",
+  "why": "rlwinm forgets its mask",
+  "from": "if (B == 0) line(fmt(\"%s = %s & %s;\", R(A).c_str(), R(D).c_str(), hex(m).c_str()));",
+  "to": "if (B == 0) line(fmt(\"%s = %s;\", R(A).c_str(), R(D).c_str()));"
+ },
+ {
+  "test": "instructions",
+  "file": "game/src/recompiler/emit.cpp",
+  "why": "extsb does not extend the sign",
+  "from": "line(fmt(\"%s = u32(s32(s8(%s)));\", ra.c_str(), rs.c_str()));",
+  "to": "line(fmt(\"%s = u32(u8(%s));\", ra.c_str(), rs.c_str()));"
+ },
+ {
+  "test": "instructions",
+  "file": "game/src/recompiler/emit.cpp",
+  "why": "nor is nand",
+  "from": "line(fmt(\"%s = ~(%s | %s);\", ra.c_str(), rs.c_str(), rb.c_str()));",
+  "to": "line(fmt(\"%s = ~(%s & %s);\", ra.c_str(), rs.c_str(), rb.c_str()));"
+ },
+ {
+  "test": "instructions",
+  "file": "game/src/recompiler/emit.cpp",
+  "why": "lha does not extend the sign",
+  "from": "line(fmt(\"%s = u32(s32(s16(rd16(%s))));\", R(D).c_str(), eaD(w).c_str())); return true;",
+  "to": "line(fmt(\"%s = rd16(%s);\", R(D).c_str(), eaD(w).c_str())); return true;"
+ },
+ {
+  "test": "instructions",
+  "file": "game/src/recompiler/emit.cpp",
+  "why": "stmw leaves r31 out",
+  "from": "for (u32 r = D; r < 32; r++) s += fmt(\" wr32(ea + %u, c.r[%u]);\", (r - D) * 4, r);",
+  "to": "for (u32 r = D; r < 31; r++) s += fmt(\" wr32(ea + %u, c.r[%u]);\", (r - D) * 4, r);"
+ },
+ {
+  "test": "instructions",
+  "file": "game/src/recompiler/emit.cpp",
+  "why": "stfsx rounds instead of cutting",
+  "from": "line(fmt(\"wr32(%s, d2s(%s));\", eaX(w).c_str(), F(D).c_str())); return true;",
+  "to": "line(fmt(\"wr32(%s, fbits(float(%s)));\", eaX(w).c_str(), F(D).c_str())); return true;"
+ },
+ {
+  "test": "instructions",
+  "file": "game/src/recompiler/emit.cpp",
+  "why": "single-precision results are not rounded",
+  "from": "line(fmt(\"%s = %s = rsingle(%s);\", F(D).c_str(), P(D).c_str(), e.c_str()));",
+  "to": "line(fmt(\"%s = %s = %s;\", F(D).c_str(), P(D).c_str(), e.c_str()));"
+ },
+ {
+  "test": "instructions",
+  "file": "game/src/recompiler/emit.cpp",
+  "why": "fmsubs rounds twice",
+  "from": "case 28: e = fmt(\"fma_(%s, %s, -%s)\", F(A).c_str(), F(C).c_str(), F(B).c_str()); break;",
+  "to": "case 28: e = fmt(\"%s * %s - %s\", F(A).c_str(), F(C).c_str(), F(B).c_str()); break;"
+ },
+ {
+  "test": "instructions",
+  "file": "game/src/recompiler/emit.cpp",
+  "why": "fctiwz rounds to nearest",
+  "from": "line(fmt(\"%s = ctiwBits(fctiw(c, %s, true));\", F(D).c_str(), F(B).c_str())); return fin();",
+  "to": "line(fmt(\"%s = ctiwBits(fctiw(c, %s, false));\", F(D).c_str(), F(B).c_str())); return fin();"
+ },
+ {
+  "test": "instructions",
+  "file": "game/src/recompiler/emit.cpp",
+  "why": "ps_msub takes the wrong lane",
+  "from": "case 28: return lanes(\"fma_(a0, c0, -b0)\", \"fma_(a1, c1, -b1)\", true);",
+  "to": "case 28: return lanes(\"fma_(a0, c0, -b0)\", \"fma_(a1, c0, -b1)\", true);"
+ },
+ {
+  "test": "instructions",
+  "file": "game/src/recompiler/emit.cpp",
+  "why": "ps_merge00 merges the wrong lane",
+  "from": "case 528: return lanes(\"a0\", \"b0\", false);",
+  "to": "case 528: return lanes(\"a0\", \"b1\", false);"
+ },
+ {
+  "test": "instructions",
+  "file": "game/src/recompiler/emit.cpp",
+  "why": "mtcrf ignores its mask",
+  "from": "case 144: line(fmt(\"c.mtcrf(0x%02X, %s);\", (w >> 12) & 0xFF, rs.c_str())); return true;",
+  "to": "case 144: line(fmt(\"c.mtcrf(0xFF, %s);\", rs.c_str())); return true;"
+ },
+ {
+  "test": "instructions",
+  "file": "game/src/runtime/cpu_math.cpp",
+  "why": "fctiw at exactly 2^31",
+  "from": "if (r >= 2147483648.0) return 0x7FFFFFFFu;",
+  "to": "if (r > 2147483648.0) return 0x7FFFFFFFu;"
+ },
+ {
+  "test": "instructions",
+  "file": "game/src/runtime/cpu_math.cpp",
+  "why": "psq_st s8 stores the first lane twice",
+  "from": "wr8(a + 1, u8(quantize<s8>(p1, scale)));",
+  "to": "wr8(a + 1, u8(quantize<s8>(p0, scale)));"
+ },
+ {
+  "test": "instructions",
+  "file": "game/src/recompiler/regflow.cpp",
+  "why": "the register analysis forgets what a step reads",
+  "from": "            now.merge(steps[i].reads);\n",
+  "to": ""
+ },
+ {
+  "test": "regflow",
+  "file": "game/src/recompiler/regflow.cpp",
+  "why": "the analysis forgets what a step reads",
+  "from": "            now.merge(steps[i].reads);\n",
+  "to": ""
+ },
+ {
+  "test": "regflow",
+  "file": "game/src/recompiler/regflow.cpp",
+  "why": "the analysis visits each step once",
+  "from": "if (changed[to].merge(after) || !seen[to]) {",
+  "to": "if (!seen[to]) {"
+ },
+ {
+  "test": "save-sync",
+  "file": "game/src/runtime/save_sync.cpp",
+  "why": "the older save wins",
+  "from": "else both++, pick = t->time() > m->time() ? t : m;",
+  "to": "else both++, pick = m;"
+ },
+ {
+  "test": "save-sync",
+  "file": "game/src/runtime/save_sync.cpp",
+  "why": "a save only this side changed is not told apart",
+  "from": "if (sameSave(m, t) || sameSave(t, b)) pick = m;",
+  "to": "if (sameSave(m, t)) pick = m;"
+ },
+ {
+  "test": "camera-frame",
+  "file": "game/src/runtime/camera_frame.h",
+  "why": "the left side is not framed",
+  "from": "return off > most ? off - most : off < -most ? off + most : 0.f;",
+  "to": "return off > most ? off - most : 0.f;"
+ },
+ {
+  "test": "posture-button",
+  "file": "game/src/runtime/posture_button.h",
+  "why": "the button must be held twice as long",
+  "from": "kHold = 21;",
+  "to": "kHold = 40;"
+ },
+ {
+  "test": "stick-clicks",
+  "file": "game/src/runtime/stick_clicks.h",
+  "why": "two clicks have a third of the time",
+  "from": "kTogether = 8,",
+  "to": "kTogether = 2,"
+ },
+ {
+  "test": "wheel-core",
+  "file": "game/src/runtime/wheel_core.h",
+  "why": "the stick must be pushed to its end",
+  "from": "kPush = 0.55f,",
+  "to": "kPush = 0.98f,"
+ },
+ {
+  "test": "camera-native",
+  "file": "game/src/runtime/camera_native.h",
+  "why": "a low ceiling is not low",
+  "from": "kLow = 1100.f,",
+  "to": "kLow = 100.f,"
+ },
+ {
+  "test": "dpad-keys",
+  "file": "game/src/runtime/dpad_keys.h",
+  "why": "no tap is short enough",
+  "from": "kTap = 12,",
+  "to": "kTap = 2,"
+ },
+ {
+  "test": "characters",
+  "file": "game/src/runtime/characters.cpp",
+  "why": "the hips are not lowered",
+  "from": "else if (!parent) addFloat(p + 0x1C, by);",
+  "to": ""
+ },
+ {
+  "test": "vr-awards",
+  "file": "game/src/runtime/vr/vr_awards.h",
+  "why": "one rule is read as another",
+  "from": "else if (verb == \"better\") t.kind = Term::Better, good = number(t.many);",
+  "to": "else if (verb == \"better\") t.kind = Term::Run, good = number(t.many);"
+ },
+ {
+  "test": "settings",
+  "file": "game/src/runtime/settings_table.cpp",
+  "why": "a key writes another setting",
+  "from": "number<&Settings::volumeMusic, 0, 100>(\"volume_music\"",
+  "to": "number<&Settings::volumeVoice, 0, 100>(\"volume_music\""
+ },
+ {
+  "test": "settings",
+  "file": "game/src/runtime/settings_table.cpp",
+  "why": "a setting has no key",
+  "from": "    flag<&Settings::rankNoSaves>(\"rank_no_saves\", nullptr),\n",
+  "to": ""
+ },
+ {
+  "test": "settings",
+  "file": "game/src/runtime/settings_table.cpp",
+  "why": "a word counts as the number 0",
+  "from": "    if (end == v.c_str()) return false;\n",
+  "to": ""
+ },
+ {
+  "test": "settings",
+  "file": "game/src/runtime/settings_table.cpp",
+  "why": "a list is not read back as it is written",
+  "from": "s += (s.empty() ? \"\" : \",\") + std::string(list[i].key)",
+  "to": "s += (s.empty() ? \"\" : \";\") + std::string(list[i].key)"
+ },
+ {
+  "test": "settings",
+  "file": "game/src/runtime/settings_table.cpp",
+  "why": "a scene keeps the way of the one before",
+  "from": "at == std::string::npos ? '0' :",
+  "to": "at == std::string::npos ? '1' :"
+ },
+ {
+  "test": "launcher-update",
+  "file": "launcher/src/Updater.cs",
+  "why": "a file that arrived different is kept",
+  "from": "if (have == f.bytes && Sha256(staged) == want) return true;",
+  "to": "if (have == f.bytes) return true;"
+ },
+ {
+  "test": "launcher-update",
+  "file": "launcher/src/Updater.cs",
+  "why": "after a cut, the whole file is asked for again",
+  "from": "        if (from > 0)\n            r.AddRange(from);\n        else",
+  "to": "        if (from <= 0)"
+ },
+ {
+  "test": "launcher-packs",
+  "file": "launcher/src/DataPacks.cs",
+  "why": "after a cut, the whole part is asked for again",
+  "from": "if (offset > 0) rq.AddRange(offset);",
+  "to": ""
+ },
+ {
+  "test": "launcher-packs",
+  "file": "launcher/src/DataPacks.cs",
+  "why": "a file joined from two is not compared with its SHA-256",
+  "from": "if (o.Length != j.bytes || Hex(sha.Hash) != j.sha256)",
+  "to": "if (o.Length != j.bytes)"
+ },
+ {
+  "test": "launcher-content",
+  "file": "launcher/src/ContentUpdater.cs",
+  "why": "an older content counts as this one",
+  "from": "Read<ContentState>(In(root, StateFile))?.sha256 == at.Sha256;",
+  "to": "Read<ContentState>(In(root, StateFile)) != null;"
+ },
+ {
+  "test": "launcher-decoders",
+  "file": "launcher/src/DiscDecoders.cs",
+  "why": "the third repeated offset is not moved down",
+  "from": "                    if (a != 2) rep[2] = rep[1];\n                    rep[1] = rep[0];",
+  "to": "                    rep[1] = rep[0];"
+ },
+ {
+  "test": "launcher-disc-content",
+  "file": "launcher/src/DiscCheck.cs",
+  "why": "disc 1 passes for disc 2",
+  "from": "Known.Any(kv => kv.Value == content && Disc(kv.Key) == region + disc);",
+  "to": "Known.Any(kv => kv.Value == content && Disc(kv.Key).StartsWith(region));"
+ },
+ {
+  "test": "launcher-security",
+  "file": "launcher/src/Core.cs",
+  "why": "a path may go up a folder",
+  "from": "part.Length == 0 || part == \".\" || part == \"..\" || part.EndsWith(\".\")",
+  "to": "part.Length == 0 || part == \".\" || part != \"..\" && part.EndsWith(\".\")"
+ },
+ {
+  "test": "launcher-report",
+  "file": "launcher/src/GameReport.cs",
+  "why": "the folder the saves are kept the same through stays in a report",
+  "from": "\"save_sync_folder\", \"ra_user\", \"ra_token\" }",
+  "to": "\"ra_user\", \"ra_token\" }"
+ },
+ {
+  "test": "launcher-fandub",
+  "file": "launcher/src/FanDub.cs",
+  "why": "a line may end before it starts",
+  "from": "|| b <= a || a < said - 0.001)",
+  "to": "|| a < said - 0.001)"
+ },
+ {
+  "test": "launcher-spanish-voices",
+  "file": "launcher/src/SpanishVoices.cs",
+  "why": "another edition is accepted",
+  "from": "if (state == State.OtherEdition) throw Err.E(505, Lang.S(Edition));",
+  "to": ""
+ },
+ {
+  "test": "launcher-save-import",
+  "file": "launcher/src/SaveImport.cs",
+  "why": "a spoiled save is accepted",
+  "from": "if ((Crc(main) ^ Crc(second)) != Be32(f, mark + 13)) return BadCrc;",
+  "to": ""
+ },
+ {
+  "test": "launcher-report",
+  "file": "launcher/src/ReportData.cs",
+  "why": "a state is given to a session that had closed",
+  "from": "return p != null && (p.Exit == null || s.Saved <= p.End.AddSeconds(5)) ? p : null;",
+  "to": "return p;"
+ },
+ {
+  "test": "framegen",
+  "file": "game/extern/aurora/lib/webgpu/framegen.cpp",
+  "why": "the motion is taken twice",
+  "from": "let v = f.xy * 4.0 / full;",
+  "to": "let v = f.xy * 8.0 / full;"
+ },
+ {
+  "test": "framegen",
+  "file": "game/extern/aurora/lib/webgpu/framegen.cpp",
+  "why": "a cut is mixed",
+  "from": "let w = max(smoothstep(0.10, 0.30, length(a - b)), smoothstep(0.06, 0.16, f.z));",
+  "to": "let w = 0.0 * (length(a - b) + f.z);"
+ },
+ {
+  "test": "upscaler",
+  "file": "game/extern/aurora/lib/webgpu/fsr1.hpp",
+  "why": "the enlarged picture is half a pixel off",
+  "from": "let at = floor(in.position.xy) * scale + (0.5 * scale - 0.5);",
+  "to": "let at = floor(in.position.xy) * scale + 0.5 * scale;"
+ },
+ {
+  "test": "upscaler",
+  "file": "game/extern/aurora/lib/webgpu/fsr1.hpp",
+  "why": "the sharpness chosen is not used",
+  "from": "min(max(lobes.r, max(lobes.g, lobes.b)), 0.0)) * uniforms.sharpness;",
+  "to": "min(max(lobes.r, max(lobes.g, lobes.b)), 0.0));"
+ },
+ {
+  "test": "upscaler",
+  "file": "game/extern/aurora/lib/webgpu/hdr.hpp",
+  "why": "the interface goes past white with the highlights",
+  "from": "let bright = smoothstep(0.5, 1.0, max(light.r, max(light.g, light.b))) * (1.0 - over.a);",
+  "to": "let bright = smoothstep(0.5, 1.0, max(light.r, max(light.g, light.b)));"
+ },
+ {
+  "test": "launcher-packs",
+  "file": "launcher/src/DataPacks.cs",
+  "why": "a downloaded part is not compared with its SHA-256",
+  "from": "if (new FileInfo(tmp).Length != part.bytes || ShaFile(tmp) != part.sha256)",
+  "to": "if (new FileInfo(tmp).Length != part.bytes)"
+ }
 ]

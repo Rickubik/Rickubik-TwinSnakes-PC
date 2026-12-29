@@ -89,6 +89,17 @@ class ReportTest
         Is(data.States[2].Stage == "area01a" && data.States[1].Stage == "area02a" && data.States[0].Stage == "area12a",
            "where each state was made");
         Is(ReportData.SessionOf(data.Sessions, data.States[0]) == late, "the state's session");
+        string between = Path.Combine(root, "GGSEA4_slot4.mgsstate");  // (between the two: made by a session whose log is gone)
+        WriteState(between, 4096, new DateTime(2026, 12, 1, 0, 20, 0));
+        Is(ReportData.SessionOf(data.Sessions, StateFile.Read(between)) == null, "no session had it: the one before had closed");
+
+        // the settings that say who or where, whatever is in them; the others as they are
+        string told = GameReport.CleanSettings("language=en\n# mine\nra_user=someone\nra_token=abc\ndisc_path=One of mine.iso\n" +
+                                                   "disc2_path=Other of mine.iso\ntextures_folder=Pack of mine\nsave_sync_folder=Cloud of mine\n",
+                                               new string[0]);
+        Is(told.Contains("language=en") && told.Split('=').Length == 8 && !told.Contains("mine") && !told.Contains("someone") &&
+               !told.Contains("abc"),
+           "settings: " + told);
 
         // sealed and open again; a wrong byte is noticed
         using (var key = new RSACng(3072))

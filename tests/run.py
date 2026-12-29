@@ -4,6 +4,7 @@
   run.py [name...]            all of them, or the named ones
     --sanitize                AddressSanitizer and UndefinedBehaviorSanitizer (Linux)
     --mutants                 the tests' own test: each line of mutants.json puts a defect in, and its test must fail
+    --only START...           those whose names begin so
     --jobs N   --keep FOLDER   --json FILE
 
 A test passes only when it says how many checks it made and that is at least the number below: one that stops early, or
@@ -152,7 +153,10 @@ class Runner:
         return self.run(test, 9000, ["8" if self.sanitize or self.overlay else "40"], work)
 
     def launcher(self, group):
-        code, text = self.call(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ROOT / "tests/run-launcher.ps1", "-Only", group])
+        instead = [x for f in self.folder.glob("*.cs") for x in ("-Instead", f)] if self.overlay else []
+        code, text = self.call(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ROOT / "tests/run-launcher.ps1", "-Only", group, *instead])
+        if "Compilation failed" in text:
+            raise Failed("does not build: " + " | ".join([l for l in text.splitlines() if "error CS" in l][:3]))
         if code or "PASS " + group not in text:
             raise Failed(" | ".join([l for l in text.splitlines() if re.search("FAIL|rror|xception", l)][:3]) or text[-300:])
         return max((int(n) for n in re.findall(r"(\d+) (?:checks|rejection)|TOTAL (\d+)", text) for n in n if n), default=1)
@@ -201,7 +205,7 @@ def mutants(names, jobs, folder):
         work = Path(folder) / ("m%03d" % i)
         work.mkdir()
         source = ROOT / m["file"]
-        text = source.read_text(encoding="utf-8")
+        text = source.read_text(encoding="utf-8-sig")
         if text.count(m["from"]) != 1:
             return m, "FAIL", "%d places to put it in" % text.count(m["from"])
         (work / source.name).write_text(text.replace(m["from"], m["to"]), encoding="utf-8")
@@ -221,10 +225,15 @@ def main():
     ap.add_argument("names", nargs="*")
     ap.add_argument("--sanitize", action="store_true")
     ap.add_argument("--mutants", action="store_true")
+    ap.add_argument("--only", nargs="+", default=[], metavar="START")
     ap.add_argument("--jobs", type=int, default=max(2, (os.cpu_count() or 4) // 3))
     ap.add_argument("--keep", type=Path)
     ap.add_argument("--json", type=Path)
     o = ap.parse_args()
+    if o.only:
+        o.names += [n for n in tests(Runner(".")) if n.startswith(tuple(o.only))]
+        if not o.names:
+            sys.exit("no test begins so: " + ", ".join(o.only))
     folder = o.keep or Path(tempfile.mkdtemp(prefix="mgstt-tests-"))
     folder.mkdir(parents=True, exist_ok=True)
     t = time.time()

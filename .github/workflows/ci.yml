@@ -48,11 +48,16 @@ jobs:
   tests-windows:
     name: Tests and launcher (Windows)
     runs-on: windows-2022
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Dawn, for the shaders' tests
+        shell: pwsh
+        run: '"MGSTT_DAWN=$(python tests/dawn.py $env:RUNNER_TEMP/dawn)" >> $env:GITHUB_ENV'
       - name: Tests
         run: python tests/run.py
+      - name: Defects put in the launcher and the shaders, their tests must fail
+        run: python tests/run.py --mutants --jobs 2 --only launcher- framegen upscaler
       - name: The launcher, built in two folders, is the same file
         shell: powershell
         run: ./tests/launcher-twice.ps1

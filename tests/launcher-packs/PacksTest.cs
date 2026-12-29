@@ -156,10 +156,33 @@ class PacksTest
             told = e.Code + " " + e.Message;
         }
         Is(told != null && told.StartsWith("205 ") && told.Contains("Config/a.bin"), "wrong for good: " + told);
+        file.sha256 = Hash.Of(inside);
+        Joined(packs, stage, pack, inside);
         Release(args[0], packs, raw, pack, one, dl);
         Console.WriteLine("PASS: " + checks +
                           " checks: cuts, resets, no resume, different part, spoiled part, no network, next install, wrong once, missing parts, the release's own manifest, local packs");
         return 0;
+    }
+
+    // a file made from the start of one that is there and an end from a pack: whole, or told as it is
+    static void Joined(string packs, string stage, Pack pack, byte[] inside)
+    {
+        byte[] end = Encoding.ASCII.GetBytes("the end of it"), whole = inside.Take(1000).Concat(end).ToArray();
+        var raw = Encoding.UTF8.GetBytes("RKPK1\n{\"p\":\"Config/b.tail\",\"n\":" + end.Length + "}\n").Concat(end).ToArray();
+        File.WriteAllBytes(Path.Combine(packs, "fim.000.rkz"), raw);
+        var tail = new Pack { name = "fim", codec = "none", unpacked = raw.Length,
+                              files = new List<PackFile> { new PackFile { path = "Config/b.tail", bytes = end.Length, sha256 = Hash.Of(end) } },
+                              parts = new List<PackPart> { new PackPart { file = "fim.000.rkz", bytes = raw.Length, sha256 = Hash.Of(raw) } } };
+        var join = new JoinEntry { path = "Config/b.bin", prefix = "Config/a.bin", prefix_bytes = 1000, tail = "Config/b.tail",
+                                   bytes = whole.Length, sha256 = Hash.Of(whole) };
+        var m = new DataManifest { patches = new List<PatchEntry>(), packs = new List<Pack> { pack, tail }, joins = new List<JoinEntry> { join } };
+        DataPacks.Install(packs, m, "USA", stage, new Progress(), CancellationToken.None);
+        Is(File.ReadAllBytes(Path.Combine(stage, Core.StorePath("Data\\Config\\b.bin"))).SequenceEqual(whole) &&
+               !File.Exists(Path.Combine(stage, Core.StorePath("Data\\Config\\b.tail"))),
+           "joined: whole, and its end is gone");
+        join.sha256 = Hash.Of(end);
+        string why = Why(() => DataPacks.Install(packs, m, "USA", stage, new Progress(), CancellationToken.None));
+        Is(why.StartsWith("E205") && why.Contains("Config/b.bin"), "joined wrong: " + why);
     }
 
     static string Why(Action a)

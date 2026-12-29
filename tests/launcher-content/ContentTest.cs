@@ -297,6 +297,25 @@ static class ContentTest
         Is(s.Took() == "end" && h.Has("j\\x.bin", joined) && h.Has("a\\one.bin", same), "one made from a file that is here: only its end is asked for");
     }
 
+    // a later list where one file has other bytes and the same length: noticed, though everything is where it was
+    static void Newer(Server s)
+    {
+        var other = Bytes("two3", two2.Length);
+        var list = Set(full.packs.Where(p => p != mods)
+                           .Concat(new[] { Make(s, "mods", ("mods/a/two.bin", other), ("mods/a/three.bin", two1)) })
+                           .ToArray());
+        list.joins = full.joins;
+        h.Wants(s, list);
+        var plan = h.Check();
+        Is(plan != null && plan.Put.Single() == "Data\\mods\\a\\two.bin", "a later list: a file of the same length is another one");
+        h.Apply();
+        Is(h.Has("a\\two.bin", other) && h.Check() == null, "a later list: it is here");
+        h.Wants(s, full);
+        h.Apply();
+        Is(h.Has("a\\two.bin", two2) && h.Check(true) == null, "and the one before again");
+        s.Took();
+    }
+
     // the network goes in the middle; then the player stops it; then it goes on, and no byte is asked for twice
     static void NetworkCut(Server s)
     {
@@ -509,6 +528,7 @@ static class ContentTest
             OnlyHttps(s);
             EachEdition(s);
             Damaged(s);
+            Newer(s);
             NetworkCut(s);
             Different(s);
             PowerCuts(s);

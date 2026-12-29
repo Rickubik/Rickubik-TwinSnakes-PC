@@ -1,6 +1,6 @@
 # Compiles the launcher's sources with each test in tests/launcher-* (and tests/common) and runs it (the test's Main is the entry point).
-#   run-launcher.ps1 [-Only launcher-update]
-param([string]$Only = 'launcher-*')
+#   run-launcher.ps1 [-Only launcher-update] [-Instead <file>]     Instead: takes the place of the launcher's file of that name
+param([string]$Only = 'launcher-*', [string]$Instead = '')
 
 $ErrorActionPreference = 'Stop'
 
@@ -27,6 +27,7 @@ foreach ($a in 'AssemblyVersion', 'AssemblyFileVersion') {
 }
 
 $launcher = @(Get-ChildItem (Join-Path $PSScriptRoot '..\launcher\src') -Filter *.cs | ForEach-Object FullName)
+if ($Instead) { $launcher = @($launcher | Where-Object { (Split-Path $_ -Leaf) -ne (Split-Path $Instead -Leaf) }) + $Instead }
 $out = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
 New-Item -ItemType Directory -Path $out | Out-Null
 try {
