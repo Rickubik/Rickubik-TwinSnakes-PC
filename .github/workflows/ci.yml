@@ -82,4 +82,11 @@ jobs:
           libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols libegl1-mesa-dev libgles2-mesa-dev
           libdrm-dev libgbm-dev libasound2-dev libpulse-dev libdbus-1-dev libudev-dev
       - name: The whole program, without a disc and without a warning
-        run: python3 tests/program.py "$RUNNER_TEMP/program" --edition ${{ matrix.edition }} -D CMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld
+        run: >
+          python3 tests/program.py "$RUNNER_TEMP/program" --edition ${{ matrix.edition }}
+          -D CMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld -D CMAKE_EXPORT_COMPILE_COMMANDS=ON
+      - name: The analyzer, with the rules of .clang-tidy
+        if: matrix.edition == 'GGSPA4'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/tools" && "$RUNNER_TEMP/tools/bin/pip" install -q --require-hashes -r tests/requirements.txt
+          CLANG_TIDY="$RUNNER_TEMP/tools/bin/clang-tidy" python3 tests/tidy.py "$RUNNER_TEMP/program/build" --jobs 4

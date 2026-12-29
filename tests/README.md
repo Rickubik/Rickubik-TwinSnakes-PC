@@ -9,6 +9,7 @@ python tests/run.py --mutants       a defect put into the code, one at a time (m
 python tests/structure.py           the source's shape: long files and functions, fixed paths, loose addresses, copies,
                                     connections opened outside the files known for it, third-party pieces not in the list
 python tests/format.py [--fix]      C, C++ and C# as clang-format leaves them
+python tests/tidy.py <build folder>  clang-tidy over the game's own C++, with the rules of .clang-tidy
 python tests/program.py <folder> --edition GGSPA4      the whole program, linked, without a disc and without a warning
 ```
 

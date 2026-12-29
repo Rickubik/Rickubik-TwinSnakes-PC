@@ -1,0 +1,25 @@
+# What tests/tidy.py holds the game's own code to: every rule about defects, the analyzer, and the ones about work done
+# twice. Those left out, and why:
+#   easily-swappable-parameters, reserved-identifier, enum-size, avoid-endl    how it is written, not what it does
+#   narrowing-conversions, implicit-widening, incorrect-roundings              the game's arithmetic, on purpose: int(x + .5f) is a pixel
+#   unchecked-string-to-number-conversion                                      a key without a number is 0, as meant
+#   throwing-static-initialization                                             a program without memory at its start ends either way
+#   switch-missing-default-case                                                the compiler tells the case that is missing
+#   inc-dec-in-conditions, assignment-in-if-condition, float-loop-counter      the parsers and what draws read better so
+#   branch-clone                                                               two cases that do the same, each for its own reason
+#   casting-through-void, multi-level-implicit-pointer-conversion, no-int-to-ptr    Windows' own way: GetProcAddress, COM, ids in a pointer
+#   Padding, DeprecatedOrUnsafeBufferHandling                                  a few bytes; and functions only one compiler has
+Checks: >
+  -*,bugprone-*,clang-analyzer-*,performance-*,
+  -bugprone-easily-swappable-parameters,-bugprone-reserved-identifier,-performance-enum-size,-performance-avoid-endl,
+  -bugprone-narrowing-conversions,-bugprone-implicit-widening-of-multiplication-result,-bugprone-incorrect-roundings,
+  -bugprone-unchecked-string-to-number-conversion,-bugprone-throwing-static-initialization,
+  -bugprone-switch-missing-default-case,
+  -bugprone-inc-dec-in-conditions,-bugprone-assignment-in-if-condition,-bugprone-float-loop-counter,
+  -clang-analyzer-security.FloatLoopCounter,-bugprone-branch-clone,
+  -bugprone-casting-through-void,-bugprone-multi-level-implicit-pointer-conversion,-performance-no-int-to-ptr,
+  -clang-analyzer-optin.performance.Padding,-clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling
+WarningsAsErrors: '*'
+CheckOptions:
+  bugprone-suspicious-string-compare.WarnOnImplicitComparison: false
+  bugprone-exception-escape.CheckMain: false

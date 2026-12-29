@@ -78,6 +78,9 @@ add_executable(mgsrecomp
     src/recompiler/regflow.cpp
     src/recompiler/ppc.cpp
     src/common/disc_image.cpp)
+if (WIN32)
+    target_sources(mgsrecomp PRIVATE res/mgstt.manifest)  # (a disc's name in any language)
+endif()
 target_compile_definitions(mgsrecomp PRIVATE ${MGSTT_DEFS})
 target_compile_options(mgsrecomp PRIVATE ${_mgstt_strict})
 target_link_libraries(mgsrecomp PRIVATE zstd::libzstd ZLIB::ZLIB)

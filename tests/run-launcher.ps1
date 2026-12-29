@@ -28,7 +28,8 @@ foreach ($a in 'AssemblyVersion', 'AssemblyFileVersion') {
 
 $launcher = @(Get-ChildItem (Join-Path $PSScriptRoot '..\launcher\src') -Filter *.cs | ForEach-Object FullName)
 if ($Instead) { $launcher = @($launcher | Where-Object { (Split-Path $_ -Leaf) -ne (Split-Path $Instead -Leaf) }) + $Instead }
-$out = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+# (a folder as a player may have: spaces, and letters of no single Windows code page)
+$out = Join-Path ([IO.Path]::GetTempPath()) ("MGSTT {0} {1}" -f (-join [char[]](0xE9, 0xE3, 0x65E5, 0xAC00)), [guid]::NewGuid())
 New-Item -ItemType Directory -Path $out | Out-Null
 $before = $env:MGSTT_DEV
 $env:MGSTT_TEST_INSTEAD = $Instead  # (a test that reads the sources reads this one too)

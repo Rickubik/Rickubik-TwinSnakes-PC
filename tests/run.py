@@ -100,11 +100,16 @@ class Runner:
     def build(self, name, sources, includes=(), libraries=(), more=()):
         out = self.folder / (name + (".exe" if WINDOWS else ""))
         command = [self.cxx, *self.flags(), *more, "-I" + str(ROOT / RUNTIME), "-I" + str(ROOT / RECOMPILER)]
-        command += ["-I" + str(ROOT / i) for i in includes] + [str(ROOT / s) for s in sources] + ["-l" + l for l in libraries] + ["-o", str(out)]
+        command += ["-I" + str(ROOT / i) for i in includes] + [str(ROOT / s) for s in sources] + ["-l" + l for l in libraries] + self.manifest_of_the_game() + ["-o", str(out)]
         code, text = self.call(command)
         if code:
             raise Failed("does not build: " + "\n".join([l for l in text.splitlines() if "error" in l][:4]) or text[-400:])
         return out
+
+    @staticmethod
+    def manifest_of_the_game():
+        """Windows: names of files in UTF-8, as the game has them"""
+        return ["-Wl,/manifest:embed", "-Wl,/manifestinput:" + str(ROOT / "game/res/mgstt.manifest")] if WINDOWS else []
 
     def run(self, program, least, args=(), cwd=None):
         code, text = self.call([program, *args], cwd or self.folder)
@@ -176,7 +181,7 @@ class Runner:
             if code:
                 raise Failed(("the translation" if o.stem.startswith("code_") else "it") + " does not build: " + "\n".join([l for l in text.splitlines() if "error" in l][:4]))
         test = work / ("instructions_test" + (".exe" if WINDOWS else ""))
-        code, text = self.call([self.cxx, *(SANITIZE if self.sanitize else []), *[o for o, _, _ in built], "-o", test])
+        code, text = self.call([self.cxx, *(SANITIZE if self.sanitize else []), *[o for o, _, _ in built], *self.manifest_of_the_game(), "-o", test])
         if code:
             raise Failed("does not link: " + text[-300:])
         return self.run(test, 9000, ["8" if self.sanitize or self.overlay else "40"], work)
@@ -313,7 +318,7 @@ def main():
         o.names += [n for n in tests(Runner(".")) if n.startswith(tuple(o.only))]
         if not o.names:
             sys.exit("no test begins so: " + ", ".join(o.only))
-    folder = o.keep or Path(tempfile.mkdtemp(prefix="mgstt-tests-"))
+    folder = o.keep or Path(tempfile.mkdtemp(prefix="mgstt tests \u00e9\u65e5 "))
     folder.mkdir(parents=True, exist_ok=True)
     t = time.time()
     try:
