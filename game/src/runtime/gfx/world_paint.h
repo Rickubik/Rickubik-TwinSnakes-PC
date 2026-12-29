@@ -17,6 +17,9 @@ struct PaintColour {
 // (all of the game's thread)
 void paintBegin(PaintOwner who);
 void paintEnd(PaintOwner who);  // what was painted since is what is shown from now on
+// What is painted next (up to paintEnd) is hidden only by what stands nearer than this part of the way from the eye to
+// it: 1, as it comes, by all that is before it.
+void paintHiddenWithin(float part);
 void paintPoint(const float at[3], float radius, const PaintColour& c,
                 float hard = 0);  // hard 0 soft all over, 1 a disc
 void paintStar(const float at[3], float radius, const PaintColour& c, float turn = 0);  // a point with thin long rays

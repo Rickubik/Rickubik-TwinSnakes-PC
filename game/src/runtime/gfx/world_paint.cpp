@@ -21,7 +21,7 @@ void scene_scale(float& x, float& y) noexcept;  // command_processor.cpp
 namespace rt::gfx {
 namespace {
 struct Vertex {
-    float at[4];  // the world's until it is sent, then the picture's
+    float at[4];  // the world's until it is sent (the last: paintHiddenWithin), then the picture's
     float uv[2], kind, hard;
     float colour[4];  // (already times its strength; the last: how much it covers)
 };
@@ -60,10 +60,14 @@ struct Extra {
 };
 std::array<Extra, size_t(PaintOwner::Count)> s_extra;
 Extra* s_openExtra = nullptr;
+float s_within = 1;
 
 Vertex vertex(const float at[3], const PaintColour& c, float u, float v, Kind kind, float hard = 0) {
-    return {
-        {at[0], at[1], at[2], 1}, {u, v}, float(kind), hard, {c.r * c.a, c.g * c.a, c.b * c.a, c.a * (1 - c.light)}};
+    return {{at[0], at[1], at[2], s_within},
+            {u, v},
+            float(kind),
+            hard,
+            {c.r * c.a, c.g * c.a, c.b * c.a, c.a * (1 - c.light)}};
 }
 }  // namespace
 
@@ -83,8 +87,9 @@ void paintEnd(PaintOwner who) {
     s_open->now.swap(s_open->next), s_openExtra->points.swap(s_openExtra->nextPoints),
         s_openExtra->bands.swap(s_openExtra->nextBands), s_openExtra->flares.swap(s_openExtra->nextFlares);
     s_open->at = gx_impl::s_frames;
-    s_open = nullptr, s_openExtra = nullptr;
+    s_open = nullptr, s_openExtra = nullptr, s_within = 1;
 }
+void paintHiddenWithin(float part) { s_within = std::clamp(part, .01f, 1.f); }
 void paintPoint(const float at[3], float radius, const PaintColour& c, float hard) {
     if (s_openExtra)
         s_openExtra->nextPoints.push_back({{at[0], at[1], at[2]}, radius, 0, vertex(at, c, 0, 0, kPoint, hard)});
@@ -535,9 +540,10 @@ void push() {
         const float x = q.at[0], y = q.at[1], z = q.at[2];
         const float xv = v[0] * x + v[4] * y + v[8] * z + v[12], yv = v[1] * x + v[5] * y + v[9] * z + v[13],
                     zv = v[2] * x + v[6] * y + v[10] * z + v[14];
-        const float w = -zv, zg = s_proj[4] * zv + s_proj[5];
+        // (its depth: that of a place so much nearer on the same line from the eye)
+        const float w = -zv, part = q.at[3], zn = zv * part, zg = s_proj[4] * zn + s_proj[5];
         q.at[0] = s_proj[0] * xv + s_proj[1] * zv, q.at[1] = s_proj[2] * yv + s_proj[3] * zv,
-        q.at[2] = reversed ? -zg : zg + w, q.at[3] = w;
+        q.at[2] = (reversed ? -zg : zg - zn) / part, q.at[3] = w;
         out.push_back(q);
     };
     const auto quad = [&](const Vertex(&q)[4]) {

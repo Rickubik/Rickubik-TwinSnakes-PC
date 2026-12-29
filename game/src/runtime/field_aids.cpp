@@ -105,6 +105,7 @@ void itemLights(const Ctx& c, u32 room, u32 vi) {
 constexpr V kHandUp{-188, -35, 1173}, kHandLow{-188, -30, 796}, kHandInView{-215, -35, 501};
 constexpr u32 kSettling = 0x78;  // his height
 constexpr float kCrouched = 500;
+constexpr float kDots = 280;  // from one dot of the way to the next
 constexpr u32 kHarder = 30;  // frames it is held for the next of the three
 constexpr u32 kThrown = 0x84, kThrownAlso = 0x02000084;  // the marks a grenade's own control looks for
 struct Guess {
@@ -122,6 +123,39 @@ struct Flown {
     u32 seen = 0;
 };
 std::map<u32, Flown> s_flown;
+
+// From behind him, what he throws goes where his own back is before it: what only he hides is drawn over him, fainter.
+class OverHim {
+public:
+    OverHim(GuestRays& rays, V him, bool his) : rays_(rays), him_(him) {
+        float ahead[3];
+        seen_ = gfx::paintView(eye_, ahead) && !his;
+    }
+    // for what is painted next, there: how much of its light it has
+    float at(V a) const {
+        gfx::paintHiddenWithin(1);
+        if (!seen_) return 1;
+        const V eye{eye_[0], eye_[1], eye_[2]}, way = a - eye, his = him_ - eye;
+        const float far = way.length(), near = his.dot(way) / std::max(far, 1.f);
+        if (near < kBefore || far < near + kBehind) return 1;
+        const V off = eye + way * (near / far) - him_;
+        if (std::hypot(off.x, off.z) > kHalfWide || std::fabs(off.y) > kHalfTall) return 1;
+        const float to[3] = {a.x, a.y, a.z};
+        if (rays_.between(eye_, to, kSightMarks)) return 1;
+        gfx::paintHiddenWithin((near - kBefore) / far);
+        return .6f;
+    }
+    float width(V a, float least) const {  // no thinner than a line that can be seen from here
+        return seen_ ? std::max(least, .003f * (a - V{eye_[0], eye_[1], eye_[2]}).length()) : least;
+    }
+
+private:
+    static constexpr float kBefore = 600, kBehind = 300, kHalfWide = 750, kHalfTall = 1200;
+    GuestRays& rays_;
+    V him_;
+    float eye_[3] = {};
+    bool seen_;
+};
 
 bool throwGuide(const Ctx& c, u32 me, u32 room, u32 vi) {  // (whether it drew one)
     const Game& g = game();
@@ -156,25 +190,33 @@ bool throwGuide(const Ctx& c, u32 me, u32 room, u32 vi) {  // (whether it drew o
     };
     ThrowPath way(s.from, ThrowPath::turned(ThrowPath::speed(s.hard, s.low, s.back, 2), s.yaw, s.pitch));
     gfx::paintBegin(gfx::PaintOwner::Throw);
-    const auto dot = [&](V a, float size, float alpha) {
-        const float p[3] = {a.x, a.y, a.z};
-        gfx::paintPoint(p, size, {.75f, 1, .85f, alpha}, .35f);
-    };
+    const OverHim over(q, him, s.view);
     bool met = false;
+    V last = way.at;
+    float since = 0;  // of the way since the last dot: they are as far apart however fast it goes
     while (way.frames < 240 && way.step(ask)) {
+        const V leg = way.at - last;
+        const float n = leg.length();
+        for (; since + kDots <= n; since += kDots) {
+            const V a = last + leg * ((since + kDots) / n);
+            const float shown = over.at(a), p[3] = {a.x, a.y, a.z};
+            gfx::paintPoint(p, met ? 26.f : 34.f, {.75f, 1, .85f, (met ? .28f : .6f) * shown}, .35f);
+        }
+        since -= n, last = way.at;
         if (way.meets && !met) met = true, s.first = way.at;
-        if (way.frames % 2 == 0) dot(way.at, met ? 26.f : 34.f, met ? .28f : .6f);
     }
     s.last = way.at, s.frames = way.frames;
     if (!met) s.first = way.at;
     // the luck of the frame is up to a twelfth of the way, the hand's place a little more
-    const V over = s.first - s.from;
-    const float wide = 120 + .08f * std::hypot(over.x, over.z), up[3] = {0, 1, 0};
+    const V off = s.first - s.from;
+    const float wide = 120 + .08f * std::hypot(off.x, off.z), up[3] = {0, 1, 0};
     const float first[3] = {s.first.x, s.first.y - ThrowPath::kBody + 12, s.first.z},
-                last[3] = {s.last.x, s.last.y - ThrowPath::kBody + 12, s.last.z};
-    gfx::paintRing(first, wide, 18, {.75f, 1, .85f, .7f}, up);
-    gfx::paintRing(last, wide * 1.4f, 14, {1, .85f, .5f, .55f}, up);
-    gfx::paintPoint(last, wide * 1.4f, {1, .85f, .5f, .12f});
+                rests[3] = {s.last.x, s.last.y - ThrowPath::kBody + 12, s.last.z};
+    float shown = over.at(s.first);
+    gfx::paintRing(first, wide, over.width(s.first, 18), {.75f, 1, .85f, .7f * shown}, up);
+    shown = over.at(s.last);
+    gfx::paintRing(rests, wide * 1.4f, over.width(s.last, 14), {1, .85f, .5f, .55f * shown}, up);
+    gfx::paintPoint(rests, wide * 1.4f, {1, .85f, .5f, .12f * shown});
     gfx::paintEnd(gfx::PaintOwner::Throw);
     s_guess = s;
     return true;
