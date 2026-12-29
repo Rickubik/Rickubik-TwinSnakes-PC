@@ -1106,7 +1106,7 @@ void drawExitQuestion(settings::Settings& s, float t) {
 }
 }  // namespace
 
-std::vector<std::string> linesOf(const std::string& text) {
+std::vector<std::string> menu_impl::linesOf(const std::string& text) {
     std::vector<std::string> lines;
     for (size_t from = 0; from <= text.size();) {
         const size_t to = text.find('\n', from);
