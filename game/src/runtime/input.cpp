@@ -462,7 +462,22 @@ void curveTrigger(u8& v, bool clicked) {
     v = t <= kRest ? 0 : u8(std::min(170l, std::lround(30.f + (t - kRest) / (full - kRest) * 140.f)));
 }
 
-// a virtual gamepad for the two tests below; none: said in the log
+// the two tests below start `seconds` (their variable's value) after the first poll; without one they are off
+class TestClock {
+public:
+    explicit TestClock(const char* variable) {
+        if (const char* seconds = rt::envGet(variable)) m_start = atof(seconds);
+    }
+    bool on() const { return m_start >= 0; }
+    double now() const {
+        return std::chrono::duration<double>(std::chrono::steady_clock::now() - m_first).count() - m_start;
+    }
+
+private:
+    double m_start = -1.0;
+    std::chrono::steady_clock::time_point m_first = std::chrono::steady_clock::now();
+};
+// a virtual gamepad for them; none: said in the log
 SDL_Joystick* testPad(const char* test) {
     const std::string name = std::string("MGSTT ") + test + " pad";
     SDL_VirtualJoystickDesc desc;
@@ -482,10 +497,9 @@ SDL_Joystick* testPad(const char* test) {
 // the right trigger's click is bound at half travel (a rebind from before 1.1) and set up again:
 // at 60% the click must stay off.
 void triggerTest(const PADStatus& p1) {  // JoystickAccess held
-    static const double start = rt::envGet("MGSTT_TRIGGER_TEST") ? atof(rt::envGet("MGSTT_TRIGGER_TEST")) : -1.0;
-    if (start < 0) return;
-    static const auto t0 = std::chrono::steady_clock::now();
-    const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() - start;
+    static const TestClock clock("MGSTT_TRIGGER_TEST");
+    if (!clock.on()) return;
+    const double t = clock.now();
     static SDL_Joystick* joy = nullptr;
     static int step = -1;
     constexpr int kSteps = 14, kRebind = 9;
@@ -525,10 +539,9 @@ void triggerTest(const PADStatus& p1) {  // JoystickAccess held
 // turn rate meanwhile): a virtual gamepad takes port 1 and holds its left stick right at several
 // deflections, 3 s each; what port 1 got and the turn rate expected are logged for each.
 void stickTest(const PADStatus& p1) {  // JoystickAccess held
-    static const double start = rt::envGet("MGSTT_STICK_TEST") ? atof(rt::envGet("MGSTT_STICK_TEST")) : -1.0;
-    if (start < 0) return;
-    static const auto t0 = std::chrono::steady_clock::now();
-    const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() - start;
+    static const TestClock clock("MGSTT_STICK_TEST");
+    if (!clock.on()) return;
+    const double t = clock.now();
     static SDL_Joystick* joy = nullptr;
     static int step = -1;
     static const float kDefl[] = {0.f, 0.2f, 0.35f, 0.5f, 0.65f, 0.8f, 0.9f, 1.f, 0.f};
