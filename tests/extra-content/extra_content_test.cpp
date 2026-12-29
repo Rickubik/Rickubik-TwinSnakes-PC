@@ -235,10 +235,13 @@ int main(int argc, char** argv) {
 
     // --- a pack made anew takes the place of its last one
     Made louder = voices;
-    louder.files = {{"mods/ps1-voices/effects.bin", noise(70001, 7)}};
+    louder.files = {{"mods/ps1-voices/effects.bin", noise(70000, 7)}};
     before();
     serve({each, louder, spanish, both});
-    check(list() == State::Ready && install() == State::Done, "a pack made anew: installed");
+    check(list() == State::Ready &&
+              audio().download == s_server[both.name + ".000.rkz"].size() + s_server[voices.name + ".000.rkz"].size(),
+          "a pack made anew, its file of the same size: to download");
+    check(install() == State::Done, "a pack made anew: installed");
     check(asked(voices.name) == 1 && asked(both.name) == 1 && s_asked.size() == 2,
           "a pack made anew: it and the new one are fetched");
     inPlace(louder.files, "a pack made anew");
