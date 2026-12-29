@@ -25,7 +25,12 @@ private:
     std::string cacheRegisters(const std::string& body, const std::string& start, std::string& decl) const;
     void function(const Function& f, std::string& o, const std::string& name, size_t index) const;
     bool insn(const Function& f, u32 pc, u32 w, std::string& o, bool& usesJb) const;
+    void branchTo(const Function& f, u32 pc, u32 t, const std::string& c, std::string& o) const;
+    bool branch(const Function& f, u32 pc, u32 w, std::string& o, bool& usesJb) const;
+    bool loadStore(u32 pc, u32 w, std::string& o) const;
     bool op31(u32 pc, u32 w, std::string& o) const;
+    bool op31Arithmetic(u32 w, std::string& o) const;
+    bool op31Memory(u32 w, std::string& o) const;
     bool fp59(u32 w, std::string& o) const;
     bool fp63(u32 w, std::string& o) const;
     bool ps(const Function& f, u32 pc, u32 w, std::string& o) const;

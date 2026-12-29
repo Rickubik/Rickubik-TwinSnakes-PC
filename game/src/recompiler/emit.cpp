@@ -294,172 +294,11 @@ static std::string trapCond(u32 to, const std::string& a, const std::string& b) 
     return s;
 }
 
-bool Emitter::insn(const Function& f, u32 pc, u32 w, std::string& o, bool& usesJb) const {
-    const u32 D = rD(w), A = rA(w), B = rB(w), C = rC(w);
+// loads and stores by a register and a displacement (D-form), and the quantized ones
+bool Emitter::loadStore(u32 pc, u32 w, std::string& o) const {
+    const u32 D = rD(w), A = rA(w);
     auto line = [&](const std::string& s) { o += "    " + s + "\n"; };
-    auto recIf = [&](const std::string& reg) {
-        if (rc(w)) line("c.rec(" + reg + ");");
-    };
-    auto branchTo = [&](u32 t, const std::string& c) {
-        // intra-function goto or tail call into another entry
-        const bool intra = f.labels.count(t) && std::binary_search(f.insns.begin(), f.insns.end(), t);
-        std::string body;
-        if (intra && t <= pc && cfg_.idleLoops.count(t))
-            body = fmt("@F@ idleWait(c, %s); @R@ goto L_%08X;", hex(t).c_str(), t);
-        else if (intra)  // (a back-edge polls for interrupts: poll with the registers synced around it)
-            body = (t <= pc ? fmt("if (g_irqPending) [[unlikely]] { @F@ safepoint(c, %s); @R@ } ", hex(t).c_str())
-                            : std::string()) +
-                   fmt("goto L_%08X;", t);
-        else body = callTo(t, pc, false) + " " + ret(f, false);
-        if (c == "true") line(body);
-        else line("if (" + c + ") { " + body + " }");
-    };
-
     switch (op(w)) {
-    case 3:  // twi
-        line(fmt("if (%s) { @F@ trap(c, %s); @R@ }", trapCond(D, R(A), hex(u32(simm(w)))).c_str(), hex(pc).c_str()));
-        return true;
-    case 4: return ps(f, pc, w, o);
-    case 7: line(fmt("%s = %s * 0x%08Xu;", R(D).c_str(), R(A).c_str(), u32(simm(w)))); return true;
-    case 8:
-        line(fmt("{ u64 t = u64(~%s) + %s + 1; %s = u32(t); c.ca = u32(t >> 32); }", R(A).c_str(),
-                 hex(u32(simm(w))).c_str(), R(D).c_str()));
-        return true;
-    case 10: line(fmt("c.cmpu(%u, %s, %s);", crfD(w), R(A).c_str(), hex(uimm(w)).c_str())); return true;
-    case 11: line(fmt("c.cmps(%u, s32(%s), %d);", crfD(w), R(A).c_str(), simm(w))); return true;
-    case 12:
-    case 13:
-        line(fmt("%s = addCarry(c, %s, %s);", R(D).c_str(), R(A).c_str(), hex(u32(simm(w))).c_str()));
-        if (op(w) == 13) line("c.rec(" + R(D) + ");");
-        return true;
-    case 14:
-        if (A == 0) line(fmt("%s = %s;", R(D).c_str(), hex(u32(simm(w))).c_str()));
-        else line(fmt("%s = %s + %s;", R(D).c_str(), R(A).c_str(), hex(u32(simm(w))).c_str()));
-        return true;
-    case 15:
-        if (A == 0) line(fmt("%s = %s;", R(D).c_str(), hex(uimm(w) << 16).c_str()));
-        else line(fmt("%s = %s + %s;", R(D).c_str(), R(A).c_str(), hex(uimm(w) << 16).c_str()));
-        return true;
-    case 16: {
-        const u32 t = bcTarget(w, pc);
-        const u32 bo = BO(w), bi = BI(w);
-        if (!(bo & 4)) line("c.ctr--;");
-        const std::string cnd = cond(bo, bi);
-        if (LK(w)) {
-            line(fmt("c.lr = %s;", hex(pc + 4).c_str()));
-            if (t == pc + 4) return true;  // bcl $+4: reads the PC
-            if (cnd == "true") line(callTo(t, pc, true));
-            else line("if (" + cnd + ") { " + callTo(t, pc, false) + " }");
-            if (cfg_.saveCtx.count(t)) usesJb = true;
-            return true;
-        }
-        branchTo(t, cnd);
-        return true;
-    }
-    case 17: line(fmt("@F@ sc(c, %s); @R@", hex(pc).c_str())); return true;
-    case 18: {
-        const u32 t = bTarget(w, pc);
-        if (LK(w)) {
-            line(fmt("c.lr = %s;", hex(pc + 4).c_str()));
-            line(callTo(t, pc, true));
-            if (cfg_.saveCtx.count(t)) usesJb = true;
-            return true;
-        }
-        branchTo(t, "true");
-        return true;
-    }
-    case 19:
-        switch (xo10(w)) {
-        case 0:  // mcrf
-            line(fmt("c.cr[%u] = c.cr[%u];", crfD(w), crfS(w)));
-            return true;
-        case 16: {  // bclr
-            const u32 bo = BO(w), bi = BI(w);
-            if (!(bo & 4)) line("c.ctr--;");
-            const std::string cnd = cond(bo, bi);
-            if (LK(w)) {
-                line(fmt("{ u32 t = c.lr; c.lr = %s; if (%s) { @F@ dispatch(c, t); @R@ } }", hex(pc + 4).c_str(),
-                         cnd.c_str()));
-                return true;
-            }
-            if (cnd == "true") line(ret(f));
-            else line("if (" + cnd + ") { " + ret(f) + " }");
-            return true;
-        }
-        case 528: {  // bcctr
-            const u32 bo = BO(w), bi = BI(w);
-            const std::string cnd = cond(bo | 4, bi);
-            if (LK(w)) {
-                line(fmt("c.lr = %s;", hex(pc + 4).c_str()));
-                if (cnd == "true") line("@F@ dispatch(c, c.ctr); @R@");
-                else line("if (" + cnd + ") { @F@ dispatch(c, c.ctr); @R@ }");
-                return true;
-            }
-            auto it = f.tables.find(pc);
-            if (it != f.tables.end() && cnd == "true") {
-                std::string s = "switch (c.ctr) {";
-                std::set<u32> done;
-                for (u32 t : it->second.targets) {
-                    if (!done.insert(t).second) continue;
-                    s += fmt(" case %s: goto L_%08X;", hex(t).c_str(), t);
-                }
-                s += " default: @F@ dispatch(c, c.ctr); @R@ " + ret(f, false) + " }";
-                line(s);
-                return true;
-            }
-            if (cnd == "true") line("@F@ dispatch(c, c.ctr); @R@ " + ret(f, false));
-            else line("if (" + cnd + ") { @F@ dispatch(c, c.ctr); @R@ " + ret(f, false) + " }");
-            return true;
-        }
-        case 50: line(fmt("@F@ rfi(c, %s);", hex(pc).c_str())); return true;
-        case 150:  // isync
-            return true;
-        case 33: line(fmt("c.setcrbit(%u, !(c.crbit(%u) | c.crbit(%u)));", D, A, B)); return true;
-        case 129: line(fmt("c.setcrbit(%u, c.crbit(%u) & !c.crbit(%u));", D, A, B)); return true;
-        case 193: line(fmt("c.setcrbit(%u, c.crbit(%u) ^ c.crbit(%u));", D, A, B)); return true;
-        case 225: line(fmt("c.setcrbit(%u, !(c.crbit(%u) & c.crbit(%u)));", D, A, B)); return true;
-        case 257: line(fmt("c.setcrbit(%u, c.crbit(%u) & c.crbit(%u));", D, A, B)); return true;
-        case 289: line(fmt("c.setcrbit(%u, c.crbit(%u) == c.crbit(%u));", D, A, B)); return true;
-        case 417: line(fmt("c.setcrbit(%u, c.crbit(%u) | !c.crbit(%u));", D, A, B)); return true;
-        case 449: line(fmt("c.setcrbit(%u, c.crbit(%u) | c.crbit(%u));", D, A, B)); return true;
-        }
-        return false;
-    case 20: {
-        const u32 m = rotMask(C, (w >> 1) & 31);
-        line(fmt("%s = (rotl(%s, %u) & %s) | (%s & %s);", R(A).c_str(), R(D).c_str(), B, hex(m).c_str(), R(A).c_str(),
-                 hex(~m).c_str()));
-        recIf(R(A));
-        return true;
-    }
-    case 21: {
-        const u32 m = rotMask(C, (w >> 1) & 31);
-        if (B == 0) line(fmt("%s = %s & %s;", R(A).c_str(), R(D).c_str(), hex(m).c_str()));
-        else line(fmt("%s = rotl(%s, %u) & %s;", R(A).c_str(), R(D).c_str(), B, hex(m).c_str()));
-        recIf(R(A));
-        return true;
-    }
-    case 23: {
-        const u32 m = rotMask(C, (w >> 1) & 31);
-        line(fmt("%s = rotl(%s, %s) & %s;", R(A).c_str(), R(D).c_str(), R(B).c_str(), hex(m).c_str()));
-        recIf(R(A));
-        return true;
-    }
-    case 24:
-        if (A == 0 && D == 0 && uimm(w) == 0) return true;  // nop
-        line(fmt("%s = %s | %s;", R(A).c_str(), R(D).c_str(), hex(uimm(w)).c_str()));
-        return true;
-    case 25: line(fmt("%s = %s | %s;", R(A).c_str(), R(D).c_str(), hex(uimm(w) << 16).c_str())); return true;
-    case 26: line(fmt("%s = %s ^ %s;", R(A).c_str(), R(D).c_str(), hex(uimm(w)).c_str())); return true;
-    case 27: line(fmt("%s = %s ^ %s;", R(A).c_str(), R(D).c_str(), hex(uimm(w) << 16).c_str())); return true;
-    case 28:
-        line(fmt("%s = %s & %s;", R(A).c_str(), R(D).c_str(), hex(uimm(w)).c_str()));
-        line("c.rec(" + R(A) + ");");
-        return true;
-    case 29:
-        line(fmt("%s = %s & %s;", R(A).c_str(), R(D).c_str(), hex(uimm(w) << 16).c_str()));
-        line("c.rec(" + R(A) + ");");
-        return true;
-    case 31: return op31(pc, w, o);
     // --- integer loads/stores (D-form) ---
     case 32: line(fmt("%s = rd32(%s);", R(D).c_str(), eaD(w).c_str())); return true;
     case 34: line(fmt("%s = rd8(%s);", R(D).c_str(), eaD(w).c_str())); return true;
@@ -546,20 +385,203 @@ bool Emitter::insn(const Function& f, u32 pc, u32 w, std::string& o, bool& usesJ
         line(psq(st, D, ea, W, I, upd ? " " + R(A) + " = ea;" : ""));
         return true;
     }
-    case 59: return fp59(w, o);
-    case 63: return fp63(w, o);
     }
     return false;
 }
 
-bool Emitter::op31(u32 pc, u32 w, std::string& o) const {
+// a branch to t when c holds: a goto inside the function, or a tail call into another entry
+void Emitter::branchTo(const Function& f, u32 pc, u32 t, const std::string& c, std::string& o) const {
+    auto line = [&](const std::string& s) { o += "    " + s + "\n"; };
+    const bool intra = f.labels.count(t) && std::binary_search(f.insns.begin(), f.insns.end(), t);
+    std::string body;
+    if (intra && t <= pc && cfg_.idleLoops.count(t))
+        body = fmt("@F@ idleWait(c, %s); @R@ goto L_%08X;", hex(t).c_str(), t);
+    else if (intra)  // (a back-edge polls for interrupts: poll with the registers synced around it)
+        body = (t <= pc ? fmt("if (g_irqPending) [[unlikely]] { @F@ safepoint(c, %s); @R@ } ", hex(t).c_str())
+                        : std::string()) +
+               fmt("goto L_%08X;", t);
+    else body = callTo(t, pc, false) + " " + ret(f, false);
+    if (c == "true") line(body);
+    else line("if (" + c + ") { " + body + " }");
+}
+
+// the branches: conditional (opcode 16), always (18), through a register and the condition register's own (19)
+bool Emitter::branch(const Function& f, u32 pc, u32 w, std::string& o, bool& usesJb) const {
     const u32 D = rD(w), A = rA(w), B = rB(w);
+    auto line = [&](const std::string& s) { o += "    " + s + "\n"; };
+    switch (op(w)) {
+    case 16: {
+        const u32 t = bcTarget(w, pc);
+        const u32 bo = BO(w), bi = BI(w);
+        if (!(bo & 4)) line("c.ctr--;");
+        const std::string cnd = cond(bo, bi);
+        if (LK(w)) {
+            line(fmt("c.lr = %s;", hex(pc + 4).c_str()));
+            if (t == pc + 4) return true;  // bcl $+4: reads the PC
+            if (cnd == "true") line(callTo(t, pc, true));
+            else line("if (" + cnd + ") { " + callTo(t, pc, false) + " }");
+            if (cfg_.saveCtx.count(t)) usesJb = true;
+            return true;
+        }
+        branchTo(f, pc, t, cnd, o);
+        return true;
+    }
+    case 18: {
+        const u32 t = bTarget(w, pc);
+        if (LK(w)) {
+            line(fmt("c.lr = %s;", hex(pc + 4).c_str()));
+            line(callTo(t, pc, true));
+            if (cfg_.saveCtx.count(t)) usesJb = true;
+            return true;
+        }
+        branchTo(f, pc, t, "true", o);
+        return true;
+    }
+    case 19:
+        switch (xo10(w)) {
+        case 0:  // mcrf
+            line(fmt("c.cr[%u] = c.cr[%u];", crfD(w), crfS(w)));
+            return true;
+        case 16: {  // bclr
+            const u32 bo = BO(w), bi = BI(w);
+            if (!(bo & 4)) line("c.ctr--;");
+            const std::string cnd = cond(bo, bi);
+            if (LK(w)) {
+                line(fmt("{ u32 t = c.lr; c.lr = %s; if (%s) { @F@ dispatch(c, t); @R@ } }", hex(pc + 4).c_str(),
+                         cnd.c_str()));
+                return true;
+            }
+            if (cnd == "true") line(ret(f));
+            else line("if (" + cnd + ") { " + ret(f) + " }");
+            return true;
+        }
+        case 528: {  // bcctr
+            const u32 bo = BO(w), bi = BI(w);
+            const std::string cnd = cond(bo | 4, bi);
+            if (LK(w)) {
+                line(fmt("c.lr = %s;", hex(pc + 4).c_str()));
+                if (cnd == "true") line("@F@ dispatch(c, c.ctr); @R@");
+                else line("if (" + cnd + ") { @F@ dispatch(c, c.ctr); @R@ }");
+                return true;
+            }
+            auto it = f.tables.find(pc);
+            if (it != f.tables.end() && cnd == "true") {
+                std::string s = "switch (c.ctr) {";
+                std::set<u32> done;
+                for (u32 t : it->second.targets) {
+                    if (!done.insert(t).second) continue;
+                    s += fmt(" case %s: goto L_%08X;", hex(t).c_str(), t);
+                }
+                s += " default: @F@ dispatch(c, c.ctr); @R@ " + ret(f, false) + " }";
+                line(s);
+                return true;
+            }
+            if (cnd == "true") line("@F@ dispatch(c, c.ctr); @R@ " + ret(f, false));
+            else line("if (" + cnd + ") { @F@ dispatch(c, c.ctr); @R@ " + ret(f, false) + " }");
+            return true;
+        }
+        case 50: line(fmt("@F@ rfi(c, %s);", hex(pc).c_str())); return true;
+        case 150:  // isync
+            return true;
+        case 33: line(fmt("c.setcrbit(%u, !(c.crbit(%u) | c.crbit(%u)));", D, A, B)); return true;
+        case 129: line(fmt("c.setcrbit(%u, c.crbit(%u) & !c.crbit(%u));", D, A, B)); return true;
+        case 193: line(fmt("c.setcrbit(%u, c.crbit(%u) ^ c.crbit(%u));", D, A, B)); return true;
+        case 225: line(fmt("c.setcrbit(%u, !(c.crbit(%u) & c.crbit(%u)));", D, A, B)); return true;
+        case 257: line(fmt("c.setcrbit(%u, c.crbit(%u) & c.crbit(%u));", D, A, B)); return true;
+        case 289: line(fmt("c.setcrbit(%u, c.crbit(%u) == c.crbit(%u));", D, A, B)); return true;
+        case 417: line(fmt("c.setcrbit(%u, c.crbit(%u) | !c.crbit(%u));", D, A, B)); return true;
+        case 449: line(fmt("c.setcrbit(%u, c.crbit(%u) | c.crbit(%u));", D, A, B)); return true;
+        }
+        return false;
+    }
+    return false;
+}
+
+bool Emitter::insn(const Function& f, u32 pc, u32 w, std::string& o, bool& usesJb) const {
+    const u32 D = rD(w), A = rA(w), B = rB(w), C = rC(w);
+    auto line = [&](const std::string& s) { o += "    " + s + "\n"; };
+    auto recIf = [&](const std::string& reg) {
+        if (rc(w)) line("c.rec(" + reg + ");");
+    };
+
+    switch (op(w)) {
+    case 3:  // twi
+        line(fmt("if (%s) { @F@ trap(c, %s); @R@ }", trapCond(D, R(A), hex(u32(simm(w)))).c_str(), hex(pc).c_str()));
+        return true;
+    case 4: return ps(f, pc, w, o);
+    case 7: line(fmt("%s = %s * 0x%08Xu;", R(D).c_str(), R(A).c_str(), u32(simm(w)))); return true;
+    case 8:
+        line(fmt("{ u64 t = u64(~%s) + %s + 1; %s = u32(t); c.ca = u32(t >> 32); }", R(A).c_str(),
+                 hex(u32(simm(w))).c_str(), R(D).c_str()));
+        return true;
+    case 10: line(fmt("c.cmpu(%u, %s, %s);", crfD(w), R(A).c_str(), hex(uimm(w)).c_str())); return true;
+    case 11: line(fmt("c.cmps(%u, s32(%s), %d);", crfD(w), R(A).c_str(), simm(w))); return true;
+    case 12:
+    case 13:
+        line(fmt("%s = addCarry(c, %s, %s);", R(D).c_str(), R(A).c_str(), hex(u32(simm(w))).c_str()));
+        if (op(w) == 13) line("c.rec(" + R(D) + ");");
+        return true;
+    case 14:
+        if (A == 0) line(fmt("%s = %s;", R(D).c_str(), hex(u32(simm(w))).c_str()));
+        else line(fmt("%s = %s + %s;", R(D).c_str(), R(A).c_str(), hex(u32(simm(w))).c_str()));
+        return true;
+    case 15:
+        if (A == 0) line(fmt("%s = %s;", R(D).c_str(), hex(uimm(w) << 16).c_str()));
+        else line(fmt("%s = %s + %s;", R(D).c_str(), R(A).c_str(), hex(uimm(w) << 16).c_str()));
+        return true;
+    case 16:
+    case 18:
+    case 19: return branch(f, pc, w, o, usesJb);
+    case 17: line(fmt("@F@ sc(c, %s); @R@", hex(pc).c_str())); return true;
+    case 20: {
+        const u32 m = rotMask(C, (w >> 1) & 31);
+        line(fmt("%s = (rotl(%s, %u) & %s) | (%s & %s);", R(A).c_str(), R(D).c_str(), B, hex(m).c_str(), R(A).c_str(),
+                 hex(~m).c_str()));
+        recIf(R(A));
+        return true;
+    }
+    case 21: {
+        const u32 m = rotMask(C, (w >> 1) & 31);
+        if (B == 0) line(fmt("%s = %s & %s;", R(A).c_str(), R(D).c_str(), hex(m).c_str()));
+        else line(fmt("%s = rotl(%s, %u) & %s;", R(A).c_str(), R(D).c_str(), B, hex(m).c_str()));
+        recIf(R(A));
+        return true;
+    }
+    case 23: {
+        const u32 m = rotMask(C, (w >> 1) & 31);
+        line(fmt("%s = rotl(%s, %s) & %s;", R(A).c_str(), R(D).c_str(), R(B).c_str(), hex(m).c_str()));
+        recIf(R(A));
+        return true;
+    }
+    case 24:
+        if (A == 0 && D == 0 && uimm(w) == 0) return true;  // nop
+        line(fmt("%s = %s | %s;", R(A).c_str(), R(D).c_str(), hex(uimm(w)).c_str()));
+        return true;
+    case 25: line(fmt("%s = %s | %s;", R(A).c_str(), R(D).c_str(), hex(uimm(w) << 16).c_str())); return true;
+    case 26: line(fmt("%s = %s ^ %s;", R(A).c_str(), R(D).c_str(), hex(uimm(w)).c_str())); return true;
+    case 27: line(fmt("%s = %s ^ %s;", R(A).c_str(), R(D).c_str(), hex(uimm(w) << 16).c_str())); return true;
+    case 28:
+        line(fmt("%s = %s & %s;", R(A).c_str(), R(D).c_str(), hex(uimm(w)).c_str()));
+        line("c.rec(" + R(A) + ");");
+        return true;
+    case 29:
+        line(fmt("%s = %s & %s;", R(A).c_str(), R(D).c_str(), hex(uimm(w) << 16).c_str()));
+        line("c.rec(" + R(A) + ");");
+        return true;
+    case 31: return op31(pc, w, o);
+    case 59: return fp59(w, o);
+    case 63: return fp63(w, o);
+    }
+    return loadStore(pc, w, o);
+}
+
+// opcode 31, the arithmetic whose bit 21 asks for the overflow (XO-form)
+bool Emitter::op31Arithmetic(u32 w, std::string& o) const {
     auto line = [&](const std::string& s) { o += "    " + s + "\n"; };
     auto rec = [&](const std::string& r) {
         if (rc(w)) line("c.rec(" + r + ");");
     };
-    const std::string rd = R(D), ra = R(A), rb = R(B);
-    // XO-form arithmetic (OE in bit 10)
+    const std::string rd = R(rD(w)), ra = R(rA(w)), rb = R(rB(w));
     const u32 x9 = xo9(w);
     const bool ovf = oe(w);
     auto arith = [&](const std::string& expr, bool ovAdd, const std::string& oa, const std::string& ob) {
@@ -641,18 +663,15 @@ bool Emitter::op31(u32 pc, u32 w, std::string& o) const {
         rec(rd);
         return true;
     }
-    // X-form: rS = bits 21-25, rA = destination for logical ops
-    const std::string rs = R(D);
+    return false;
+}
+
+// opcode 31, loads and stores by two registers
+bool Emitter::op31Memory(u32 w, std::string& o) const {
+    const u32 D = rD(w), A = rA(w), B = rB(w);
+    auto line = [&](const std::string& s) { o += "    " + s + "\n"; };
+    const std::string rd = R(D), ra = R(A), rb = R(B), rs = rd;
     switch (xo10(w)) {
-    case 0: line(fmt("c.cmps(%u, s32(%s), s32(%s));", crfD(w), ra.c_str(), rb.c_str())); return true;
-    case 32: line(fmt("c.cmpu(%u, %s, %s);", crfD(w), ra.c_str(), rb.c_str())); return true;
-    case 4:
-        if (D == 31) line(fmt("@F@ trap(c, %s); @R@", hex(pc).c_str()));
-        else line(fmt("if (%s) { @F@ trap(c, %s); @R@ }", trapCond(D, ra, rb).c_str(), hex(pc).c_str()));
-        return true;
-    case 19: line(rd + " = c.getcr();"); return true;
-    case 144: line(fmt("c.mtcrf(0x%02X, %s);", (w >> 12) & 0xFF, rs.c_str())); return true;
-    case 512: line(fmt("c.cr[%u] = u8((c.getxer() >> 28) & 15); c.so = c.ov = c.ca = 0;", crfD(w))); return true;
     case 20: line(fmt("{ u32 ea = %s; c.resvAddr = ea; %s = rd32(ea); }", eaX(w).c_str(), rd.c_str())); return true;
     case 150:
         line(fmt("{ u32 ea = %s; wr32(ea, %s); c.cr[0] = u8(2 | c.so); }", eaX(w).c_str(), rs.c_str()));
@@ -713,6 +732,30 @@ bool Emitter::op31(u32 pc, u32 w, std::string& o) const {
     case 725: line(fmt("@F@ stswi(c, %u, %s, %u); @R@", D, A ? R(A).c_str() : "0u", B ? B : 32)); return true;
     case 533: line(fmt("@F@ lswi(c, %u, %s, c.xerBytes); @R@", D, eaX(w).c_str())); return true;
     case 661: line(fmt("@F@ stswi(c, %u, %s, c.xerBytes); @R@", D, eaX(w).c_str())); return true;
+    }
+    return false;
+}
+
+bool Emitter::op31(u32 pc, u32 w, std::string& o) const {
+    const u32 D = rD(w), A = rA(w), B = rB(w);
+    auto line = [&](const std::string& s) { o += "    " + s + "\n"; };
+    auto rec = [&](const std::string& r) {
+        if (rc(w)) line("c.rec(" + r + ");");
+    };
+    const std::string rd = R(D), ra = R(A), rb = R(B);
+    if (op31Arithmetic(w, o)) return true;
+    // X-form: rS = bits 21-25, rA = destination for logical ops
+    const std::string rs = R(D);
+    switch (xo10(w)) {
+    case 0: line(fmt("c.cmps(%u, s32(%s), s32(%s));", crfD(w), ra.c_str(), rb.c_str())); return true;
+    case 32: line(fmt("c.cmpu(%u, %s, %s);", crfD(w), ra.c_str(), rb.c_str())); return true;
+    case 4:
+        if (D == 31) line(fmt("@F@ trap(c, %s); @R@", hex(pc).c_str()));
+        else line(fmt("if (%s) { @F@ trap(c, %s); @R@ }", trapCond(D, ra, rb).c_str(), hex(pc).c_str()));
+        return true;
+    case 19: line(rd + " = c.getcr();"); return true;
+    case 144: line(fmt("c.mtcrf(0x%02X, %s);", (w >> 12) & 0xFF, rs.c_str())); return true;
+    case 512: line(fmt("c.cr[%u] = u8((c.getxer() >> 28) & 15); c.so = c.ov = c.ca = 0;", crfD(w))); return true;
     // logical / shifts (dest rA)
     case 28:
         line(fmt("%s = %s & %s;", ra.c_str(), rs.c_str(), rb.c_str()));
@@ -815,7 +858,7 @@ bool Emitter::op31(u32 pc, u32 w, std::string& o) const {
     case 982: line(fmt("icbi(c, %s);", eaX(w).c_str())); return true;
     case 1014: line(fmt("dcbz(c, %s);", eaX(w).c_str())); return true;
     }
-    return false;
+    return op31Memory(w, o);
 }
 
 bool Emitter::fp59(u32 w, std::string& o) const {
