@@ -30,7 +30,7 @@ namespace {
 using Bytes = std::shared_ptr<const std::vector<u8>>;
 using Pack = std::shared_ptr<const stagepack::Contents>;
 Pack s_title, s_heliport, s_snake, s_meryl;  // as on the disc
-bool s_translated = false;                   // the disc's stage.dat is a translation's
+bool s_translated = false;  // the disc's stage.dat is a translation's
 struct Room {
     std::shared_future<Bytes> pack;
     int stage = -1;
@@ -74,7 +74,8 @@ bool readFile(const std::string& path, bool translated, std::vector<u8>& out) {
 }
 
 // The pack with files changed for others or added after the last of their kind (in the first block that has the kind)
-Bytes make(const stagepack::Contents& from, const std::vector<PackFile>& files, const std::string& folder, bool translated, const std::string& what, const Pack& meryl) {
+Bytes make(const stagepack::Contents& from, const std::vector<PackFile>& files, const std::string& folder,
+           bool translated, const std::string& what, const Pack& meryl) {
     const u64 began = tbNow();
     stagepack::Contents c = from;
     int changed = 0;
@@ -99,7 +100,8 @@ Bytes make(const stagepack::Contents& from, const std::vector<PackFile>& files, 
         }
         for (stagepack::Block& b : c.blocks) {
             const auto alike = [&](u32 id) { return id >> 24 == f.id >> 24; };
-            if (std::none_of(b.entries.begin(), b.entries.end(), [&](const auto& e) { return alike(e.first); })) continue;
+            if (std::none_of(b.entries.begin(), b.entries.end(), [&](const auto& e) { return alike(e.first); }))
+                continue;
             if (!stagepack::open(b)) break;
             size_t last = 0;
             for (size_t i = 0; i < b.files.size(); i++)
@@ -119,8 +121,8 @@ Bytes make(const stagepack::Contents& from, const std::vector<PackFile>& files, 
         logf("vr", "%s: cannot be packed", what.c_str());
         return nullptr;
     }
-    logf("vr", "%s: %d files of %zu, %.1f MB, made in %.0f ms", what.c_str(), changed, files.size(), double(out->size()) / 1e6,
-         double(tbNow() - began) * 1000. / double(kTbClock));
+    logf("vr", "%s: %d files of %zu, %.1f MB, made in %.0f ms", what.c_str(), changed, files.size(),
+         double(out->size()) / 1e6, double(tbNow() - began) * 1000. / double(kTbClock));
     return out;
 }
 
@@ -138,10 +140,13 @@ Bytes makeOutfit(int k, const Pack& snake) {
         stagepack::Contents home = *o.homePack, other;
         if (o.movesPack != o.homePack) other = *o.movesPack;
         for (u32 id : o.archives) {
-            const stagepack::File* f = id ? stagepack::find(o.movesPack == o.homePack ? home : other, kMotions << 24 | id) : nullptr;
+            const stagepack::File* f =
+                id ? stagepack::find(o.movesPack == o.homePack ? home : other, kMotions << 24 | id) : nullptr;
             if (f) moves->push_back(f->data);
         }
-        missing = moves->empty() ? "his motions" : characters::dress(c, home, o.body, o.shadow, true) ? nullptr : "his body";
+        missing = moves->empty()                                       ? "his motions"
+                  : characters::dress(c, home, o.body, o.shadow, true) ? nullptr
+                                                                       : "his body";
         for (u32 id : o.props) {
             stagepack::Block* in = nullptr;
             const stagepack::File* f = id && !missing ? stagepack::find(home, kModel << 24 | id) : nullptr;
@@ -149,9 +154,11 @@ Bytes makeOutfit(int k, const Pack& snake) {
             std::vector<u8> data = f->data;
             // (its textures are the body's, which go by the name of Snake's here, or its own: those come with it)
             const stagepack::File *body = stagepack::find(home, kModel << 24 | o.body), *own = nullptr;
-            if (const u32 by = stagepack::get(&data[0xC]); by != stagepack::get(&body->data[0xC])) own = stagepack::find(home, kTextures << 24 | by);
+            if (const u32 by = stagepack::get(&data[0xC]); by != stagepack::get(&body->data[0xC]))
+                own = stagepack::find(home, kTextures << 24 | by);
             if (own) {
-                const auto first = std::find_if(in->files.begin(), in->files.end(), [](const stagepack::File& e) { return e.id >> 24 == kModel; });
+                const auto first = std::find_if(in->files.begin(), in->files.end(),
+                                                [](const stagepack::File& e) { return e.id >> 24 == kModel; });
                 in->files.insert(first, {own->id, own->data});
             } else stagepack::put(&data[0xC], characters::kSnakeTextures);
             size_t last = 0;
@@ -166,7 +173,8 @@ Bytes makeOutfit(int k, const Pack& snake) {
         c = *snake;
     }
     if (!stagepack::write(c, *out, 1)) return nullptr;
-    logf("vr", "%s: %.1f MB, made in %.0f ms", kOutfitNames[k], double(out->size()) / 1e6, double(tbNow() - began) * 1000. / double(kTbClock));
+    logf("vr", "%s: %.1f MB, made in %.0f ms", kOutfitNames[k], double(out->size()) / 1e6,
+         double(tbNow() - began) * 1000. / double(kTbClock));
     std::lock_guard lk(s_mutex);
     o.moves = std::move(moves);
     return out;
@@ -182,9 +190,12 @@ void ask(int which, int stage) {  // (s_mutex held)
     const auto it = d->files.find(stage);
     std::vector<PackFile> files = it == d->files.end() ? std::vector<PackFile>() : it->second;
     const Mission* q = stage ? d->find(stage, 0) : nullptr;
-    const bool withHer = q && std::any_of(q->prog.men.begin(), q->prog.men.end(), [](const auto& m) { return m.kind == kFriend; });
-    r.pack = std::async(std::launch::async, [from, files, folder = d->folder, translated = s_translated, stage, meryl = withHer ? s_meryl : nullptr] {
-                 return make(*from, files, folder, translated, stage ? "stage " + std::to_string(stage) : std::string("the title"), meryl);
+    const bool withHer =
+        q && std::any_of(q->prog.men.begin(), q->prog.men.end(), [](const auto& m) { return m.kind == kFriend; });
+    r.pack = std::async(std::launch::async, [from, files, folder = d->folder, translated = s_translated, stage,
+                                             meryl = withHer ? s_meryl : nullptr] {
+                 return make(*from, files, folder, translated,
+                             stage ? "stage " + std::to_string(stage) : std::string("the title"), meryl);
              }).share();
 }
 
@@ -204,7 +215,8 @@ bool stagesFrom(const stagepack::Reader& read, u64 size, bool translated, stagep
     if (!heliport) heliport = s_heliport;
     if (!title || !heliport || !snake) return error = "no title or heliport in stage.dat", false;
     s_title = title, s_heliport = heliport, s_snake = snake, s_meryl = one("mrl_def");
-    if (s_translated = translated; translated) logf("vr", "stage.dat is a translation's: the missions' scripts with the European names");
+    if (s_translated = translated; translated)
+        logf("vr", "stage.dat is a translation's: the missions' scripts with the European names");
     for (Outfit& o : s_outfit) {
         o.homePack = one(o.home);
         o.movesPack = strcmp(o.home, o.acts) ? one(o.acts) : o.homePack;
@@ -223,7 +235,9 @@ void outfitWanted(int who) {
     std::lock_guard lk(s_mutex);
     if (who < 1 || who > kOutfits || !s_snake) return;
     Room& r = s_room[2 + who];
-    if (!r.pack.valid()) r.pack = std::async(std::launch::async, [k = who - 1, snake = s_snake] { return makeOutfit(k, snake); }).share();
+    if (!r.pack.valid())
+        r.pack =
+            std::async(std::launch::async, [k = who - 1, snake = s_snake] { return makeOutfit(k, snake); }).share();
 }
 Moves outfitMoves(int who) {
     std::lock_guard lk(s_mutex);

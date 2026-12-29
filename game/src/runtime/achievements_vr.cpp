@@ -31,8 +31,8 @@ namespace fs = std::filesystem;
 Ledger s_book;
 Attempt s_attempt;
 bool s_read = false, s_changed = false, s_toldHelped = false;
-double s_again = 0;       // the file could not be written: when to try once more
-unsigned s_version = 1;   // the list has to be made anew
+double s_again = 0;  // the file could not be written: when to try once more
+unsigned s_version = 1;  // the list has to be made anew
 std::vector<ra::Popup> s_news;
 
 std::vector<Key> s_missions;
@@ -84,7 +84,9 @@ bool write() {
 
 // a test run plays by itself: what it wins is nobody's, but where a test asks for it
 bool byItself() {
-    static const bool on = (envGet("MGSTT_BACKGROUND") || envGet("MGSTT_HEADLESS") || envGet("MGSTT_INPUT") || vr::lab()) && !envFlag("MGSTT_VR_ACH_TEST");
+    static const bool on =
+        (envGet("MGSTT_BACKGROUND") || envGet("MGSTT_HEADLESS") || envGet("MGSTT_INPUT") || vr::lab()) &&
+        !envFlag("MGSTT_VR_ACH_TEST");
     return on;
 }
 
@@ -93,7 +95,8 @@ const std::vector<Key>& missions() {
     if (s_missions.size() == (d ? d->missions.size() : 0)) return s_missions;
     s_missions.clear();
     if (d)
-        for (const vr::Mission& q : d->missions) s_missions.push_back({q.stage, q.variant, q.level, q.slot, q.weapon, q.limit, q.group});
+        for (const vr::Mission& q : d->missions)
+            s_missions.push_back({q.stage, q.variant, q.level, q.slot, q.weapon, q.limit, q.group});
     s_version++;
     return s_missions;
 }
@@ -119,7 +122,8 @@ void readReferences() {
     std::vector<std::string> wrong;
     const char* base = SDL_GetBasePath();
     const std::string shipped = std::string(base ? base : "") + "achievements/vr-ra-map.txt";
-    if (contents(cache() / "map.txt", s) || contents(fs::path(std::u8string(shipped.begin(), shipped.end())), s)) rules = readMap(s, wrong);
+    if (contents(cache() / "map.txt", s) || contents(fs::path(std::u8string(shipped.begin(), shipped.end())), s))
+        rules = readMap(s, wrong);
     for (const std::string& w : wrong) logf("vr", "achievements: the reference's rules, %s", w.c_str());
     size_t can = 0;
     for (const content::Json& a : j["achievements"].list) {
@@ -127,7 +131,8 @@ void readReferences() {
         r.id = uint32_t(a["ID"].size()), r.points = uint32_t(a["Points"].size());
         r.title = plain(a["Title"].text), r.text = plain(a["Description"].text), r.badge = a["BadgeName"].text;
         if (!r.id || r.id >= kFirst || r.title.empty() || s_references.size() >= 2000) continue;
-        if (r.badge.empty() || r.badge.size() > 32 || r.badge.find_first_not_of("0123456789") != std::string::npos) r.badge.clear();
+        if (r.badge.empty() || r.badge.size() > 32 || r.badge.find_first_not_of("0123456789") != std::string::npos)
+            r.badge.clear();
         if (const auto it = rules.find(r.id); it != rules.end()) r.rule = it->second;
         can += r.rule.can();
         s_references.push_back(std::move(r));
@@ -141,11 +146,13 @@ void judge() {
     if (m.empty()) return;
     const auto now = (long long)time(nullptr);
     const std::string title = lang::t("ACHIEVEMENT UNLOCKED");
-    const auto tell = [&](uint32_t id, const std::string& name, const std::string& text, const std::string& badge, uint32_t points) {
+    const auto tell = [&](uint32_t id, const std::string& name, const std::string& text, const std::string& badge,
+                          uint32_t points) {
         s_book.got[id] = now;
         s_changed = true, s_version++;
         ra::Popup p;
-        p.title = title, p.text = name + "\n" + text, p.badgeUrl = badge, p.unlock = true, p.points = points, p.kind = 1;
+        p.title = title, p.text = name + "\n" + text, p.badgeUrl = badge, p.unlock = true, p.points = points,
+        p.kind = 1;
         s_news.push_back(std::move(p));
     };
     size_t left = 0;
@@ -158,7 +165,8 @@ void judge() {
             continue;
         }
         logf("vr", "achievement %u had: %s (%u points)", id, words(o, o.title, 0).c_str(), unsigned(o.points));
-        tell(id, words(o, o.title, language()), words(o, o.text, language()), std::string(kPictures) + "own/" + std::to_string(o.n), o.points);
+        tell(id, words(o, o.title, language()), words(o, o.text, language()),
+             std::string(kPictures) + "own/" + std::to_string(o.n), o.points);
     }
     for (const Reference& r : s_references) {
         if (!r.rule.can() || s_book.got.count(r.id) || !look(r.rule, s_book, m).had) continue;
@@ -168,7 +176,8 @@ void judge() {
     if (!left && !s_book.got.count(kEvery)) {
         s_book.got[kEvery] = now, s_changed = true;
         ra::Popup p;
-        p.title = lang::t("SET COMPLETE"), p.text = say(sComplete), p.badgeUrl = std::string(kPictures) + "own/8", p.kind = 3;
+        p.title = lang::t("SET COMPLETE"), p.text = say(sComplete), p.badgeUrl = std::string(kPictures) + "own/8",
+        p.kind = 3;
         s_news.push_back(std::move(p));
         logf("vr", "achievements: all of the VR Missions'");
     }
@@ -182,7 +191,8 @@ void read() {
         s_rules.emplace_back();
         if (!readRule(o.rule, s_rules.back(), wrong)) logf("vr", "achievements: number %u: %s", o.n, wrong.c_str());
     }
-    if (contents(file(), s) && !s.empty() && !s_book.read(s)) {  // not ours, or a later version's: put by, and a new one begun
+    if (contents(file(), s) && !s.empty() &&
+        !s_book.read(s)) {  // not ours, or a later version's: put by, and a new one begun
         std::error_code ec;
         fs::copy_file(file(), file("vr_missions.unread.txt"), fs::copy_options::skip_existing, ec);
         logf("vr", "achievements: the file cannot be read; it is kept as vr_missions.unread.txt");
@@ -202,7 +212,8 @@ void catchUp() {
     if (!n) return;
     s_news.resize(before);
     ra::Popup p;
-    p.title = say(sMissions), p.text = filled(say(sMany), "{n}", std::to_string(n)), p.badgeUrl = std::string(kPictures) + "own/1", p.kind = 0;
+    p.title = say(sMissions), p.text = filled(say(sMany), "{n}", std::to_string(n)),
+    p.badgeUrl = std::string(kPictures) + "own/1", p.kind = 0;
     s_news.push_back(std::move(p));
 }
 
@@ -231,7 +242,10 @@ void missionWon(const Victory& v) {
     if (!clean) return logf("vr", "achievements: a victory with a save state loaded on the way is not counted");
     s_book.add(v.place, v.time, v.hits);
     if (v.runPlace >= 0 && whole) s_book.add(v.runPlace, v.runTime, 0);
-    logf("vr", "achievements: victory counted, record %d%s", v.place, v.runPlace < 0 ? "" : whole ? ", and the whole VR MISSION" : "; not the whole VR MISSION, a save state was loaded on the way");
+    logf("vr", "achievements: victory counted, record %d%s", v.place,
+         v.runPlace < 0 ? ""
+         : whole        ? ", and the whole VR MISSION"
+                        : "; not the whole VR MISSION, a save state was loaded on the way");
     s_changed = true, s_version++;
     judge();
 }
@@ -254,7 +268,8 @@ void frame() {
         const ra::Popup& p = s_news[i];
         ra::toast(p.title, p.text, p.badgeUrl, p.kind, p.points);
     }
-    if (more) ra::toast(say(sMissions), filled(say(sMany), "{n}", std::to_string(more)), std::string(kPictures) + "own/1", 1);
+    if (more)
+        ra::toast(say(sMissions), filled(say(sMany), "{n}", std::to_string(more)), std::string(kPictures) + "own/1", 1);
     s_news.clear();
 }
 
@@ -280,7 +295,8 @@ const std::vector<ra::Achievement>& list(int which, Count& count) {
     if (version != s_version || as != now) {
         version = s_version, as = now;
         made.clear(), sum = {};
-        const auto put = [&](uint32_t id, const std::string& title, const std::string& text, uint32_t points, const std::string& kind, const std::string& picture, const Rule& r) {
+        const auto put = [&](uint32_t id, const std::string& title, const std::string& text, uint32_t points,
+                             const std::string& kind, const std::string& picture, const Rule& r) {
             ra::Achievement a;
             a.id = id, a.title = title, a.description = text, a.points = points;
             a.unlocked = s_book.got.count(id) != 0;
@@ -294,11 +310,14 @@ const std::vector<ra::Achievement>& list(int which, Count& count) {
         };
         if (which == 0) {
             for (size_t i = 0; i < std::size(kOwn); i++)
-                put(kFirst + kOwn[i].n, words(kOwn[i], kOwn[i].title, l), words(kOwn[i], kOwn[i].text, l), kOwn[i].points, "own", std::to_string(kOwn[i].n), s_rules[i]);
+                put(kFirst + kOwn[i].n, words(kOwn[i], kOwn[i].title, l), words(kOwn[i], kOwn[i].text, l),
+                    kOwn[i].points, "own", std::to_string(kOwn[i].n), s_rules[i]);
         } else {
             for (const Reference& r : s_references) put(r.id, r.title, r.text, r.points, "ra", r.badge, r.rule);
         }
-        std::stable_partition(made.begin(), made.end(), [](const ra::Achievement& a) { return !a.unlocked; });  // (as the campaign's: what is left to do first)
+        std::stable_partition(made.begin(), made.end(), [](const ra::Achievement& a) {
+            return !a.unlocked;
+        });  // (as the campaign's: what is left to do first)
     }
     count = sum;
     return made;
@@ -355,7 +374,8 @@ int image(const std::string& url, uint32_t& w, uint32_t& h, std::vector<uint8_t>
     const Own* o = &kOwn[0];
     if (kind == "ra") {
         const bool own = !name.empty() && badge(lock ? name + "_lock" : name, png);
-        const bool other = !own && lock && !name.empty() && badge(name, png);  // (without its grey one: made of the coloured one)
+        const bool other =
+            !own && lock && !name.empty() && badge(name, png);  // (without its grey one: made of the coloured one)
         spent += seconds() - start;
         if (own || other) return own ? 1 : 2;
         png.clear();

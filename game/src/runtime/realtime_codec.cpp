@@ -246,7 +246,8 @@ std::atomic<bool> s_alertPaused{false};
 std::atomic<u32> s_ringSince{0};  // the retrace it began to ring again, 0 not ringing
 std::atomic<bool> s_answered{false};
 std::atomic<bool> s_playersCall{false};  // his to answer
-constexpr u32 kRingOnce = 90, kRingLong = 480, kRingAgain = 1800;  // retraces: before an order; a ring; until the next one
+constexpr u32 kRingOnce = 90, kRingLong = 480,
+              kRingAgain = 1800;  // retraces: before an order; a ring; until the next one
 bool s_openedInChase = false;  // the call opened in an alert or an evasion: the original codec, never switched to live
 // The live call and the enemies (its danger style).
 // A (the one in use): an alert or an evasion during a live call freezes it and takes it off the screen - the codec's
@@ -270,7 +271,9 @@ const char* phaseName(int phase) {
 }
 bool dangerPhase(int phase) { return phase >= 1 && phase <= 3; }
 // the phase that sends a call to the original codec at its opening, by style
-bool openingDanger(int phase) { return dangerStyle() == 2 ? dangerPhase(phase) : dangerStyle() == 1 && chasePhase(phase); }
+bool openingDanger(int phase) {
+    return dangerStyle() == 2 ? dangerPhase(phase) : dangerStyle() == 1 && chasePhase(phase);
+}
 std::atomic<u32> s_toggles{0};  // (input.cpp: the buttons held at a switch of view)
 bool s_faceSeen = false;  // this call has shown a face (the lines-over watch waits for it)
 u32 s_waitSince = 0;  // the retrace a line whose voice was cut began to wait in the game (waitingLine)
@@ -459,9 +462,7 @@ static bool callAsks() {
     return state == 20 || state == 21;
 }
 
-bool realtimeCodecTalks() {
-    return activeCall.load() && realtimeCodecEnabled() && talking() && !callAsks();
-}
+bool realtimeCodecTalks() { return activeCall.load() && realtimeCodecEnabled() && talking() && !callAsks(); }
 
 // the game's alert phase. MGSTT_CODEC_TEST_ALERT="<from>:<to>": an alert from <from> to <to> seconds after the call went live
 static int alertUnderCall() {
@@ -567,11 +568,13 @@ std::optional<bool> otherPause(u32 mask) {
         const bool kept = (mask & kRadioPause) && livePasses();
         if (mask != lastOther)
             logf("codec", "live: another pause owner (mask %08X): %s vi=%u", mask,
-                 kept ? "the game's actors keep to it as in play, the call goes on" : "the actors wait", viRetraceCount());
+                 kept ? "the game's actors keep to it as in play, the call goes on" : "the actors wait",
+                 viRetraceCount());
         lastOther = mask;
         if (kept) {
             s_otherPauseAt = 0;
-        } else if (!(mask & kRadioPause) || gamePaused() || gfx::menuOpen()) {  // (the pause screen: the call waits live)
+        } else if (!(mask & kRadioPause) || gamePaused() ||
+                   gfx::menuOpen()) {  // (the pause screen: the call waits live)
             s_otherPauseAt = 0;
             return false;
         } else {
@@ -721,8 +724,8 @@ bool realtimeCodecSchedulerBegin(u32 address) {
     // MGSTT_CODEC_LIVE_QLOG=<n> (diagnosis, PAL): the renderer's object queue count (80583994) every n passes
     static const u32 qlog = envU32("MGSTT_CODEC_LIVE_QLOG", 0);
     if (qlog && passes % qlog == 0)
-        logf("codec", "live: queue %u objects, list %08X %08X vi=%u", peekGuest32(addr::kRenderList + 4), peekGuest32(addr::kRenderList),
-             peekGuest32(addr::kRenderList + 8), viRetraceCount());
+        logf("codec", "live: queue %u objects, list %08X %08X vi=%u", peekGuest32(addr::kRenderList + 4),
+             peekGuest32(addr::kRenderList), peekGuest32(addr::kRenderList + 8), viRetraceCount());
     if (passes++ % 300 == 0) logf("codec", "live: scheduler pass %u vi=%u", passes, viRetraceCount());
     return true;
 }
@@ -1088,9 +1091,10 @@ bool realtimeCodecObject(u32 address, const Ctx& c) {
 }
 
 bool realtimeCodecTracksFunction(u32 address) {
-    return address == kObjectSetup || (kFreePackets && address == kFreePackets) || address == A.scheduler || address == A.codecEntry ||
-           address == A.codecActorTick || address == A.codecPartyVoiceReset || address == A.codecDialogueParse ||
-           address == A.pauseClear || address == kCodecClose || address == kMailRead || address == kMailDaemon;
+    return address == kObjectSetup || (kFreePackets && address == kFreePackets) || address == A.scheduler ||
+           address == A.codecEntry || address == A.codecActorTick || address == A.codecPartyVoiceReset ||
+           address == A.codecDialogueParse || address == A.pauseClear || address == kCodecClose ||
+           address == kMailRead || address == kMailDaemon;
 }
 
 void realtimeCodecFunctionEntry(u32 address, const Ctx& context) {
@@ -1159,7 +1163,8 @@ void realtimeCodecOpened(u32 caller, u32 background, bool black, u32 lit) {
         if (const int phase = gameAlertPhase(); showOnHud.load() && openingDanger(phase)) {
             s_hold.store(true);  // (the original codec, the game paused: no enemy moves under the call)
             s_openedInChase = true;
-            logf("codec", "live: the call opens in %s: the original codec, the game paused vi=%u", phaseName(phase), now);
+            logf("codec", "live: the call opens in %s: the original codec, the game paused vi=%u", phaseName(phase),
+                 now);
         } else if (showOnHud.load() && areaText().rfind("loading stage", 0) == 0) {
             s_hold.store(true);  // (a call as an area change begins: the original codec)
             logf("codec", "live: the call opens while a stage loads: the original codec vi=%u", now);

@@ -140,7 +140,8 @@ namespace {
 // cancel by position whatever is bound. The items and weapons have nothing of their own until the
 // player moves them: Aurora's L / R bindings play them, the pull included (padMap).
 constexpr const char* kPadDefaults[settings::kPadActionCount] = {
-    "x", "b", "a", "y", "rightshoulder", "leftshoulder", "start", "back", "none", "none", "none", "leftshoulder", "none"};
+    "x",    "b",    "a",    "y",    "rightshoulder", "leftshoulder", "start",
+    "back", "none", "none", "none", "leftshoulder",  "none"};
 u32 padMaskOf(const std::string& names) {
     u32 mask = 0;
     std::string_view rest(names);
@@ -153,8 +154,9 @@ u32 padMaskOf(const std::string& names) {
             token = token.substr(0, token.find_last_not_of(' ') + 1);
             if (token != "none") {
                 const std::string name(token);
-                const int button = name == padInputName(kPadLeftTrigger)    ? kPadLeftTrigger
-                                   : name == padInputName(kPadRightTrigger) ? kPadRightTrigger
+                const int button = name == padInputName(kPadLeftTrigger) ? kPadLeftTrigger
+                                   : name == padInputName(kPadRightTrigger)
+                                       ? kPadRightTrigger
                                        : int(SDL_GetGamepadButtonFromString(name.c_str()));
                 if (button >= 0 && button < 32) mask |= 1u << button;
             }
@@ -494,8 +496,9 @@ void sticksDecide(PADStatus& p, bool resumed) {
     if (resumed) sticks.update(down & kSticks, s_callSticks, true), was = down;
     const auto now = sticks.update(down & kSticks, s_callSticks, gfx::menuOpen());
     if (const u32 kept = down & kSticks & ~now.held, late = now.held & ~down; (kept | late) && p.err == PAD_ERR_NONE)
-        p.button = u16((p.button & ~(auroraBitsOf(kept) & ~auroraBitsOf(down & ~kept))) | auroraBitsOf(late));  // (bound
-        // to a GameCube button)
+        p.button =
+            u16((p.button & ~(auroraBitsOf(kept) & ~auroraBitsOf(down & ~kept))) | auroraBitsOf(late));  // (bound
+    // to a GameCube button)
     s_phys = (s_physRead & ~kSticks) | now.held;
     s_clicks = now.clicks | (down & ~was & ~kSticks);
     was = down;
@@ -505,7 +508,8 @@ void sticksDecide(PADStatus& p, bool resumed) {
 bool gameOnScreen() { return gameInPlay() && !codecOpen() && !gamePaused() && !gfx::menuOpen(); }
 namespace {
 static_assert(settings::kDpadDoesCount == int(DpadKeys::kDoesCount));
-static_assert(SDL_GAMEPAD_BUTTON_DPAD_RIGHT == SDL_GAMEPAD_BUTTON_DPAD_UP + 3 && SDL_GAMEPAD_BUTTON_DPAD_DOWN == SDL_GAMEPAD_BUTTON_DPAD_UP + 1);
+static_assert(SDL_GAMEPAD_BUTTON_DPAD_RIGHT == SDL_GAMEPAD_BUTTON_DPAD_UP + 3 &&
+              SDL_GAMEPAD_BUTTON_DPAD_DOWN == SDL_GAMEPAD_BUTTON_DPAD_UP + 1);
 DpadKeys s_dpad;
 
 }  // namespace
@@ -577,7 +581,8 @@ void dpadApply(PADStatus& p, bool muted) {
         p.substickX = p.substickY = 0;
     }
     if (o.codec) codecPress();
-    if (o.map && s_pulse.frame < 0) startPulse(PAD_BUTTON_START, vr::inPlay() ? PAD_BUTTON_START : PAD_BUTTON_B, "D-pad: pause");
+    if (o.map && s_pulse.frame < 0)
+        startPulse(PAD_BUTTON_START, vr::inPlay() ? PAD_BUTTON_START : PAD_BUTTON_B, "D-pad: pause");
 }
 void cameraButtonPoll(bool muted) {
     static bool keyWas = false;

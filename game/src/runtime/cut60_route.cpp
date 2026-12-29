@@ -173,8 +173,7 @@ void cut60Event(u32 kind, u32 subject, u32 value) {
             resetPlayback();
         }
         break;
-    default:
-        break;
+    default: break;
     }
 }
 
@@ -196,8 +195,8 @@ void cut60Transfer(u64 pos, const u8* data, u32 len) {
 u32 cut60SelectStream(u32 node, u32 source) {
     std::lock_guard lock(s_mutex);
     const u32 owner = peekGuest32(streamPlayer());
-    const u32 selected = s_gate.select(unsigned(discNumber()), node, source,
-                                       inMem1(owner, kPlayerSize) && inMem1(node, 64));
+    const u32 selected =
+        s_gate.select(unsigned(discNumber()), node, source, inMem1(owner, kPlayerSize) && inMem1(node, 64));
     if (selected != source) logf("cut60", "redirect %08x -> %08x owner=%08x", source, selected, owner);
     return selected;
 }

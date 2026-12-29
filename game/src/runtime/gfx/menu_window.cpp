@@ -155,8 +155,8 @@ bool restartBound() {
     const settings::Settings &s = settings::get(), &b = bootSettings();
     return (s.msaa >= 4) != (b.msaa >= 4) || s.backend != b.backend || s.precompileShaders != b.precompileShaders ||
            (s.modsOff != b.modsOff && modsSwitchedOff(s) != modsSwitchedOff(b)) || s.language != b.language ||
-           (s.voiceLanguage == "es") != (b.voiceLanguage == "es") ||
-           s.startDisc != b.startDisc || s.prefetchTextures != b.prefetchTextures;
+           (s.voiceLanguage == "es") != (b.voiceLanguage == "es") || s.startDisc != b.startDisc ||
+           s.prefetchTextures != b.prefetchTextures;
 }
 void secretSaveNow(settings::Settings& s) {
     settings::save();
@@ -671,16 +671,11 @@ void pauseRowValue(settings::Settings& s, std::vector<PauseRow>& rows, const cha
         slider = 1, at = s.volume;
         break;
     case PSubs: v = std::string("< ") + onoff[s.subtitlesVisible ? 1 : 0] + " >"; break;
-    case PCamera:
-        v = std::string("< ") + lang::t(cameraPickName(cameraPicked())) + " >";
-        break;
+    case PCamera: v = std::string("< ") + lang::t(cameraPickName(cameraPicked())) + " >"; break;
     case PFps:
-        v = std::string("< ") + (!s.showFps ? onoff[0] : lang::t(s.fpsCorner == 1 ? "TOP LEFT" : "TOP RIGHT")) +
-            " >";
+        v = std::string("< ") + (!s.showFps ? onoff[0] : lang::t(s.fpsCorner == 1 ? "TOP LEFT" : "TOP RIGHT")) + " >";
         break;
-    case PBezel:
-        v = std::string("< ") + lang::t(kBezelNames[std::clamp(s.bezel, 0, kBezelCount - 1)]) + " >";
-        break;
+    case PBezel: v = std::string("< ") + lang::t(kBezelNames[std::clamp(s.bezel, 0, kBezelCount - 1)]) + " >"; break;
     case PSave:
         if (on && s_pauseConfirm == i) v = lang::t("A: CONFIRM");
         break;
@@ -856,7 +851,8 @@ bool drawPause(settings::Settings& s, float t) {
     }
     if (automatedRun()) {  // (the lab's scripts go by the row's name)
         static std::string told;
-        const std::string now = std::string(rows[size_t(s_pauseSel)].label) + (s_pauseConfirm == s_pauseSel ? ", asked again" : "");
+        const std::string now =
+            std::string(rows[size_t(s_pauseSel)].label) + (s_pauseConfirm == s_pauseSel ? ", asked again" : "");
         if (told != now || frame - s_pauseTold > 2) logf("menu", "pause: on %s", now.c_str()), told = now;
         s_pauseTold = frame;
     }
@@ -920,7 +916,7 @@ bool drawPause(settings::Settings& s, float t) {
     {
         const char* hint =
             s_pauseConfirm >= 0 && rows[size_t(s_pauseSel)].id == PSave ? lang::t("THE STATE IN THIS SLOT IS REPLACED")
-            : s_pauseConfirm >= 0 ? lang::t("UNSAVED PROGRESS IS LOST")
+            : s_pauseConfirm >= 0                                       ? lang::t("UNSAVED PROGRESS IS LOST")
             : rows[size_t(s_pauseSel)].id == PReport ? lang::t("A: SAVES THIS MOMENT AND OPENS THE REPORT (BETA)")
                                                      : lang::t("A: OK   B: BACK   < >: ADJUST");
         const float hh = 16.f, hw = oldWidth(hh, hint), hf = hw > pw - 60.f ? (pw - 60.f) / hw : 1.f;

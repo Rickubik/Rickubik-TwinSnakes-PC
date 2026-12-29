@@ -35,7 +35,8 @@ std::atomic<bool> s_cut60Mounted{false};
 
 std::mutex s_mutex;  // the list (menu) against the drive's reads
 namespace {
-std::string s_bootDol;  // (setBootDol) the mod whose program the game started with, and that program's hash (0: the disc's)
+std::string
+    s_bootDol;  // (setBootDol) the mod whose program the game started with, and that program's hash (0: the disc's)
 u64 s_bootProgram = 0;
 
 }  // namespace
@@ -220,7 +221,8 @@ void scan() {
                 if (!it->is_regular_file(ec)) continue;
                 std::string rel = lower(u8str(fs::relative(it->path(), root, ec).generic_u8string()));
                 if (rel.empty()) continue;
-                if (m.scenes && (rel == "scenes.idx" || rel == "scenes.bin" || rel == "scenes.cap")) continue;  // (not the disc's)
+                if (m.scenes && (rel == "scenes.idx" || rel == "scenes.bin" || rel == "scenes.cap"))
+                    continue;  // (not the disc's)
                 if (skipDiscs &&
                     (rel.rfind("disc1/", 0) == 0 || rel.rfind("disc2/", 0) == 0 || rel.rfind("common/", 0) == 0))
                     continue;
@@ -232,7 +234,8 @@ void scan() {
 #if defined(MGSTT_REGION_KOREAN)
                     rel.erase(0, 10);
                     korean.insert(rel);
-                    if (langOwn.count(std::to_string(reinterpret_cast<uintptr_t>(&into)) + "|" + rel)) continue;  // (the folder's order is the file system's)
+                    if (langOwn.count(std::to_string(reinterpret_cast<uintptr_t>(&into)) + "|" + rel))
+                        continue;  // (the folder's order is the file system's)
                     into[rel] = it->path();
                     m.bytes += it->file_size(ec);
 #endif
@@ -253,8 +256,7 @@ void scan() {
                     fromLang = true;
                 }
                 if (rel.empty()) continue;
-                const std::string ownKey =
-                    std::to_string(reinterpret_cast<uintptr_t>(&into)) + "|" + rel;
+                const std::string ownKey = std::to_string(reinterpret_cast<uintptr_t>(&into)) + "|" + rel;
                 if (own && fromLang) langOwn.insert(ownKey);
                 if (own && !fromLang && langOwn.count(ownKey)) continue;
                 if (own) into[rel] = it->path();
@@ -391,7 +393,7 @@ void setOn(const std::string& name, bool on) {
 
 void voicesWanted() {
     const settings::Settings& s = settings::get();
-    voicepack::want(s.voiceLanguage == "en-psx" ? voicepack::Mode::All
+    voicepack::want(s.voiceLanguage == "en-psx"                          ? voicepack::Mode::All
                     : s.voiceLanguage == "es" || s.voiceLanguage == "en" ? voicepack::Mode::None
                                                                          : voicepack::Mode::List,
                     s.ps1Voices);

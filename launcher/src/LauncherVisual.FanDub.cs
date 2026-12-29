@@ -28,8 +28,9 @@ partial class LauncherVisual
             }
         fanDubBtn.Visible = here;
         fanDubBtn.Enabled = here && !importingVoices && !running && !updating;
-        fanDubBtn.Text =
-            Lang.S(fanDub == null ? "INSTALAR FANDUB" : fanDubOn ? "FANDUB: ATIVADO" : "FANDUB: DESATIVADO");
+        fanDubBtn.Text = Lang.S(fanDub == null ? "INSTALAR FANDUB"
+                                : fanDubOn     ? "FANDUB: ATIVADO"
+                                               : "FANDUB: DESATIVADO");
         fanDubBtn.AccessibleName = fanDubBtn.Text;
     }
     void FanDubMenu()
@@ -37,17 +38,16 @@ partial class LauncherVisual
         if (fanDub == null)
         {
             using (var d = new OpenFileDialog {
-                Title = Lang.S("Escolha o pacote do fandub"),
-                Filter = Lang.S("Pacote de fandub") + " (*.zst)|*.zst"
+                Title = Lang.S("Escolha o pacote do fandub"), Filter = Lang.S("Pacote de fandub") + " (*.zst)|*.zst"
             }) if (d.ShowDialog(this) == DialogResult.OK) InstallFanDub(d.FileName);
             return;
         }
         var m = new ContextMenuStrip();
         bool on = fanDubOn;
-        m.Items.Add(Lang.S(on ? "Desativar" : "Ativar"), null,
-                    (s, e) => FanDubWork(() => FanDub.Turn(Core.Root, installation, !on),
-                                         () => on ? Lang.S("Fandub desativado: as vozes de antes voltaram.")
-                                                  : FanDubReady()));
+        m.Items.Add(
+            Lang.S(on ? "Desativar" : "Ativar"), null,
+            (s, e) => FanDubWork(() => FanDub.Turn(Core.Root, installation, !on),
+                                 () => on ? Lang.S("Fandub desativado: as vozes de antes voltaram.") : FanDubReady()));
         m.Items.Add(Lang.S("Remover"), null,
                     (s, e) => FanDubWork(() => FanDub.Remove(Core.Root, installation),
                                          () => Lang.S("Fandub removido: as vozes de antes voltaram.")));
@@ -61,20 +61,19 @@ partial class LauncherVisual
         return Lang.F("Fandub ativado: {0}. Vale com o jogo em {1}.", fanDub.name, Lang.Names[Math.Max(0, i)]);
     }
     void InstallFanDub(string file)
-    {
-        FanDubWork(() => FanDub.Install(Core.Root, installation, FanDub.Open(file), FanDubProgress), FanDubReady);
-    }
+    { FanDubWork(() => FanDub.Install(Core.Root, installation, FanDub.Open(file), FanDubProgress), FanDubReady); }
     int fanDubPercent = 0;
     void FanDubProgress(double x)
     {
         try
         {
-            if (IsHandleCreated && !IsDisposed) BeginInvoke(new Action(() =>
-                                                                       {
-                                                                           fanDubPercent = (int)(x * 100);
-                                                                           saveStamp++;
-                                                                           Invalidate();
-                                                                       }));
+            if (IsHandleCreated && !IsDisposed)
+                BeginInvoke(new Action(() =>
+                                       {
+                                           fanDubPercent = (int)(x * 100);
+                                           saveStamp++;
+                                           Invalidate();
+                                       }));
         }
         catch (InvalidOperationException ignored)
         {

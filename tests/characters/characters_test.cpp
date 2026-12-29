@@ -75,7 +75,8 @@ static Read unpack(const uint8_t* p, size_t size) {
             stored = id(i) & 0xFFFFFF;
             if (v(i) != at - head) return r;  // where the block is, from the first
             uLongf got = whole;
-            if (at + stored > size || uncompress(data.data(), &got, p + at, uLong(stored)) != Z_OK || got != whole) return r;
+            if (at + stored > size || uncompress(data.data(), &got, p + at, uLong(stored)) != Z_OK || got != whole)
+                return r;
             i++;
         } else memcpy(data.data(), p + at, whole);
         at += up(stored);
@@ -124,8 +125,10 @@ static float loose(const Bytes& m) {
 struct Names {
     uint32_t model, shadow;
 };
-static const std::map<std::string, Names> kSnake = {
-    {"r_sna", {0xF7A622, 0x55AB65}}, {"area01a", {0xA5346D, 0x3D2B83}}, {"sna_nod", {0x69B995, 0}}, {"area26a", {0x1B5B80, 0x7B4FAC}}};
+static const std::map<std::string, Names> kSnake = {{"r_sna", {0xF7A622, 0x55AB65}},
+                                                    {"area01a", {0xA5346D, 0x3D2B83}},
+                                                    {"sna_nod", {0x69B995, 0}},
+                                                    {"area26a", {0x1B5B80, 0x7B4FAC}}};
 
 static void checkStage(const characters::Reader& read, uint64_t size, const char* what) {
     Bytes table(2048);
@@ -156,7 +159,8 @@ static void checkStage(const characters::Reader& read, uint64_t size, const char
             CHECK(rows.count(p.stage) && rows[p.stage] == p.tableAt);
             if (p.bytes.empty()) {  // starts where another does
                 CHECK(!p.sameAs.empty() && p.sameAs != p.stage);
-                const bool made = std::any_of(packs.begin(), packs.end(), [&](const auto& q) { return q.stage == p.sameAs && !q.bytes.empty(); });
+                const bool made = std::any_of(packs.begin(), packs.end(),
+                                              [&](const auto& q) { return q.stage == p.sameAs && !q.bytes.empty(); });
                 CHECK(made || p.sector == get(&table[rows.at(p.sameAs)]));
                 continue;
             }
@@ -194,7 +198,8 @@ static void checkStage(const characters::Reader& read, uint64_t size, const char
             CHECK(loose(body->data) < .01f);
             // the textures come before the models
             const auto place = [&](uint32_t id) {
-                return std::find_if(now.files.begin(), now.files.end(), [&](const File& f) { return f.id == id; }) - now.files.begin();
+                return std::find_if(now.files.begin(), now.files.end(), [&](const File& f) { return f.id == id; }) -
+                       now.files.begin();
             };
             CHECK(place(0x13C4A7A1) < place(0x0A000000 | n.model));
             changed++;
@@ -217,7 +222,8 @@ static Bytes model(uint32_t name, uint32_t textures, int leg, uint32_t parts = 2
         uint8_t* b = &m[0x60 + i * 0x40];
         put(b + 4, uint32_t(kParent[i])), putFloat(b + 0xC, step), putFloat(b + 0x18, at[i]);
         uint8_t* p = &m[table + 0x1C + i * 0x48];
-        p[0x32] = uint8_t(kParent[i] >> 8), p[0x33] = uint8_t(kParent[i]), putFloat(p + 0x1C, step), putFloat(p + 0x28, at[i]);
+        p[0x32] = uint8_t(kParent[i] >> 8), p[0x33] = uint8_t(kParent[i]), putFloat(p + 0x1C, step),
+        putFloat(p + 0x28, at[i]);
         uint8_t* v = &m[table + vertices + i * 6];
         const int y = int(at[i]);
         v[2] = uint8_t(y >> 8), v[3] = uint8_t(y);
@@ -262,9 +268,14 @@ static Bytes smallStage() {
     const auto suit = [&](uint32_t seed) {
         return pack({{0x7F000002, {{0x06180720, blob(900, seed)}}},
                      {0x7F000003,
-                      {{0x13413AA8, blob(5000, seed)}, {0x11383C45, blob(64, 1)}, {0x0A01DD4C, blob(333, 2)},
-                       {0x0AF7A622, model(0xF7A622, 0x413AA8, 220)}, {0x0A55AB65, model(0x55AB65, 0x413AA8, 220, 21)},
-                       {0x0A862BDD, blob(96, 3)}, {0x0A6F2A44, blob(96, 4)}, {0x0EAAAAAA, blob(77, 5)}}},
+                      {{0x13413AA8, blob(5000, seed)},
+                       {0x11383C45, blob(64, 1)},
+                       {0x0A01DD4C, blob(333, 2)},
+                       {0x0AF7A622, model(0xF7A622, 0x413AA8, 220)},
+                       {0x0A55AB65, model(0x55AB65, 0x413AA8, 220, 21)},
+                       {0x0A862BDD, blob(96, 3)},
+                       {0x0A6F2A44, blob(96, 4)},
+                       {0x0EAAAAAA, blob(77, 5)}}},
                      {0x7F000005, {{0x0C292AA0, blob(4000, 6)}}}});
     };
     s.emplace_back("r_sna", suit(7)), s.emplace_back("r_tux", suit(8));
@@ -281,12 +292,17 @@ static Bytes smallStage() {
     person("area15a", 0x313AA9, 0, 0x313AA9, 210), person("area06b", 0x938C32, 0x1AD48E, 0x26F2C6, 226);
     person("area13a", 0xC139F3, 0, 0xC139F3, 240), person("area08a", 0xF13B76, 0, 0xF13B76, 250);
     s.emplace_back("area26a", pack({{0x7F000002,
-                                     {{0x1369B995, blob(800, 11)}, {0x13323452, blob(900, 12)},
-                                      {0x0A1B5B80, model(0x1B5B80, 0x69B995, 219)}, {0x0A7B4FAC, model(0x7B4FAC, 0x69B995, 219, 22)},
+                                     {{0x1369B995, blob(800, 11)},
+                                      {0x13323452, blob(900, 12)},
+                                      {0x0A1B5B80, model(0x1B5B80, 0x69B995, 219)},
+                                      {0x0A7B4FAC, model(0x7B4FAC, 0x69B995, 219, 22)},
                                       {0x0AF39FE5, model(0xF39FE5, 0x323452, 222)}}}}));
     s.emplace_back("area01a", pack({{0x7F000002,
-                                     {{0x13A5346D, blob(700, 13)}, {0x1326E012, blob(750, 14)}, {0x0AA5346D, model(0xA5346D, 0xA5346D, 220, 31)},
-                                      {0x0A3D2B83, model(0x3D2B83, 0xA5346D, 220, 41)}, {0x0A26E012, model(0x26E012, 0x26E012, 218)},
+                                     {{0x13A5346D, blob(700, 13)},
+                                      {0x1326E012, blob(750, 14)},
+                                      {0x0AA5346D, model(0xA5346D, 0xA5346D, 220, 31)},
+                                      {0x0A3D2B83, model(0x3D2B83, 0xA5346D, 220, 41)},
+                                      {0x0A26E012, model(0x26E012, 0x26E012, 218)},
                                       {0x0A0A9E38, model(0x0A9E38, 0x26E012, 218, 40)}}},
                                     {0x7F000004, {{0x09123456, blob(5000, 15)}}}}));
     Bytes d(2048);
@@ -334,7 +350,8 @@ static bool findStage(std::ifstream& f, uint64_t& at, uint64_t& size) {
     if (!f.read(reinterpret_cast<char*>(t.data()), n)) return false;
     const uint32_t files = get(&t[8]);
     for (uint32_t i = 1; i < files; i++)
-        if (!t[i * 12] && !strcmp(reinterpret_cast<const char*>(&t[files * 12 + (get(&t[i * 12]) & 0xFFFFFF)]), "stage.dat")) {
+        if (!t[i * 12] &&
+            !strcmp(reinterpret_cast<const char*>(&t[files * 12 + (get(&t[i * 12]) & 0xFFFFFF)]), "stage.dat")) {
             at = get(&t[i * 12 + 4]), size = get(&t[i * 12 + 8]);
             return true;
         }

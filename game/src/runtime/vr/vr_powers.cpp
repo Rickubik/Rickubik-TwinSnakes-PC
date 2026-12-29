@@ -21,7 +21,8 @@ namespace {
 PowersNow& me() { return now.powers; }
 
 // --- who is before him ------------------------------------------------------------------------
-constexpr u32 kSoldierMiddle = kSoldierPos + kMiddle;  // (his body's middle over the floor: a man lying down has it low)
+constexpr u32 kSoldierMiddle =
+    kSoldierPos + kMiddle;  // (his body's middle over the floor: a man lying down has it low)
 constexpr float kChest = 350;
 
 struct Mark {
@@ -34,7 +35,9 @@ struct Mark {
 bool standing(u32 a) {
     if (rd32(a + 4) != A.soldierAct || rdf(a + kSoldierPos) >= kPutAway) return false;
     const u32 st = rd32(a + kSoldierState);
-    if (st == A.soldierFalls || st == A.soldierLies || st == A.soldierFallen || st == A.soldierAway || rdf(a + kSoldierMiddle) < 500) return false;
+    if (st == A.soldierFalls || st == A.soldierLies || st == A.soldierFallen || st == A.soldierAway ||
+        rdf(a + kSoldierMiddle) < 500)
+        return false;
     if (const Mission* q = mission(); q && q->programmed())
         if (const int i = manOf(a); i >= 0) {
             const auto& m = now.script.man[i];
@@ -44,7 +47,8 @@ bool standing(u32 a) {
 }
 
 bool clearLine(Guest& g, const float* from, const float* to) {
-    return !g.call(A.lineCheck, {rd32(A.mapNow), g.floats({from[0], from[1], from[2], 1}), g.floats({to[0], to[1], to[2], 1}), 5, 68, 68});
+    return !g.call(A.lineCheck, {rd32(A.mapNow), g.floats({from[0], from[1], from[2], 1}),
+                                 g.floats({to[0], to[1], to[2], 1}), 5, 68, 68});
 }
 
 // The nearest to the way he points, no more than `wide` (of 4096) off it
@@ -64,9 +68,12 @@ Mark before(Guest& g, const float* from, int way, int wide, float reach, bool me
     if (men) {
         u32 some[64];
         int n = 0;
-        eachActor([&](u32 a) { if (n < 64 && standing(a)) some[n++] = a; });
+        eachActor([&](u32 a) {
+            if (n < 64 && standing(a)) some[n++] = a;
+        });
         for (int i = 0; i < n; i++) {
-            const float at[3] = {rdf(some[i] + kSoldierPos), rdf(some[i] + kSoldierPos + 4) + kChest / 2, rdf(some[i] + kSoldierPos + 8)};
+            const float at[3] = {rdf(some[i] + kSoldierPos), rdf(some[i] + kSoldierPos + 4) + kChest / 2,
+                                 rdf(some[i] + kSoldierPos + 8)};
             look(at, some[i], -1);
         }
     }
@@ -89,7 +96,8 @@ u32 aimed(Guest& g, const float* from, const float* way) {
     const float flat = std::hypot(way[0], way[2]);
     const float x[3] = {flat > 0.01f ? way[2] / flat : 1, 0, flat > 0.01f ? -way[0] / flat : 0};
     const float z[3] = {x[2] * way[1] - x[1] * way[2], x[0] * way[2] - x[2] * way[0], x[1] * way[0] - x[0] * way[1]};
-    return g.floats({x[0], x[1], x[2], 0, -way[0], -way[1], -way[2], 0, z[0], z[1], z[2], 0, from[0], from[1], from[2], 1});
+    return g.floats(
+        {x[0], x[1], x[2], 0, -way[0], -way[1], -way[2], 0, z[0], z[1], z[2], 0, from[0], from[1], from[2], 1});
 }
 bool unit(const float* from, const float* to, float* way) {
     float l = 0;
@@ -102,7 +110,7 @@ bool unit(const float* from, const float* to, float* way) {
 
 enum Shot : u32 { kTracer = 1, kSparks = 2, kHole = 0x20, kGreen = 0x40, kHeard = 0x2000 };
 constexpr u32 kHis = 2, kPistol = 3, kRifle = 4;  // whose; as if of which weapon
-constexpr s32 kBulletRuns = 1000;      // a frame
+constexpr s32 kBulletRuns = 1000;  // a frame
 void bullet(Guest& g, const float* from, const float* way, u32 flags, u32 size, u32 life, u32 weapon = kPistol) {
     g.call(A.bullet, {aimed(g, from, way), flags, kHis, size, life, 40000, u32(kBulletRuns), weapon});
 }
@@ -128,10 +136,13 @@ void ricochet(Guest& g, const float* from, const float* way, int left) {
     const u32 p = g.floats({0, 0, 0, 1});
     g.call(A.linePoint, {p});
     float far = 0;  // (it is told from where the line begins)
-    for (u32 i = 0; i < 3; i++) to[i] = rdf(p + 4 * i), far += to[i] * to[i], to[i] += from[i], back[i] = to[i] - way[i] * 60;
+    for (u32 i = 0; i < 3; i++)
+        to[i] = rdf(p + 4 * i), far += to[i] * to[i], to[i] += from[i], back[i] = to[i] - way[i] * 60;
     // (the way it would come back by itself is not known: any side of the wall will do, those in his own line first)
     const Mark m = before(g, back, 0, 4096, 11000, true, true);
-    if (lab()) logf("vr", "lab: a shot from %.0f %.0f %.0f meets the wall at %.0f %.0f %.0f: %s", from[0], from[1], from[2], to[0], to[1], to[2], m.any() ? "someone is seen from there" : "nobody");
+    if (lab())
+        logf("vr", "lab: a shot from %.0f %.0f %.0f meets the wall at %.0f %.0f %.0f: %s", from[0], from[1], from[2],
+             to[0], to[1], to[2], m.any() ? "someone is seen from there" : "nobody");
     if (!m.any()) return;
     for (auto& b : me().bounce) {
         if (b.in) continue;
@@ -204,7 +215,8 @@ void ocelotFrame(Guest& g) {
         return;
     }
     // (with the modern posture the stick never lays him down: posture.cpp walks him crouched as it does Snake)
-    if (now.act == kFree && !postureModern() && rd32(work() + kStateFn) == A.snakeLies && !(now.padHeld & kPadCrouch)) actBegin(g, kLowWalk);
+    if (now.act == kFree && !postureModern() && rd32(work() + kStateFn) == A.snakeLies && !(now.padHeld & kPadCrouch))
+        actBegin(g, kLowWalk);
     if (!(now.padPressed & kPadShoot) || m.wait) return;
     if (!standsFree() && now.act != kLowWalk && rd32(work() + kStateFn) != A.snakeCrouch) return;
     if (m.rounds) fires(g);
@@ -276,7 +288,8 @@ void mantisFrame(Guest& g) {
     PowersNow& m = me();
     const u32 held = now.padHeld, pressed = now.padPressed;
     if (m.dazedFor && m.dazedFor-- % 2 && rd32(m.dazed + 4) == A.soldierAct) {  // (let go too soon to die: he faints)
-        const float at[3] = {rdf(m.dazed + kSoldierPos), rdf(m.dazed + kSoldierPos + 4), rdf(m.dazed + kSoldierPos + 8)};
+        const float at[3] = {rdf(m.dazed + kSoldierPos), rdf(m.dazed + kSoldierPos + 4),
+                             rdf(m.dazed + kSoldierPos + 8)};
         thrownAway(g, at, 40, 0, 8);
     }
     const bool may = powersGo() && (standsFree() || now.act == kFloat);
@@ -294,7 +307,8 @@ void mantisFrame(Guest& g) {
             m.heldFor++, spent += kHoldTakes;
             const float up = kManUp * std::min(1.f, float(m.heldFor) / 40.f) + 40 * std::sin(float(m.heldFor) * 0.1f);
             wr32(a + kSoldierDecide, kHostFnAt + 4);
-            if (rd32(a + kSoldierState) != A.soldierStands) wr32(a + kSoldierState, A.soldierStands), wr32(a + kSoldierStep, 0);
+            if (rd32(a + kSoldierState) != A.soldierStands)
+                wr32(a + kSoldierState, A.soldierStands), wr32(a + kSoldierStep, 0);
             g.call(A.controlPut, {a + kSoldierPos, g.floats({m.heldAt[0], m.heldAt[1] + up, m.heldAt[2], 1}), 0});
             if (motionOver(1)) upperAnim(g, now.ownMotions + kThinks, 1.5f);
         }
@@ -319,8 +333,12 @@ void mantisFrame(Guest& g) {
         float from[3];
         him(from);
         Mark w = before(g, from, facing(), 620, kReach, true, false);
-        if (!w.any()) w = before(g, from, facing(), 620, kFarOff, false, true);  // (the disc's targets are as far as its SOCOM goes)
-        if (w.any()) faceTo(int(std::lround(std::atan2(w.at[0] - from[0], w.at[2] - from[2]) / kTurn)) & 4095), thrownAway(g, w.at, 320, 1000, 0);
+        if (!w.any())
+            w = before(g, from, facing(), 620, kFarOff, false,
+                       true);  // (the disc's targets are as far as its SOCOM goes)
+        if (w.any())
+            faceTo(int(std::lround(std::atan2(w.at[0] - from[0], w.at[2] - from[2]) / kTurn)) & 4095),
+                thrownAway(g, w.at, 320, 1000, 0);
         sound(kPlayerSounds, kPushSound, w.any() ? w.at : from);
         now.shots++;
     }
@@ -383,7 +401,9 @@ bool enemyNear(float reach) {
     float at[3];
     him(at, 0);
     bool any = false;
-    eachActor([&](u32 a) { any |= standing(a) && std::hypot(rdf(a + kSoldierPos) - at[0], rdf(a + kSoldierPos + 8) - at[2]) < reach; });
+    eachActor([&](u32 a) {
+        any |= standing(a) && std::hypot(rdf(a + kSoldierPos) - at[0], rdf(a + kSoldierPos + 8) - at[2]) < reach;
+    });
     for (int i = 0; i < now.targets; i++) {
         const TargetNow& t = now.target[i];
         any |= t.up && t.in && t.shown && std::hypot(t.at[0] - at[0], t.at[2] - at[2]) < reach;

@@ -119,7 +119,9 @@ void checkNow() {
         if (s_st.phase == Phase::Checking) s_st.phase = newer ? Phase::Available : Phase::Current;
     }
     logf("update", "latest release %s (this is %s)%s", latest.c_str(), version(),
-         !newer ? ": up to date" : url.empty() ? ": no AppImage in it, only its page" : ": offered in the menu");
+         !newer        ? ": up to date"
+         : url.empty() ? ": no AppImage in it, only its page"
+                       : ": offered in the menu");
     // (tests: MGSTT_UPDATE_TEST=install puts it in place at once; the menu restarts into it, menu_page_game.cpp)
     if (newer && !url.empty() && !sums.empty()) {
         const char* t = envGet("MGSTT_UPDATE_TEST");

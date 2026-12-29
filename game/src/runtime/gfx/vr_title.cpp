@@ -56,10 +56,13 @@ void intoTheDark(Tex& t) {
     for (int y = 0; y < t.h; y++)
         for (int x = 0; x < t.w; x++) {
             const float u = (float(x) + .5f) / float(t.w) * 2 - 1, v = (float(y) + .5f) / float(t.h) * 2 - 1.02f;
-            const float far = std::sqrt(u * u * 1.22f + (v < 0 ? v * v * 1.10f : v * v * .74f)), q = std::clamp((1.02f - far) / .56f, 0.f, 1.f);
+            const float far = std::sqrt(u * u * 1.22f + (v < 0 ? v * v * 1.10f : v * v * .74f)),
+                        q = std::clamp((1.02f - far) / .56f, 0.f, 1.f);
             const float f = q * q * (3 - 2 * q);
             unsigned char* p = &t.rgba[(size_t(y) * size_t(t.w) + size_t(x)) * 4];
-            for (int i = 0; i < 4; i++) p[i] = static_cast<unsigned char>(float(p[i]) * f + .5f);  // (its colours are already times its strength)
+            for (int i = 0; i < 4; i++)
+                p[i] =
+                    static_cast<unsigned char>(float(p[i]) * f + .5f);  // (its colours are already times its strength)
         }
 }
 
@@ -99,9 +102,11 @@ struct Tint {
 };
 
 // a piece of a picture, its four corners' strengths apart (0 left top, then with the clock)
-void piece(const Tex& t, float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1, const float (&f)[4], Tint c, int blend) {
+void piece(const Tex& t, float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1,
+           const float (&f)[4], Tint c, int blend) {
     if (x1 <= x0 || y1 <= y0) return;
-    if (blend != d.blend) d.dl->AddCallback(aurora_imgui_blend_callback(), reinterpret_cast<void*>(intptr_t(blend))), d.blend = blend;
+    if (blend != d.blend)
+        d.dl->AddCallback(aurora_imgui_blend_callback(), reinterpret_cast<void*>(intptr_t(blend))), d.blend = blend;
     ImU32 col[4];
     for (int i = 0; i < 4; i++) {
         const float s = f[i] * d.all;
@@ -115,7 +120,8 @@ void piece(const Tex& t, float x0, float y0, float x1, float y1, float u0, float
     for (int i = 0; i < 4; i++) d.dl->PrimWriteVtx(ImVec2(d.o.x + at[i].x * d.k, d.o.y + at[i].y * d.k), uv[i], col[i]);
     d.dl->PopTextureID();
 }
-void whole(const Tex& t, float cx, float cy, float f, Tint c = {}, float scale = 1, int blend = kOver, float from = 0, float to = 1) {
+void whole(const Tex& t, float cx, float cy, float f, Tint c = {}, float scale = 1, int blend = kOver, float from = 0,
+           float to = 1) {
     const float w = t.w * scale, h = t.h * scale, x = cx - w / 2, y = cy - h / 2;
     if (f > 0) piece(t, x + w * from, y, x + w * to, y + h, from, 0, to, 1, {f, f, f, f}, c, blend);
 }
@@ -144,8 +150,11 @@ void circuits(const Tex& t, float x, float scale, float f, int blend, float side
             return f * std::exp(-q * q);
         };
         for (int i = 0; i < kStrips; i++) {
-            const float u0 = float(i) / kStrips, u1 = float(i + 1) / kStrips, a = lit(at + u0 * w), b = lit(at + u1 * w);
-            if (a + b > .01f) piece(t, at + u0 * w, y + v0 * h, at + u1 * w, y + v1 * h, u0, v0, u1, v1, {a, b, b, a}, {.75f, 1, .85f}, blend);
+            const float u0 = float(i) / kStrips, u1 = float(i + 1) / kStrips, a = lit(at + u0 * w),
+                        b = lit(at + u1 * w);
+            if (a + b > .01f)
+                piece(t, at + u0 * w, y + v0 * h, at + u1 * w, y + v1 * h, u0, v0, u1, v1, {a, b, b, a},
+                      {.75f, 1, .85f}, blend);
         }
     }
 }
@@ -167,7 +176,10 @@ void glowing(const vrui::Canvas& c, const std::string& s, float y, float size, v
     for (int i = 0; i < 8 && glow > 0; i++) {
         const float r = i < 4 ? 2.5f : 5.f, t = float(i) * .785398f + (i < 4 ? 0 : .39f);
         const ImVec2 w = c.font->CalcTextSizeA(size * c.k, 1e6f, 0, s.c_str());
-        c.dl->AddText(c.font, size * c.k, ImVec2(c.o.x + (960 + r * std::cos(t) * 1.4f) * c.k - w.x / 2, c.o.y + (y + r * std::sin(t) * 1.4f) * c.k - w.y / 2), c.colour(k, a * glow * (i < 4 ? .16f : .09f)), s.c_str());
+        c.dl->AddText(c.font, size * c.k,
+                      ImVec2(c.o.x + (960 + r * std::cos(t) * 1.4f) * c.k - w.x / 2,
+                             c.o.y + (y + r * std::sin(t) * 1.4f) * c.k - w.y / 2),
+                      c.colour(k, a * glow * (i < 4 ? .16f : .09f)), s.c_str());
     }
     c.text(s, 960, y, size, k, a);
 }
@@ -181,16 +193,26 @@ struct Frame {
 };
 constexpr float kFramesWide = 2360;
 constexpr Frame kFrames[] = {
-    {Frame::Corner, 60, 70, 150, 120, nullptr},      {Frame::Words, 236, 96, 0, 0, "ATTGC\nTGGTC\nATGCA"},
-    {Frame::Box, 120, 540, 250, 84, "VR 01 - 15"},   {Frame::Dots, 96, 660, 0, 210, nullptr},
-    {Frame::Rule, 20, 470, 420, 0, nullptr},         {Frame::Bars, 420, 256, 146, 190, nullptr},
-    {Frame::Corner, 390, 960, 180, -210, nullptr},   {Frame::Words, 640, 620, 0, 0, "SOCOM\nC4\nFA-MAS\nGRENADE\nCLAYMORE\nNIKITA\nPSG1\nSTINGER"},
-    {Frame::Rule, 600, 140, 300, 0, nullptr},        {Frame::Corner, 990, 90, -170, 150, nullptr},
-    {Frame::Words, 1030, 860, 0, 0, "GGCAT\nCATGA"}, {Frame::Box, 1240, 470, 210, 74, "SNEAKING"},
-    {Frame::Dots, 1500, 250, 0, 300, nullptr},       {Frame::Rule, 1260, 730, 540, 0, nullptr},
-    {Frame::Corner, 1560, 930, 260, -300, nullptr},  {Frame::Words, 1640, 180, 0, 0, "genome\nfoxhound\nshadow moses\n2005"},
-    {Frame::Bars, 1860, 640, 120, 150, nullptr},     {Frame::Box, 1890, 300, 270, 92, "TIME ATTACK"},
-    {Frame::Words, 2090, 820, 0, 0, "PRACTICE\nVS. 12\nMYSTERY\nPUZZLE"}, {Frame::Corner, 2260, 520, -140, -180, nullptr}};
+    {Frame::Corner, 60, 70, 150, 120, nullptr},
+    {Frame::Words, 236, 96, 0, 0, "ATTGC\nTGGTC\nATGCA"},
+    {Frame::Box, 120, 540, 250, 84, "VR 01 - 15"},
+    {Frame::Dots, 96, 660, 0, 210, nullptr},
+    {Frame::Rule, 20, 470, 420, 0, nullptr},
+    {Frame::Bars, 420, 256, 146, 190, nullptr},
+    {Frame::Corner, 390, 960, 180, -210, nullptr},
+    {Frame::Words, 640, 620, 0, 0, "SOCOM\nC4\nFA-MAS\nGRENADE\nCLAYMORE\nNIKITA\nPSG1\nSTINGER"},
+    {Frame::Rule, 600, 140, 300, 0, nullptr},
+    {Frame::Corner, 990, 90, -170, 150, nullptr},
+    {Frame::Words, 1030, 860, 0, 0, "GGCAT\nCATGA"},
+    {Frame::Box, 1240, 470, 210, 74, "SNEAKING"},
+    {Frame::Dots, 1500, 250, 0, 300, nullptr},
+    {Frame::Rule, 1260, 730, 540, 0, nullptr},
+    {Frame::Corner, 1560, 930, 260, -300, nullptr},
+    {Frame::Words, 1640, 180, 0, 0, "genome\nfoxhound\nshadow moses\n2005"},
+    {Frame::Bars, 1860, 640, 120, 150, nullptr},
+    {Frame::Box, 1890, 300, 270, 92, "TIME ATTACK"},
+    {Frame::Words, 2090, 820, 0, 0, "PRACTICE\nVS. 12\nMYSTERY\nPUZZLE"},
+    {Frame::Corner, 2260, 520, -140, -180, nullptr}};
 void frames(const vrui::Canvas& c, float gone, float scale, float f, float side) {
     const float wide = kFramesWide * scale;
     float at = -side - std::fmod(gone, wide);
@@ -199,20 +221,30 @@ void frames(const vrui::Canvas& c, float gone, float scale, float f, float side)
     const float w = 1.6f * std::sqrt(scale);
     for (; at < 1920 + side; at += wide)
         for (const Frame& r : kFrames) {
-            const float x = X(r.x), y = Y(r.y), l = std::min(x, X(r.x + r.w)) - 260 * scale, m = std::max(x, X(r.x + r.w)) + 260 * scale;
+            const float x = X(r.x), y = Y(r.y), l = std::min(x, X(r.x + r.w)) - 260 * scale,
+                        m = std::max(x, X(r.x + r.w)) + 260 * scale;
             if (m < -side || l > 1920 + side) continue;
             switch (r.kind) {
-            case Frame::Corner: c.line(x, y, X(r.x + r.w), y, kLines, f, w), c.line(x, y, x, Y(r.y + r.h), kLines, f, w); break;
-            case Frame::Rule: c.line(x, y, X(r.x + r.w), y, kLines, .5f * f, w), c.line(x, y - 5 * scale, x, y + 5 * scale, kLines, f, w); break;
+            case Frame::Corner:
+                c.line(x, y, X(r.x + r.w), y, kLines, f, w), c.line(x, y, x, Y(r.y + r.h), kLines, f, w);
+                break;
+            case Frame::Rule:
+                c.line(x, y, X(r.x + r.w), y, kLines, .5f * f, w),
+                    c.line(x, y - 5 * scale, x, y + 5 * scale, kLines, f, w);
+                break;
             case Frame::Box:
-                c.dl->AddRect(c.at(x, y), c.at(X(r.x + r.w), Y(r.y + r.h)), c.colour(kLines, f), 0, 0, std::max(1.f, w * c.k));
+                c.dl->AddRect(c.at(x, y), c.at(X(r.x + r.w), Y(r.y + r.h)), c.colour(kLines, f), 0, 0,
+                              std::max(1.f, w * c.k));
                 c.text(r.says, X(r.x + r.w / 2), Y(r.y + r.h / 2), 19 * scale, kLines, .85f * f);
                 break;
             case Frame::Bars:
-                for (float by = 0; by < r.h; by += 9) c.box(x, Y(r.y + by), X(r.x + r.w), Y(r.y + by) + 4.5f * scale, kLines, .30f * f * (1 - .6f * by / r.h));
+                for (float by = 0; by < r.h; by += 9)
+                    c.box(x, Y(r.y + by), X(r.x + r.w), Y(r.y + by) + 4.5f * scale, kLines,
+                          .30f * f * (1 - .6f * by / r.h));
                 break;
             case Frame::Dots:
-                for (float by = 0; by < r.h; by += 22) c.box(x, Y(r.y + by), x + 5 * scale, Y(r.y + by) + 11 * scale, kLines, .8f * f);
+                for (float by = 0; by < r.h; by += 22)
+                    c.box(x, Y(r.y + by), x + 5 * scale, Y(r.y + by) + 11 * scale, kLines, .8f * f);
                 break;
             case Frame::Words: {
                 float line = y;
@@ -234,15 +266,16 @@ std::string say(const char* word) {
     return said;
 }
 std::string rights(const vrui::Canvas& c) {
-    return (c.font->FindGlyphNoFallback(0xA9) ? std::string("\xC2\xA9") : std::string("(C) ")) + "1987 1999 KONAMI ALL RIGHTS RESERVED";
+    return (c.font->FindGlyphNoFallback(0xA9) ? std::string("\xC2\xA9") : std::string("(C) ")) +
+           "1987 1999 KONAMI ALL RIGHTS RESERVED";
 }
 
 struct Clock {
     int state = 0, wheel = 0;
     u64 opened = 0, since = 0, last = 0;  // ms
-    float visor = 0;                      // 0 shut .. 1 open
-    float seat = 0;                       // the wheel's place
-    float gone = 0;                       // the picture's strength as it left
+    float visor = 0;  // 0 shut .. 1 open
+    float seat = 0;  // the wheel's place
+    float gone = 0;  // the picture's strength as it left
 } c;
 
 float strength(u64 now) {
@@ -280,20 +313,27 @@ void compose(const Art& a, u64 now, float side) {
         const auto seen = [&](float v) { return ease(edge - kSoft, edge, v) * there; };
         for (int i = 0; i < kStrips; i++) {
             const float v0 = float(i) / kStrips, v1 = float(i + 1) / kStrips, f0 = seen(v0), f1 = seen(v1);
-            if (f0 + f1 > 0) piece(open, x0, y0 + v0 * h, x0 + w, y0 + v1 * h, 0, v0, 1, v1, {f0, f0, f1, f1}, {}, kOver);
+            if (f0 + f1 > 0)
+                piece(open, x0, y0 + v0 * h, x0 + w, y0 + v1 * h, 0, v0, 1, v1, {f0, f0, f1, f1}, {}, kOver);
         }
         if (const float glow = std::min(c.visor, 1 - c.visor) * 1.6f; glow > .01f)
             for (int i = 0; i < kStrips; i++) {
                 const float v0 = float(i) / kStrips, v1 = float(i + 1) / kStrips;
-                const auto lit = [&](float v) { const float q = (v - edge + kSoft / 2) / .05f; return glow * std::exp(-q * q); };
-                piece(open, x0, y0 + v0 * h, x0 + w, y0 + v1 * h, 0, v0, 1, v1, {lit(v0), lit(v0), lit(v1), lit(v1)}, {.55f, 1, .75f}, kAdd);
+                const auto lit = [&](float v) {
+                    const float q = (v - edge + kSoft / 2) / .05f;
+                    return glow * std::exp(-q * q);
+                };
+                piece(open, x0, y0 + v0 * h, x0 + w, y0 + v1 * h, 0, v0, 1, v1, {lit(v0), lit(v0), lit(v1), lit(v1)},
+                      {.55f, 1, .75f}, kAdd);
             }
     }
     {
-        const float shown = 1 - ease(.30f, .62f, c.visor), beat = .34f + .20f * std::sin(float(now % 100000) * .0021f) + .06f * std::sin(float(now % 100000) * .0133f);
+        const float shown = 1 - ease(.30f, .62f, c.visor), beat = .34f + .20f * std::sin(float(now % 100000) * .0021f) +
+                                                                  .06f * std::sin(float(now % 100000) * .0133f);
         whole(p[kEye], x0 + kEyeX * w, y0 + kEyeY * h, beat * shown * there, {}, 1, kAdd);
     }
-    if (const float flash = ease(520, 700, t) * (1 - ease(700, 1150, t)); flash > 0 && settings::get().menuFlashes) whole(shut, 960, kFaceY, flash * 1.4f, {4, 6, 5}, 1, kAdd);
+    if (const float flash = ease(520, 700, t) * (1 - ease(700, 1150, t)); flash > 0 && settings::get().menuFlashes)
+        whole(shut, 960, kFaceY, flash * 1.4f, {4, 6, 5}, 1, kAdd);
     // the title's three lines
     whole(p[kMgs], 960, 16 + p[kMgs].h / 2.f, ease(850, 1450, t), {}, 1.05f - .05f * ease(850, 1500, t));
     {
@@ -301,20 +341,27 @@ void compose(const Art& a, u64 now, float side) {
         const float cy = 251 + twin.h / 2.f, drawn = ease(1100, 1600, t), full = ease(1450, 1850, t);
         whole(line, 958, cy, (1 - full) * drawn, {}, 1, kAdd, 0, std::max(.001f, drawn));
         whole(twin, 956, cy, full);
-        if (drawn > 0 && drawn < 1) whole(p[kEye], 958 - line.w / 2.f + drawn * line.w, cy, .9f, {.25f, 2.2f, 4.f}, .55f, kAdd);
+        if (drawn > 0 && drawn < 1)
+            whole(p[kEye], 958 - line.w / 2.f + drawn * line.w, cy, .9f, {.25f, 2.2f, 4.f}, .55f, kAdd);
         // now and then a light goes over it
         const float run = std::fmod(std::max(0.f, t - 3000), 7000.f) / 900;
         if (t > 3000 && run < 1.3f) {
             constexpr int kStrips = 32;
-            const auto lit = [&](float u) { const float q = (u - run + .15f) / .07f; return .55f * std::exp(-q * q); };
+            const auto lit = [&](float u) {
+                const float q = (u - run + .15f) / .07f;
+                return .55f * std::exp(-q * q);
+            };
             for (int i = 0; i < kStrips; i++) {
                 const float u0 = float(i) / kStrips, u1 = float(i + 1) / kStrips, x = 956 - twin.w / 2.f;
-                if (lit(u0) + lit(u1) > .01f) piece(twin, x + u0 * twin.w, cy - twin.h / 2.f, x + u1 * twin.w, cy + twin.h / 2.f, u0, 0, u1, 1, {lit(u0), lit(u1), lit(u1), lit(u0)}, {.8f, 1, .8f}, kAdd);
+                if (lit(u0) + lit(u1) > .01f)
+                    piece(twin, x + u0 * twin.w, cy - twin.h / 2.f, x + u1 * twin.w, cy + twin.h / 2.f, u0, 0, u1, 1,
+                          {lit(u0), lit(u1), lit(u1), lit(u0)}, {.8f, 1, .8f}, kAdd);
             }
         }
         const float word = ease(1650, 2200, t);
         whole(p[kVr], 960, 467, word > 0 ? 1.f : 0.f, {}, 1, kOver, 0, std::max(.001f, word));
-        if (word > 0 && word < 1) whole(p[kEye], 960 - p[kVr].w / 2.f + word * p[kVr].w, 467, .8f, {.25f, 2.2f, 4.f}, .35f, kAdd);
+        if (word > 0 && word < 1)
+            whole(p[kEye], 960 - p[kVr].w / 2.f + word * p[kVr].w, 467, .8f, {.25f, 2.2f, 4.f}, .35f, kAdd);
     }
     const vrui::Canvas c2 = plain(d.all);
     c2.text(rights(c2), 960, 1022, 27, kPale, ease(1900, 2300, t) * .92f);
@@ -330,7 +377,8 @@ void compose(const Art& a, u64 now, float side) {
         glowing(c2, say("PRESS START"), kPromptY, 52, kRed, 1 - ease(0, 170, s), 1);
         c2.text(say("PRESS START"), 960, kPromptY, 52 * (1 + .30f * q), kRed, .6f * (1 - q) * (1 - q));
         const float far = 700 * ease(0, 420, s), f = (1 - q) * (1 - q);  // (a line of light opens under it)
-        c2.fade(960 - far, kPromptY - 1.5f, 960, kPromptY + 1.5f, kRed, 0, f), c2.fade(960, kPromptY - 1.5f, 960 + far, kPromptY + 1.5f, kRed, f, 0);
+        c2.fade(960 - far, kPromptY - 1.5f, 960, kPromptY + 1.5f, kRed, 0, f),
+            c2.fade(960, kPromptY - 1.5f, 960 + far, kPromptY + 1.5f, kRed, f, 0);
     }
     const float on = c.state == vr::kTitleWheel ? ease(60, 260, s) : 1;
     for (int k = 0; k < 3; k++) {
@@ -345,12 +393,14 @@ void compose(const Art& a, u64 now, float side) {
         }
         static constexpr const char* kWords[] = {"VR TRAINING", "EXTRA", "OPTIONS"};
         const std::string word = say(kWords[k]);
-        glowing(c2, word, kPromptY + off * kSeat, 50 - 9 * std::min(1.f, away), away < .5f ? q : kDim, f * on, std::max(0.f, 1 - 2 * away));
+        glowing(c2, word, kPromptY + off * kSeat, 50 - 9 * std::min(1.f, away), away < .5f ? q : kDim, f * on,
+                std::max(0.f, 1 - 2 * away));
         if (k == c.wheel && away < 1) {  // the thin marks at its sides
             const float half = c2.width(word, 50) / 2 + 38 + 26 * away, m = f * on * (1 - away), h = 22;
             for (const float x : {-1.f, 1.f}) {
                 c2.line(960 + x * half, kPromptY - h, 960 + x * half, kPromptY + h, q, m, 2.4f);
-                c2.line(960 + x * half, kPromptY - h, 960 + x * (half - 13), kPromptY - h, q, m, 2.4f), c2.line(960 + x * half, kPromptY + h, 960 + x * (half - 13), kPromptY + h, q, m, 2.4f);
+                c2.line(960 + x * half, kPromptY - h, 960 + x * (half - 13), kPromptY - h, q, m, 2.4f),
+                    c2.line(960 + x * half, kPromptY + h, 960 + x * (half - 13), kPromptY + h, q, m, 2.4f);
             }
         }
     }
@@ -362,7 +412,8 @@ void step(const vr::TitleLook& now, u64 ms) {
     if (now.state != c.state) {
         const bool fresh = c.state == vr::kTitleOff || (now.state == vr::kTitleComes && c.state == vr::kTitleLeaves);
         if (fresh) c = {}, c.opened = ms, c.last = ms, c.seat = float(now.wheel);
-        if (now.state >= vr::kTitleWheel) c.opened = std::min(c.opened, ms - 2500);  // (START before the title was all there)
+        if (now.state >= vr::kTitleWheel)
+            c.opened = std::min(c.opened, ms - 2500);  // (START before the title was all there)
         c.state = now.state, c.since = ms;
         if (now.state == vr::kTitleWheel) c.seat = float(now.wheel);
     }
@@ -391,7 +442,8 @@ bool vrCircuitsDraw(float strength, float covers) {
     const Tex& bg = s_art->t[kBg];
     circuits(bg, gone, 1, strength, kOver, side);
     circuits(bg, gone * 1.7f + 700, 1.9f, .22f * strength, kAdd, side);
-    circuits(bg, gone, 1, 1.2f * strength, kAdd, side, std::fmod(float(SDL_GetTicks() % 3600000), 5200.f) / 5200.f * 1.5f - .25f);
+    circuits(bg, gone, 1, 1.2f * strength, kAdd, side,
+             std::fmod(float(SDL_GetTicks() % 3600000), 5200.f) / 5200.f * 1.5f - .25f);
     if (d.blend) d.dl->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
     d = before;
     return true;

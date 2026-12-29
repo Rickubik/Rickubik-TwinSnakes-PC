@@ -30,7 +30,10 @@ void played(const char* way, const std::string& cue, What what, const std::strin
     const bool asked = what == What::Effect ? effects() : what == What::Voice && fromPs1;
     logf("sound", "%s %s at %.2f s: %s%s%s: %s (switch %s%s)", way, cue.c_str(), second, kWhat[int(what)],
          who.empty() ? "" : " of ", who.c_str(), fromPs1 ? "PlayStation" : "Twin Snakes",
-         fromPs1 || asked ? "on" : why == Why::Switched ? "off" : "on", kWhy[int(why)]);
+         fromPs1 || asked       ? "on"
+         : why == Why::Switched ? "off"
+                                : "on",
+         kWhy[int(why)]);
 }
 
 }  // namespace rt::audiosource

@@ -21,7 +21,7 @@ void setGain(float gain);
 void setSpeakers(int speakers);
 int outputChannels();  // what the output plays (or would, with no device): 2, 6 or 8
 void deviceEvent(const void* sdlEvent);  // every SDL event: playback devices come and go
-std::string perfText();                 // what was played since the last call (perf lines)
+std::string perfText();  // what was played since the last call (perf lines)
 }  // namespace audio
 
 }  // namespace rt

@@ -70,8 +70,9 @@ static partial class Core
         }
         if (ReadIni(ini).TryGetValue("preset", out var now) && now != "0") return;
         string[] personal = { "ra_user", "ra_token", "disc_path", "disc2_path", "save_sync_folder", "textures_folder" };
-        File.WriteAllLines(custom, File.ReadAllLines(ini).Where(
-                                       l => !personal.Any(k => l.StartsWith(k + "=", StringComparison.OrdinalIgnoreCase))),
+        File.WriteAllLines(custom,
+                           File.ReadAllLines(ini).Where(
+                               l => !personal.Any(k => l.StartsWith(k + "=", StringComparison.OrdinalIgnoreCase))),
                            new UTF8Encoding(false));
     }
 

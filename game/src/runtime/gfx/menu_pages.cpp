@@ -201,9 +201,10 @@ void pageGraphics(settings::Settings& s) {
         static const char* const kNames[] = {"OFF", "ULTRA QUALITY", "QUALITY", "BALANCED", "PERFORMANCE"};
         const bool sel = rowBegin(
             lang::t("Upscaling (AMD FSR 1)"),
-            lang::t("The game is drawn smaller than the window and enlarged with its edges kept: more frames per second "
-                    "on a weaker graphics card. Works on any card. Takes the place of the internal resolution and of 2x "
-                    "and 8x anti-aliasing."));
+            lang::t(
+                "The game is drawn smaller than the window and enlarged with its edges kept: more frames per second "
+                "on a weaker graphics card. Works on any card. Takes the place of the internal resolution and of 2x "
+                "and 8x anti-aliasing."));
         const int cur = std::clamp(s.upscaler, 0, 4);
         const int next = choiceStep(cur, 5, selector("upscaler", lang::t(kNames[cur]), cur > 0, cur < 4, sel), sel);
         if (next != cur) {
@@ -409,10 +410,11 @@ void pageDisplay(settings::Settings& s) {
         if (next != cur) value = next, s_changed = true;
     };
     static const char* const kPlaces[] = {"OFF", "AT THE TOP", "AT THE BOTTOM"};
-    choice(lang::t("Show pressed buttons"),
-           lang::t("Draws the controller over the picture, with the buttons, triggers and sticks you are using - or the "
-                   "keys, with the keyboard and mouse."),
-           kPlaces, 3, s.inputOverlay);
+    choice(
+        lang::t("Show pressed buttons"),
+        lang::t("Draws the controller over the picture, with the buttons, triggers and sticks you are using - or the "
+                "keys, with the keyboard and mouse."),
+        kPlaces, 3, s.inputOverlay);
     if (s.inputOverlay) {
         static const char* const kSizes[] = {"SMALL", "NORMAL", "LARGE"};
         choice(lang::t("Pressed buttons size"), lang::t("How large the pressed buttons are drawn."), kSizes, 3,
@@ -436,13 +438,15 @@ void pageDisplay(settings::Settings& s) {
         s_changed = true;
     if (aurora_hdr_supported()) {
         if (toggleRow(lang::t("HDR"), s.hdr,
-                      hdrDisplay() ? lang::t("The picture in the display's HDR mode, with white and the brightest parts at the "
-                                             "levels below. The colors stay the game's.")
-                                   : lang::t("This display is not in HDR mode: turn HDR on in Windows' display settings. "
-                                             "Until then the picture is the normal one.")))
+                      hdrDisplay()
+                          ? lang::t("The picture in the display's HDR mode, with white and the brightest parts at the "
+                                    "levels below. The colors stay the game's.")
+                          : lang::t("This display is not in HDR mode: turn HDR on in Windows' display settings. "
+                                    "Until then the picture is the normal one.")))
             s_changed = s_display = true;
         if (s.hdr) {
-            const auto nits = [](const char* name, const char* help, int& value, int low, int high, int step, bool own) {
+            const auto nits = [](const char* name, const char* help, int& value, int low, int high, int step,
+                                 bool own) {
                 const bool sel = rowBegin(name, help);
                 const int count = (high - low) / step + 1 + own;
                 const int cur = own && !value ? 0 : std::clamp((value - low) / step, 0, (high - low) / step) + own;
@@ -454,19 +458,22 @@ void pageDisplay(settings::Settings& s) {
                 value = own && !next ? 0 : low + (next - own) * step;
                 s_changed = s_display = true;
             };
-            nits(lang::t("HDR white"), lang::t("How bright the picture's white is: the menus, the texts and the lit parts."),
-                 s.hdrPaperWhite, 80, 500, 20, false);
-            nits(lang::t("HDR peak"), lang::t("The brightest your display goes. The display's: what it tells the system."),
-                 s.hdrPeak, 400, 4000, 200, true);
+            nits(lang::t("HDR white"),
+                 lang::t("How bright the picture's white is: the menus, the texts and the lit parts."), s.hdrPaperWhite,
+                 80, 500, 20, false);
+            nits(lang::t("HDR peak"),
+                 lang::t("The brightest your display goes. The display's: what it tells the system."), s.hdrPeak, 400,
+                 4000, 200, true);
             if (percentRow(lang::t("HDR highlights"), s.hdrHighlights,
                            lang::t("How far the brightest parts of the game's picture go to the peak. 0: nothing is "
                                    "brighter than white.")))
                 s_changed = s_display = true;
         }
     }
-    if (toggleRow(lang::t("Flashing light in menus"), s.menuFlashes,
-                  lang::t("The quick flashes the menus make: EXIT's red pulse and the flash as the VR Missions open. Off: a "
-                          "steady light in their place. The game's own flashes (explosions, cutscenes) stay.")))
+    if (toggleRow(
+            lang::t("Flashing light in menus"), s.menuFlashes,
+            lang::t("The quick flashes the menus make: EXIT's red pulse and the flash as the VR Missions open. Off: a "
+                    "steady light in their place. The game's own flashes (explosions, cutscenes) stay.")))
         s_changed = true;
 }
 
@@ -585,21 +592,26 @@ void pageAudio(settings::Settings& s) {
         struct Voices {
             const char* code;
             const char* name;
-            std::string help;  // (only the chosen one's is shown: with all three the letters came out too small to read)
+            std::string
+                help;  // (only the chosen one's is shown: with all three the letters came out too small to read)
         };
         std::vector<Voices> all{{"en", "ORIGINAL (ENGLISH)", lang::t("Original: the game's own English voices.")}};
         if (voicepack::installed()) {
             all[0].help += lang::t(" In PSX AUDIO MOD, below, each character can have the PlayStation game's voice.");
-            all.push_back({"", "BY CHARACTER", lang::t(" By character: each one with the voice chosen in PSX AUDIO MOD, below.")});
-            all.push_back({"en-psx", "ENGLISH (PSX)",
-                           lang::t(" English (PSX): the PlayStation game's English voices for every character, on the Codec, in "
-                                   "play and in the cutscenes, from the next line on.")});
+            all.push_back({"", "BY CHARACTER",
+                           lang::t(" By character: each one with the voice chosen in PSX AUDIO MOD, below.")});
+            all.push_back(
+                {"en-psx", "ENGLISH (PSX)",
+                 lang::t(" English (PSX): the PlayStation game's English voices for every character, on the Codec, in "
+                         "play and in the cutscenes, from the next line on.")});
         }
         if (haveDub)
-            all.push_back({"es", "SPANISH (PSX)",
-                           lang::t(" Spanish (PSX): the PlayStation Metal Gear Solid's Spanish dub on the Codec, in the cutscenes "
-                                   "and in the videos of both discs, matched line by line to The Twin Snakes (mod by jefazo2k5; lines "
-                                   "the remake changed too much stay in English). It takes effect the next time the game starts.")});
+            all.push_back(
+                {"es", "SPANISH (PSX)",
+                 lang::t(
+                     " Spanish (PSX): the PlayStation Metal Gear Solid's Spanish dub on the Codec, in the cutscenes "
+                     "and in the videos of both discs, matched line by line to The Twin Snakes (mod by jefazo2k5; lines "
+                     "the remake changed too much stay in English). It takes effect the next time the game starts.")});
         if (all.size() == 1) {
             infoRow(
                 lang::t("Voice language"), lang::t("ENGLISH (THE GAME'S OWN)"),
@@ -667,17 +679,20 @@ void psxVoiceRows(settings::Settings& s, bool dub) {
     heading(lang::t("PSX AUDIO MOD"));
     if (!voicepack::installed()) {
         const bool damaged = voicepack::status() == Status::Damaged;
-        infoRow(lang::t("Character voices"), lang::t(damaged ? "INCOMPLETE" : "NOT INSTALLED"),
-                damaged ? lang::t("The pack of the PlayStation game's voices (ps1-voices in the mods folder) is incomplete or "
-                                  "damaged: put it there again.")
-                        : lang::t("The PlayStation game's voices come in a pack of their own, the folder ps1-voices in the "
-                                  "mods folder. With it here, each character has a switch."),
-                damaged ? kAlert : kDim);
+        infoRow(
+            lang::t("Character voices"), lang::t(damaged ? "INCOMPLETE" : "NOT INSTALLED"),
+            damaged
+                ? lang::t("The pack of the PlayStation game's voices (ps1-voices in the mods folder) is incomplete or "
+                          "damaged: put it there again.")
+                : lang::t("The PlayStation game's voices come in a pack of their own, the folder ps1-voices in the "
+                          "mods folder. With it here, each character has a switch."),
+            damaged ? kAlert : kDim);
         // (the Ninja's mod of before the pack; with it, his switch takes its place)
         ourModRow(
             "ps1-ninja-voices", lang::t("PSX Ninja voices"),
-            lang::t("The Cyborg Ninja's voice from the PlayStation game, in his fights and on the Codec, with the text in "
-                    "the language chosen."));
+            lang::t(
+                "The Cyborg Ninja's voice from the PlayStation game, in his fights and on the Codec, with the text in "
+                "the language chosen."));
         return;
     }
     // by name, those that are not one person last
@@ -686,39 +701,49 @@ void psxVoiceRows(settings::Settings& s, bool dub) {
         const char* name;
     };
     static constexpr Row kRows[] = {
-        {"campbell", "Campbell"},       {"anderson", "Donald Anderson"}, {"houseman", "Houseman"},
-        {"johnny", "Johnny"},           {"baker", "Kenneth Baker"},
-        {"liquid", "Liquid Snake"},     {"miller", "Master Miller"}, {"mei_ling", "Mei Ling"},
-        {"meryl", "Meryl"},             {"naomi", "Naomi"},        {"nastasha", "Nastasha"},
-        {"ninja", "Ninja"},             {"ocelot", "Ocelot"},      {"otacon", "Otacon"},
-        {"mantis", "Psycho Mantis"},    {"sniper_wolf", "Sniper Wolf"}, {"snake", "Solid Snake"},
-        {"raven", "Vulcan Raven"},      {"guardas", "Guards"},     {"outros", "Other voices"},
+        {"campbell", "Campbell"},    {"anderson", "Donald Anderson"},
+        {"houseman", "Houseman"},    {"johnny", "Johnny"},
+        {"baker", "Kenneth Baker"},  {"liquid", "Liquid Snake"},
+        {"miller", "Master Miller"}, {"mei_ling", "Mei Ling"},
+        {"meryl", "Meryl"},          {"naomi", "Naomi"},
+        {"nastasha", "Nastasha"},    {"ninja", "Ninja"},
+        {"ocelot", "Ocelot"},        {"otacon", "Otacon"},
+        {"mantis", "Psycho Mantis"}, {"sniper_wolf", "Sniper Wolf"},
+        {"snake", "Solid Snake"},    {"raven", "Vulcan Raven"},
+        {"guardas", "Guards"},       {"outros", "Other voices"},
     };
     // the effects: one switch for all of them, whatever the voices are (audio_source.h)
     if ((sceneSoundCues("") > 0 || effectSoundCount() > 0) &&
-        toggleRow(lang::t("PSX sound effects"), s.ps1Effects,
-                  lang::t("The PlayStation game's sound effects in place of The Twin Snakes', in play, in the menus and in the "
-                          "cutscenes, wherever the PlayStation game has the same one. One switch for all of them: the voices and "
-                          "the music are not changed by it. Heard from the next sound on, without a restart.")))
+        toggleRow(
+            lang::t("PSX sound effects"), s.ps1Effects,
+            lang::t(
+                "The PlayStation game's sound effects in place of The Twin Snakes', in play, in the menus and in the "
+                "cutscenes, wherever the PlayStation game has the same one. One switch for all of them: the voices and "
+                "the music are not changed by it. Heard from the next sound on, without a restart.")))
         s_changed = true;
     const auto speakers = voicepack::speakers();
     const Status status = voicepack::status();
     const char* const unused =
         status == Status::NoRoom
-            ? lang::t("There is no room left for the PlayStation game's voices next to the other mods that are on: switch "
-                      "one of the big ones off.")
+            ? lang::t(
+                  "There is no room left for the PlayStation game's voices next to the other mods that are on: switch "
+                  "one of the big ones off.")
         : status == Status::OtherFiles
-            ? lang::t("The PlayStation game's voices fit the original discs and the Brazilian Portuguese translation. "
-                      "Another translation or mod has changed the Codec's files here, so the game keeps its own voices.")
+            ? lang::t(
+                  "The PlayStation game's voices fit the original discs and the Brazilian Portuguese translation. "
+                  "Another translation or mod has changed the Codec's files here, so the game keeps its own voices.")
             : nullptr;
     if (unused) infoRow(lang::t("Character voices"), lang::t("NOT IN USE ON THIS DISC"), unused, kAlert);
     const bool every = s.voiceLanguage == "en-psx" && !unused, locked = every || dub || unused;
     const char* const why =
         unused ? unused
-        : every ? lang::t("Locked on: with the voice language ENGLISH (PSX), every character has the PlayStation game's voice. "
-                        "Choose ORIGINAL (ENGLISH) above to pick them one by one.")
-        : dub ? lang::t("Locked off: the Spanish dub is on, and it already is the PlayStation game's. These switches bring "
-                        "back its English voices: choose ORIGINAL (ENGLISH) above to use them.")
+        : every
+            ? lang::t(
+                  "Locked on: with the voice language ENGLISH (PSX), every character has the PlayStation game's voice. "
+                  "Choose ORIGINAL (ENGLISH) above to pick them one by one.")
+        : dub ? lang::t(
+                    "Locked off: the Spanish dub is on, and it already is the PlayStation game's. These switches bring "
+                    "back its English voices: choose ORIGINAL (ENGLISH) above to use them.")
               : nullptr;
     // (with the game's own voices for everybody the list is kept, asleep: a switch set then begins a list of its own)
     const std::string list = s.voiceLanguage == "en" ? std::string() : s.ps1Voices;
@@ -734,8 +759,9 @@ void psxVoiceRows(settings::Settings& s, bool dub) {
         lockedRow(lang::t("All characters"), every ? "ON" : "OFF", why);
     } else {
         const char* text = lang::t("All characters");
-        const bool sel = rowBegin(text, lang::t("Switches the PlayStation game's voice on or off for every character at once. "
-                                                "Below, each one has a switch of their own."));
+        const bool sel =
+            rowBegin(text, lang::t("Switches the PlayStation game's voice on or off for every character at once. "
+                                   "Below, each one has a switch of their own."));
         char some[48];
         snprintf(some, sizeof some, lang::t("%d OF %d"), on, total);
         int step = selector("psxvoices", on == 0 ? "OFF" : on == total ? "ON" : some, on > 0, on < total, sel);
@@ -756,11 +782,13 @@ void psxVoiceRows(settings::Settings& s, bool dub) {
             continue;
         }
         char help[900];
-        snprintf(help, sizeof help,
-                 lang::t("%s with the PlayStation game's voice, everywhere (Codec calls: %d, lines in play: %d, cutscene lines: "
-                         "%d). The caption says what the voice says, in the language chosen. Heard from the next call or line "
-                         "on, without a restart."),
-                 lang::t(r.name), p->calls, p->lines, p->scenes);
+        snprintf(
+            help, sizeof help,
+            lang::t(
+                "%s with the PlayStation game's voice, everywhere (Codec calls: %d, lines in play: %d, cutscene lines: "
+                "%d). The caption says what the voice says, in the language chosen. Heard from the next call or line "
+                "on, without a restart."),
+            lang::t(r.name), p->calls, p->lines, p->scenes);
         bool v = voicepack::listed(list, r.key);
         if (toggleRow(lang::t(r.name), v, help)) choose(voicepack::switched(list, r.key, v));
     }

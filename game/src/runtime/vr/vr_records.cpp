@@ -53,7 +53,8 @@ void readAll() {
         while (at != std::string::npos && ++at < d.size()) {
             int slot = 0;
             u32 t[3];
-            if (sscanf(d.c_str() + at, "%d %u %u %u", &slot, &t[0], &t[1], &t[2]) == 4) s_best[slot] = {t[0], t[1], t[2]};
+            if (sscanf(d.c_str() + at, "%d %u %u %u", &slot, &t[0], &t[1], &t[2]) == 4)
+                s_best[slot] = {t[0], t[1], t[2]};
             else if (sscanf(d.c_str() + at, "player %d", &slot) == 1 && slot >= 0 && slot <= kOutfits) s_player = slot;
             at = d.find('\n', at);
         }
@@ -64,7 +65,9 @@ void readAll() {
 }  // namespace
 
 // Each has his own: Snake's (and the Ninja's, in the missions made for him) are the disc's own list
-int recordSlot(const Mission* q, int slot, int who) { return who == kSnakeHimself || ninjaMission(q) ? slot : slot + 1000 * who; }
+int recordSlot(const Mission* q, int slot, int who) {
+    return who == kSnakeHimself || ninjaMission(q) ? slot : slot + 1000 * who;
+}
 
 int playerKept() {
     readAll();

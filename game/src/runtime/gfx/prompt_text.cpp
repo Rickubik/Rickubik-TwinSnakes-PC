@@ -465,7 +465,7 @@ int keyIconPart(const KeyIcon& k, float x, float y, float w, float h, bool fille
         for (const auto& line : glyphLines(k.label[i]))
             for (size_t j = 2; j + 1 < line.size(); j += 2)
                 if (strokeDistance(x, y, gx + line[j - 2] * u, y0 + line[j - 1] * u, gx + line[j] * u,
-                                              y0 + line[j + 1] * u) <= half)
+                                   y0 + line[j + 1] * u) <= half)
                     return 2;
     }
     return 1;
@@ -475,8 +475,7 @@ int keyIconPart(const KeyIcon& k, float x, float y, float w, float h, bool fille
 // font's capital rows), s pixels per texture pixel; white with the coverage as alpha
 std::vector<u8> drawKeyIcon(const KeyIcon& k, u32 w, u32 h, u32 s, float top, float capH) {
     const float cw = keyIconWidth(k, capH, false), left = (float(w) - cw) * 0.5f;
-    return coverage(w, h, s,
-                    [&](float x, float y) { return keyIconPart(k, x - left, y - top, cw, capH, false) >= 2; });
+    return coverage(w, h, s, [&](float x, float y) { return keyIconPart(k, x - left, y - top, cw, capH, false) >= 2; });
 }
 
 // --- the torture box ---------------------------------------------------------------------------
@@ -495,7 +494,7 @@ constexpr float kBoxIconX[2] = {151.4f, 110.4f}, kBoxIconY[2] = {9.4f, 31.4f}, k
 // View (two overlapping windows) or PlayStation's Create (three rays) in grey.
 bool boxColor(int icon, int style, float x, float y, float rgb[3]) {
     if (style >= kStyleKbA) {  // keys: line 1 the weapon key, line 2 the codec key, each starting where
-                               // line 1's A started (145) / 2.5 pixels after line 2's dashes (104)
+        // line 1's A started (145) / 2.5 pixels after line 2's dashes (104)
         const KeyIcon k = keyFor(icon == 0 ? kRoleWeapon : kRoleCodec, style);
         const float h = 2.f * kBoxIconR, w = keyIconWidth(k, h, true);
         const int part = keyIconPart(k, x - (icon == 0 ? 145.f : 104.f), y - (kBoxIconY[icon] - kBoxIconR), w, h, true);
@@ -639,15 +638,15 @@ void bc7Rgba(const u8 px[64], u8 out[16]) {
 // one palette of one prompt: its pictures, kept for Aurora (it holds views of them)
 struct Variant {
     const Prompt* prompt = nullptr;
-    std::string name;       // tex1_<w>x<h>_<hash>[_<palette hash>]_<fmt>.dds
-    std::vector<u8> own;    // the game's picture (w x h RGBA)
-    std::vector<u8> pack;   // a pack's .dds of it (empty: none)
-    std::vector<u8> rgba;   // the new picture from the game's (ownScale times the size)
+    std::string name;  // tex1_<w>x<h>_<hash>[_<palette hash>]_<fmt>.dds
+    std::vector<u8> own;  // the game's picture (w x h RGBA)
+    std::vector<u8> pack;  // a pack's .dds of it (empty: none)
+    std::vector<u8> rgba;  // the new picture from the game's (ownScale times the size)
     u32 ownScale = 1;
-    std::vector<u8> dds;    // the new picture from the pack's (empty: not movable by blocks)
-    int style = -2;         // the icon drawn in them
+    std::vector<u8> dds;  // the new picture from the pack's (empty: not movable by blocks)
+    int style = -2;  // the icon drawn in them
     bool pt = false, want = false;  // the language's picture, cut for the layout (want) or whole
-    int lang = -1;                  // (its kLangArts entry)
+    int lang = -1;  // (its kLangArts entry)
     aurora::texture::ReplacementRegistration reg;
 };
 std::map<std::string, std::unique_ptr<Variant>> s_variants;
@@ -707,11 +706,11 @@ std::vector<u8> composePack(const Prompt& p, const std::vector<u8>& d, int style
     } else if (memcmp(&d[84], "DX10", 4) == 0 && d.size() >= 148) {
         data = 148;
         const u32 dxgi = le32(128);
-        if (dxgi >= 70 && dxgi <= 72) block = 8;                                    // BC1
-        else if (dxgi >= 73 && dxgi <= 78) block = 16;                              // BC2, BC3
-        else if (dxgi >= 79 && dxgi <= 81) block = 8;                               // BC4
+        if (dxgi >= 70 && dxgi <= 72) block = 8;  // BC1
+        else if (dxgi >= 73 && dxgi <= 78) block = 16;  // BC2, BC3
+        else if (dxgi >= 79 && dxgi <= 81) block = 8;  // BC4
         else if ((dxgi >= 82 && dxgi <= 84) || (dxgi >= 94 && dxgi <= 96)) block = 16;  // BC5, BC6H
-        else if (dxgi >= 97 && dxgi <= 99) block = 16, bc7 = true;                  // BC7
+        else if (dxgi >= 97 && dxgi <= 99) block = 16, bc7 = true;  // BC7
     }
     if (!block || !bw || !bh || bw % p.w || bh % p.h || (bw / p.w) % 4 || bh % 4 || (hasIcon(p, style) && !bc7))
         return {};
@@ -834,7 +833,8 @@ void apply(Variant& v) {
                                                  .gxFormat = GX_TF_RGBA8_PC,
                                                  .label = v.pt ? "prompt (language)" : "MGS2 layout prompt"};
         // (above menu_labels.cpp's of the same picture)
-        v.reg = aurora::texture::register_replacement(*key, r, {.priority = p.hash == kTranslatedCallHash ? 1300 : 1000});
+        v.reg =
+            aurora::texture::register_replacement(*key, r, {.priority = p.hash == kTranslatedCallHash ? 1300 : 1000});
     }
 }
 

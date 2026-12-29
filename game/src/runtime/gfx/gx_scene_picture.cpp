@@ -39,12 +39,12 @@ u32 s_keptClock = 0;  // the scene's clock at it
 bool s_keptGood = false;
 float s_area[4] = {};  // where the picture is in the EFB (its pixels: left, top, width, height), as it was last copied
 
-bool s_on = false;      // a cutscene made again with effects of this kind plays
-bool s_done = false;    // this pass
-u32 s_pass = 0;         // which of the picture's passes is being drawn
-u32 s_world = 0;        // its perspective draws so far
+bool s_on = false;  // a cutscene made again with effects of this kind plays
+bool s_done = false;  // this pass
+u32 s_pass = 0;  // which of the picture's passes is being drawn
+u32 s_world = 0;  // its perspective draws so far
 u32 s_prevWorld[4] = {};
-bool s_read = false;    // this picture's effects are known
+bool s_read = false;  // this picture's effects are known
 bool s_any = false;
 u32 s_clock = 0;
 ScenePicture s_pic;
@@ -88,7 +88,8 @@ fn fs_main(@builtin(position) fc: vec4<f32>) -> @location(0) vec4<f32> {
 }
 )";
 
-void draw(const aurora::gfx::DrawContext& ctx, const wgpu::RenderPassEncoder& pass, const void* payload, size_t size, void*) {
+void draw(const aurora::gfx::DrawContext& ctx, const wgpu::RenderPassEncoder& pass, const void* payload, size_t size,
+          void*) {
     if (size != sizeof(Payload)) return;
     Payload p;
     memcpy(&p, payload, sizeof p);
@@ -103,9 +104,8 @@ void draw(const aurora::gfx::DrawContext& ctx, const wgpu::RenderPassEncoder& pa
     static std::unordered_map<u64, PassPipe> pipes;
     static wgpu::Sampler sampler;
     if (!sampler) {
-        const wgpu::SamplerDescriptor sd{.label = "scene picture",
-                                         .magFilter = wgpu::FilterMode::Linear,
-                                         .minFilter = wgpu::FilterMode::Linear};
+        const wgpu::SamplerDescriptor sd{
+            .label = "scene picture", .magFilter = wgpu::FilterMode::Linear, .minFilter = wgpu::FilterMode::Linear};
         sampler = ctx.device.CreateSampler(&sd);
     }
     PassPipe& pp = pipes[layout.key];
@@ -129,7 +129,8 @@ void draw(const aurora::gfx::DrawContext& ctx, const wgpu::RenderPassEncoder& pa
 }
 
 // the picture as it left here, kept for the next one
-void keep(const aurora::gfx::EncoderTaskContext&, const wgpu::CommandEncoder& cmd, const void* payload, size_t size, void*) {
+void keep(const aurora::gfx::EncoderTaskContext&, const wgpu::CommandEncoder& cmd, const void* payload, size_t size,
+          void*) {
     if (size != sizeof(Payload)) return;
     Payload p;
     memcpy(&p, payload, sizeof p);
@@ -181,10 +182,22 @@ void apply() {
             dy = 2.f * (wave(53.f) + wave(81.f)) / 112.f;
         }
     }
-    const float u[16] = {s_pic.grey ? 1.f : 0.f, float(s_pic.tint), of, now,
-                         s_pic.colour[0], s_pic.colour[1], s_pic.colour[2], 0.f,
-                         sx, sy, dx, dy,
-                         s_area[0] * kx, s_area[1] * ky, std::max(s_area[2], 1.f) * kx, std::max(s_area[3], 1.f) * ky};
+    const float u[16] = {s_pic.grey ? 1.f : 0.f,
+                         float(s_pic.tint),
+                         of,
+                         now,
+                         s_pic.colour[0],
+                         s_pic.colour[1],
+                         s_pic.colour[2],
+                         0.f,
+                         sx,
+                         sy,
+                         dx,
+                         dy,
+                         s_area[0] * kx,
+                         s_area[1] * ky,
+                         std::max(s_area[2], 1.f) * kx,
+                         std::max(s_area[3], 1.f) * ky};
     Payload p{};
     p.uni = aurora::gfx::push_uniform(reinterpret_cast<const uint8_t*>(u), sizeof u);
     {
@@ -202,11 +215,13 @@ void apply() {
         logf("scenes", "the PlayStation game's own picture over a cutscene (%ux%u)", rt.width, rt.height);
     }
     if (static const bool on = envFlag("MGSTT_SCENE_PICTURE_LOG"); on)
-        logf("scenes",
-             "picture at clock %u, pass %u: grey %d, tint %d (%.0f %.0f %.0f), trail %d%s: %.3f of the last, %.3f of this; %u "
-             "perspective draws (the last picture %u)",
-             s_clock, s_pass, int(s_pic.grey), s_pic.tint, s_pic.colour[0] * 255.f, s_pic.colour[1] * 255.f,
-             s_pic.colour[2] * 255.f, s_pic.trail, s_pic.sways ? " swaying" : "", of, now, s_world, s_prevWorld[s_pass & 3]);
+        logf(
+            "scenes",
+            "picture at clock %u, pass %u: grey %d, tint %d (%.0f %.0f %.0f), trail %d%s: %.3f of the last, %.3f of this; %u "
+            "perspective draws (the last picture %u)",
+            s_clock, s_pass, int(s_pic.grey), s_pic.tint, s_pic.colour[0] * 255.f, s_pic.colour[1] * 255.f,
+            s_pic.colour[2] * 255.f, s_pic.trail, s_pic.sways ? " swaying" : "", of, now, s_world,
+            s_prevWorld[s_pass & 3]);
     if (!trail || !drawn) return;
     // the picture as it is now, for the next one
     aurora::gfx::ResolvedTargets left{};
@@ -246,7 +261,8 @@ void pictureBeforeDraw() {
     else if (!s_done && complete()) apply();
 }
 
-void pictureBeforeGrab(u32 w, u32 h) {  // a texture copy: of the whole picture (the game's own blur), or a face's shadow
+void pictureBeforeGrab(u32 w,
+                       u32 h) {  // a texture copy: of the whole picture (the game's own blur), or a face's shadow
     if (s_on && !s_done && w >= 320 && h >= 224 && complete()) apply();
 }
 

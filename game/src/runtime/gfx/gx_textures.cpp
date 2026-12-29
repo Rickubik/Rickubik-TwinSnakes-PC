@@ -200,11 +200,10 @@ void bakedPrompts(u32 tlutReg, u32 fmt, u32 addr, u32 w, u32 h) {
             intro4kNoteTexture(physPtr(addr, bytes0), bytes0);
         } else if (fmt == 14 && w == 512 && h == 448) {  // a boot logo: covered when the PSX boot shows it
             bootLogoNoteTexture(physPtr(addr, bytes0), bytes0);
-        } else if (fmt == 9 && w == 402 &&
-                   h == 104) {  // the disc change screen's logo: covered around our animation
+        } else if (fmt == 9 && w == 402 && h == 104) {  // the disc change screen's logo: covered around our animation
             discScreenNoteTexture(physPtr(addr, bytes0), bytes0);
-        } else if (fmt == 14 && ((w == 104 && h == 178) || (codecShown() && w >= 16 && w < 104 && h >= 16 &&
-                                                            h < 120 && codecOverlayTexture(addr)))) {
+        } else if (fmt == 14 && ((w == 104 && h == 178) || (codecShown() && w >= 16 && w < 104 && h >= 16 && h < 120 &&
+                                                            codecOverlayTexture(addr)))) {
             // the codec's faces and their overlays: 4x with the texture packs (subtitles_hd.cpp)
             if (w == 104 && h == 178) s_codecFaceTexAt = addr;
             codecFaceNoteTexture(fmt, w, h, physPtr(addr, bytes0), bytes0);

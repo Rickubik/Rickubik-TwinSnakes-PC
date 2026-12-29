@@ -37,7 +37,10 @@ inline Pen drawing(Drawing which) {
     case aNikita: art::nikita(p); break;
     case aStinger: art::stinger(p); break;
     case aPsg1: art::sniper(p); break;
-    case aSneakAll: case aWeaponAll: case aAdvancedAll: case aSpecialAll: art::goal(p); break;
+    case aSneakAll:
+    case aWeaponAll:
+    case aAdvancedAll:
+    case aSpecialAll: art::goal(p); break;
     case aRun: art::stairs(p); break;
     case aVariety: art::dice(p); break;
     case aPuzzle: art::puzzle(p); break;
@@ -52,7 +55,10 @@ inline Pen drawing(Drawing which) {
     case aFox: art::fox(p); break;
     case aOcelot: art::cylinder(p); break;
     case aMantis: art::mask(p); break;
-    case aFour: p.at(4, 4, .46f), art::band(p), p.at(50, 4, .46f), art::fox(p), p.at(4, 50, .46f), art::cylinder(p), p.at(50, 50, .46f), art::mask(p); break;
+    case aFour:
+        p.at(4, 4, .46f), art::band(p), p.at(50, 4, .46f), art::fox(p), p.at(4, 50, .46f), art::cylinder(p),
+            p.at(50, 50, .46f), art::mask(p);
+        break;
     }
     return p;
 }
@@ -67,13 +73,16 @@ inline Tint tint(const Own& o) {
     switch (o.art) {
     case aCube: return {255, 208, 92};
     case aRun: return {72, 206, 255};
-    case aRecord: case aWatch: return {164, 216, 255};
+    case aRecord:
+    case aWatch: return {164, 216, 255};
     case aFox: return {116, 158, 214};
     case aOcelot: return {214, 170, 110};
     case aMantis: return {232, 104, 190};
     default: return {240, 232, 214};
     }
 }
-inline std::vector<std::uint8_t> picture(const Own& o, int n, bool had) { return picture(n, drawing(o.art), tint(o), o.number, o.mark == mClock, o.m == nAdvanced, had); }
+inline std::vector<std::uint8_t> picture(const Own& o, int n, bool had) {
+    return picture(n, drawing(o.art), tint(o), o.number, o.mark == mClock, o.m == nAdvanced, had);
+}
 
 }  // namespace rt::vraw

@@ -95,7 +95,8 @@ int s_raDolphin = -1;  // Dolphin has a login: -1 not looked yet
 int s_achResetStep = 0;
 std::string s_achResetMessage;
 bool s_achList = false;  // the ACHIEVEMENTS page shows the list with the icons
-int s_achKind = 0;       // and which: 0 the campaign's, 1 the VR Missions', 2 RetroAchievements' own of those (achievements_vr.cpp)
+int s_achKind =
+    0;  // and which: 0 the campaign's, 1 the VR Missions', 2 RetroAchievements' own of those (achievements_vr.cpp)
 int s_vrResetStep = 0;
 std::string s_vrResetMessage;
 
@@ -119,9 +120,11 @@ void achListPage(settings::Settings& s, const ra::Status& st) {
     const int kinds = vraw::here() ? 1 + vraw::lists() : 1;
     s_achKind = std::clamp(s_achKind, 0, kinds - 1);
     if (kinds > 1) {
-        const std::string which = vrSays(s_achKind ? s_achKind == 1 ? vraw::sMissions : vraw::sReference : vraw::sCampaign);
+        const std::string which =
+            vrSays(s_achKind ? s_achKind == 1 ? vraw::sMissions : vraw::sReference : vraw::sCampaign);
         const bool sel = rowBegin(vrSays(vraw::sCategory).c_str(), vrSays(vraw::sCategoryHelp).c_str());
-        s_achKind = choiceStep(s_achKind, kinds, selector("##achkind", which.c_str(), s_achKind > 0, s_achKind < kinds - 1, sel), sel);
+        s_achKind = choiceStep(s_achKind, kinds,
+                               selector("##achkind", which.c_str(), s_achKind > 0, s_achKind < kinds - 1, sel), sel);
     }
     const bool ofVr = s_achKind > 0;
     if (!st.enabled || (!ofVr && !st.gameLoaded)) {
@@ -337,8 +340,10 @@ void pageAchievements(settings::Settings& s) {
     const bool inOne = playing || vr::inPlay();
     if (s_rowSel[s_section] != s_row || inOne) s_vrResetStep = 0;
     const char* const again[] = {lang::t("RESET"), lang::t("Confirm 1 of 2"), lang::t("Confirm 2 of 2")};
-    if (buttonRow(vrSays(vraw::sReset).c_str(), again[s_vrResetStep],
-                  inOne ? lang::t("Return to the title to reset local achievements.") : vrSays(vraw::sResetHelp).c_str(), kAmber) &&
+    if (buttonRow(
+            vrSays(vraw::sReset).c_str(), again[s_vrResetStep],
+            inOne ? lang::t("Return to the title to reset local achievements.") : vrSays(vraw::sResetHelp).c_str(),
+            kAmber) &&
         !inOne && ++s_vrResetStep == 3) {
         s_vrResetStep = 0;
         vraw::reset(s_vrResetMessage);

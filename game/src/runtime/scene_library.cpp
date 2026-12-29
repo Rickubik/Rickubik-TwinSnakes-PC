@@ -25,7 +25,8 @@ bool cinematicSpeed(int speed);  // (hle_game.cpp) x1 / x2 / x4, seen and heard;
 namespace gfx {
 void theaterHold();                   // (gx_bridge.cpp) pictures of the port's own until the page closes
 void theaterPresent();                // (gx_bridge.cpp) one, when the game sends none
-bool theaterPicture(const char* file, bool lastTry, LibKind kind);  // (menu_theater.cpp) the game's picture now, small, into a file: false: still dark
+bool theaterPicture(const char* file, bool lastTry,
+                    LibKind kind);  // (menu_theater.cpp) the game's picture now, small, into a file: false: still dark
 void theaterPictureAsk();
 }  // namespace gfx
 
@@ -38,15 +39,15 @@ constexpr LibPart kParts[] = {
 
 // The game's `load`, read whole from its script (the place of each word in it; every edition's are the same)
 enum : u32 {
-    kStage = 0x00,        // 8 letters each: the stage,
-    kModels = 0x08,       // up to four models
+    kStage = 0x00,  // 8 letters each: the stage,
+    kModels = 0x08,  // up to four models
     kModelCount = 0x28,
-    kModule = 0x40,       // the module
-    kProc = 0x48,         // the routine the new stage begins with
+    kModule = 0x40,  // the module
+    kProc = 0x48,  // the routine the new stage begins with
     kHasModels = 0x50,
     kHasProc = 0x51,
     kHasModule = 0x56,
-    kDiscs = 0x58,        // the discs it is on (1, 2)
+    kDiscs = 0x58,  // the discs it is on (1, 2)
     kCommandSize = 0x5C,
 };
 constexpr u32 kTitleProc = 0x180720;  // (what every script of the theater gives with the title stage)
@@ -61,16 +62,16 @@ constexpr u32 kShift = 0;
 #endif
 constexpr u32 kRecordSize = 0x1B64 + kShift;
 constexpr u32 kCostume = 0x07;
-constexpr u32 kMark = 0x15DA + kShift;     // 16 bits: the story's mark
+constexpr u32 kMark = 0x15DA + kShift;  // 16 bits: the story's mark
 constexpr u32 kTheater = 0x15E0 + kShift;  // 32 bits, 1: the theater plays (0 in a game of the player's)
-constexpr u32 kOnDisc = 0x1B5C + kShift;   // 16 bits: the discs the stage's `load` named (0: none)
+constexpr u32 kOnDisc = 0x1B5C + kShift;  // 16 bits: the discs the stage's `load` named (0: none)
 // ... and the scripts' own variables
 constexpr u32 kVarsSize = 0xB90;
-constexpr u32 kChapterVar = 0x44;     // bit 0: Otacon's chapter
-constexpr u32 kPageVar = 0x1CA;       // 16 bits: the part's number
-constexpr u32 kFromPartVar = 0x1CC;   // 16 bits, 1: the title stage tells the story (0: it shows its chapters)
+constexpr u32 kChapterVar = 0x44;  // bit 0: Otacon's chapter
+constexpr u32 kPageVar = 0x1CA;  // 16 bits: the part's number
+constexpr u32 kFromPartVar = 0x1CC;  // 16 bits, 1: the title stage tells the story (0: it shows its chapters)
 constexpr u32 kChoiceVar = 0x5B0, kScreenVar = 0x62C;  // the title's screen: 0, 3 for both
-constexpr u32 kRexVar = 0x57C;        // 32 bits: how far the fight with Rex is; 1: its stage begins with Gray Fox
+constexpr u32 kRexVar = 0x57C;  // 32 bits: how far the fight with Rex is; 1: its stage begins with Gray Fox
 // what the stages of the story leave in the record: from this part on
 struct Left {
     u8 page;
@@ -78,14 +79,14 @@ struct Left {
     u8 value;
 };
 constexpr Left kLeft[] = {
-    {1, 0x1577 + kShift, 5},  {1, 0x15EF + kShift, 1},  {1, 0x15B1 + kShift, 2},   // the heliport
-    {11, 0x15D3 + kShift, 0xBD},                                                   // Meryl in the ladies' room
-    {18, 0x15B1 + kShift, 21}, {41, 0x15B1 + kShift, 40},                          // the area: the medical room, Rex's
+    {1, 0x1577 + kShift, 5},     {1, 0x15EF + kShift, 1},   {1, 0x15B1 + kShift, 2},  // the heliport
+    {11, 0x15D3 + kShift, 0xBD},  // Meryl in the ladies' room
+    {18, 0x15B1 + kShift, 21},   {41, 0x15B1 + kShift, 40},  // the area: the medical room, Rex's
 };
 
 constexpr const char* kFirstStage = "demo01a";
-constexpr int kRexPage = 41;         // Gray Fox: a stage of play, not one of scenes
-constexpr u64 kHoldMs = 700;         // Back held this long
+constexpr int kRexPage = 41;  // Gray Fox: a stage of play, not one of scenes
+constexpr u64 kHoldMs = 700;  // Back held this long
 constexpr u64 kUnseenMaxMs = 45000;  // hidden longer than this: something else happened, shown again
 
 std::recursive_mutex s_mutex;
@@ -93,15 +94,15 @@ LibState s_state = LibState::Off;
 u64 s_since = 0;
 LibChapter s_chapter;
 std::vector<const LibPart*> s_cards;
-int s_card = -1;           // the part playing (or played last)
+int s_card = -1;  // the part playing (or played last)
 int s_cursor = 0;
-bool s_onward = false;     // to the chapter's end
-bool s_chosen = false;     // (the page) a card, not Back
+bool s_onward = false;  // to the chapter's end
+bool s_chosen = false;  // (the page) a card, not Back
 int s_speed = 1;
-u64 s_shownAt = 0;         // the part's first picture, or the speed's last change
-int s_scene = 0;           // the part's scenes so far
-bool s_called = false;     // (a part that begins with a call) the call is up
-bool s_title = false;      // (Whole) the title stage between two parts
+u64 s_shownAt = 0;  // the part's first picture, or the speed's last change
+int s_scene = 0;  // the part's scenes so far
+bool s_called = false;  // (a part that begins with a call) the call is up
+bool s_title = false;  // (Whole) the title stage between two parts
 u64 s_holdSince = 0;
 bool s_holdDone = false;
 u32 s_polls = 0;
@@ -112,14 +113,14 @@ u64 s_leaveTried = 0;
 // Pictures
 std::vector<int> s_toMake;
 size_t s_making = 0;
-int s_made = 0;            // counts every picture made
+int s_made = 0;  // counts every picture made
 bool s_pictureDone = false, s_stopPictures = false;
 u64 s_shotAt = 0;
 int s_shotTries = 0;
-u32 s_clock = 0;           // the scene's clock as last read,
-int s_clockRuns = 0;       // and how often it went on from there (a player begins with the one before it's clock)
-int s_quiet = 0;           // (leaving) passes since the last scene's player and call were gone
-u32 s_creditsFrom = 0;     // the retrace the credits' stage was first seen in: they have no scene's clock
+u32 s_clock = 0;  // the scene's clock as last read,
+int s_clockRuns = 0;  // and how often it went on from there (a player begins with the one before it's clock)
+int s_quiet = 0;  // (leaving) passes since the last scene's player and call were gone
+u32 s_creditsFrom = 0;  // the retrace the credits' stage was first seen in: they have no scene's clock
 
 const char* stateName(LibState s) {
     constexpr const char* names[] = {"off", "page", "starting", "playing", "whole", "leaving", "pictures"};
@@ -231,7 +232,9 @@ void begin(u32 cmd, const char* why) {
     const bool other = p.disc != discNumber() + 1;
     const u32 disc = 1u << (p.disc - 1);
     give(cmd, p.stage, p.module[s_chapter.costume], s_chapter.costume ? p.dressed : p.models,
-         p.page && !p.inTitle() && p.kind != LibKind::Credits ? disc : other ? disc : 0);
+         p.page && !p.inTitle() && p.kind != LibKind::Credits ? disc
+         : other                                              ? disc
+                                                              : 0);
     s_scene = 0;
     s_called = false;
     s_title = false;
@@ -342,7 +345,8 @@ std::pair<int, float> shotOf(const LibPart& p) {
             const char *eq = strchr(s, '='), *end = strchr(s, ',');
             int scene = 0;
             float at = 0.f;
-            if (eq && (!end || eq < end) && sscanf(eq + 1, "%d@%f", &scene, &at) == 2) m[std::string(s, eq)] = {scene, at};
+            if (eq && (!end || eq < end) && sscanf(eq + 1, "%d@%f", &scene, &at) == 2)
+                m[std::string(s, eq)] = {scene, at};
             s = end ? end + 1 : nullptr;
         }
         return m;
@@ -358,7 +362,8 @@ bool sweeping(const std::string& asked) {
     static bool running = false;
     if (on && !running && asked == kFirstStage) {
         running = cinematicFastForward(true);
-        logf("scenes", "sweep: the chapter from %s, unseen%s", asked.c_str(), running ? "" : " (refused: the boot skip)");
+        logf("scenes", "sweep: the chapter from %s, unseen%s", asked.c_str(),
+             running ? "" : " (refused: the boot skip)");
     }
     return on;
 }
@@ -393,8 +398,9 @@ void sceneLibLoad(u32 cmd) {
         c.otacon = (s_vars[kChapterVar] & 1) != 0;
         chapterIs(c);
         s_card = -1;
-        return page(cmd, c.otacon ? c.costume ? "Otacon's chapter, in costume" : "Otacon's chapter"
-                         : c.costume ? "Meryl's chapter, in costume" : "Meryl's chapter");
+        return page(cmd, c.otacon    ? c.costume ? "Otacon's chapter, in costume" : "Otacon's chapter"
+                         : c.costume ? "Meryl's chapter, in costume"
+                                     : "Meryl's chapter");
     }
     switch (s_state) {
     case LibState::Leaving: return page(cmd, "Back");
@@ -509,7 +515,8 @@ void sceneLibCodecOpened() {
     if (!p || !p->inTitle() || s_called) return;
     s_called = true;
     if (s_state == LibState::Pictures && p->kind == LibKind::Codec) {
-        s_shotAt = SDL_GetTicks() + (p->shotAt > 0.f ? u64(p->shotAt * 1000.f) : 2600u);  // (the faces come up after the screen)
+        s_shotAt = SDL_GetTicks() +
+                   (p->shotAt > 0.f ? u64(p->shotAt * 1000.f) : 2600u);  // (the faces come up after the screen)
         quietPace();
     }
     shown("its call");
@@ -554,7 +561,7 @@ void sceneLibTick() {
         const auto [scene, second] = shotOf(*p);
         const bool there = p->kind == LibKind::Codec ? !making && s_called && now - s_shownAt > 6000
                            : credits ? s_creditsFrom && viRetraceCount() - s_creditsFrom >= u32(second * 60.f)
-                                                     : s_scene == scene && s_clockRuns >= 3 && s_clock >= u32(second * 300.f);
+                                     : s_scene == scene && s_clockRuns >= 3 && s_clock >= u32(second * 300.f);
         if (!there) return;
         if (!making && std::filesystem::exists(std::filesystem::path(sceneLibPictureFile(*p)))) {
             s_pictureDone = true;

@@ -34,11 +34,13 @@ static class FanDubTest
         w.Write(Encoding.ASCII.GetBytes("data"));
         w.Write(n * bytes);
         for (int i = 0; i < n; i++)
-            if (bits == 16) w.Write((short)(8000 * Math.Sin(2 * Math.PI * 440 * i / rate)));
-            else w.Write((byte)128);
+            if (bits == 16)
+                w.Write((short)(8000 * Math.Sin(2 * Math.PI * 440 * i / rate)));
+            else
+                w.Write((byte)128);
         return ms.ToArray();
     }
-    static byte[] Tar(params (string name, byte[] data, char type)[] files)
+    static byte[] Tar(params(string name, byte[] data, char type)[] files)
     {
         var o = new MemoryStream();
         foreach (var f in files)
@@ -91,8 +93,8 @@ static class FanDubTest
             return Err.CodeOf(e);
         }
     }
-    static int Open(params (string name, byte[] data, char type)[] files) =>
-        CodeOf(() => FanDub.Open(Save("p.tar.zst", Zst(Tar(files)))));
+    static int Open(params(string name, byte[] data,
+                           char type)[] files) => CodeOf(() => FanDub.Open(Save("p.tar.zst", Zst(Tar(files)))));
 
     static int Main(string[] args)
     {
@@ -104,11 +106,14 @@ static class FanDubTest
         var one = ("d/fala_01.wav", wav, '0');
         var two = ("d/fala_02.wav", wav, '0');
 
-        var p = FanDub.Open(Save("My Dub.tar.zst", Zst(Tar(("d/", new byte[0], '5'), one, two, ("d/tempos.txt", times, '0')))));
+        var p = FanDub.Open(
+            Save("My Dub.tar.zst", Zst(Tar(("d/", new byte[0], '5'), one, two, ("d/tempos.txt", times, '0')))));
         Is("id", p.Info.id, "my-dub");
         Is("edition", p.Info.region + " " + p.Info.@base + " " + p.Info.language, "PAL voice-es es");
-        Is("lines", string.Join(" ", p.Info.lines.Select(l => l.file + "@" + l.scene + "@" +
-                        l.start.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture))),
+        Is("lines",
+           string.Join(" ", p.Info.lines.Select(
+                                l => l.file + "@" + l.scene + "@" +
+                                     l.start.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture))),
            "fala_01.wav@1F2FA@10.420 fala_02.wav@1F2FA@12.000");
         Is("sounds", p.Sounds.Count + " " + p.Sounds["fala_01.wav"][0].Length, "2 4410");
 
@@ -130,7 +135,8 @@ static class FanDubTest
         Directory.CreateDirectory(Path.Combine(root, "rt", "mods"));
         Directory.CreateDirectory(Path.Combine(root, "Data"));
         Directory.CreateDirectory(Path.Combine(root, "Profile"));
-        var game = new Installed { region = "USA", disc1 = "Discs\\Disc 1.iso", disc2 = "Discs\\Disc 2.iso", profile = "Profile" };
+        var game = new Installed { region = "USA", disc1 = "Discs\\Disc 1.iso", disc2 = "Discs\\Disc 2.iso",
+                                   profile = "Profile" };
         Is("another edition", CodeOf(() => FanDub.Install(root, game, p, null)), 508);
         game.region = "PAL";
         Is("no Spanish dub", CodeOf(() => FanDub.Install(root, game, p, null)) != 0, true);
@@ -139,7 +145,8 @@ static class FanDubTest
         foreach (string code in Lang.Codes)
         {
             Lang.Code = code;
-            foreach (string s in new[] { FanDub.BadPackage, FanDub.OtherEdition, FanDub.NoFit, FanDub.Already, FanDub.NoBase })
+            foreach (string s in new[] { FanDub.BadPackage, FanDub.OtherEdition, FanDub.NoFit, FanDub.Already,
+                                         FanDub.NoBase })
                 if (code != "pt-br" && Lang.S(s) == s) Is(code + " text", s, "translated");
         }
         Console.WriteLine(s_checks + " checks, " + s_failed + " fail");

@@ -468,7 +468,8 @@ void worker(const std::string only) {
 
 fs::path artDir(const char* name) {
     std::error_code ec;
-    for (const fs::path& d : {baseDir() / name, installRoot() / "Data" / "arte" / name, u8p(mods::userDir()) / "arte" / name})
+    for (const fs::path& d :
+         {baseDir() / name, installRoot() / "Data" / "arte" / name, u8p(mods::userDir()) / "arte" / name})
         if (fs::is_directory(d, ec) && !fs::is_empty(d, ec)) return d;
     return {};
 }

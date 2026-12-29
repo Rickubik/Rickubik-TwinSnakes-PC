@@ -100,7 +100,8 @@ bool rowBegin(const char* text, const char* help) {
         static std::unordered_set<std::string> cut;
         const std::string now = std::string(kSectionNames[s_section]) + " " + std::to_string(idx) + " | " + text;
         if (sel && told != now) logf("menu", "row: %s | %s", (told = now).c_str(), lang::t(text));
-        if (strcmp(label, lang::t(text)) && cut.insert(now).second) logf("menu", "row cut short: %s | %s", now.c_str(), label);
+        if (strcmp(label, lang::t(text)) && cut.insert(now).second)
+            logf("menu", "row cut short: %s | %s", now.c_str(), label);
     }
     ImGui::SetCursorScreenPos(ImVec2(p.x + 20.f * s_ui, p.y));
     ImGui::AlignTextToFramePadding();
@@ -189,7 +190,8 @@ bool toggleRow(const char* text, bool& v, const char* help) {
 
 // a value another setting holds: the row in grey, without arrows; it can be selected, and its description says why
 void lockedRow(const char* text, const char* value, const char* help) {
-    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * 0.45f);  // (the label; the frame is drawn as ever)
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha,
+                        ImGui::GetStyle().Alpha * 0.45f);  // (the label; the frame is drawn as ever)
     rowBegin(text, help);
     ImGui::PopStyleVar();
     const float w = valueWidth(), h = ImGui::GetFrameHeight();
@@ -359,8 +361,8 @@ void stickMeter(bool mainStick) {
         snprintf(buf, sizeof buf, lang::t("STICK %3.0f%%   TO THE GAME %3.0f%%"),
                  std::min(1.f, std::sqrt(rx * rx + ry * ry)) * 100.f,
                  std::min(1.f, std::sqrt(ox * ox + oy * oy)) * 100.f);
-    textFitted(dl, c.x + r + 24.f * s_ui, c.y, ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x - 10.f * s_ui, kDim,
-               buf);
+    textFitted(dl, c.x + r + 24.f * s_ui, c.y,
+               ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x - 10.f * s_ui, kDim, buf);
     ImGui::Dummy(ImVec2(0.f, size));
 }
 
@@ -406,8 +408,9 @@ void triggerMeter() {
     snprintf(widest, sizeof widest, lang::t("%3.0f%%   GAME %3.0f%%"), 100.f, 100.f);
     // (the bar gives way where the panel is narrow: its numbers and the click's box stay whole)
     const float right = p0.x + ImGui::GetContentRegionAvail().x - 8.f * s_ui;
-    const float w = std::clamp(right - (p0.x + s_valueX) - ImGui::CalcTextSize(widest).x - ImGui::CalcTextSize(tag).x - 40.f * s_ui,
-                               90.f * s_ui, 300.f * s_ui);
+    const float w =
+        std::clamp(right - (p0.x + s_valueX) - ImGui::CalcTextSize(widest).x - ImGui::CalcTextSize(tag).x - 40.f * s_ui,
+                   90.f * s_ui, 300.f * s_ui);
     const float h = ImGui::GetFrameHeight(), gap = 6.f * s_ui;
     static const char* const kNames[2] = {"L trigger (items)", "R trigger (weapons)"};
     for (int i = 0; i < 2; i++) {

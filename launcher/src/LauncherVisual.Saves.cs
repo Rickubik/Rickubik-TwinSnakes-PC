@@ -16,7 +16,8 @@ partial class LauncherVisual
     // ---------- SAVES: GameCube saves from any region into the installed edition (SaveImport.cs) ----------
     TacticalButton scanSaves, pickSaves, importSaves, savesPrev, savesNext;
     TacticalButton[] saveRows = new TacticalButton[6];
-    Dictionary<Control, float> fontPt = new Dictionary<Control, float>();  // buttons with a smaller font (the others: 10 pt)
+    Dictionary<Control, float> fontPt =
+        new Dictionary<Control, float>();  // buttons with a smaller font (the others: 10 pt)
     void Small(TacticalButton b, float pt)
     {
         fontPt[b] = pt;

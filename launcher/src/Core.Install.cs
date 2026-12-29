@@ -55,7 +55,8 @@ static partial class Core
                 else
                 {
                     byte[] block = now, after = next;
-                    var hash = Task.Run(() => { sha.TransformBlock(block, 0, size, null, 0); });
+                    var hash = Task.Run(() =>
+                                        { sha.TransformBlock(block, 0, size, null, 0); });
                     var read = Task.Run(() => size == kBlock ? Fill(src, after) : 0);
                     Exception failed = null;
                     try
@@ -128,8 +129,7 @@ static partial class Core
     {
         string parent = Path.GetDirectoryName(dest), name = Path.GetFileName(dest) + ".stage-";
         if (string.IsNullOrEmpty(parent) || !Directory.Exists(parent)) return;
-        foreach (string d in Directory.GetDirectories(parent, name + "*"))
-            try
+        foreach (string d in Directory.GetDirectories(parent, name + "*")) try
             {
                 string id = Path.GetFileName(d).Substring(name.Length);
                 bool old = id.EndsWith(".old", StringComparison.Ordinal);
@@ -147,17 +147,17 @@ static partial class Core
 
     // The finished folder gets its name. Windows refuses that while any other program has a single file of it open, and an
     // antivirus or the search index reads new files for a moment: asked again for a minute before the install is given up.
-    public const string Busy = "Outro programa está usando a pasta {0} (um antivírus, talvez). Feche-o e tente de novo: o que foi baixado fica guardado.";
+    public const string Busy =
+        "Outro programa está usando a pasta {0} (um antivírus, talvez). Feche-o e tente de novo: o que foi baixado fica guardado.";
     static void GiveItsName(string from, string to, CancellationToken ct)
     {
-        for (int tries = 0;; tries++)
-            try
+        for (int tries = 0;; tries++) try
             {
                 Directory.Move(from, to);
                 return;
             }
-            catch (Exception e) when ((e is IOException || e is UnauthorizedAccessException) && Directory.Exists(from) &&
-                                      !Directory.Exists(to))
+            catch (Exception e) when ((e is IOException || e is UnauthorizedAccessException) &&
+                                      Directory.Exists(from) && !Directory.Exists(to))
             {
                 Err.Ignore(e);
                 ct.ThrowIfCancellationRequested();
@@ -171,13 +171,16 @@ static partial class Core
     // states, settings, achievements), and only then the two folders change names. The old version stays next to it, as
     // "<folder> (<version>)": nothing in it is changed or deleted, and to go back is to give it its name again.
     public const string OldNewer = "Essa pasta tem uma versão mais nova ({0}). Escolha uma pasta nova.";
-    public const string OldOther = "Essa pasta tem a edição {0} e os discos são de outra edição. Escolha uma pasta nova.";
+    public const string OldOther =
+        "Essa pasta tem a edição {0} e os discos são de outra edição. Escolha uma pasta nova.";
     public const string OldOpen = "Feche o jogo e o launcher dessa pasta antes de atualizar.";
     public static Installed InstalledAt(string dest)
     {
         try
         {
-            return !string.IsNullOrWhiteSpace(dest) && File.Exists(Path.Combine(dest, "installation.json")) ? VerifyLayout(dest) : null;
+            return !string.IsNullOrWhiteSpace(dest) && File.Exists(Path.Combine(dest, "installation.json"))
+                       ? VerifyLayout(dest)
+                       : null;
         }
         catch (Exception ignored)
         {
@@ -205,8 +208,7 @@ static partial class Core
     {
         string v = VersionAt(dest);
         if (Updater.Compare(v, Updater.CurrentVersion) > 0) throw Err.E(202, Lang.F(OldNewer, v));
-        foreach (string f in new[] { "MGSTT.exe", old.exe })
-            try
+        foreach (string f in new[] { "MGSTT.exe", old.exe }) try
             {
                 if (File.Exists(Safe(dest, f)))
                     using (new FileStream(Safe(dest, f), FileMode.Open, FileAccess.Read, FileShare.None)) {}
@@ -219,14 +221,13 @@ static partial class Core
     static void TakeProfile(string dest, Installed old, string stage, CancellationToken ct)
     {
         string Sum(string p)
-        {
-            using (var s = Sha()) using (var i = File.OpenRead(p)) return BitConverter.ToString(s.ComputeHash(i));
-        }
+        { using (var s = Sha()) using (var i = File.OpenRead(p)) return BitConverter.ToString(s.ComputeHash(i)); }
         string from = Safe(dest, old.profile), to = Safe(stage, "Profile");
         foreach (string f in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
         {
             string rel = f.Substring(from.Length + 1);
-            if (rel.Equals("logs\\install-times.txt", StringComparison.OrdinalIgnoreCase)) continue;  // (this install's own)
+            if (rel.Equals("logs\\install-times.txt", StringComparison.OrdinalIgnoreCase))
+                continue;  // (this install's own)
             string dst = Path.Combine(to, rel);
             Directory.CreateDirectory(Path.GetDirectoryName(dst));
             ct.ThrowIfCancellationRequested();
@@ -298,8 +299,7 @@ static partial class Core
                                  bad.Add(x.path);
                                  return;
                              }
-                             if (CopyHashing(src, Safe(stage, StorePath(x.path)), pr, ct) != x.sha256)
-                                 bad.Add(x.path);
+                             if (CopyHashing(src, Safe(stage, StorePath(x.path)), pr, ct) != x.sha256) bad.Add(x.path);
                          });
         if (!bad.IsEmpty)
             throw Err.E(
@@ -335,7 +335,8 @@ static partial class Core
             GiveItsName(stage, dest, ct);
     }
 
-    public static Installed Install(string dest, string d1, string d2, Progress pr, CancellationToken ct, bool upgrade = false)
+    public static Installed Install(string dest, string d1, string d2, Progress pr, CancellationToken ct,
+                                    bool upgrade = false)
     {
         var b = LoadBundle();
         if (b.status != "private-review" && b.status != "beta") throw Err.E(205, "Pacote não suportado");
@@ -361,8 +362,8 @@ static partial class Core
         FileStream mark = null;
         try
         {
-            mark = new FileStream(Path.Combine(stage, kStageMark), FileMode.CreateNew, FileAccess.Write, FileShare.None, 1,
-                                  FileOptions.DeleteOnClose);
+            mark = new FileStream(Path.Combine(stage, kStageMark), FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                                  1, FileOptions.DeleteOnClose);
             pr.Total = need;
             pr.Done = 0;
             pr.Stage = 0;
@@ -395,8 +396,7 @@ static partial class Core
             Directory.CreateDirectory(Safe(stage, "Profile"));
             // the language chosen on the installer's first screen: the game's and the launcher's (Lang.cs)
             File.WriteAllText(Safe(stage, "Profile\\settings.ini"),
-                              "language=" + Lang.Code + "\nbackend=1\ncheck_updates=0\n",
-                              new UTF8Encoding(false));
+                              "language=" + Lang.Code + "\nbackend=1\ncheck_updates=0\n", new UTF8Encoding(false));
             Lang.SetIni(Safe(stage, "Profile"), "ui_language", Lang.Code);
             if (old != null) TakeProfile(dest, old, stage, ct);
             pr.Without = DataPacks.Without(data, r.region);
@@ -412,7 +412,9 @@ static partial class Core
             // (the art: refused, or taken when there was some to take; else the launcher asks once there is)
             if (data != null)
                 ContentUpdater.Fresh(stage, s_dataName, s_dataRaw,
-                                     !DataPacks.WithOptional ? false : DataPacks.For(data, r.region).Any(DataPacks.IsOptional) ? true : (bool?)null);
+                                     !DataPacks.WithOptional                                   ? false
+                                     : DataPacks.For(data, r.region).Any(DataPacks.IsOptional) ? true
+                                                                                               : (bool?)null);
             Directory.CreateDirectory(Safe(stage, "rt"));
             // how long each stage took, for the report a player may send
             Directory.CreateDirectory(Safe(stage, "Profile\\logs"));

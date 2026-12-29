@@ -18,13 +18,13 @@
 namespace rt::savesync {
 
 enum class Result {
-    Same,      // nothing to do
-    Sent,      // this card went to the folder
+    Same,  // nothing to do
+    Sent,  // this card went to the folder
     Received,  // the folder's card came here
-    Joined,    // both had changed: one card with the saves of the two, on both sides
-    Waiting,   // the folder's card has not all arrived
+    Joined,  // both had changed: one card with the saves of the two, on both sides
+    Waiting,  // the folder's card has not all arrived
     Conflict,  // both had changed and they do not fit in one card: each side keeps its own
-    Failed,    // a file or the folder could not be read or written: nothing was changed
+    Failed,  // a file or the folder could not be read or written: nothing was changed
 };
 const char* name(Result r);
 

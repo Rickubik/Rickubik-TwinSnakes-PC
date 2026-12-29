@@ -16,7 +16,9 @@ struct Run {
     W::Out out;
     int opened = 0, moved = 0, chosen = -1, closes = 0, choices = 0;
     W::Closed why = W::kNot;
-    explicit Run(int count = 8, int step = 16) : step(step) { in.ms = 1000, in.may = true, in.count = count, in.now = 0; }
+    explicit Run(int count = 8, int step = 16) : step(step) {
+        in.ms = 1000, in.may = true, in.count = count, in.now = 0;
+    }
     int step;
     // for so many ms
     void go(int ms) {
@@ -29,7 +31,9 @@ struct Run {
             in.step = 0, in.take = false;
         }
     }
-    void stick(float degrees, float push) { in.x = push * std::sin(degrees * W::kPi / 180), in.y = push * std::cos(degrees * W::kPi / 180); }
+    void stick(float degrees, float push) {
+        in.x = push * std::sin(degrees * W::kPi / 180), in.y = push * std::cos(degrees * W::kPi / 180);
+    }
 };
 
 int main() {
@@ -148,7 +152,8 @@ int main() {
     for (int n = 1; n <= 14; n++)
         for (int i = 0; i < n; i++) {
             Run r(n, 16);
-            r.in.held = true, r.go(200), r.stick(W::middle(i, n) * 180 / W::kPi + (n > 1 ? 80.f / float(n) : 0), 1), r.go(100), r.in.held = false, r.go(16);
+            r.in.held = true, r.go(200), r.stick(W::middle(i, n) * 180 / W::kPi + (n > 1 ? 80.f / float(n) : 0), 1),
+            r.go(100), r.in.held = false, r.go(16);
             if (r.chosen != i) want(false, "each of its places can be chosen"), i = n, n = 99;
         }
     // anything at all: size and state stay sane, nothing chosen but what may be, one choice for each time it came up
@@ -168,7 +173,8 @@ int main() {
         const auto o = r.w.update(r.in);
         ups += o.opened;
         if (o.size < 0 || o.size > 1) good = false;
-        if (o.chosen >= 0 && (o.chosen >= r.in.count || !(r.in.may_take >> o.chosen & 1) || r.in.hurt || !r.in.may)) good = false;
+        if (o.chosen >= 0 && (o.chosen >= r.in.count || !(r.in.may_take >> o.chosen & 1) || r.in.hurt || !r.in.may))
+            good = false;
         if (o.up && (!r.in.may || (!o.sticks))) good = false;
         if (o.up && !r.in.held) good = false;
         if (o.lit >= std::max(r.in.count, 1) && o.up) good = false;

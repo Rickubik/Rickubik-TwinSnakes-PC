@@ -75,15 +75,16 @@ static class FanDub
             if (!files.TryGetValue("tempos.txt", out var times)) throw Bad("tempos.txt");
             info = FromTimes(path, times);
         }
-        else try
-        {
-            info = new JavaScriptSerializer().Deserialize<FanDubInfo>(new UTF8Encoding(false, true).GetString(json)
-                                                                          .TrimStart('\uFEFF'));
-        }
-        catch (Exception e) when (e is ArgumentException || e is InvalidOperationException || e is FormatException)
-        {
-            throw Bad("fandub.json");
-        }
+        else
+            try
+            {
+                info = new JavaScriptSerializer().Deserialize<FanDubInfo>(
+                    new UTF8Encoding(false, true).GetString(json).TrimStart('\uFEFF'));
+            }
+            catch (Exception e) when (e is ArgumentException || e is InvalidOperationException || e is FormatException)
+            {
+                throw Bad("fandub.json");
+            }
         Validate(info);
         var p = new FanDubPackage { Info = info };
         foreach (var l in info.lines)
@@ -99,8 +100,12 @@ static class FanDub
     // air, less where the line before still speaks). It is the Spanish dub's, in Europe's edition.
     static FanDubInfo FromTimes(string path, byte[] times)
     {
-        var rows = Encoding.UTF8.GetString(times).TrimStart('\uFEFF').Split('\n').Select(r => r.Trim())
-                       .Where(r => r.Length > 0).ToArray();
+        var rows = Encoding.UTF8.GetString(times)
+                       .TrimStart('\uFEFF')
+                       .Split('\n')
+                       .Select(r => r.Trim())
+                       .Where(r => r.Length > 0)
+                       .ToArray();
         var scene = rows.Length > 1 ? Regex.Match(rows[0], "\\b(?:setor|sector) ([0-9A-Fa-f]{1,6})\\b") : Match.Empty;
         if (!scene.Success) throw Bad("tempos.txt: setor");
         var lines = new List<FanDubLine>();
@@ -123,8 +128,11 @@ static class FanDub
             if (name.EndsWith(e, StringComparison.OrdinalIgnoreCase)) name = name.Substring(0, name.Length - 4);
         string id = Regex.Replace(name.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
         id = id.Length > 32 ? id.Substring(0, 32) : id;
-        return new FanDubInfo { format = 1, id = id == "" ? "fandub" : id, name = name, author = "-", voices = "-",
-                                permission = "-", language = "es", region = "PAL", @base = "voice-es", lines = lines };
+        return new FanDubInfo { format = 1,         id = id == "" ? "fandub" : id,
+                                name = name,        author = "-",
+                                voices = "-",       permission = "-",
+                                language = "es",    region = "PAL",
+                                @base = "voice-es", lines = lines };
     }
     static void Validate(FanDubInfo i)
     {
@@ -172,7 +180,8 @@ static class FanDub
                 Buffer.BlockCopy(t, p, b, 0, (int)n);
                 o[name] = b;
             }
-            else if (type != '5' && type != 'x' && type != 'g') throw Bad("tar: " + name);
+            else if (type != '5' && type != 'x' && type != 'g')
+                throw Bad("tar: " + name);
             p += (int)((n + 511) / 512 * 512);
         }
         return o;
@@ -208,7 +217,8 @@ static class FanDub
                 var o = new[] { new float[frames], new float[frames] };
                 for (int i = 0; i < frames; i++)
                     for (int c = 0; c < 2; c++)
-                        o[c][i] = BitConverter.ToInt16(b, (int)p + (i * channels + (channels == 2 ? c : 0)) * 2) / 32768f;
+                        o[c][i] =
+                            BitConverter.ToInt16(b, (int)p + (i * channels + (channels == 2 ? c : 0)) * 2) / 32768f;
                 return o;
             }
             p += n + (n & 1);
@@ -221,8 +231,9 @@ static class FanDub
     static string InfoFile(string root) => Core.Safe(root, "Data\\fandub\\fandub.json");
     static string Kept(string root, int disc) => Core.Safe(root, "Data\\fandub\\disc" + disc + ".demo.dat");
     static string Folder(FanDubInfo i) => i.@base == "disc" ? "fandub-" + i.id : i.@base;
-    static string Placed(string root, FanDubInfo i, int disc) =>
-        Core.Placed(root, "Data/mods/" + Folder(i) + "/disc" + disc + "/lang-" + i.language + "/demo.dat");
+    static string Placed(string root, FanDubInfo i, int disc) => Core.Placed(root, "Data/mods/" + Folder(i) + "/disc" +
+                                                                                       disc + "/lang-" + i.language +
+                                                                                       "/demo.dat");
     static IEnumerable<int> Discs(FanDubInfo i) => i.lines.Select(l => l.disc).Distinct().OrderBy(d => d);
 
     // the fan dub installed here, or null
@@ -277,17 +288,18 @@ static class FanDub
         }
         progress?.Invoke(0.1);
         var scenes = p.Info.lines.Where(l => l.disc == disc).GroupBy(l => Convert.ToInt32(l.scene, 16)).ToArray();
-        using (var f = new FileStream(to, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-            for (int s = 0; s < scenes.Length; s++)
-            {
-                int at = s;
-                Put(f, scenes[s].Key, scenes[s].OrderBy(l => l.start).ToArray(), p,
-                    x => progress?.Invoke(0.1 + 0.9 * (at + x) / scenes.Length));
-            }
+        using (var f = new FileStream(to, FileMode.Open, FileAccess.ReadWrite,
+                                      FileShare.None)) for (int s = 0; s < scenes.Length; s++)
+        {
+            int at = s;
+            Put(f, scenes[s].Key, scenes[s].OrderBy(l => l.start).ToArray(), p,
+                x => progress?.Invoke(0.1 + 0.9 * (at + x) / scenes.Length));
+        }
     }
     static void Put(Stream f, int sector, FanDubLine[] lines, FanDubPackage p, Action<double> progress)
     {
-        string where = sector.ToString("X");
+        string
+            where = sector.ToString("X");
         try
         {
             var scene = DemoScene.Pieces(f, sector);
@@ -355,7 +367,8 @@ static class FanDub
                 Tidy(Path.GetDirectoryName(placed), Folder(i));
             }
         }
-        string ini = Core.Safe(root, game.profile + "\\settings.ini"), before = Core.Safe(root, "Data\\fandub\\voices.txt");
+        string ini = Core.Safe(root, game.profile + "\\settings.ini"),
+               before = Core.Safe(root, "Data\\fandub\\voices.txt");
         string now;
         Core.ReadIni(ini).TryGetValue("voice_language", out now);
         string want = i.@base == "disc" ? "" : i.@base.Substring("voice-".Length);

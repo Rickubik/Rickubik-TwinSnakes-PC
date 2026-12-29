@@ -27,7 +27,7 @@ namespace rt {
 constexpr const char* kSceneRemakeFolder = "scenes-1998";  // in the mods folder
 
 void sceneRemakeFound(const std::string& folder);  // the pack's folder ("" none), as file_mods.cpp finds it
-bool sceneRemakeInstalled();                       // there, and good
+bool sceneRemakeInstalled();  // there, and good
 // the drive's side: demo.dat as the game would have it on that disc (how many sectors, and its bytes). The pack's file
 // that goes after it, or "" when nothing in the pack is for it
 std::string sceneRemakeMount(int disc, u32 sectors, const std::function<bool(u64 at, u8* to, u32 n)>& read);
@@ -36,15 +36,16 @@ void sceneRemakeCaptions(u64 at, u8* data, u32 n);
 
 // What the PlayStation game does to the whole picture at one moment of a scene, as its program does it
 struct ScenePicture {
-    bool grey = false;      // each colour the mean of its three
-    int tint = -1;          // a colour over it: 0 half and half, 1 added, 2 taken away, 3 a quarter of it added (-1: none)
-    float colour[3] = {};   // (0 to 1)
-    int trail = -1;         // the last picture over this one: 0 half and half, 1 the same, smaller, 2 larger, 3 a quarter added
-    bool sways = false;     // its middle wanders
-    bool waits = false;     // (the first four thirtieths of a second: it is kept, not shown yet)
+    bool grey = false;  // each colour the mean of its three
+    int tint = -1;  // a colour over it: 0 half and half, 1 added, 2 taken away, 3 a quarter of it added (-1: none)
+    float colour[3] = {};  // (0 to 1)
+    int trail =
+        -1;  // the last picture over this one: 0 half and half, 1 the same, smaller, 2 larger, 3 a quarter added
+    bool sways = false;  // its middle wanders
+    bool waits = false;  // (the first four thirtieths of a second: it is kept, not shown yet)
 };
 bool sceneRemakePicture(u32 stream, u32 clock, ScenePicture& p);  // false: nothing at this moment
-bool sceneRemakeHasPicture(u32 stream);                           // the pack has any of it for this scene
+bool sceneRemakeHasPicture(u32 stream);  // the pack has any of it for this scene
 
 // The scenes one by one (the setting exaggerated_scenes=3, each one's in scene_modes): their name in the settings file is
 // the same whatever the disc, the region and the pack. A scene has up to four streams: its versions (armed or not, Meryl's
@@ -53,7 +54,7 @@ enum SceneMode : int { kSceneVanilla, kSceneReduced, kScenePs1, kSceneCustom }; 
 struct SceneChoice {
     const char* key;
     const char* title;  // a key of lang.h
-    int disc;           // 0 or 1
+    int disc;  // 0 or 1
     struct Piece {
         const char* name;  // as the pack calls it
         u32 american, european;
@@ -61,8 +62,8 @@ struct SceneChoice {
 };
 constexpr int kSceneChoices = 12;
 extern const SceneChoice kSceneList[kSceneChoices];
-bool sceneHas(int scene, int mode);           // there is that way of it here (reduced: a stretch to leave out; 1998: the pack's)
-int sceneModeOf(int scene);                   // as the settings have it now, one of the first three
+bool sceneHas(int scene, int mode);  // there is that way of it here (reduced: a stretch to leave out; 1998: the pack's)
+int sceneModeOf(int scene);  // as the settings have it now, one of the first three
 int sceneModeOfStream(u32 stream, const char** piece = nullptr);  // the same, by the stream the game picks
 
 // the stream a scene is picked by, and the one that plays: the scene made again if the setting asks for it, or the same

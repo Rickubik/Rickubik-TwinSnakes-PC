@@ -280,14 +280,14 @@ u32 dpadBound();
 void dpadDecide(PADStatus& p, bool muted, bool resumed);
 // what holds the weapon wheel up and points in it (wheelLook, below)
 struct WheelHand {
-    u32 bits = 0;                    // the controller's buttons
+    u32 bits = 0;  // the controller's buttons
     bool key = false, keyWas = false;  // its key, pressed for it; as it was at the last retrace
-    bool left = false;               // the left stick points too
-    bool sticks = false;             // they are not the game's yet
+    bool left = false;  // the left stick points too
+    bool sticks = false;  // they are not the game's yet
     bool weapon = false, eats = false;
     int step = 0;
     u64 offAt = 0, freeAt = 0;
-    float x = 0, y = 0;              // the mouse's place: 1 is all the way out
+    float x = 0, y = 0;  // the mouse's place: 1 is all the way out
     void mouse(float dx, float dy) {
         x += dx / 150.f, y -= dy / 150.f;
         if (const float out = std::hypot(x, y); out > 1.f) x /= out, y /= out;

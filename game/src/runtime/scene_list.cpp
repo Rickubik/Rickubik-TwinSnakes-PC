@@ -3,7 +3,13 @@
 
 namespace rt {
 const SceneChoice kSceneList[kSceneChoices] = {
-    {"meryl-escape", "MERYL GETS AWAY", 0, {{"fugaA", 0x11d18, 0xf938}, {"fugaB", 0x126d3, 0x101e4}, {"fuga3", 0x13065, 0x10a6f}, {"fuga5", 0x137c1, 0x11111}}},
+    {"meryl-escape",
+     "MERYL GETS AWAY",
+     0,
+     {{"fugaA", 0x11d18, 0xf938},
+      {"fugaB", 0x126d3, 0x101e4},
+      {"fuga3", 0x13065, 0x10a6f},
+      {"fuga5", 0x137c1, 0x11111}}},
     {"ocelot", "REVOLVER OCELOT", 0, {{"ocelot", 0x13dbd, 0x1165f}, {"ocelot2", 0x15333, 0x1297a}}},
     {"baker", "KENNETH BAKER", 0, {{"bakert", 0x188b1, 0x15884}}},
     {"raven-tank", "RAVEN'S TANK", 0, {{"tanque", 0x1c11c, 0x18b36}, {"tanque3", 0x1cb8a, 0x19468}}},

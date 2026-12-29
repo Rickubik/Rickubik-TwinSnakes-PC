@@ -15,19 +15,20 @@ namespace rt {
 enum : u32 {
     kTrimSelect = 1,  // a demo is chosen: subject = its node, value = the stream id (before any 60-frame route)
     kTrimAttach = 2,  // the player takes the node: subject = player, value = node
-    kTrimEnd = 3,     // the player ends: subject = player
-    kTrimStop = 4,    // the player's decoder stops: subject = player + 0x30
+    kTrimEnd = 3,  // the player ends: subject = player
+    kTrimStop = 4,  // the player's decoder stops: subject = player + 0x30
 };
 
 void cutTrimEvent(u32 kind, u32 subject, u32 value);
-void cutTrimTick();         // each retrace (hle_controls.cpp gameStateTick)
-bool cutTrimActive();       // a stretch is being cut now
+void cutTrimTick();  // each retrace (hle_controls.cpp gameStateTick)
+bool cutTrimActive();  // a stretch is being cut now
 bool cutTrimHas(const char* piece);  // that scene (scene_remake.h's list: its stream there) has a stretch to cut
 void cutTrimSaveState(state::Writer& w);  // the cutscene that plays (savestate.h)
 void cutTrimLoadState(state::Reader& r);
-u32 cutTrimClock();         // the demo playing: its clock, 300 a second (0: none)
-bool cutTrimNow(u32& stream, u32& clock);  // the stream played, and the time in it of what is being drawn (300 a second)
-bool cutTrimPlaying();      // a demo was chosen and has not ended (its player may be on its way still)
+u32 cutTrimClock();  // the demo playing: its clock, 300 a second (0: none)
+bool cutTrimNow(u32& stream,
+                u32& clock);  // the stream played, and the time in it of what is being drawn (300 a second)
+bool cutTrimPlaying();  // a demo was chosen and has not ended (its player may be on its way still)
 // A cutscene's movie on a screen (the control room's monitors): its first picture is written through a pointer to that
 // screen's own object. Played faster than the drive feeds it (a cut, x4, a slow computer) the movie came before the
 // screen, and the game wrote to address 0x44 (seen twice at x10 on 24/12, demo24b's third PAL code): the movie waits.

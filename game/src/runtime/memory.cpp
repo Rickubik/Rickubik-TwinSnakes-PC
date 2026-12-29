@@ -217,8 +217,8 @@ static void onAccessViolation(int sig, siginfo_t* info, void* context) {
 // The whole 4 GiB are reserved without access, then the parts in use mapped over them.
 static bool mapAt(u8* base) {
     constexpr int rw = PROT_READ | PROT_WRITE;
-    void* all = mmap(base, 0x100000000ull, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED_NOREPLACE,
-                     -1, 0);
+    void* all =
+        mmap(base, 0x100000000ull, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED_NOREPLACE, -1, 0);
     if (all == MAP_FAILED) return false;
     const auto map = [&](u32 at, u32 bytes, int fd) {
         return mmap(base + at, bytes, rw, MAP_FIXED | (fd >= 0 ? MAP_SHARED : MAP_PRIVATE | MAP_ANONYMOUS), fd, 0) !=
@@ -271,7 +271,7 @@ bool memInit() {
     static u8 handlerStack[256 * 1024];
     const stack_t ss{.ss_sp = handlerStack, .ss_flags = 0, .ss_size = sizeof handlerStack};
     sigaltstack(&ss, nullptr);
-    struct sigaction action {};
+    struct sigaction action{};
     action.sa_sigaction = onAccessViolation;
     action.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_NODEFER;
     sigaction(SIGSEGV, &action, &s_previousFault[0]);

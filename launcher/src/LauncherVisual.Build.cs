@@ -133,9 +133,12 @@ partial class LauncherVisual
             if (!(e.Data.GetData(DataFormats.FileDrop) is string[] f)) return;
             var disc = f.OrderByDescending(x => x.EndsWith(".cue", StringComparison.OrdinalIgnoreCase))
                            .FirstOrDefault(IsPlayStationImage);
-            if (disc != null) ImportVoices(disc);
-            else if (f.Any(IsFanDub)) InstallFanDub(f.First(IsFanDub));
-            else LoadSaves(f, true);
+            if (disc != null)
+                ImportVoices(disc);
+            else if (f.Any(IsFanDub))
+                InstallFanDub(f.First(IsFanDub));
+            else
+                LoadSaves(f, true);
         };
     }
 
@@ -143,9 +146,7 @@ partial class LauncherVisual
     {
         exitNav = Btn("SAIR", 29, 450, 215, 40,
                       () =>
-                      {
-                          Close();
-                      });
+                      { Close(); });
         exitNav.NavIndex = 5;
         backNav = Btn("VOLTAR", 29, 450, 215, 40, () => SwitchSidebar(false));
         backNav.NavIndex = 6;
@@ -238,9 +239,7 @@ partial class LauncherVisual
         updateBtn.Primary = true;
         close = Btn("X", 1065, 15, 35, 30,
                     () =>
-                    {
-                        Close();
-                    });
+                    { Close(); });
         maxButton = Btn("\u25a1", 1022, 15, 35, 30, ToggleMax);
         min = Btn("-", 979, 15, 35, 30,
                   () =>
@@ -387,9 +386,8 @@ partial class LauncherVisual
         if (sidebarPhase != 0)
         {
             float progress =
-                reduceMotion
-                    ? 1
-                    : Math.Min(1, sidebarTransition.ElapsedMilliseconds / (sidebarPhase == 1 ? 155f : 270f));
+                reduceMotion ? 1
+                             : Math.Min(1, sidebarTransition.ElapsedMilliseconds / (sidebarPhase == 1 ? 155f : 270f));
             bool outgoing = sidebarPhase == 1;
             float reveal = outgoing ? 1 - progress : 1 - (1 - progress) * (1 - progress);
             sidebarOffset = (outgoing ? -12 : 12) * (1 - reveal);

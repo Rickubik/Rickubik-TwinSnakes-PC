@@ -15,7 +15,9 @@ struct Stage {  // a picture of 640x200
     ImVec2 o;
     float k, wide;
     ImVec2 at(float x, float y) const { return {o.x + x * k, o.y + y * k}; }
-    void line(float x0, float y0, float x1, float y1, ImU32 c, float w = 1) const { dl->AddLine(at(x0, y0), at(x1, y1), c, std::max(1.f, w * k)); }
+    void line(float x0, float y0, float x1, float y1, ImU32 c, float w = 1) const {
+        dl->AddLine(at(x0, y0), at(x1, y1), c, std::max(1.f, w * k));
+    }
     void box(float x0, float y0, float x1, float y1, ImU32 c) const { dl->AddRectFilled(at(x0, y0), at(x1, y1), c); }
     void man(float x, float y, float way, ImU32 c) const {  // from above: his shoulders and the way he looks
         const float s = std::sin(way), t = std::cos(way);
@@ -23,7 +25,8 @@ struct Stage {  // a picture of 640x200
         dl->AddTriangleFilled(at(x + s * 15, y + t * 15), at(x + t * 5, y - s * 5), at(x - t * 5, y + s * 5), c);
     }
 };
-constexpr ImU32 kFloor = IM_COL32(70, 110, 120, 38), kWall = IM_COL32(74, 92, 100, 255), kWallTop = IM_COL32(128, 150, 156, 255);
+constexpr ImU32 kFloor = IM_COL32(70, 110, 120, 38), kWall = IM_COL32(74, 92, 100, 255),
+                kWallTop = IM_COL32(128, 150, 156, 255);
 constexpr ImU32 kSnakes = IM_COL32(120, 214, 236, 255), kGuards = IM_COL32(222, 196, 120, 255);
 float part(float a, float b, float v) { return std::clamp((v - a) / (b - a), 0.f, 1.f); }
 
@@ -39,7 +42,10 @@ void detect(const Stage& p, float t, bool on) {
     p.man(cx, cy, 3.1f + .3f * std::sin(t * .7f), kSnakes);
     p.man(gx, gy, std::atan2(cx - gx, cy - gy) + (q < 1 || q > 5.6f ? 1.4f : 0.f), kGuards);
     if (!on) return;
-    const float strong = q < 1 ? 0 : q < 5.2f ? .3f + .7f * part(1, 3.4f, q) : 1 - part(5.2f, 6.4f, q), red = part(3.3f, 3.6f, q) * (1 - part(5.2f, 6.f, q));
+    const float strong = q < 1      ? 0
+                         : q < 5.2f ? .3f + .7f * part(1, 3.4f, q)
+                                    : 1 - part(5.2f, 6.4f, q),
+                red = part(3.3f, 3.6f, q) * (1 - part(5.2f, 6.f, q));
     if (strong > 0) detectArc(p.dl, p.at(cx, cy), 62 * p.k, std::atan2(gx - cx, cy - gy), strong, red, .62f * p.k);
 }
 
@@ -64,11 +70,17 @@ void cones(const Stage& p, float t, bool on) {
                 }
             return r;
         };
-        const auto edge = [&](int i) { const float q = float(i) / kRays * 2 - 1; return 1 - std::pow(std::fabs(q), 4.f); };
+        const auto edge = [&](int i) {
+            const float q = float(i) / kRays * 2 - 1;
+            return 1 - std::pow(std::fabs(q), 4.f);
+        };
         for (int i = 0; i < kRays; i++) {
-            const float a0 = turn - half + 2 * half * float(i) / kRays, a1 = turn - half + 2 * half * float(i + 1) / kRays, f0 = edge(i), f1 = edge(i + 1);
+            const float a0 = turn - half + 2 * half * float(i) / kRays,
+                        a1 = turn - half + 2 * half * float(i + 1) / kRays, f0 = edge(i), f1 = edge(i + 1);
             const float r0 = reach(a0), r1 = reach(a1), strong = 92 + 90 * lit;
-            const auto c = [&](float f, float r) { return IM_COL32(255, int(58 - 20 * lit), int(44 - 16 * lit), int(strong * f * (1 - .78f * r / far))); };
+            const auto c = [&](float f, float r) {
+                return IM_COL32(255, int(58 - 20 * lit), int(44 - 16 * lit), int(strong * f * (1 - .78f * r / far)));
+            };
             const ImVec2 u = ImGui::GetFontTexUvWhitePixel();
             p.dl->PrimReserve(6, 4);
             const auto n = ImDrawIdx(p.dl->_VtxCurrentIdx);
@@ -82,7 +94,9 @@ void cones(const Stage& p, float t, bool on) {
     p.box(0, 0, p.wide, 8, kWall), p.line(0, 8, p.wide, 8, kWallTop);
     p.box(bx0, by0, bx1, by1, kWall), p.dl->AddRect(p.at(bx0, by0), p.at(bx1, by1), kWallTop);
     const float s = std::sin(turn), c = std::cos(turn);
-    p.dl->AddQuadFilled(p.at(cx - c * 6, top + s * 6), p.at(cx + c * 6, top - s * 6), p.at(cx + c * 6 + s * 20, top - s * 6 + c * 20), p.at(cx - c * 6 + s * 20, top + s * 6 + c * 20), IM_COL32(150, 160, 164, 255));
+    p.dl->AddQuadFilled(p.at(cx - c * 6, top + s * 6), p.at(cx + c * 6, top - s * 6),
+                        p.at(cx + c * 6 + s * 20, top - s * 6 + c * 20),
+                        p.at(cx - c * 6 + s * 20, top + s * 6 + c * 20), IM_COL32(150, 160, 164, 255));
     p.man(sx, sy, std::cos(t * .33f) > 0 ? 1.57f : -1.57f, kSnakes);
 }
 
@@ -100,21 +114,27 @@ void list(const Stage& p, float t, bool modern, bool save) {
         p.box(0, 0, p.wide, 200, IM_COL32(4, 10, 10, 255));
         p.dl->AddRect(p.at(x0, 6), p.at(x1, 194), IM_COL32(96, 130, 130, 160));
     }
-    const float step = 170.f / float(rows), cur = modern ? std::fmod(t * 1.1f, float(rows)) : std::floor(std::fmod(t * 1.1f, float(rows)));
+    const float step = 170.f / float(rows),
+                cur = modern ? std::fmod(t * 1.1f, float(rows)) : std::floor(std::fmod(t * 1.1f, float(rows)));
     static const int page0 = 0;
     const int page = page0 + (modern ? int(t * 1.1f / float(rows)) % 4 : 0);
     const float slide = modern ? 1 - part(0, .35f, std::fmod(t * 1.1f, float(rows)) / 1.1f) : 0;
     const float at = modern ? std::floor(cur) + part(.75f, 1.f, cur - std::floor(cur)) : cur;
-    p.box(x0 + 8, 14 + at * step, x1 - 8, 14 + at * step + step - 2, modern ? IM_COL32(110, 230, 200, 74) : IM_COL32(90, 120, 120, 130));
+    p.box(x0 + 8, 14 + at * step, x1 - 8, 14 + at * step + step - 2,
+          modern ? IM_COL32(110, 230, 200, 74) : IM_COL32(90, 120, 120, 130));
     for (int i = 0; i < rows; i++) {
-        const float y = 14 + (float(i) + .5f) * step, dx = 60 * slide, a = 1 - .8f * slide, h = std::min(6.f, step * .3f);
+        const float y = 14 + (float(i) + .5f) * step, dx = 60 * slide, a = 1 - .8f * slide,
+                    h = std::min(6.f, step * .3f);
         const ImU32 c = IM_COL32(170, 214, 208, int(200 * a));
         p.box(x0 + 20 + dx, y - h / 2, x0 + 44 + dx, y + h / 2, c);
-        p.box(x0 + 60 + dx, y - h / 2, x0 + 60 + dx + 120 + 50 * std::fabs(std::sin(float(i * 7 + page * 3))), y + h / 2, c);
+        p.box(x0 + 60 + dx, y - h / 2, x0 + 60 + dx + 120 + 50 * std::fabs(std::sin(float(i * 7 + page * 3))),
+              y + h / 2, c);
         p.box(x1 - 92 + dx * .5f, y - h / 2, x1 - 20 + dx * .5f, y + h / 2, IM_COL32(130, 170, 166, int(170 * a)));
     }
     if (modern)
-        for (int i = 0; i < 4; i++) p.box(p.wide / 2 - 34 + float(i) * 18, 186, p.wide / 2 - 22 + float(i) * 18, 189, i == page ? IM_COL32(180, 255, 226, 255) : IM_COL32(100, 140, 136, 150));
+        for (int i = 0; i < 4; i++)
+            p.box(p.wide / 2 - 34 + float(i) * 18, 186, p.wide / 2 - 22 + float(i) * 18, 189,
+                  i == page ? IM_COL32(180, 255, 226, 255) : IM_COL32(100, 140, 136, 150));
     (void)save;
 }
 }  // namespace
@@ -129,27 +149,33 @@ void modsPlayRows(settings::Settings& s) {
         return turned;
     };
     if (row(kDetect, lang::t("MGSV detection mark"), s.detectMark,
-            lang::t("Says from where a guard is noticing Snake: white, stronger as he makes sure, red once he has seen him. It follows the "
-                    "guards' own sight and changes nothing of it.")))
+            lang::t(
+                "Says from where a guard is noticing Snake: white, stronger as he makes sure, red once he has seen him. It follows the "
+                "guards' own sight and changes nothing of it.")))
         s_changed = true;
     if (row(kCones, lang::t("Security cameras' view"), s.cameraCones,
-            lang::t("What each security camera sees, in soft red on the floor: it turns with the camera, stops at the walls and grows stronger "
-                    "with Snake in it.")))
+            lang::t(
+                "What each security camera sees, in soft red on the floor: it turns with the camera, stops at the walls and grows stronger "
+                "with Snake in it.")))
         s_changed = true;
     bool save = modernList(true), load = modernList(false);
     if (row(kSaveList, lang::t("Modern SAVE menu"), save,
-            lang::t("The list Snake saves by: the modern one (glass, ten a page, page buttons, delete) or the game's original. Takes effect the "
-                    "next time it opens.")))
+            lang::t(
+                "The list Snake saves by: the modern one (glass, ten a page, page buttons, delete) or the game's original. Takes effect the "
+                "next time it opens.")))
         modernListSet(s.modsOff, true, save), s.preset = 0, s_changed = true;
     if (row(kLoadList, lang::t("Modern LOAD menu"), load,
-            lang::t("LOAD GAME's list: the modern one (over the title, glass, ten a page, page buttons, delete) or the game's original. Takes "
-                    "effect the next time it opens.")))
+            lang::t(
+                "LOAD GAME's list: the modern one (over the title, glass, ten a page, page buttons, delete) or the game's original. Takes "
+                "effect the next time it opens.")))
         modernListSet(s.modsOff, false, load), s.preset = 0, s_changed = true;
     if (!load) {
         bool snakes = saveMenuSnakesOwn();
-        if (toggleRow(lang::t("Original LOAD menu over the snakes"), snakes,
-                      lang::t("With the modern LOAD menu off: the original list over the title's animated snakes and glass. Off: over black, as in "
-                              "the original.")))
+        if (toggleRow(
+                lang::t("Original LOAD menu over the snakes"), snakes,
+                lang::t(
+                    "With the modern LOAD menu off: the original list over the title's animated snakes and glass. Off: over black, as in "
+                    "the original.")))
             saveMenuSnakesSet(s.modsOff, snakes), s.preset = 0, s_changed = true;
     }
 
@@ -166,10 +192,16 @@ void modsPlayRows(settings::Settings& s) {
     else list(p, t, shown == kSaveList ? save : load, shown == kSaveList);
     dl->PopClipRect();
     dl->AddRect(a, b, alpha(kHolo, 90));
-    static constexpr const char* kNames[] = {"MGSV detection mark", "Security cameras' view", "Modern SAVE menu", "Modern LOAD menu"};
-    const bool on = shown == kDetect ? s.detectMark : shown == kCones ? s.cameraCones : shown == kSaveList ? save : load;
-    const std::string says = std::string(lang::t("SHOWN HERE")) + "  " + lang::t(kNames[shown]) + "  " + lang::t(on ? "ON" : "OFF");
-    dl->AddText(s_font, 15 * s_ui, ImVec2(a.x + 10 * s_ui, b.y - 22 * s_ui), IM_COL32(190, 226, 222, 220), says.c_str());
+    static constexpr const char* kNames[] = {"MGSV detection mark", "Security cameras' view", "Modern SAVE menu",
+                                             "Modern LOAD menu"};
+    const bool on = shown == kDetect     ? s.detectMark
+                    : shown == kCones    ? s.cameraCones
+                    : shown == kSaveList ? save
+                                         : load;
+    const std::string says =
+        std::string(lang::t("SHOWN HERE")) + "  " + lang::t(kNames[shown]) + "  " + lang::t(on ? "ON" : "OFF");
+    dl->AddText(s_font, 15 * s_ui, ImVec2(a.x + 10 * s_ui, b.y - 22 * s_ui), IM_COL32(190, 226, 222, 220),
+                says.c_str());
     ImGui::Dummy(ImVec2(w, h));
 }
 }  // namespace menu_impl

@@ -14,8 +14,7 @@ typedef struct {
     uint64_t updates, holds, corrections, clamps, restarts;
 } MgsCutscenePhase;
 static inline void mgs_cutscene_phase_reset(MgsCutscenePhase* p) { memset(p, 0, sizeof *p); }
-static inline int mgs_cutscene_phase_update(MgsCutscenePhase* p, uint64_t field, uint32_t clock300,
-                                                uint32_t* target) {
+static inline int mgs_cutscene_phase_update(MgsCutscenePhase* p, uint64_t field, uint32_t clock300, uint32_t* target) {
     if (p->failed || clock300 > 15000000u) return 0;
     if (!p->started && !clock300) {
         *target = 0;

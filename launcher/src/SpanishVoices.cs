@@ -25,7 +25,8 @@ static class SpanishVoices
     const long DemoSize = 426387456;
     const int Sector = 2048, SceneSector = 0x1F2FA;
     // the scene's sound as the mod has it, and its first million bytes (never changed here)
-    const string SoundSha = "110b72784a1cf690825c5c31d3c9c187a6bbbc19cf4090af9acb28f2255131a2", HeadSha = "8309149e8cab625ab910a08ac09c15312d79928e9c8186e413f0951baf194bce";
+    const string SoundSha = "110b72784a1cf690825c5c31d3c9c187a6bbbc19cf4090af9acb28f2255131a2",
+                 HeadSha = "8309149e8cab625ab910a08ac09c15312d79928e9c8186e413f0951baf194bce";
     const int HeadBytes = 1000000;
     const string MovieSha = "2e7acb14f15e429a7b20e4e12885da608a4247c583191a6146d1dd89b33200d8";
     const int MovieSectors = 647;
@@ -41,11 +42,10 @@ static class SpanishVoices
 
     // ---------- the lines ----------
     // seconds: where the piece starts and ends in the scene, and where it starts in the movie
-    static readonly double[][] Pieces = {
-        new[] { 86.073, 90.437, 0.192 },   new[] { 90.437, 93.365, 6.380 },    new[] { 93.643, 96.947, 9.233 },
-        new[] { 96.947, 98.470, 12.417 },  new[] { 98.470, 102.138, 15.157 },  new[] { 102.722, 105.330, 18.800 },
-        new[] { 109.710, 116.717, 21.342 }, new[] { 116.717, 119.543, 29.607 }
-    };
+    static readonly double[][] Pieces = { new[] { 86.073, 90.437, 0.192 },    new[] { 90.437, 93.365, 6.380 },
+                                          new[] { 93.643, 96.947, 9.233 },    new[] { 96.947, 98.470, 12.417 },
+                                          new[] { 98.470, 102.138, 15.157 },  new[] { 102.722, 105.330, 18.800 },
+                                          new[] { 109.710, 116.717, 21.342 }, new[] { 116.717, 119.543, 29.607 } };
     // the end of an English word next to a Spanish line: lowered to a tenth
     static readonly double[][] Lowered = { new[] { 102.527, 102.762 }, new[] { 105.290, 105.380 } };
     const double Gain = 0.9624, Fade = 0.040, LowerFade = 0.020;
@@ -71,8 +71,10 @@ static class SpanishVoices
                 {
                     long t = a + i - origin;
                     double x = es(src + i), w = 1;
-                    if (i < f && joined) x = x * Ramp(i, f) + es(before + i) * (1 - Ramp(i, f));
-                    else if (i < f) w = Ramp(i, f);
+                    if (i < f && joined)
+                        x = x * Ramp(i, f) + es(before + i) * (1 - Ramp(i, f));
+                    else if (i < f)
+                        w = Ramp(i, f);
                     if (n - 1 - i < f && !joins) w = Ramp(n - 1 - i, f);
                     o[t] = (float)(o[t] * (1 - w) + x * w);
                 }
@@ -203,7 +205,7 @@ static class SpanishVoices
     {
         const int Half = 48;
         const double Cut = 0.96;
-        var taps = new double[7][];
+        var taps = new double [7][];
         for (int p = 0; p < 7; p++)
         {
             taps[p] = new double[Half * 2];
@@ -230,10 +232,7 @@ static class SpanishVoices
     }
 
     static string Hex(byte[] b) => string.Concat(b.Select(x => x.ToString("x2")));
-    static string Sha(byte[] b, int n)
-    {
-        using (var s = SHA256.Create()) return Hex(s.ComputeHash(b, 0, n));
-    }
+    static string Sha(byte[] b, int n) { using (var s = SHA256.Create()) return Hex(s.ComputeHash(b, 0, n)); }
 
     // the sound as it was, kept while demo.dat is being written: one still there means the writing was cut short
     static string Pending(string root) => Core.Safe(root, "Data\\Config\\voice-es-otacon.pending");
@@ -277,9 +276,12 @@ static class SpanishVoices
     {
         try
         {
-            if (region != "PAL" || Check(oldRoot, region) != State.Done || Check(newRoot, region) != State.Ready) return;
-            using (var from = new FileStream(Core.Placed(oldRoot, Target), FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-            using (var to = new FileStream(Core.Placed(newRoot, Target), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            if (region != "PAL" || Check(oldRoot, region) != State.Done || Check(newRoot, region) != State.Ready)
+                return;
+            using (var from = new FileStream(
+                       Core.Placed(oldRoot, Target), FileMode.Open, FileAccess.Read,
+                       FileShare.ReadWrite)) using (var to = new FileStream(Core.Placed(newRoot, Target), FileMode.Open,
+                                                                            FileAccess.ReadWrite, FileShare.None))
             {
                 var a = DemoScene.Pieces(from, SceneSector);
                 var b = DemoScene.Pieces(to, SceneSector);
@@ -335,8 +337,9 @@ static class SpanishVoices
         long origin = from - 8192, end = Math.Min(v.Samples, to + 8192);
         var sound = v.Decode(origin, end);
         Mix(sound, origin, voice);
-        var ogg = v.Replace(sound, origin, Pieces.Concat(Lowered).Select(x => new long[] { At(x[0]), At(x[1]) }).ToArray(),
-                            was.Length, progress);
+        var ogg =
+            v.Replace(sound, origin, Pieces.Concat(Lowered).Select(x => new long[] { At(x[0]), At(x[1]) }).ToArray(),
+                      was.Length, progress);
         DemoScene.CheckTimes(ogg, scene, SceneRate);
         var o = new byte[was.Length];
         ogg.CopyTo(o, 0);

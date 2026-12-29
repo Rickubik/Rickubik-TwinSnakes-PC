@@ -50,14 +50,17 @@ static partial class Core
     struct SeekPenalty
     {
         public uint Version, Size;
-        [MarshalAs(UnmanagedType.U1)] public bool Seeks;
+        [MarshalAs(UnmanagedType.U1)]
+        public bool Seeks;
     }
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security,
-                                                                         uint disposition, uint flags, IntPtr template);
+    static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string name, uint access, uint share,
+                                                                         IntPtr security, uint disposition, uint flags,
+                                                                         IntPtr template);
     [DllImport("kernel32.dll", SetLastError = true)]
-    static extern bool DeviceIoControl(Microsoft.Win32.SafeHandles.SafeFileHandle device, uint code, ref PropertyQuery query,
-                                       int querySize, ref SeekPenalty answer, int answerSize, out int got, IntPtr overlapped);
+    static extern bool DeviceIoControl(Microsoft.Win32.SafeHandles.SafeFileHandle device, uint code,
+                                       ref PropertyQuery query, int querySize, ref SeekPenalty answer, int answerSize,
+                                       out int got, IntPtr overlapped);
     public static bool Seeks(string path)
     {
         string forced = Environment.GetEnvironmentVariable("MGSTT_INSTALL_LANES");  // (the lab: 1 as on a hard disk)
@@ -69,7 +72,9 @@ static partial class Core
             if (h.IsInvalid) return true;
             var q = new PropertyQuery { Id = 7 };  // StorageDeviceSeekPenaltyProperty
             var a = new SeekPenalty();
-            return !DeviceIoControl(h, 0x2D1400, ref q, Marshal.SizeOf(q), ref a, Marshal.SizeOf(a), out _, IntPtr.Zero) || a.Seeks;
+            return !DeviceIoControl(h, 0x2D1400, ref q, Marshal.SizeOf(q), ref a, Marshal.SizeOf(a), out _,
+                                    IntPtr.Zero) ||
+                   a.Seeks;
         }
         catch (Exception ignored)
         {

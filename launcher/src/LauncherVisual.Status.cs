@@ -317,11 +317,10 @@ partial class LauncherVisual
         Panel(g, new Rectangle(318, 146, 484, 392), Color.FromArgb(246, 12, 21, 25));
         Fill(g, new RectangleF(318, 146, 484, 2), Color.FromArgb(63, 101, 102));
         Fill(g, new RectangleF(336, 146, 72, 3), red);
-        T(g,
-          "LANGUAGE  \u00b7  IDIOMA  \u00b7  LANGUE  \u00b7  SPRACHE  \u00b7  \u8a00\u8a9e  \u00b7  \uc5b8\uc5b4",
+        T(g, "LANGUAGE  \u00b7  IDIOMA  \u00b7  LANGUE  \u00b7  SPRACHE  \u00b7  \u8a00\u8a9e  \u00b7  \uc5b8\uc5b4",
           338, 214, 10, teal, FontStyle.Regular, "Consolas");
-        T(g, "Vale para o launcher e para o jogo. D\u00e1 para trocar depois em Configura\u00e7\u00f5es.", 338, 486,
-          11, muted);
+        T(g, "Vale para o launcher e para o jogo. D\u00e1 para trocar depois em Configura\u00e7\u00f5es.", 338, 486, 11,
+          muted);
         T(g, "Applies to the launcher and the game. You can change it later in Settings.", 338, 504, 11, muted);
     }
 }

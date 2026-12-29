@@ -16,10 +16,10 @@ namespace rt {
 // what the player had just chosen). MGSTT_GAME_OPTIONS=0: off.
 namespace hle {
 constexpr u16 kGameOptMask = 0x82ED;
-u32 s_optScreenVi = 0;      // the last retrace the game's Options screen ran (hle_OptionsUpdate)
+u32 s_optScreenVi = 0;  // the last retrace the game's Options screen ran (hle_OptionsUpdate)
 bool s_optScreenUp = false;
-u16 s_optScreenWord = 0;    // the options word while the screen was up
-int s_optSaved = -1;        // -1: not read yet, -2: none kept, else the word
+u16 s_optScreenWord = 0;  // the options word while the screen was up
+int s_optSaved = -1;  // -1: not read yet, -2: none kept, else the word
 bool gameOptionsOn() {
     static const bool on = !rt::envGet("MGSTT_GAME_OPTIONS") || atoi(rt::envGet("MGSTT_GAME_OPTIONS")) != 0;
     return on;

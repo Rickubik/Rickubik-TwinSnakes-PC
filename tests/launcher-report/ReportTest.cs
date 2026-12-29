@@ -49,24 +49,28 @@ class ReportTest
     static int Main(string[] args)
     {
         string root = args[0], profile = Path.Combine(root, "Profile");
-        foreach (string d in new[] { "bin", "Discs", "Data\\Config", "Profile\\logs", "Profile\\states", "Profile\\saves" })
+        foreach (string d in new[] { "bin", "Discs", "Data\\Config", "Profile\\logs", "Profile\\states",
+                                     "Profile\\saves" })
             Directory.CreateDirectory(Path.Combine(root, d));
-        foreach (string f in new[] { "bin\\MGSTT.exe", "Discs\\1.iso", "Discs\\2.iso", "Data\\Config\\gamecontrollerdb.saved.txt" })
+        foreach (string f in new[] { "bin\\MGSTT.exe", "Discs\\1.iso", "Discs\\2.iso",
+                                     "Data\\Config\\gamecontrollerdb.saved.txt" })
             File.WriteAllText(Path.Combine(root, f), "x");
         File.WriteAllText(Path.Combine(profile, "settings.ini"), "language=en\nra_user=someone\n");
-        File.WriteAllText(Path.Combine(root, "installation.json"),
-                          "{\"version\":\"2.1\",\"region\":\"USA\",\"exe\":\"bin/MGSTT.exe\",\"disc1\":\"Discs\\\\1.iso\"," +
-                              "\"disc2\":\"Discs\\\\2.iso\",\"profile\":\"Profile\"}");
+        File.WriteAllText(
+            Path.Combine(root, "installation.json"),
+            "{\"version\":\"2.1\",\"region\":\"USA\",\"exe\":\"bin/MGSTT.exe\",\"disc1\":\"Discs\\\\1.iso\"," +
+                "\"disc2\":\"Discs\\\\2.iso\",\"profile\":\"Profile\"}");
 
         // a session over midnight, closed normally; a later one that stopped
         string Logs(string n) => Path.Combine(profile, "logs", n);
-        File.WriteAllText(Logs("MGSTT_2026-11-30_23-58-00.log"),
-                          "[23:58:00.000] [    0.000 session] MGSTT 2.1.7 started 2026-11-30 23:58:00; exe C:\\Users\\Someone\\x.exe\n" +
-                              "[23:58:30.000] [   30.000 state ] stage n_title (title and menus)\n" +
-                              "[23:59:00.000] [   60.000 state ] stage area01a (in play)\n" +
-                              "[00:01:00.000] [  180.000 state ] loading stage area02a (in play) from area01a\n" +
-                              "[00:01:02.500] [  182.500 state ] stage area02a (in play)\n" +
-                              "[00:05:00.000] [  420.000 session] exit 0 after 0:07:00\n");
+        File.WriteAllText(
+            Logs("MGSTT_2026-11-30_23-58-00.log"),
+            "[23:58:00.000] [    0.000 session] MGSTT 2.1.7 started 2026-11-30 23:58:00; exe C:\\Users\\Someone\\x.exe\n" +
+                "[23:58:30.000] [   30.000 state ] stage n_title (title and menus)\n" +
+                "[23:59:00.000] [   60.000 state ] stage area01a (in play)\n" +
+                "[00:01:00.000] [  180.000 state ] loading stage area02a (in play) from area01a\n" +
+                "[00:01:02.500] [  182.500 state ] stage area02a (in play)\n" +
+                "[00:05:00.000] [  420.000 session] exit 0 after 0:07:00\n");
         File.WriteAllText(Logs("MGSTT_2026-12-01_10-00-00.log"),
                           "[10:00:00.000] [    0.000 session] MGSTT 2.1.7 started 2026-12-01 10:00:00\n" +
                               "[10:01:00.000] [   60.000 state ] stage area12a (in play)\n");
@@ -89,16 +93,19 @@ class ReportTest
         Is(data.States[2].Stage == "area01a" && data.States[1].Stage == "area02a" && data.States[0].Stage == "area12a",
            "where each state was made");
         Is(ReportData.SessionOf(data.Sessions, data.States[0]) == late, "the state's session");
-        string between = Path.Combine(root, "GGSEA4_slot4.mgsstate");  // (between the two: made by a session whose log is gone)
+        string between =
+            Path.Combine(root, "GGSEA4_slot4.mgsstate");  // (between the two: made by a session whose log is gone)
         WriteState(between, 4096, new DateTime(2026, 12, 1, 0, 20, 0));
-        Is(ReportData.SessionOf(data.Sessions, StateFile.Read(between)) == null, "no session had it: the one before had closed");
+        Is(ReportData.SessionOf(data.Sessions, StateFile.Read(between)) == null,
+           "no session had it: the one before had closed");
 
         // the settings that say who or where, whatever is in them; the others as they are
-        string told = GameReport.CleanSettings("language=en\n# mine\nra_user=someone\nra_token=abc\ndisc_path=One of mine.iso\n" +
-                                                   "disc2_path=Other of mine.iso\ntextures_folder=Pack of mine\nsave_sync_folder=Cloud of mine\n",
-                                               new string[0]);
-        Is(told.Contains("language=en") && told.Split('=').Length == 8 && !told.Contains("mine") && !told.Contains("someone") &&
-               !told.Contains("abc"),
+        string told = GameReport.CleanSettings(
+            "language=en\n# mine\nra_user=someone\nra_token=abc\ndisc_path=One of mine.iso\n" +
+                "disc2_path=Other of mine.iso\ntextures_folder=Pack of mine\nsave_sync_folder=Cloud of mine\n",
+            new string[0]);
+        Is(told.Contains("language=en") && told.Split('=').Length == 8 && !told.Contains("mine") &&
+               !told.Contains("someone") && !told.Contains("abc"),
            "settings: " + told);
 
         // sealed and open again; a wrong byte is noticed
@@ -113,14 +120,17 @@ class ReportTest
 
         // the report: past GitHub's limit it comes in more files, none too long, and nothing is lost between them
         var made = GameReport.Build(root, Core.VerifyLayout(root),
-                                    new GameReport.Choice { Session = late, State = data.States[0], Text = "It stopped & froze",
-                                                            Where = "Gameplay", Often = "Once / Uma vez" });
-        Is(made.Files.Count == 2 && made.Files.All(f => new FileInfo(f).Length < 25 * 1000 * 1000), "two files under the limit");
+                                    new GameReport.Choice { Session = late, State = data.States[0],
+                                                            Text = "It stopped & froze", Where = "Gameplay",
+                                                            Often = "Once / Uma vez" });
+        Is(made.Files.Count == 2 && made.Files.All(f => new FileInfo(f).Length < 25 * 1000 * 1000),
+           "two files under the limit");
         var whole = new MemoryStream();
         foreach (string f in made.Files)
-            using (var z = ZipFile(f))
-                foreach (var e in z.Entries.Where(e => e.FullName.StartsWith("states/", StringComparison.Ordinal)))
-                    using (var s = e.Open()) s.CopyTo(whole);
+            using (var z = ZipFile(f)) foreach (var e in z.Entries.Where(
+                                                    e => e.FullName.StartsWith(
+                                                        "states/", StringComparison.Ordinal))) using (var s = e.Open())
+                s.CopyTo(whole);
         Is(whole.Length > (30 << 20) && whole.Length < (30 << 20) + 1024, "the sealed state is whole");
         using (var z = ZipFile(made.Zip))
         {
@@ -147,5 +157,6 @@ class ReportTest
         Console.WriteLine("PASS: " + checks + " checks: sessions, save states, sealing, size limit, form, areas");
         return 0;
     }
-    static ZipArchive ZipFile(string p) => new ZipArchive(new FileStream(p, FileMode.Open, FileAccess.Read), ZipArchiveMode.Read);
+    static ZipArchive ZipFile(string p) => new ZipArchive(new FileStream(p, FileMode.Open, FileAccess.Read),
+                                                          ZipArchiveMode.Read);
 }

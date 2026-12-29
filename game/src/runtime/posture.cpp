@@ -36,9 +36,11 @@ namespace rt {
 namespace {
 
 // his work
-constexpr u32 kAt = 0x40, kFacing = 0x62, kTurnTo = 0x6A, kSettling = 0x78 /* his height, on its way down as he crouches */, kBody = 0x1D0, kWay = 0x400, kPush = 0x404,
-              kMotions = 0x408 /* of what he has in hand: a table */, kSquare = 0x3FC, kMotion = 0x528, kState = 0xA44, kFrames = 0xA48, kAction = 0xA58,
-              kLying = 0xA74 /* (crouched) 1: turning to lie down */, kPad = 0xACC;
+constexpr u32 kAt = 0x40, kFacing = 0x62, kTurnTo = 0x6A,
+              kSettling = 0x78 /* his height, on its way down as he crouches */, kBody = 0x1D0, kWay = 0x400,
+              kPush = 0x404, kMotions = 0x408 /* of what he has in hand: a table */, kSquare = 0x3FC, kMotion = 0x528,
+              kState = 0xA44, kFrames = 0xA48, kAction = 0xA58, kLying = 0xA74 /* (crouched) 1: turning to lie down */,
+              kPad = 0xACC;
 constexpr u32 kPadHeld = 4, kPadPressed = 8, kPadDirections = 0xF000, kOneDirection = 0x1000, kButton = 0x40;
 // his status, two words before his slot (cover.cpp)
 constexpr u32 kStatusHi = 0x4C, kStatusLo = 0x48, kFirstPerson = 1, kHeldByStage = 4, kInBox = 0x4000;
@@ -48,15 +50,17 @@ constexpr u32 kLayers = kBody + 4, kLayerFlags = 24, kLayerSpeed = 52, kOver = 4
 constexpr s32 kWalk = 57;  // the walk under the cardboard box
 constexpr u32 kIdle = 24;  // (in the table) crouched, still
 constexpr u32 kWant = 120;  // frames a posture asked for is waited for
-constexpr int kPushes = 8;  // frames squarely into a wall before the game takes him against it (its own way, AUTOMATIC cover)
+constexpr int kPushes =
+    8;  // frames squarely into a wall before the game takes him against it (its own way, AUTOMATIC cover)
 
 // The states by what is between them in the code, the same in the four editions
-constexpr u32 kRoll = 0x117C, kLies = 0x2260, kProne = 0x26B4, kCrawl = 0x2C30, kCrawlRound = 0x31CC, kGetsUp = 0x370C, kRises = 0x39DC;  // from SnakeStand
+constexpr u32 kRoll = 0x117C, kLies = 0x2260, kProne = 0x26B4, kCrawl = 0x2C30, kCrawlRound = 0x31CC, kGetsUp = 0x370C,
+              kRises = 0x39DC;  // from SnakeStand
 constexpr u32 kAnim = 0x7BC;  // before SnakeStateSet: (his work, motion, from, frames to blend)
 
 struct Game {
-    u32 slot = gameSym("PlayerSlot"), stand = gameSym("SnakeStand"), run = gameSym("SnakeRun"), crouch = gameSym("SnakeCrouch"),
-        set = gameSym("SnakeStateSet"), wall = gameSym("SnakeWall");
+    u32 slot = gameSym("PlayerSlot"), stand = gameSym("SnakeStand"), run = gameSym("SnakeRun"),
+        crouch = gameSym("SnakeCrouch"), set = gameSym("SnakeStateSet"), wall = gameSym("SnakeWall");
     GuestFn anim = set ? lookupFn(set - kAnim) : nullptr, between = lookupFn(gameSym("WallBetween"));
     bool whole = slot && stand && run && set && anim && crouch == stand + 0x1E8C && wall == stand + 0x3C74;
 };
@@ -106,11 +110,22 @@ void trace(u32 me, u32 fn, bool walks, int low = 0) {  // low: 1 along something
     if (!memcmp(v, last, sizeof v)) return;
     memcpy(last, v, sizeof v);
     const u32 at = fn - game().stand;
-    const char* name = fn == game().stand ? "standing" : fn == game().run ? "running" : fn == game().crouch ? "crouched" : at == kRoll ? "roll" : at == kLies ? "going down" : at == kProne ? "lying"
-                       : at == kCrawl || at == kCrawlRound ? "crawling" : at == kGetsUp ? "getting up" : at == kRises ? "rising" : "other";
-    if (low) logf("posture", "%s something low at %.0f %.0f %.0f", low == 2 ? "stopped by" : "along", rdf(me + kAt), rdf(me + kAt + 4), rdf(me + kAt + 8));
-    logf("posture", "%s%s (%08X) motion %d want %d height %.0f at %.0f %.0f %.0f vi=%u", name, walks ? ", walking" : "", fn, s32(v[1]), int(s.want), rdf(me + kSettling),
-         rdf(me + 0x40), rdf(me + 0x44), rdf(me + 0x48), viRetraceCount());
+    const char* name = fn == game().stand                  ? "standing"
+                       : fn == game().run                  ? "running"
+                       : fn == game().crouch               ? "crouched"
+                       : at == kRoll                       ? "roll"
+                       : at == kLies                       ? "going down"
+                       : at == kProne                      ? "lying"
+                       : at == kCrawl || at == kCrawlRound ? "crawling"
+                       : at == kGetsUp                     ? "getting up"
+                       : at == kRises                      ? "rising"
+                                                           : "other";
+    if (low)
+        logf("posture", "%s something low at %.0f %.0f %.0f", low == 2 ? "stopped by" : "along", rdf(me + kAt),
+             rdf(me + kAt + 4), rdf(me + kAt + 8));
+    logf("posture", "%s%s (%08X) motion %d want %d height %.0f at %.0f %.0f %.0f vi=%u", name, walks ? ", walking" : "",
+         fn, s32(v[1]), int(s.want), rdf(me + kSettling), rdf(me + 0x40), rdf(me + 0x44), rdf(me + 0x48),
+         viRetraceCount());
 }
 
 s32 walkMotion() {
@@ -121,7 +136,8 @@ s32 walkMotion() {
 // A wall that hangs before him that way: there where his chest or his head would be if he stood, and not lower down (one that
 // reaches the floor is the game's to stop him at)
 constexpr u32 kControlMap = 0xA4;  // (his control, the word before his slot: the map he is on)
-constexpr float kUnder = 275 /* the floor is that much lower than his place less his height */, kBefore = 420, kLowRay = 260, kRays[] = {600, 850, 1100};
+constexpr float kUnder = 275 /* the floor is that much lower than his place less his height */, kBefore = 420,
+                kLowRay = 260, kRays[] = {600, 850, 1100};
 bool hangs(Ctx& c, u32 me, int way) {
     const Game& g = game();
     const u32 control = rd32(g.slot - 4), map = isMem1(control) ? rd32(control + kControlMap) : 0;
@@ -132,7 +148,8 @@ bool hangs(Ctx& c, u32 me, int way) {
         c.r[1] = (c.r[1] - 0x800u) & ~0xFu;
         const u32 from = c.r[1] + 0x400, to = from + 0x10;
         wr32(from, rd32(me + kAt)), wrf(from + 4, floor + y), wr32(from + 8, rd32(me + kAt + 8)), wrf(from + 12, 1);
-        wrf(to, rdf(me + kAt) + std::sin(a) * kBefore), wrf(to + 4, floor + y), wrf(to + 8, rdf(me + kAt + 8) + std::cos(a) * kBefore), wrf(to + 12, 1);
+        wrf(to, rdf(me + kAt) + std::sin(a) * kBefore), wrf(to + 4, floor + y),
+            wrf(to + 8, rdf(me + kAt + 8) + std::cos(a) * kBefore), wrf(to + 12, 1);
         c.r[3] = map, c.r[4] = from, c.r[5] = to;
         c.lr = 0;
         g.between(c);
@@ -164,7 +181,8 @@ bool walk(Ctx& c, u32 me, int way) {
     const u32 l = layer(me);
     if (s32(rd32(me + kMotion)) != motion) anim(c, me, motion, 8);
     else if (l && (rd32(l + kLayerFlags) & kOver)) anim(c, me, motion, 0);
-    if (const u32 at = layer(me)) wrf(at + kLayerSpeed, 5 * fast * (0.6f + 0.4f * std::clamp(float(rd32(me + kPush)) / 180.f, 0.f, 1.f)));
+    if (const u32 at = layer(me))
+        wrf(at + kLayerSpeed, 5 * fast * (0.6f + 0.4f * std::clamp(float(rd32(me + kPush)) / 180.f, 0.f, 1.f)));
     return true;
 }
 
@@ -191,7 +209,10 @@ void postureTick(Ctx& c, u32 me) {
         return;
     }
     const bool down = at == kProne || at == kCrawl || at == kCrawlRound;
-    const P::Posture is = fn == g.stand || fn == g.run ? P::kUp : fn == g.crouch ? P::kLow : down ? P::kDown : P::kOther;
+    const P::Posture is = fn == g.stand || fn == g.run ? P::kUp
+                          : fn == g.crouch             ? P::kLow
+                          : down                       ? P::kDown
+                                                       : P::kOther;
     const bool was = s.button.held();
     const auto told = s.button.update(held & kButton, viRetraceCount(), is);
     if ((held & kButton) && !was) s.fromDown = is == P::kDown, s.want = P::kOther;
@@ -212,7 +233,8 @@ void postureTick(Ctx& c, u32 me) {
         else if (is == P::kUp) s.want = P::kOther;
         else if (is == P::kOther && at != kGetsUp && at != kRises && at != kLies) s.want = P::kOther;
     } else if (s.want == P::kDown) {
-        if (down || at == kLies || (is == P::kOther && fn != g.crouch)) s.want = P::kOther;  // (a roll: the game's, to its end)
+        if (down || at == kLies || (is == P::kOther && fn != g.crouch))
+            s.want = P::kOther;  // (a roll: the game's, to its end)
     }
     if (sees != pressed) wr32(pad + kPadPressed, sees);
 

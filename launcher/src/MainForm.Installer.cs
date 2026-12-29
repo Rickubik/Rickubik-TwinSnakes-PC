@@ -54,8 +54,7 @@ sealed partial class MainForm : Form
         using (var bp = new Pen(Color.FromArgb(210, 255, 110, 110), 1f))
             g.DrawRectangle(bp, box.X, box.Y, box.Width, box.Height);
         using (var tb = new SolidBrush(Color.FromArgb(255, 255, 200, 200)))
-            g.DrawString(text, fSmall, tb,
-                         new RectangleF(box.X + 10, box.Y + 7, box.Width - beside, box.Height - 10));
+            g.DrawString(text, fSmall, tb, new RectangleF(box.X + 10, box.Y + 7, box.Width - beside, box.Height - 10));
     }
 
     void DrawInstaller(Graphics g, double t, float ease)
@@ -98,12 +97,16 @@ sealed partial class MainForm : Form
             y += 26;
             if (progress?.Kept != null)
             {
-                TxtBox(g, Lang.F("A versão anterior ficou guardada em {0}. Nada foi apagado.", Path.GetFileName(progress.Kept)),
+                TxtBox(g,
+                       Lang.F("A versão anterior ficou guardada em {0}. Nada foi apagado.",
+                              Path.GetFileName(progress.Kept)),
                        fSmall, Color.FromArgb(200, Scene.Ink), x, y, w);
                 y += 40;
             }
             if (progress != null && progress.Without.Count > 0)
-                TxtBox(g, Lang.F("Fora desta instalação, porque não são distribuídos: {0}", string.Join(", ", progress.Without)),
+                TxtBox(g,
+                       Lang.F("Fora desta instalação, porque não são distribuídos: {0}",
+                              string.Join(", ", progress.Without)),
                        fSmall, Color.FromArgb(170, Scene.Ink), x, y, w);
             Button(g, "openlauncher", new RectangleF(r.Right - 28 - 220, r.Bottom - 84, 220, 48),
                    Lang.S("ABRIR O LAUNCHER  ›"), true, true);
@@ -124,7 +127,9 @@ sealed partial class MainForm : Form
                    : Lang.S("Arraste as ISOs para a janela ou use PROCURAR. O par é achado sozinho."),
                fSmall, Color.FromArgb(170, Scene.Ink), x, y, w);
         y += 34;
-        Txt(g, Over() ? Lang.S("Versão instalada: saves e ajustes vão junto; a antiga fica guardada ao lado.") : Lang.S("DESTINO (pasta nova)"),
+        Txt(g,
+            Over() ? Lang.S("Versão instalada: saves e ajustes vão junto; a antiga fica guardada ao lado.")
+                   : Lang.S("DESTINO (pasta nova)"),
             fSmall, Scene.Teal, x, y);
         y += 18;
         Field(g, dest ?? "", x, y, w - 112);
@@ -134,16 +139,14 @@ sealed partial class MainForm : Form
         {
             try
             {
-                long need =
-                    Core.Candidates(bundle, disc1, disc2).Max(c => Core.RoomFor(bundle, c, disc1, disc2, dest));
+                long need = Core.Candidates(bundle, disc1, disc2).Max(c => Core.RoomFor(bundle, c, disc1, disc2, dest));
                 var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(dest)));
                 Txt(g,
                     Lang.F("Espaço: precisa de {0:0.0} GB · livre {1:0.0} GB em {2}", need / (1024.0 * 1024 * 1024),
                            drive.AvailableFreeSpace / (1024.0 * 1024 * 1024), drive.Name),
                     fSmall,
-                    drive.AvailableFreeSpace > need ? Color.FromArgb(170, Scene.Ink)
-                                                    : Color.FromArgb(255, 150, 150),
-                    x, y);
+                    drive.AvailableFreeSpace > need ? Color.FromArgb(170, Scene.Ink) : Color.FromArgb(255, 150, 150), x,
+                    y);
             }
             catch (Exception ex)
             {
@@ -185,12 +188,11 @@ sealed partial class MainForm : Form
             using (var b = new LinearGradientBrush(new RectangleF(x - 1, y, w + 2, 14), Scene.Teal,
                                                    Color.FromArgb(94, 225, 126), 0f)) g.FillRectangle(b, fill);
         float sh = (float)((t * 0.6 % 1.0) * (w + 120) - 60);
-        using (var b = new LinearGradientBrush(new RectangleF(x + sh - 60, y, 120, 14),
-                                               Color.FromArgb(0, 255, 255, 255), Color.FromArgb(90, 255, 255, 255),
-                                               0f) { WrapMode = WrapMode.TileFlipX })
-            g.FillRectangle(b,
-                            new RectangleF(x + Math.Max(0, sh - 60), y,
-                                           Math.Max(0, Math.Min(fill.Width, sh + 60) - Math.Max(0, sh - 60)), 14));
+        using (var b =
+                   new LinearGradientBrush(new RectangleF(x + sh - 60, y, 120, 14), Color.FromArgb(0, 255, 255, 255),
+                                           Color.FromArgb(90, 255, 255, 255), 0f) { WrapMode = WrapMode.TileFlipX })
+            g.FillRectangle(b, new RectangleF(x + Math.Max(0, sh - 60), y,
+                                              Math.Max(0, Math.Min(fill.Width, sh + 60) - Math.Max(0, sh - 60)), 14));
         y += 28;
         long done = progress == null ? 0 : Interlocked.Read(ref progress.Done), total = progress?.Total ?? 1;
         double eta = speedMBs > 1 ? (total - done) / (1024.0 * 1024) / speedMBs : 0;
@@ -211,10 +213,9 @@ sealed partial class MainForm : Form
                 fMono, Color.FromArgb(150, Scene.Ink), x, y);
         }
         y += 40;
-        TxtBox(
-            g,
-            Lang.S("Cada arquivo é conferido por SHA-256 enquanto é copiado. Nada fora da pasta nova é alterado."),
-            fSmall, Color.FromArgb(150, Scene.Ink), x, y, w);
+        TxtBox(g,
+               Lang.S("Cada arquivo é conferido por SHA-256 enquanto é copiado. Nada fora da pasta nova é alterado."),
+               fSmall, Color.FromArgb(150, Scene.Ink), x, y, w);
         Button(g, "cancel", new RectangleF(r.Right - 28 - 150, r.Bottom - 84, 150, 48), Lang.S("CANCELAR"), false,
                true);
     }

@@ -892,7 +892,8 @@ void menuLabelsNoteTexture(u32 fmt, u32 w, u32 h, const u8* data, u32 bytes, u32
     o.rgba.assign(size_t(o.w) * o.h * 4, 0);
     for (u8* p = o.rgba.data(); p < o.rgba.data() + o.rgba.size(); p += 4) p[0] = p[1] = p[2] = 255;
     std::string said;
-    drawLabelLines(w, h, lang, redraw, accents, cjk, room, name, t, lines, fixedText, keepCols, chapterText, hideSub, dolby, o, said);
+    drawLabelLines(w, h, lang, redraw, accents, cjk, room, name, t, lines, fixedText, keepCols, chapterText, hideSub,
+                   dolby, o, said);
     if (tinted && !glow)
         for (int py = 0; py < o.h; py++)
             for (int px = 0; px < o.w; px++) {

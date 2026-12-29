@@ -35,7 +35,8 @@ const Orders& orders() {
         while (first >> word) o.languages.push_back(word);
         std::vector<Pieces>* to = nullptr;
         while (std::getline(in, line)) {
-            if (int stage = 0, variant = 0; sscanf(line.c_str(), "b %d %d", &stage, &variant) == 2 && line.find('\t') == std::string::npos) {
+            if (int stage = 0, variant = 0;
+                sscanf(line.c_str(), "b %d %d", &stage, &variant) == 2 && line.find('\t') == std::string::npos) {
                 to = &o.of[stage * 4 + variant];
                 continue;
             }
@@ -102,11 +103,14 @@ void window(Canvas& c, float t) {
     panel(c, x0, y0, x1, y1, kGreen, s_on ? ease(0, 260, t) : 1);
     const float words = s_on ? ease(180, 400, t) : 1;
     if (words <= 0) return;
-    const auto fits = [&](const std::string& s, float most) { return std::min(most, most * wide / std::max(1.f, c.width(s, most))); };
+    const auto fits = [&](const std::string& s, float most) {
+        return std::min(most, most * wide / std::max(1.f, c.width(s, most)));
+    };
     c.text(w[0], 960, y0 + 58, fits(w[0], 54), kGreen, words);
     c.text(w[1], 960, y0 + 112, fits(w[1], 36), kWhite, words * .92f);
     const float run = s_on ? ease(240, 600, t) : 1, ly = y0 + 148;
-    c.fade(960 - 390 * run, ly, 960, ly + 2, kGreen, 0, .9f * words), c.fade(960, ly, 960 + 390 * run, ly + 2, kGreen, .9f * words, 0);
+    c.fade(960 - 390 * run, ly, 960, ly + 2, kGreen, 0, .9f * words),
+        c.fade(960, ly, 960 + 390 * run, ly + 2, kGreen, .9f * words, 0);
     float y = y0 + 188 + kStep / 2;
     int n = 0;
     const auto comes = [&] { return s_on ? ease(300.f + 90 * float(n), 560.f + 90 * float(n), t) : 1.f; };
@@ -114,7 +118,8 @@ void window(Canvas& c, float t) {
     if (!lines.empty() && counted) y += 14;
     for (int i = 0; i < counted; i++, y += kRow, n++) {
         const float a = comes();
-        c.text(w[size_t(3 + 2 * i)], x0 + side, y, 34, kGrey, a, -1), c.text(w[size_t(4 + 2 * i)], x1 - side, y, 38, kGreen, a, 1);
+        c.text(w[size_t(3 + 2 * i)], x0 + side, y, 34, kGrey, a, -1),
+            c.text(w[size_t(4 + 2 * i)], x1 - side, y, 38, kGreen, a, 1);
         c.line(x0 + side, y + kRow / 2 - 1, x1 - side, y + kRow / 2 - 1, kLine, .16f * a, 1);
     }
     const float ready = s_on ? ease(520, 760, t) : 1;

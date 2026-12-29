@@ -118,7 +118,8 @@ std::vector<u8> inPlaceOf(const std::vector<u8>& person, const std::vector<u8>& 
 }
 
 // His model in one of his packs, its shadow and their textures changed for the person's
-bool putIn(Contents& c, const Outfit& o, const std::vector<u8>& body, const std::vector<u8>& shadow, const std::vector<u8>& textures, bool inPlace = false) {
+bool putIn(Contents& c, const Outfit& o, const std::vector<u8>& body, const std::vector<u8>& shadow,
+           const std::vector<u8>& textures, bool inPlace = false) {
     Block* in = nullptr;
     File* his = find(c, kModel << 24 | o.model, &in);
     if (!his || !usable(his->data) || !sameSkeleton(his->data, body)) return false;
@@ -129,10 +130,10 @@ bool putIn(Contents& c, const Outfit& o, const std::vector<u8>& body, const std:
         dark->data = inPlaceOf(shadow, dark->data, o.shadow, by);
         shadowIn->changed = true;
     }
-    for (u32 id : kEyelids)
-        std::erase_if(in->files, [&](const File& f) { return f.id == (kModel << 24 | id); });
+    for (u32 id : kEyelids) std::erase_if(in->files, [&](const File& f) { return f.id == (kModel << 24 | id); });
     // the textures before the first model: a model looks for its own as it loads
-    const auto first = std::find_if(in->files.begin(), in->files.end(), [](const File& f) { return f.id >> 24 == kModel; });
+    const auto first =
+        std::find_if(in->files.begin(), in->files.end(), [](const File& f) { return f.id >> 24 == kModel; });
     in->changed = true;
     if (inPlace) {
         // what is left with Snake's textures (his bandana's tails, not drawn: cpu.cpp strandTick) takes one of the new ones
@@ -170,7 +171,8 @@ bool join(Contents& stage, u32 beside, Contents& theirs, u32 body) {
     if (!textures) return false;
     std::vector<u8> model = inPlaceOf(one->data, his->data, body, by);
     const auto of = [](const File& f) { return f.id >> 24 == kModel; };
-    in->files.insert(std::find_if(in->files.rbegin(), in->files.rend(), of).base(), {kModel << 24 | body, std::move(model)});
+    in->files.insert(std::find_if(in->files.rbegin(), in->files.rend(), of).base(),
+                     {kModel << 24 | body, std::move(model)});
     in->files.insert(std::find_if(in->files.begin(), in->files.end(), of), {kTextures << 24 | by, textures->data});
     in->changed = true;
     return true;

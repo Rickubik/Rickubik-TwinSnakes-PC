@@ -67,8 +67,7 @@ static partial class Program
             if (args.Length == 1 && args[0] == "--play")
             {
                 // (tests) MGSTT_OFFSCREEN=1: the game silent, small and in the background, as --launch-test starts it
-                if (Environment.GetEnvironmentVariable("MGSTT_OFFSCREEN") == "1")
-                    Core.TestEnv = SilentGame();
+                if (Environment.GetEnvironmentVariable("MGSTT_OFFSCREEN") == "1") Core.TestEnv = SilentGame();
                 try
                 {
                     ContentUpdater.Recover(Core.Root);
@@ -129,7 +128,8 @@ static partial class Program
                     }
                     try
                     {
-                        ContentUpdater.Recover(Core.Root);  // (a content update the power cut short: before anything is read)
+                        ContentUpdater.Recover(
+                            Core.Root);  // (a content update the power cut short: before anything is read)
                     }
                     catch (Exception e)
                     {

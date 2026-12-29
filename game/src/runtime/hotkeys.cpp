@@ -378,7 +378,8 @@ void tick() {
     Set held[kDevices] = {enabled ? heldPad() : Set{}, enabled ? heldKeys() : Set{}};
     // (L3 and R3 are the codec's during its call: here as input.cpp decided them, a retrace ago)
     if (const auto sticks = input::callSticks(); enabled && sticks.decided) {
-        std::erase_if(held[0], [](int x) { return x == SDL_GAMEPAD_BUTTON_LEFT_STICK || x == SDL_GAMEPAD_BUTTON_RIGHT_STICK; });
+        std::erase_if(held[0],
+                      [](int x) { return x == SDL_GAMEPAD_BUTTON_LEFT_STICK || x == SDL_GAMEPAD_BUTTON_RIGHT_STICK; });
         if (sticks.left) held[0].push_back(SDL_GAMEPAD_BUTTON_LEFT_STICK);
         if (sticks.right) held[0].push_back(SDL_GAMEPAD_BUTTON_RIGHT_STICK);
     }

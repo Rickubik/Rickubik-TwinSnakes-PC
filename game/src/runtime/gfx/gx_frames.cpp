@@ -84,7 +84,10 @@ void loadingFrame() {
     if (aurora_begin_frame()) {
         const u32 done = st->createdPipelines, total = std::max(done + st->queuedPipelines, 1u);
         // (the first frame, before the packs are read, said all was done: the bar never knew how far the load was)
-        drawShaderProgress(!s_loadCounts ? 0 : st->queuedPipelines ? done : total, total, tex.done, tex.total, tex.bytes);
+        drawShaderProgress(!s_loadCounts         ? 0
+                           : st->queuedPipelines ? done
+                                                 : total,
+                           total, tex.done, tex.total, tex.bytes);
         aurora_end_frame();
     }
 }
@@ -455,8 +458,8 @@ std::atomic<u64> s_pacePeriodTb{0};
 }  // namespace rt::gfx
 #if defined(_WIN32)
 // kernel32's waitable timer without <windows.h> (its macros clash with GX names)
-extern "C"
-    __declspec(dllimport) void* __stdcall CreateWaitableTimerExW(void*, const wchar_t*, unsigned long, unsigned long);
+extern "C" __declspec(dllimport) void* __stdcall CreateWaitableTimerExW(void*, const wchar_t*, unsigned long,
+                                                                        unsigned long);
 extern "C" __declspec(dllimport) int __stdcall SetWaitableTimer(void*, const long long*, long, void*, void*, int);
 extern "C" __declspec(dllimport) unsigned long __stdcall WaitForSingleObject(void*, unsigned long);
 #else

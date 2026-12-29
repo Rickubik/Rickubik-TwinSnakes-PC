@@ -55,17 +55,20 @@ sealed partial class ReportWizard : Form
     readonly Roll sessions = new Roll(), states = new Roll();
     bool cards, making;
     int
-        where = -1, often = -1; float madeAt,
-  shownProgress; double progress; string failed = ""; public GameReport.Result Made;
+        where = -1, often = -1;
+    float madeAt, shownProgress;
+    double progress;
+    string failed = "";
+    public GameReport.Result Made;
 
-  // a list with its own scrolling and selection, both moving smoothly
-  sealed class Roll
+    // a list with its own scrolling and selection, both moving smoothly
+    sealed class Roll
     {
         public int Sel, Count;
         public float At, Scroll, Target;  // At: where the selection's frame is (in rows)
         public RectangleF Area;
         public float RowH = 64;
-        public float Limit => Math.Max(0, Count * RowH - Area.Height);
+        public float Limit => Math.Max(0, Count *RowH - Area.Height);
         public void Show()
         {
             float y = Sel * RowH;

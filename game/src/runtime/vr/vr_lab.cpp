@@ -15,19 +15,30 @@ namespace {
 
 // what the tester writes
 constexpr u32 kMagic = 0x56524C42;  // 'VRLB'
-constexpr u32 kAsk = 0x08, kAskStage = 0x0C, kAskVariant = 0x10, kAsked = 0x14, kFlags = 0x18;  // kAsk: a new number, the mission (stage 0: the title)
+constexpr u32 kAsk = 0x08, kAskStage = 0x0C, kAskVariant = 0x10, kAsked = 0x14,
+              kFlags = 0x18;  // kAsk: a new number, the mission (stage 0: the title)
 constexpr u32 kStep = 0x1C, kUntil = 0x20;  // kStep: the game goes up to frame kUntil and waits for the tester there
-constexpr u32 kPlayer = 0x24, kMotion = 0x28;  // who plays, + 1; a motion for his body to take, + 1 (0 once it has); over 16 bits, for that soldier's
-constexpr u32 kWhose = 0x3C;                    // the camera at kEye: on him, or on that soldier (1 the first)
+constexpr u32
+    kPlayer = 0x24,
+    kMotion =
+        0x28;  // who plays, + 1; a motion for his body to take, + 1 (0 once it has); over 16 bits, for that soldier's
+constexpr u32 kWhose = 0x3C;  // the camera at kEye: on him, or on that soldier (1 the first)
 constexpr u32 kPeek = 0x38, kPeeked = 0x2040;  // an address of the game's paged memory, and 16 words from there
 constexpr u32 kEye = 0x2C;  // a camera on him: where from (three floats, from him), when the first word is not 0
-constexpr u32 kDo = 0x2600;  // a number, that number once done, what (Deed), from where, to where (three floats each), weapon (for a place: whose, 0 him, 1 the first soldier), size or reach, life
-enum Deed : u32 { kShoots = 1, kBlows = 2, kPuts = 3, kSays = 4 };  // (kSays: a command of the game's script language, its bytes at kSaid)
+constexpr u32 kDo =
+    0x2600;  // a number, that number once done, what (Deed), from where, to where (three floats each), weapon (for a place: whose, 0 him, 1 the first soldier), size or reach, life
+enum Deed : u32 {
+    kShoots = 1,
+    kBlows = 2,
+    kPuts = 3,
+    kSays = 4
+};  // (kSays: a command of the game's script language, its bytes at kSaid)
 constexpr u32 kSaid = 0x2640;
 constexpr u32 kPadOn = 0x40, kPadButtons = 0x44, kPadSticks = 0x48, kPadTriggers = 0x4C;
 enum Flag : u32 { kGhost = 1, kNoBrief = 2 };
 // what it reads
-constexpr u32 kState = 0x80, kTargets = 0x200, kGuards = 0x1000, kProgram = 0x1800, kView = 0x2000, kPowers = 0x2080, kTouches = 0x2100;
+constexpr u32 kState = 0x80, kTargets = 0x200, kGuards = 0x1000, kProgram = 0x1800, kView = 0x2000, kPowers = 0x2080,
+              kTouches = 0x2100;
 
 u32 s_title = 0;
 
@@ -42,16 +53,19 @@ void deeds(Guest& g) {
     wr32(d + 4, n);
     float from[3], to[3];
     for (u32 i = 0; i < 3; i++) from[i] = rdf(d + 12 + 4 * i), to[i] = rdf(d + 24 + 4 * i);
-    const u32 weapon = rd32(d + 36), size = rd32(d + 40), life = rd32(d + 44), at = g.floats({from[0], from[1], from[2], 1});
+    const u32 weapon = rd32(d + 36), size = rd32(d + 40), life = rd32(d + 44),
+              at = g.floats({from[0], from[1], from[2], 1});
     if (rd32(d + 8) == kShoots) shotFrom(g, from, to, size, life, weapon);
-    if (rd32(d + 8) == kBlows) targetsBlast(at, size, weapon), g.call(A.blast, {at, 3, size, size, life, 10, weapon, 0});
+    if (rd32(d + 8) == kBlows)
+        targetsBlast(at, size, weapon), g.call(A.blast, {at, 3, size, size, life, 10, weapon, 0});
     if (rd32(d + 8) == kSays) {
         std::string cmd;
         for (u32 i = 0; i < std::min(size, 120u); i++) cmd += char(rd8(kBoardAt + kSaid + i));
         runCommand(g, cmd);
     }
     const u32 man = weapon ? rd32(kBoardAt + kGuards + 4 + 32 * (weapon - 1)) : 0;
-    if (rd32(d + 8) == kPuts && (!weapon || inRam(man))) g.call(A.controlPut, {weapon ? man + kSoldierPos : work() + kControl, at, 0});
+    if (rd32(d + 8) == kPuts && (!weapon || inRam(man)))
+        g.call(A.controlPut, {weapon ? man + kSoldierPos : work() + kControl, at, 0});
 }
 
 }  // namespace
@@ -99,44 +113,87 @@ void labFrame(Guest& g) {
     if ((flags & kGhost) && r && here) ws16(rd32(A.items) + 16, 1), ws16(r + kItemNow, 8);  // the stealth suit on
     float p[3] = {};
     snakePos(p);
-    words(b + kState, {now.frames, u32(now.phase), u32(now.stage), u32(now.variant), now.timer, u32(now.why), now.lastTime,
-                       r ? rd16(r + kAlertPhase) : 0u, u32(now.targets), u32(now.targetsLeft), now.goalOpen, u32(guardsUp()),
-                       r ? u32(rs16(r + kLife)) : 0u, r ? u32(rs16(r + kLifeFull)) : 0u, a, fbits(p[0]), fbits(p[1]), fbits(p[2]),
-                       a ? u32(rs16(a + kSnakeFacing) & 4095) : 0u, r ? u32(rs16(r + kWeaponNow)) : 0u, r ? u32(rs16(r + kItemNow)) : 0u,
-                       rd32(A.pauseMask), now.briefStep, now.endStep, now.menuState, now.page, now.pageRow, u32(here),
-                       now.song, now.songHandle, now.wallList, rd32(A.firstPerson), u32(now.seenByBeam), now.runTime,
-                       fbits(now.camEye[0]), fbits(now.camEye[1]), fbits(now.camEye[2]), fbits(now.camAt[0]), fbits(now.camAt[1]),
-                       fbits(now.camAt[2]), u32(gameInTitle()), now.menuSeen && now.frames - now.menuSeen <= 2 ? now.menuAt : 0u});
+    words(b + kState, {now.frames,
+                       u32(now.phase),
+                       u32(now.stage),
+                       u32(now.variant),
+                       now.timer,
+                       u32(now.why),
+                       now.lastTime,
+                       r ? rd16(r + kAlertPhase) : 0u,
+                       u32(now.targets),
+                       u32(now.targetsLeft),
+                       now.goalOpen,
+                       u32(guardsUp()),
+                       r ? u32(rs16(r + kLife)) : 0u,
+                       r ? u32(rs16(r + kLifeFull)) : 0u,
+                       a,
+                       fbits(p[0]),
+                       fbits(p[1]),
+                       fbits(p[2]),
+                       a ? u32(rs16(a + kSnakeFacing) & 4095) : 0u,
+                       r ? u32(rs16(r + kWeaponNow)) : 0u,
+                       r ? u32(rs16(r + kItemNow)) : 0u,
+                       rd32(A.pauseMask),
+                       now.briefStep,
+                       now.endStep,
+                       now.menuState,
+                       now.page,
+                       now.pageRow,
+                       u32(here),
+                       now.song,
+                       now.songHandle,
+                       now.wallList,
+                       rd32(A.firstPerson),
+                       u32(now.seenByBeam),
+                       now.runTime,
+                       fbits(now.camEye[0]),
+                       fbits(now.camEye[1]),
+                       fbits(now.camEye[2]),
+                       fbits(now.camAt[0]),
+                       fbits(now.camAt[1]),
+                       fbits(now.camAt[2]),
+                       u32(gameInTitle()),
+                       now.menuSeen && now.frames - now.menuSeen <= 2 ? now.menuAt : 0u});
     for (int i = 0; i < now.targets; i++) {
         const TargetNow& t = now.target[i];
-        words(b + kTargets + 32 * u32(i), {fbits(t.at[0]), fbits(t.at[1]), fbits(t.at[2]), u32(t.life), u32(t.up), u32(t.shown), t.prop, 0});
+        words(b + kTargets + 32 * u32(i),
+              {fbits(t.at[0]), fbits(t.at[1]), fbits(t.at[2]), u32(t.life), u32(t.up), u32(t.shown), t.prop, 0});
     }
     u32 n = 0;
     eachActor([&](u32 s) {
         if (rd32(s + 4) != A.soldierAct || n >= 32) return;
-        words(b + kGuards + 4 + 32 * n++, {s, rd32(s + kSoldierPos), rd32(s + kSoldierPos + 4), rd32(s + kSoldierPos + 8), rd32(s + kSoldierState), manOf(s) < 0 ? 0u : u32(now.script.man[manOf(s)].life), 0, 0});
+        words(b + kGuards + 4 + 32 * n++,
+              {s, rd32(s + kSoldierPos), rd32(s + kSoldierPos + 4), rd32(s + kSoldierPos + 8), rd32(s + kSoldierState),
+               manOf(s) < 0 ? 0u : u32(now.script.man[manOf(s)].life), 0, 0});
     });
     wr32(b + kGuards, n);
     // the mission's program: its goal, the zones' people, then its variables
     const ScriptNow& q = now.script;
-    words(b + kProgram, {u32(q.goal.made), u32(q.goal.waits), u32(q.goal.count), u32(q.goal.need), u32(q.goal.kind), u32(q.goal.stopped),
-                         fbits(q.goal.at[0]), fbits(q.goal.at[1]), fbits(q.goal.at[2]), u32(scriptGoalOpen()), u32(q.returned), u32(q.held),
-                         u32(q.traps), u32(q.clues), u32(q.ticks), fbits(now.lowest)});
+    words(b + kProgram,
+          {u32(q.goal.made), u32(q.goal.waits), u32(q.goal.count), u32(q.goal.need), u32(q.goal.kind),
+           u32(q.goal.stopped), fbits(q.goal.at[0]), fbits(q.goal.at[1]), fbits(q.goal.at[2]), u32(scriptGoalOpen()),
+           u32(q.returned), u32(q.held), u32(q.traps), u32(q.clues), u32(q.ticks), fbits(now.lowest)});
     for (u32 i = 0; i < u32(kMaxMen); i++) {
         const auto& m = q.man[i];
-        words(b + kProgram + 0x40 + 32 * i, {m.name, m.actor, u32(m.gone) | u32(m.ask) << 1 | u32(m.out) << 2 | u32(m.hide) << 3 | u32(m.told) << 4 | u32(m.move) << 5,
-                                             u32(m.route), u32(m.look), u32(m.trait), u32(m.wait), m.proc});
+        words(b + kProgram + 0x40 + 32 * i,
+              {m.name, m.actor,
+               u32(m.gone) | u32(m.ask) << 1 | u32(m.out) << 2 | u32(m.hide) << 3 | u32(m.told) << 4 | u32(m.move) << 5,
+               u32(m.route), u32(m.look), u32(m.trait), u32(m.wait), m.proc});
     }
     for (u32 i = 0; i < u32(kMaxClues); i++) {
         const auto& c = q.clue[i];
-        words(b + kProgram + 0x140 + 32 * i, {c.name, fbits(c.at[0]), fbits(c.at[1]), fbits(c.at[2]), u32(c.on) | u32(c.done) << 1, u32(c.seen), u32(c.ticks), 0});
+        words(b + kProgram + 0x140 + 32 * i, {c.name, fbits(c.at[0]), fbits(c.at[1]), fbits(c.at[2]),
+                                              u32(c.on) | u32(c.done) << 1, u32(c.seen), u32(c.ticks), 0});
     }
     for (u32 i = 0; i < u32(kMaxVars); i++) words(b + kProgram + 0x500 + 8 * i, {q.var[i].id, u32(q.var[i].v)});
     // where the stick's up points, and the first person view's eye and point
-    words(b + kView, {u32(now.padTurn), fbits(q.eye[0]), fbits(q.eye[1]), fbits(q.eye[2]), fbits(q.look[0]), fbits(q.look[1]), fbits(q.look[2])});
+    words(b + kView, {u32(now.padTurn), fbits(q.eye[0]), fbits(q.eye[1]), fbits(q.eye[2]), fbits(q.look[0]),
+                      fbits(q.look[1]), fbits(q.look[2])});
     const PowersNow& w = now.powers;
-    words(b + kPowers, {u32(now.player), u32(now.act), now.shots, now.ricochets, u32(w.rounds), u32(w.reload), u32(s32(w.will)), w.held, u32(w.heldFor),
-                        u32(w.hidden), fbits(w.lift), fbits(w.glide), u32(w.falls), now.stopped});
+    words(b + kPowers,
+          {u32(now.player), u32(now.act), now.shots, now.ricochets, u32(w.rounds), u32(w.reload), u32(s32(w.will)),
+           w.held, u32(w.heldFor), u32(w.hidden), fbits(w.lift), fbits(w.glide), u32(w.falls), now.stopped});
     if (const u32 at = rd32(b + kPeek); at >= kVmBase && at < kVmBase + kVmSize - 64)
         for (u32 i = 0; i < 64; i += 4) wr32(b + kPeeked + i, rd32(at + i));
     const auto since = std::chrono::steady_clock::now();
@@ -152,14 +209,16 @@ void labTouched(u32 i, u32 how, u32 by, u32 me) {
     wr32(at, n + 1);
     const u32 w = at + 16 + 64 * (n % 16);
     words(w, {now.frames, i, how, rd32(me + 0x9C)});
-    for (u32 k = 0; k < 3; k++) wr32(w + 16 + 4 * k, rd32(by + 0x50 + 4 * k)), wr32(w + 32 + 4 * k, rd32(by + 0x70 + 4 * k));
+    for (u32 k = 0; k < 3; k++)
+        wr32(w + 16 + 4 * k, rd32(by + 0x50 + 4 * k)), wr32(w + 32 + 4 * k, rd32(by + 0x70 + 4 * k));
     words(w + 48, {rd32(by + 4), rd32(me + 4), rd32(me + 0x90), by});
 }
 
 bool labCamera(const float* him, float* eye, float* at) {
     if (!lab() || rd32(kBoardAt) != kMagic || !rd32(kBoardAt + kEye)) return false;
     const u32 who = rd32(kBoardAt + kWhose), man = who ? rd32(kBoardAt + kGuards + 4 + 32 * (who - 1)) : 0;
-    for (u32 i = 0; i < 3; i++) at[i] = man ? rdf(man + kSoldierPos + 4 * i) : him[i], eye[i] = at[i] + rdf(kBoardAt + kEye + 4 * i);
+    for (u32 i = 0; i < 3; i++)
+        at[i] = man ? rdf(man + kSoldierPos + 4 * i) : him[i], eye[i] = at[i] + rdf(kBoardAt + kEye + 4 * i);
     return true;
 }
 

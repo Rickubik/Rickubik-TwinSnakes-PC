@@ -23,7 +23,9 @@ inline float turnToHim(float off, float far, float share) {
 }
 // How far below the middle of the picture something is, radians: `high` the camera over it, `far` away; it looks at a point
 // `rise` below it, `flat` away
-inline float belowMiddle(float high, float far, float rise, float flat) { return std::atan2(high, far) - std::atan2(rise, flat); }
+inline float belowMiddle(float high, float far, float rise, float flat) {
+    return std::atan2(high, far) - std::atan2(rise, flat);
+}
 // The camera looking `down` radians lower: how far below it the point it looks at is then (75 degrees at the most)
 inline float lookLower(float rise, float flat, float down) {
     return down <= 0.f ? rise : std::tan(std::min(std::atan2(rise, flat) + down, 1.31f)) * flat;

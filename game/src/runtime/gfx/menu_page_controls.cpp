@@ -6,11 +6,12 @@ namespace menu_impl {
 // The weapon wheel, and which weapon has which place on it (weapon_wheel.h)
 void wheelRows() {
     settings::Settings& st = settings::get();
-    if (toggleRow(lang::t("Weapon wheel"), st.weaponWheel,
-                  lang::t("The weapons on a wheel instead of in the game's window, with the game in slow motion behind it. "
-                          "Hold the D-pad direction that has WEAPONS, or the wheel's own button or key; point with the "
-                          "right stick or the mouse, then let the stick go back or let go of what you hold. A hit closes "
-                          "it. OFF: the game's own window.")))
+    if (toggleRow(
+            lang::t("Weapon wheel"), st.weaponWheel,
+            lang::t("The weapons on a wheel instead of in the game's window, with the game in slow motion behind it. "
+                    "Hold the D-pad direction that has WEAPONS, or the wheel's own button or key; point with the "
+                    "right stick or the mouse, then let the stick go back or let go of what you hold. A hit closes "
+                    "it. OFF: the game's own window.")))
         s_changed = true;
     if (!st.weaponWheel) return;
     static bool shown = false;
@@ -23,20 +24,24 @@ void wheelRows() {
     for (int i = 0; i < wheel::kPlaces; i++) {
         char label[64];
         snprintf(label, sizeof label, lang::t("Place %d"), i + 1);
-        const bool sel = rowBegin(label, lang::t("Left and right choose the weapon for this place; the one that was here "
-                                                 "goes where that one was."));
-        const int cur = int(std::find(wheel::kUsual.begin(), wheel::kUsual.end(), order[size_t(i)]) - wheel::kUsual.begin());
+        const bool sel =
+            rowBegin(label, lang::t("Left and right choose the weapon for this place; the one that was here "
+                                    "goes where that one was."));
+        const int cur =
+            int(std::find(wheel::kUsual.begin(), wheel::kUsual.end(), order[size_t(i)]) - wheel::kUsual.begin());
         const char* name = "";
         for (const auto& w : cheats::kWeapons)
             if (w.slot == order[size_t(i)]) name = w.label;
-        const int next = choiceStep(cur, wheel::kPlaces, selector(label, lang::t(name), cur > 0, cur < wheel::kPlaces - 1, sel), sel);
+        const int next = choiceStep(cur, wheel::kPlaces,
+                                    selector(label, lang::t(name), cur > 0, cur < wheel::kPlaces - 1, sel), sel);
         if (next != cur) {
             std::swap(order[size_t(i)], *std::find(order.begin(), order.end(), wheel::kUsual[size_t(next)]));
             wheel::setOrder(order);
             s_changed = true;
         }
     }
-    if (!st.wheelOrder.empty() && buttonRow(lang::t("Usual order"), lang::t("RESET"), lang::t("Back to the order of the game's own window."))) {
+    if (!st.wheelOrder.empty() &&
+        buttonRow(lang::t("Usual order"), lang::t("RESET"), lang::t("Back to the order of the game's own window."))) {
         st.wheelOrder.clear();
         s_changed = true;
     }
@@ -87,7 +92,10 @@ void dpadRows() {
         for (const Row& row : kRows) {
             const bool taken = input::dpadTaken(row.direction);
             std::string help = lang::t(row.help);
-            if (taken) help = std::string(lang::t("Another action or hotkey of yours has this direction, and it comes first. ")) + help;
+            if (taken)
+                help =
+                    std::string(lang::t("Another action or hotkey of yours has this direction, and it comes first. ")) +
+                    help;
             else if (row.direction == 1 && st.codecSwitch == 1)
                 help += lang::t(" During a call it switches the Codec (Live Codec switch, below).");
             const bool sel = rowBegin(lang::t(row.label), help.c_str());
@@ -113,9 +121,10 @@ void dpadRows() {
     {
         const bool sel = rowBegin(
             lang::t("Live Codec switch"),
-            lang::t("What switches a call between the classic and the live Codec; on the keyboard F8 always does. "
-                    "L3 + R3: both sticks pressed in. D-PAD DOWN: while they talk; on the frequencies and at a question "
-                    "it chooses, as always. OFF: no button."));
+            lang::t(
+                "What switches a call between the classic and the live Codec; on the keyboard F8 always does. "
+                "L3 + R3: both sticks pressed in. D-PAD DOWN: while they talk; on the frequencies and at a question "
+                "it chooses, as always. OFF: no button."));
         static const char* const kNames[] = {"L3 + R3", "D-PAD DOWN", "OFF"};
         const int cur = std::clamp(st.codecSwitch, 0, 2);
         const int next = choiceStep(cur, 3, selector("codecswitch", lang::t(kNames[cur]), cur > 0, cur < 2, sel), sel);
@@ -375,7 +384,8 @@ void gyroRows() {
             }
         const char* label = eff >= 0 ? gyro::kButtons[eff].label : st.gyroButton.c_str();  // (one set in settings.ini)
         const int cur = std::max(shown, 0);
-        const int next = n ? choiceStep(cur, n, selector("gyrobutton", lang::t(label), cur > 0, cur < n - 1, sel), sel) : cur;
+        const int next =
+            n ? choiceStep(cur, n, selector("gyrobutton", lang::t(label), cur > 0, cur < n - 1, sel), sel) : cur;
         if (n && (next != cur || (shown < 0 && sel && (s_in.dx || s_in.accept)))) {
             st.gyroButton = gyro::kButtons[list[next]].sdlName;
             s_changed = true;
@@ -441,7 +451,8 @@ bool keyboardRows(auto& kbmRow) {
                         "left one fires (held). Off: the Weapon key below (hold to aim, let go to fire).")))
             s_changed = true;
         for (int i = 0; i < settings::kKbmActionCount; i++)
-            if (!st.aimMouse || (i != settings::KbmWeapon && i != settings::KbmLower)) kbmRow(i);  // (the mouse has them)
+            if (!st.aimMouse || (i != settings::KbmWeapon && i != settings::KbmLower))
+                kbmRow(i);  // (the mouse has them)
         infoRow(
             lang::t("Menus: confirm / cancel"), lang::t("H, ENTER / SPACE, BACKSPACE"),
             lang::t("In menus, the title and the codec these keys always confirm and cancel; the pause and codec keys "
@@ -461,9 +472,9 @@ void padRows(bool mgs2Pad) {
     if (s_padDevice) {
         if (mgs2Pad) heading(lang::t("CONTROLLER: MGS2 LAYOUT"));
         static constexpr int kOrder[] = {
-            settings::PadWeapon, settings::PadAim,   settings::PadAimMove, settings::PadPunch,
-            settings::PadCrawl,  settings::PadAction, settings::PadFirst,  settings::PadItems,
-            settings::PadWeapons, settings::PadCover, settings::PadPause, settings::PadCodec, settings::PadWheel};
+            settings::PadWeapon, settings::PadAim,   settings::PadAimMove, settings::PadPunch,   settings::PadCrawl,
+            settings::PadAction, settings::PadFirst, settings::PadItems,   settings::PadWeapons, settings::PadCover,
+            settings::PadPause,  settings::PadCodec, settings::PadWheel};
         static_assert(std::size(kOrder) == size_t(settings::kPadActionCount));
         for (const int i : kOrder) {
             if (!mgs2Pad && i != settings::PadCover) continue;  // (the GameCube layout's own rows are below)
@@ -482,24 +493,30 @@ void padRows(bool mgs2Pad) {
             const bool idle = !rebindingNow();
             const std::string what =
                 i == settings::PadAim
-                    ? lang::t("With the M9 and the SOCOM: held, it keeps the weapon up and the Weapon button fires at "
-                              "once; let go without firing to put it down. With the FAMAS: held, it is the first "
-                              "person view, where the Weapon button (held) fires. The other weapons use the Weapon "
-                              "button alone. ")
+                    ? lang::t(
+                          "With the M9 and the SOCOM: held, it keeps the weapon up and the Weapon button fires at "
+                          "once; let go without firing to put it down. With the FAMAS: held, it is the first "
+                          "person view, where the Weapon button (held) fires. The other weapons use the Weapon "
+                          "button alone. ")
                 : i == settings::PadItems || i == settings::PadWeapons
-                    ? lang::t("A tap switches the item / weapon, holding opens the window; against a wall it peeks "
-                              "around the corner. ")
-                : taken ? lang::t("The camera mod's own switch (above) or another control has this button or key, and it comes "
-                                  "first: choose another one here. ")
+                    ? lang::t(
+                          "A tap switches the item / weapon, holding opens the window; against a wall it peeks "
+                          "around the corner. ")
+                : taken
+                    ? lang::t(
+                          "The camera mod's own switch (above) or another control has this button or key, and it comes "
+                          "first: choose another one here. ")
                 : i == settings::PadCover
-                    ? lang::t("Next to a wall, with one of the camera mod's cameras: flat against it, and away from it "
-                              "again. It may share its button with Move with the weapon up: that one is with the weapon "
-                              "raised, this one without. ")
+                    ? lang::t(
+                          "Next to a wall, with one of the camera mod's cameras: flat against it, and away from it "
+                          "again. It may share its button with Move with the weapon up: that one is with the weapon "
+                          "raised, this one without. ")
                     : "";
             const std::string help =
                 what + lang::t("Press ") + padName("A", lang::t("Cross")) +
-                lang::t(" (or click), then the button or trigger for it. One bound here leaves the action that had "
-                        "it. ") +
+                lang::t(
+                    " (or click), then the button or trigger for it. One bound here leaves the action that had "
+                    "it. ") +
                 padName("X", lang::t("Square")) + lang::t(" or a right-click: nothing. Esc cancels.");
             const bool pressed = buttonRow(lang::t(input::padActionLabel(i)), text.c_str(), help.c_str(),
                                            capturing ? kGold
@@ -648,23 +665,24 @@ void pageControls() {
         const bool taken = i == settings::KbmCover && !capturing && input::coverTaken(false);
         if (taken) text += std::string("  ") + lang::t("(TAKEN)");
         const std::string what =
-            taken ? lang::t("The camera mod's own switch (above) or another control has this button or key, and it comes "
-                            "first: choose another one here. ")
+            taken ? lang::t(
+                        "The camera mod's own switch (above) or another control has this button or key, and it comes "
+                        "first: choose another one here. ")
             : i == settings::KbmCover
-                ? lang::t("Next to a wall, with one of the camera mod's cameras: flat against it, and away from it "
-                          "again. ")
+                ? lang::t(
+                      "Next to a wall, with one of the camera mod's cameras: flat against it, and away from it "
+                      "again. ")
                 : "";
-        const std::string help =
-            what + lang::t("Enter or A (or a click), then the new key or mouse button. Delete or a "
-                           "right-click on the row: nothing. Esc cancels.");
+        const std::string help = what + lang::t(
+                                            "Enter or A (or a click), then the new key or mouse button. Delete or a "
+                                            "right-click on the row: nothing. Esc cancels.");
         const bool own = !st.kbmBinds[size_t(i)].empty();
         const bool idle = !rebindingNow();
-        const bool pressed =
-            buttonRow(lang::t(input::kbmActionLabel(i)), text.c_str(), help.c_str(),
-                      capturing ? kGold
-                      : taken   ? kAmber
-                      : own     ? kAmber
-                                : kText);
+        const bool pressed = buttonRow(lang::t(input::kbmActionLabel(i)), text.c_str(), help.c_str(),
+                                       capturing ? kGold
+                                       : taken   ? kAmber
+                                       : own     ? kAmber
+                                                 : kText);
         const bool sel = s_rowSel[s_section] == s_row - 1;
         if (pressed && idle) s_kbmPending = i;  // listens once the click / A / Enter is let go
         if (idle && (ImGui::IsItemClicked(ImGuiMouseButton_Right) || (sel && s_in.clear))) {

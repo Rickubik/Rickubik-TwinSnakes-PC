@@ -280,7 +280,7 @@ constexpr u32 kDropMagic = 0x5C5230;
 // The live Codec: around each object of the codec's own in the game's 2D list (realtime_codec.cpp realtimeCodecObject).
 // The game's HUD is in the same list, between them.
 constexpr u32 kCodecObjectMagic = 0x5C5240;
-extern bool s_codecObject;       // the draws that come now are the codec's
+extern bool s_codecObject;  // the draws that come now are the codec's
 extern u64 s_codecObjectFrame;  // the last frame that had one
 extern bool s_dropWindow;
 extern bool s_ringDraw;

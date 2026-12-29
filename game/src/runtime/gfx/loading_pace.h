@@ -10,21 +10,21 @@ namespace rt::gfx {
 
 struct LoadingPace {
     enum Clip { Aim, Start, Run, Stop };
-    static constexpr float kFrame = 60.f / 1000.f;                       // (clip frames a millisecond)
-    static constexpr float kCycle = 40.f / kFrame;                       // one run cycle: two strides
+    static constexpr float kFrame = 60.f / 1000.f;  // (clip frames a millisecond)
+    static constexpr float kCycle = 40.f / kFrame;  // one run cycle: two strides
     static constexpr float kStrike[2] = {16.f / kFrame, 36.f / kFrame};  // his feet strike there; the stops begin there
-    static constexpr float kStopLen = 12.f / kFrame, kPush = 2.f;        // the stop; what his weight moves as he starts
+    static constexpr float kStopLen = 12.f / kFrame, kPush = 2.f;  // the stop; what his weight moves as he starts
 
     // the scene (design units, milliseconds)
     float from = 0.f, to = 1.f, guard = 1.f;  // his place with the bar empty, with it full, behind the guard
-    float speed = 0.06f;                      // his natural run
-    float expect = 8000.f;                    // what the last loads took
+    float speed = 0.06f;  // his natural run
+    float expect = 8000.f;  // what the last loads took
 
     Clip clip = Aim;
-    int foot = 0;            // the stride a stop or a start belongs to
+    int foot = 0;  // the stride a stop or a start belongs to
     float x = 0.f, t = 0.f;  // where he is; how far into the clip (Run: into the cycle)
-    int strikes = 0;         // the feet that struck in this update
-    bool last = false;       // the load is done and he plants his feet behind the guard (from the foot strike on)
+    int strikes = 0;  // the feet that struck in this update
+    bool last = false;  // the load is done and he plants his feet behind the guard (from the foot strike on)
 
     float shown() const { return std::clamp((x - from) / (to - from), 0.f, 1.f); }
     int frame() const {
@@ -36,8 +36,8 @@ struct LoadingPace {
     // ms since the last one; ms since the load began; how much of it is done (0..1); done: on to the guard
     void update(float dt, float elapsed, float progress, bool done) {
         strikes = 0;
-        const float half = speed * kCycle * 0.5f;                    // one stride
-        const float limit = guard - 2.f * half;                      // he waits before it: two or three strides to the guard
+        const float half = speed * kCycle * 0.5f;  // one stride
+        const float limit = guard - 2.f * half;  // he waits before it: two or three strides to the guard
         const float left = timeLeft(dt, elapsed, progress);
         const float need = std::max(0.f, limit - x) / left / speed;  // (of his run, to be there when it ends)
         const float load = from + (limit - from) * elapsed / (elapsed + left);  // where the load is on the bar
@@ -45,8 +45,8 @@ struct LoadingPace {
         switch (clip) {
         case Aim:
             t += dt;
-            if (last || (!done && (t < 600.f || x + kPush + half + skid(kSlow) > limit ||
-                                   !(steady || load - x >= 2.f * half))))
+            if (last ||
+                (!done && (t < 600.f || x + kPush + half + skid(kSlow) > limit || !(steady || load - x >= 2.f * half))))
                 break;
             clip = Start, foot = 0, t = 0.f, m_x0 = x;
             break;
@@ -58,10 +58,11 @@ struct LoadingPace {
             break;
         }
         case Run: {
-            const float want = done     ? std::clamp(1.1f + 0.03f * (guard - x) / half, 1.15f, 1.45f)  // (far away: a sprint)
-                               : m_last ? kSlow
-                               : steady ? std::clamp(need * 1.08f, 0.62f, 1.f)
-                                        : 0.85f;
+            const float want =
+                done     ? std::clamp(1.1f + 0.03f * (guard - x) / half, 1.15f, 1.45f)  // (far away: a sprint)
+                : m_last ? kSlow
+                : steady ? std::clamp(need * 1.08f, 0.62f, 1.f)
+                         : 0.85f;
             m_v += std::clamp(want - m_v, -dt / 700.f, dt / 450.f);
             const float before = t, step = dt * m_v;
             t += step;
@@ -97,7 +98,7 @@ struct LoadingPace {
     }
 
 private:
-    static constexpr float kSlow = 0.55f;                             // the stride out of a start, and into a stop
+    static constexpr float kSlow = 0.55f;  // the stride out of a start, and into a stop
     float skid(float v) const { return v * speed * kStopLen * 0.5f; }  // (his speed eased to nothing over the stop)
     // What is left: at first by what the last loads took, then by this one's own progress
     float timeLeft(float dt, float elapsed, float progress) {
@@ -114,14 +115,17 @@ private:
         const float byLast = elapsed < expect ? std::max(300.f, expect - elapsed) : std::max(300.f, 0.4f * elapsed);
         if (m_measured <= 0.f || m_weight <= 0.f) return byLast;
         const float rate = m_rate / m_weight;
-        const float byThis = progress >= 1.f ? 300.f : rate > 1e-7f ? std::min((1.f - progress) / rate, 600000.f) : 600000.f;
+        const float byThis = progress >= 1.f ? 300.f
+                             : rate > 1e-7f  ? std::min((1.f - progress) / rate, 600000.f)
+                                             : 600000.f;
         const float w = std::clamp((m_measured - 250.f) / 1000.f, 0.f, 1.f);
         return byLast + (byThis - byLast) * w;
     }
     // his last strides: a little longer or shorter, so that a foot strikes right behind the guard
     float lastStrides(float cycle, float half) const {
         float next = kCycle;
-        for (const float s : kStrike) next = std::min(next, s + std::ceil((cycle + 0.01f - s) / kCycle) * kCycle - cycle);
+        for (const float s : kStrike)
+            next = std::min(next, s + std::ceil((cycle + 0.01f - s) / kCycle) * kCycle - cycle);
         const float d1 = next * speed, away = guard - skid(1.f) - x;
         const float natural = d1 + std::max(0.f, std::round((away - d1) / half)) * half;
         return std::clamp(away / std::max(natural, 1.f), 0.6f, 1.5f);

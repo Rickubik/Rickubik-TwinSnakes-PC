@@ -81,8 +81,7 @@ static inline int mgs_menu_exit_stick(int y, int was_up, int was_down, int* up, 
 /* One VI. pad: the word about to go to the SI (buttons in bits 0-15, main
  * stick y in bits 24-31). Returns the word the game gets; *open_dialog = 1
  * asks for the exit confirmation. */
-static inline uint64_t mgs_menu_exit_step(MgsMenuExit* s, const MgsMenuExitObs* o, uint64_t pad,
-                                               int* open_dialog) {
+static inline uint64_t mgs_menu_exit_step(MgsMenuExit* s, const MgsMenuExitObs* o, uint64_t pad, int* open_dialog) {
     uint32_t buttons = (uint32_t)(pad & 0xFFFFu);
     int stick_y = (int)((pad >> 24) & 0xFFu), su, sd;
     int up, down, a, start, up_edge, down_edge, a_edge, start_edge, menu, idle;
@@ -174,9 +173,7 @@ static inline uint64_t mgs_menu_exit_step(MgsMenuExit* s, const MgsMenuExitObs* 
     }
 
     mask = s->latch;
-    if (s->focus)
-        mask |= MGS_MENU_EXIT_PAD_UP | MGS_MENU_EXIT_PAD_DOWN | MGS_MENU_EXIT_PAD_A |
-                MGS_MENU_EXIT_PAD_START;
+    if (s->focus) mask |= MGS_MENU_EXIT_PAD_UP | MGS_MENU_EXIT_PAD_DOWN | MGS_MENU_EXIT_PAD_A | MGS_MENU_EXIT_PAD_START;
     pad &= ~(uint64_t)mask;
     if (s->focus || s->latch_stick) pad = (pad & ~((uint64_t)0xFFu << 24)) | ((uint64_t)0x80u << 24);
 

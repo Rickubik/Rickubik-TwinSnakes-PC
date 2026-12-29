@@ -22,7 +22,8 @@ struct Parser {
     void unicode(std::string& to, unsigned c) {
         if (c < 0x80) to += char(c);
         else if (c < 0x800) to += char(0xC0 | c >> 6), to += char(0x80 | (c & 0x3F));
-        else if (c < 0x10000) to += char(0xE0 | c >> 12), to += char(0x80 | (c >> 6 & 0x3F)), to += char(0x80 | (c & 0x3F));
+        else if (c < 0x10000)
+            to += char(0xE0 | c >> 12), to += char(0x80 | (c >> 6 & 0x3F)), to += char(0x80 | (c & 0x3F));
         else
             to += char(0xF0 | c >> 18), to += char(0x80 | (c >> 12 & 0x3F)), to += char(0x80 | (c >> 6 & 0x3F)),
                 to += char(0x80 | (c & 0x3F));
@@ -51,7 +52,8 @@ struct Parser {
                 unsigned c16 = unsigned(strtoul(s.substr(at + 1, 4).c_str(), nullptr, 16));
                 at += 4;
                 if (c16 >= 0xD800 && c16 < 0xDC00 && s.compare(at + 1, 2, "\\u") == 0 && at + 6 < s.size()) {
-                    c16 = 0x10000 + ((c16 - 0xD800) << 10) + (unsigned(strtoul(s.substr(at + 3, 4).c_str(), nullptr, 16)) - 0xDC00);
+                    c16 = 0x10000 + ((c16 - 0xD800) << 10) +
+                          (unsigned(strtoul(s.substr(at + 3, 4).c_str(), nullptr, 16)) - 0xDC00);
                     at += 6;
                 }
                 unicode(to, c16);

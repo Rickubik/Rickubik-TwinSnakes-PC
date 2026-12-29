@@ -51,7 +51,7 @@ extern double s_dvdBoost;
 void setAudioSpeed(double speed, bool mute);
 u32 viRetraceCount();
 extern std::atomic<bool> s_discChosen;
-void startDiscChange();                 // (the DI, below)
+void startDiscChange();  // (the DI, below)
 extern u32 di[0x10];
 enum { DISR = 0, DICVR, DICMD0, DICMD1, DICMD2, DIMAR, DILEN, DICR, DIIMM, DICFG };
 extern u32 s_diPendingErr;

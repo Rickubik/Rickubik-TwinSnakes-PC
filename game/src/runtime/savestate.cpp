@@ -49,27 +49,27 @@ volatile bool g_pending = false;
 namespace {
 
 constexpr u32 kVersion = 6;  // 2: the port arena (memory.cpp); 3: RetroAchievements progress;
-                             // 4: MEM1's heap extension (memory.cpp, hle_game.cpp); 5: the VR Missions;
-                             // 6: the cutscene and the PlayStation's sounds that play, the mods, where it was saved
+// 4: MEM1's heap extension (memory.cpp, hle_game.cpp); 5: the VR Missions;
+// 6: the cutscene and the PlayStation's sounds that play, the mods, where it was saved
 #if defined(MGSTT_REGION_KOREAN)
 constexpr char kEdition[] = "GGSJA4KO", kFileEdition[] = "GGSJA4-KO";
 #else
 constexpr char kEdition[] = MGSTT_GAME_ID, kFileEdition[] = MGSTT_GAME_ID;
 #endif
 struct Header {
-    char magic[4];   // "MGST"
+    char magic[4];  // "MGST"
     u32 version;
-    char game[8];    // the edition
+    char game[8];  // the edition
     u64 exeBase, exeHash, guestBase, stacksBase;
-    u64 savedTb;     // host time base when saved (timers move by the difference)
-    s64 savedUnix;   // wall clock (the menu shows it)
+    u64 savedTb;  // host time base when saved (timers move by the difference)
+    s64 savedUnix;  // wall clock (the menu shows it)
     u64 payloadSize, payloadHash, compressedSize;
     // (from version 6 on)
-    u64 mods;        // the disc's files as the mods of then made them (filemods::signature)
-    u32 disc;        // the one in the drive, 0 or 1
+    u64 mods;  // the disc's files as the mods of then made them (filemods::signature)
+    u32 disc;  // the one in the drive, 0 or 1
     u32 reserved;
     char place[40];  // the area, as stagearea names it
-    u64 own;         // the checksum of all the above
+    u64 own;  // the checksum of all the above
 };
 static_assert(sizeof(Header) == 152);
 constexpr u64 kMostPayload = 1ull << 30;
@@ -93,12 +93,13 @@ int s_slot = 1;
 // on in the service call that saved the state, and learns here what happened.
 enum class Done { None, Saved, Loaded } s_done = Done::None;
 int s_doneSlot = 0;
-Writer s_writer;                // the snapshot the root writes
+Writer s_writer;  // the snapshot the root writes
 std::vector<u8> s_loadPayload;  // the snapshot the root reads
 u64 s_loadSavedTb = 0;
-std::string s_error;            // why a load did not happen
+std::string s_error;  // why a load did not happen
 std::thread s_writeThread;
-std::atomic<int> s_written{0};  // what became of the last file, once: its slot, or less than 0 if it could not be written
+std::atomic<int> s_written{
+    0};  // what became of the last file, once: its slot, or less than 0 if it could not be written
 std::atomic<bool> s_noRoom{false};
 u64 s_savedTb = 0;
 
@@ -230,10 +231,12 @@ void startWrite(int slot) {
             if (file) ok = fclose(file.release()) == 0 && ok;
             if (ok) std::filesystem::rename(pathOf(tmp), pathOf(path), ec);
             // (what was in the slot is still there: only what was begun goes)
-            if ((!ok || ec) && std::filesystem::is_regular_file(pathOf(tmp), none)) std::filesystem::remove(pathOf(tmp), none);
+            if ((!ok || ec) && std::filesystem::is_regular_file(pathOf(tmp), none))
+                std::filesystem::remove(pathOf(tmp), none);
         }
         if (!ok || ec) {
-            logf("state", "slot %d: cannot write %s (%s)", slot, path.c_str(), room ? "the file" : "no room on the disk");
+            logf("state", "slot %d: cannot write %s (%s)", slot, path.c_str(),
+                 room ? "the file" : "no room on the disk");
             s_noRoom = !room, s_written = -slot;
             return;
         }
@@ -251,10 +254,12 @@ const char* refused(const Header& h, bool loading) {
     if (!sameGame(h)) return "STATE %d IS OF ANOTHER EDITION OF THE GAME";
     // (Android: the program loads somewhere else every start)
     if (h.exeBase != lay.exeBase) return "STATE %d IS FROM AN EARLIER SESSION";
-    if (h.guestBase != lay.guestBase || h.stacksBase != lay.stacksBase) return "STATE %d NEEDS A RESTART (MEMORY LAYOUT)";
+    if (h.guestBase != lay.guestBase || h.stacksBase != lay.stacksBase)
+        return "STATE %d NEEDS A RESTART (MEMORY LAYOUT)";
     // (the game in it goes on reading the disc where that session's mods had put each file)
     if (h.disc > 1 || h.mods != filemods::signature(int(h.disc))) return "STATE %d WAS SAVED WITH OTHER MODS ON";
-    if (loading && int(h.disc) != discNumber() && discPath(int(h.disc)).empty()) return "STATE %d IS ON THE OTHER DISC, NOT FOUND";
+    if (loading && int(h.disc) != discNumber() && discPath(int(h.disc)).empty())
+        return "STATE %d IS ON THE OTHER DISC, NOT FOUND";
     return nullptr;
 }
 // a state's header; false when the file is not one, or is cut short
@@ -350,11 +355,17 @@ std::string slotInfo(int slot) {
     const struct tm lt = rt::os::localTime(time_t(s.h.savedUnix));
     const std::string language = settings::languageNow();
     char when[32];
-    strftime(when, sizeof when, language == "en" ? "%m-%d %H:%M" : language == "ja" || language == "ko" ? "%m/%d %H:%M" : "%d/%m %H:%M", &lt);
+    strftime(when, sizeof when,
+             language == "en"                       ? "%m-%d %H:%M"
+             : language == "ja" || language == "ko" ? "%m/%d %H:%M"
+                                                    : "%d/%m %H:%M",
+             &lt);
     std::string out = when;
-    if (s.h.version == kVersion && s.h.place[0]) out += std::string("  ") + lang::t(std::string(s.h.place, strnlen(s.h.place, sizeof s.h.place)));
+    if (s.h.version == kVersion && s.h.place[0])
+        out += std::string("  ") + lang::t(std::string(s.h.place, strnlen(s.h.place, sizeof s.h.place)));
     const char* const why = refused(s.h, false);
-    if (why && !strcmp(why, "STATE %d WAS SAVED WITH OTHER MODS ON")) out += std::string("  ") + lang::t("(OTHER MODS)");
+    if (why && !strcmp(why, "STATE %d WAS SAVED WITH OTHER MODS ON"))
+        out += std::string("  ") + lang::t("(OTHER MODS)");
     else if (why) out += std::string("  ") + lang::t("(ANOTHER VERSION)");
     return out;
 }
@@ -366,7 +377,8 @@ void saveAsked(int slot) {
     if (slotTaken(slot) && !(asked == slot && now - since < 5 * kTbClock)) {
         asked = slot, since = now;
         char buf[320];
-        snprintf(buf, sizeof buf, lang::t("SLOT %d HAS A STATE (%s): PRESS AGAIN TO REPLACE IT"), slot, slotInfo(slot).c_str());
+        snprintf(buf, sizeof buf, lang::t("SLOT %d HAS A STATE (%s): PRESS AGAIN TO REPLACE IT"), slot,
+                 slotInfo(slot).c_str());
         gfx::toast(buf, 5.0);
         return;
     }

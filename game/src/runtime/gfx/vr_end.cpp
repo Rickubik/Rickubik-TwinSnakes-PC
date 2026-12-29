@@ -28,8 +28,10 @@ float hash(int n) {
 struct Text {
     const char *en, *key;  // the key in the languages' table: the same words are said otherwise elsewhere
 };
-constexpr Text kRows[3] = {{"NEXT MISSION", "NEXT MISSION"}, {"RETRY", "RETRY (VR MISSION)"}, {"EXIT", "EXIT (VR MISSION)"}};
-constexpr const char* kWhy[5] = {"YOU WERE SEEN", "YOU FELL", "YOU HARMED A SOLDIER", "TIME IS UP", "THE RULE WAS BROKEN"};
+constexpr Text kRows[3] = {
+    {"NEXT MISSION", "NEXT MISSION"}, {"RETRY", "RETRY (VR MISSION)"}, {"EXIT", "EXIT (VR MISSION)"}};
+constexpr const char* kWhy[5] = {"YOU WERE SEEN", "YOU FELL", "YOU HARMED A SOLDIER", "TIME IS UP",
+                                 "THE RULE WAS BROKEN"};
 
 vr::EndLook s_look;  // as last seen: it closes with what it said
 u64 s_since = 0, s_curtainSince = 0, s_last = 0;
@@ -53,7 +55,8 @@ void window(Canvas& c, float t) {
     if (const float w = c.width(said, size); w > x1 - x0 - 80) size *= (x1 - x0 - 80) / w;
     c.text(said, 960, y0 + 74, size, head, words);
     const float run = s_on ? ease(260, 620, t) : 1, ly = y0 + 128;
-    c.fade(960 - 340 * run, ly, 960, ly + 2, head, 0, .9f * words), c.fade(960, ly, 960 + 340 * run, ly + 2, head, .9f * words, 0);
+    c.fade(960 - 340 * run, ly, 960, ly + 2, head, 0, .9f * words),
+        c.fade(960, ly, 960 + 340 * run, ly + 2, head, .9f * words, 0);
     float y = y0 + 172;
     if (e.won) {
         const auto value = [&](u32 v) { return v == ~0u ? std::string("--") : e.score ? std::to_string(v) : clock(v); };
@@ -67,7 +70,8 @@ void window(Canvas& c, float t) {
         };
         row(lang::t(e.score ? "SCORE" : "TIME (VR MISSION)"), value(u32(float(e.now) * in + .5f)), y, kWhite);
         row(lang::t("BEST (VR MISSION)"), value(e.best), y + 56, e.record ? kGold : kWhite);
-        if (e.record && in >= 1) c.text(lang::t("NEW RECORD"), 960, y + 108, 30, kGold, words * (.72f + .28f * std::sin(t * .006f)));
+        if (e.record && in >= 1)
+            c.text(lang::t("NEW RECORD"), 960, y + 108, 30, kGold, words * (.72f + .28f * std::sin(t * .006f)));
         y += 162;
     } else {
         c.text(lang::t(kWhy[std::clamp(e.why, 0, 4)]), 960, y + 2, 34, kWhite, words);
@@ -78,7 +82,8 @@ void window(Canvas& c, float t) {
     const bool english = settings::languageNow() == "en";
     for (int i = first; i < 3; i++) {
         const bool here = i == e.row;
-        c.text(english ? kRows[i].en : lang::t(kRows[i].key), 960, y + (float(i - first) + .5f) * step, 42, here ? kGreen : kGrey, words);
+        c.text(english ? kRows[i].en : lang::t(kRows[i].key), 960, y + (float(i - first) + .5f) * step, 42,
+               here ? kGreen : kGrey, words);
     }
 }
 
@@ -99,11 +104,13 @@ void curtain(Canvas& c, u64 now) {
     const int columns = int(w / 26);
     for (int i = 0; i < columns; i++) {
         const float a = hash(i), b = hash(i + 517), x = -side + (float(i) + .5f) * 26, len = 120 + 300 * b;
-        const float y = std::fmod(a * 1700 + t * (260 + 520 * b), 1080 + len + 200) - 100, near = .18f + .55f * hash(i + 99);
+        const float y = std::fmod(a * 1700 + t * (260 + 520 * b), 1080 + len + 200) - 100,
+                    near = .18f + .55f * hash(i + 99);
         c.drop(x, y - len, x + 2, y, kLine, 0, near * .75f);
         c.box(x - 1, y - 3, x + 3, y + 5, {200, 255, 225}, near);
         for (int j = 1; j < 7; j++)
-            if (hash(i * 31 + j + int(t * 6 + a * 9)) > .45f) c.box(x - 4, y - float(j) * 22, x + 6, y - float(j) * 22 + 2, kGreen, near * (1 - float(j) / 7));
+            if (hash(i * 31 + j + int(t * 6 + a * 9)) > .45f)
+                c.box(x - 4, y - float(j) * 22, x + 6, y - float(j) * 22 + 2, kGreen, near * (1 - float(j) / 7));
     }
     // and that something is going on
     if (now - s_curtainSince > 900) {

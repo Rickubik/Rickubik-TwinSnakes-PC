@@ -32,17 +32,19 @@
 namespace rt::vraw {
 
 constexpr int kPlayers = 4, kEach = 1000;  // each player's records are so many further on (vr_records.cpp, recordSlot)
-constexpr int kWholeRun = 230;             // and a whole VR MISSION has this one's place
+constexpr int kWholeRun = 230;  // and a whole VR MISSION has this one's place
 constexpr std::uint32_t kNever = ~0u;
 
 enum Mode : int { kSneak = 1, kWeapon = 2, kAdvanced = 4, kRun = 8, kSpecial = 16 };
-constexpr int modeOf(int stage) { return stage < 16 ? kSneak : stage < 56 ? kWeapon : stage < 96 ? kAdvanced : stage < 106 ? kRun : kSpecial; }
+constexpr int modeOf(int stage) {
+    return stage < 16 ? kSneak : stage < 56 ? kWeapon : stage < 96 ? kAdvanced : stage < 106 ? kRun : kSpecial;
+}
 
 // what may be asked of a mission (vr_data.h Mission)
 struct Key {
     int stage = 0, variant = 0, level = 0, slot = -1, weapon = 0;
     std::uint32_t limit = 0;  // in 1/60 s, 0 none
-    std::string group;        // the special ones'
+    std::string group;  // the special ones'
     bool forNinja() const { return group == "NINJA"; }  // (his whoever has been chosen: they are in the first list)
 };
 
@@ -54,11 +56,12 @@ struct Select {
     bool timed = false;
 
     static bool in(const std::vector<Stretch>& of, int v) {
-        return of.empty() || std::any_of(of.begin(), of.end(), [&](const Stretch& s) { return v >= s.first && v <= s.second; });
+        return of.empty() ||
+               std::any_of(of.begin(), of.end(), [&](const Stretch& s) { return v >= s.first && v <= s.second; });
     }
     bool has(const Key& k) const {
-        return (!modes || (modes & modeOf(k.stage))) && in(variant, k.variant) && in(weapon, k.weapon) && in(level, k.level) &&
-               in(stage, k.stage) && in(slot, k.slot) && (!timed || k.limit) &&
+        return (!modes || (modes & modeOf(k.stage))) && in(variant, k.variant) && in(weapon, k.weapon) &&
+               in(level, k.level) && in(stage, k.stage) && in(slot, k.slot) && (!timed || k.limit) &&
                (group.empty() || std::find(group.begin(), group.end(), k.group) != group.end());
     }
 };
@@ -104,7 +107,8 @@ inline bool readRule(std::string_view text, Rule& to, std::string& wrong) {
         }
         return true;
     };
-    const auto frames = [&](std::string_view s, std::uint32_t& v) {  // seconds, with a point: 1/60 s, down to a whole one
+    const auto frames = [&](std::string_view s,
+                            std::uint32_t& v) {  // seconds, with a point: 1/60 s, down to a whole one
         const size_t dot = s.find('.');
         std::uint32_t a = 0, b = 0;
         if (!whole(s.substr(0, dot), a) || a > 100000) return false;
@@ -140,7 +144,8 @@ inline bool readRule(std::string_view text, Rule& to, std::string& wrong) {
         else if (verb == "some") t.kind = Term::Some, good = number(t.many);
         else if (verb == "better") t.kind = Term::Better, good = number(t.many);
         else if (verb == "everyone") t.kind = Term::Everyone, good = number(t.many) && !t.as;
-        else if (verb == "under") t.kind = Term::Under, good = i < w.size() && frames(w[i++], t.mark) && t.mark && number(t.many);
+        else if (verb == "under")
+            t.kind = Term::Under, good = i < w.size() && frames(w[i++], t.mark) && t.mark && number(t.many);
         else if (verb == "left") t.kind = Term::Left, good = number(t.mark) && t.mark < 100 && number(t.many);
         else if (verb == "hits") t.kind = Term::Hits, good = number(t.mark) && number(t.many);
         else if (verb == "run") t.kind = Term::Run;
@@ -151,8 +156,12 @@ inline bool readRule(std::string_view text, Rule& to, std::string& wrong) {
             const size_t is = w[i].find('=');
             if (is == std::string_view::npos || t.kind == Term::Run) return no("what is this", w[i]);
             const std::string_view key = w[i].substr(0, is), v = w[i].substr(is + 1);
-            std::vector<Stretch>* of = key == "v" ? &t.which.variant : key == "w" ? &t.which.weapon : key == "l" ? &t.which.level
-                                     : key == "s" ? &t.which.stage : key == "slot" ? &t.which.slot : nullptr;
+            std::vector<Stretch>* of = key == "v"      ? &t.which.variant
+                                       : key == "w"    ? &t.which.weapon
+                                       : key == "l"    ? &t.which.level
+                                       : key == "s"    ? &t.which.stage
+                                       : key == "slot" ? &t.which.slot
+                                                       : nullptr;
             if (of) {
                 good = each(v, [&](std::string_view s) {
                     const size_t to_ = s.find('-');
@@ -165,7 +174,12 @@ inline bool readRule(std::string_view text, Rule& to, std::string& wrong) {
                 });
             } else if (key == "mode") {
                 good = each(v, [&](std::string_view s) {
-                    const int m = s == "sneak" ? kSneak : s == "weapon" ? kWeapon : s == "advanced" ? kAdvanced : s == "run" ? kRun : s == "special" ? kSpecial : 0;
+                    const int m = s == "sneak"      ? kSneak
+                                  : s == "weapon"   ? kWeapon
+                                  : s == "advanced" ? kAdvanced
+                                  : s == "run"      ? kRun
+                                  : s == "special"  ? kSpecial
+                                                    : 0;
                     t.which.modes |= m;
                     return m != 0;
                 });
@@ -188,14 +202,14 @@ inline bool readRule(std::string_view text, Rule& to, std::string& wrong) {
 
 // --- what has been won -------------------------------------------------------------------------
 struct Won {
-    std::uint32_t times = 0;       // how often
-    std::uint32_t best = kNever;   // in 1/60 s
-    std::uint32_t hits = 0;        // a battle of one minute's: the most he has brought down
-    std::uint32_t better = 0;      // how often he has beaten his own record
+    std::uint32_t times = 0;  // how often
+    std::uint32_t best = kNever;  // in 1/60 s
+    std::uint32_t hits = 0;  // a battle of one minute's: the most he has brought down
+    std::uint32_t better = 0;  // how often he has beaten his own record
 };
 struct Ledger {
-    std::map<int, Won> won;                       // by the record's place
-    std::map<std::uint32_t, long long> got;       // the achievements had, and when
+    std::map<int, Won> won;  // by the record's place
+    std::map<std::uint32_t, long long> got;  // the achievements had, and when
 
     void add(int place, std::uint32_t time, std::uint32_t hits) {
         Won& w = won[place];
@@ -227,13 +241,16 @@ struct Ledger {
     bool read(const std::string& s) {
         won.clear(), got.clear();
         const std::string head = kHead;
-        if (s.compare(0, head.size(), head) || (s.size() > head.size() && s[head.size()] != '\n' && s[head.size()] != '\r')) return false;
+        if (s.compare(0, head.size(), head) ||
+            (s.size() > head.size() && s[head.size()] != '\n' && s[head.size()] != '\r'))
+            return false;
         for (size_t at = s.find('\n'); at != std::string::npos && ++at < s.size(); at = s.find('\n', at)) {
             const std::string line = s.substr(at, std::min(s.find('\n', at), s.size()) - at);
             int place = 0;
             unsigned a = 0, b = 0, c = 0, d = 0;
             long long when = 0;
-            if (sscanf(line.c_str(), "won %d %u %u %u %u", &place, &a, &b, &c, &d) == 5 && place >= 0 && place < kPlayers * kEach && a)
+            if (sscanf(line.c_str(), "won %d %u %u %u %u", &place, &a, &b, &c, &d) == 5 && place >= 0 &&
+                place < kPlayers * kEach && a)
                 won[place] = {a, b, c, d};
             else if (sscanf(line.c_str(), "got %u %lld", &a, &when) == 2 && a) got[a] = when;
         }
@@ -243,7 +260,7 @@ struct Ledger {
 
 // --- how a rule stands --------------------------------------------------------------------------
 struct Standing {
-    bool had = false;   // it is met
+    bool had = false;  // it is met
     bool here = false;  // there are missions enough for it, and something tells it
     std::uint32_t have = 0, need = 0;
 };
@@ -265,7 +282,9 @@ inline Standing look(const Rule& r, const Ledger& l, const std::vector<Key>& mis
             bool ok = w != nullptr;
             switch (t.kind) {
             case Term::Under: ok = ok && w->best <= t.mark; break;
-            case Term::Left: ok = ok && k.limit && std::uint64_t(w->best) * 100 <= std::uint64_t(k.limit) * (100 - t.mark); break;
+            case Term::Left:
+                ok = ok && k.limit && std::uint64_t(w->best) * 100 <= std::uint64_t(k.limit) * (100 - t.mark);
+                break;
             case Term::Hits: ok = ok && w->hits >= t.mark; break;
             case Term::Better: ok = ok && w->better; break;
             case Term::Everyone:
@@ -285,7 +304,7 @@ inline Standing look(const Rule& r, const Ledger& l, const std::vector<Key>& mis
 
 // --- a mission as it is played ------------------------------------------------------------------
 struct Attempt {
-    bool clean = false;     // this one, from its start to here, without a save state (false while none has begun)
+    bool clean = false;  // this one, from its start to here, without a save state (false while none has begun)
     bool wholeRun = false;  // and all of the VR MISSION it is part of
 
     void begins(bool runToo) {  // or begins again. runToo: a VR MISSION's first stage, as he sets out
@@ -315,8 +334,10 @@ inline std::map<std::uint32_t, Rule> readMap(const std::string& s, std::vector<s
         if (line.find_first_not_of(" \t\r") == std::string::npos) continue;
         Rule r;
         std::string why = "its number";
-        if (!id || id > 0xFFFFFFFFul || !readRule(rest, r, why)) wrong.push_back("line " + std::to_string(n) + ": " + why);
-        else if (!m.emplace(std::uint32_t(id), std::move(r)).second) wrong.push_back("line " + std::to_string(n) + ": twice");
+        if (!id || id > 0xFFFFFFFFul || !readRule(rest, r, why))
+            wrong.push_back("line " + std::to_string(n) + ": " + why);
+        else if (!m.emplace(std::uint32_t(id), std::move(r)).second)
+            wrong.push_back("line " + std::to_string(n) + ": twice");
     }
     return m;
 }

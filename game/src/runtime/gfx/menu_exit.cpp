@@ -335,8 +335,8 @@ void drawPresetBadge(settings::Settings& s, ImDrawList* bg, const ImVec2& b, flo
     }
 }
 
-std::optional<bool> drawFooterButtons(settings::Settings& s, bool footAct, const ImGuiIO& io, ImDrawList* bg,
-                                      float kc, const ImVec2& oc) {
+std::optional<bool> drawFooterButtons(settings::Settings& s, bool footAct, const ImGuiIO& io, ImDrawList* bg, float kc,
+                                      const ImVec2& oc) {
     const bool rb = restartBound();
     bool click = false;
     for (int i = s_secret ? 1 : 0; i < 3; i++) {
@@ -357,9 +357,8 @@ std::optional<bool> drawFooterButtons(settings::Settings& s, bool footAct, const
         }
         const bool on = s_footSel == i;
         if (on) bg->AddRectFilled(sa, sb, s_secret ? IM_COL32(255, 65, 65, 56) : IM_COL32(100, 204, 211, 56));
-        bg->AddRect(sa, sb,
-                    s_secret ? IM_COL32(255, 100, 100, on ? 230 : 89) : IM_COL32(135, 226, 235, on ? 230 : 89), 0.f,
-                    0, std::max(1.f, kc));
+        bg->AddRect(sa, sb, s_secret ? IM_COL32(255, 100, 100, on ? 230 : 89) : IM_COL32(135, 226, 235, on ? 230 : 89),
+                    0.f, 0, std::max(1.f, kc));
         const float lw = oldWidth(19.f, label), fit = lw > 264.f ? 264.f / lw : 1.f;
         oldText(bg, kc, oc, bx + 144.f - lw * fit * 0.5f, 641.f, 19.f, label,
                 on ? IM_COL32(232, 248, 250, 255) : IM_COL32(177, 231, 239, 255), fit);
@@ -475,9 +474,9 @@ void drawPageWindow(settings::Settings& s, float t, bool foot) {
             settings::Settings before = s_snap;
             before.preset = s.preset;
             s_unsaved = !(s == before);
-            if (automatedRun() && s_unsaved && !was) logf("menu", "changed: %s %d", kSectionNames[s_section], s_rowSel[s_section]);
-        }
-        else settings::save();
+            if (automatedRun() && s_unsaved && !was)
+                logf("menu", "changed: %s %d", kSectionNames[s_section], s_rowSel[s_section]);
+        } else settings::save();
     }
     if (s_display) applyDisplaySettings();
 }
@@ -491,7 +490,8 @@ void drawHelp(ImDrawList* bg, float w, const ImVec2& a, float pad, float helpY) 
     static std::vector<std::string> lines;
     if (text != s_help || forWidth != avail) {
         text = s_help, forWidth = avail;
-        const bool asian = std::any_of(text.begin(), text.end(), [](char c) { return static_cast<unsigned char>(c) >= 0xE3; });
+        const bool asian =
+            std::any_of(text.begin(), text.end(), [](char c) { return static_cast<unsigned char>(c) >= 0xE3; });
         lines = wrapText(text, px = asian ? 26.f * s_ui : base, avail, tr);
         while (px > base && float(lines.size()) * px > 4.f * base)
             lines = wrapText(text, px = std::max(base, px * 0.96f), avail, tr);
@@ -651,14 +651,10 @@ bool drawMenu(settings::Settings& s, float t) {
                                        ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove |
                                        ImGuiWindowFlags_NoScrollWithMouse;
     s_help = nullptr;
-    if (ImGui::Begin("##rickubik_twinsnakes_menu", nullptr, flags)) {
-        drawPageWindow(s, t, foot);
-    }
+    if (ImGui::Begin("##rickubik_twinsnakes_menu", nullptr, flags)) { drawPageWindow(s, t, foot); }
     ImGui::End();
     if (foot && s_footSel >= 0) s_help = footerHelp();
-    if (s_help) {
-        drawHelp(bg, w, a, pad, helpY);
-    }
+    if (s_help) { drawHelp(bg, w, a, pad, helpY); }
     if (s_prompt) {  // question, on its 1280x720 canvas, 1:1
         if (auto done = drawPrompt(s, io, disp)) return *done;
     }

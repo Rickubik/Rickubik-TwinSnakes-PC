@@ -27,7 +27,9 @@ bool inGame(u32 a) { return inRam(a) || (a >= kVmBase && a < kVmBase + kVmSize);
 void copyWords(u32 to, u32 from, u32 bytes) {
     for (u32 i = 0; i < bytes; i += 4) wr32(to + i, rd32(from + i));
 }
-u32 word(const std::vector<u8>& d, size_t at) { return at + 4 <= d.size() ? u32(d[at]) << 24 | u32(d[at + 1]) << 16 | u32(d[at + 2]) << 8 | d[at + 3] : 0; }
+u32 word(const std::vector<u8>& d, size_t at) {
+    return at + 4 <= d.size() ? u32(d[at]) << 24 | u32(d[at + 1]) << 16 | u32(d[at + 2]) << 8 | d[at + 3] : 0;
+}
 
 // The steps of those that have them, as the game's own motions carry theirs: which of his, at what ticks of it each foot
 // comes down, and the kind of step (Snake's own walk and run)
@@ -54,7 +56,8 @@ bool movesReady() {
     for (const auto& a : *moves) {
         if (word(a, 0) != kMagic || word(a, 4) != rd32(at + 4)) continue;
         const u32 start = word(a, 12), n = word(a, 8);
-        if (start >= a.size() || to + a.size() > kMovesEnd) return logf("vr", "no room for the player's motions"), false;
+        if (start >= a.size() || to + a.size() > kMovesEnd)
+            return logf("vr", "no room for the player's motions"), false;
         memcpy(hp(to), a.data() + start, a.size() - start);
         for (u32 i = 0; i < n; i++, k++) {
             const u32 block = to + word(a, 16 + 8 * i);
@@ -73,7 +76,9 @@ bool movesReady() {
         for (const Steps& s : kSteps) {
             if (s.who != now.player || had + u32(s.own) >= k) continue;
             u32 at = to;
-            for (u32 w : {2u, s.one, 0x000A0000u, s.other, 0x000A0000u, s.left << 16 | 0x400, s.right << 16 | 0x401, 0xFFFF0000u}) wr32(at, w), at += 4;
+            for (u32 w : {2u, s.one, 0x000A0000u, s.other, 0x000A0000u, s.left << 16 | 0x400, s.right << 16 | 0x401,
+                          0xFFFF0000u})
+                wr32(at, w), at += 4;
             wr32(events + 32 + 16 * (had + u32(s.own)) + 4, to);
             to = at;
         }
@@ -81,7 +86,8 @@ bool movesReady() {
     }
     wr32(play, kMovesAt);
     now.ownMotions = had;
-    logf("vr", "%s: %u motions of his own after Snake's %u, %.1f MB", kOutfitNames[now.player - 1], k - had, had, double(to - kMovesAt) / 1e6);
+    logf("vr", "%s: %u motions of his own after Snake's %u, %.1f MB", kOutfitNames[now.player - 1], k - had, had,
+         double(to - kMovesAt) / 1e6);
     return true;
 }
 
@@ -89,16 +95,21 @@ bool movesReady() {
 struct Swap {
     int snake, own;
 };
-constexpr Swap kFox[] = {{0, 0}, {140, 0}, {142, 10}, {143, 2}, {141, 26}, {11, 23}, {12, 24}, {23, 1}, {13, 42}, {17, 10}, {18, 2}, {5, 26}};
+constexpr Swap kFox[] = {{0, 0},   {140, 0}, {142, 10}, {143, 2}, {141, 26}, {11, 23},
+                         {12, 24}, {23, 1},  {13, 42},  {17, 10}, {18, 2},   {5, 26}};
 constexpr Swap kGunslinger[] = {{0, 2}, {140, 2}, {18, 3}, {143, 3}, {11, 9}, {12, 10}, {23, 0}};
-constexpr Swap kPsychic[] = {{0, 77}, {140, 77}, {17, 80}, {142, 80}, {18, 80}, {143, 80}, {11, 94}, {12, 95}, {23, 77}, {13, 96}};
+constexpr Swap kPsychic[] = {{0, 77},   {140, 77}, {17, 80}, {142, 80}, {18, 80},
+                             {143, 80}, {11, 94},  {12, 95}, {23, 77},  {13, 96}};
 int ownMotion(int index) {
     const auto in = [&](const auto& table) {
         for (const Swap& s : table)
             if (s.snake == index) return s.own;
         return -1;
     };
-    return now.player == kNinja ? in(kFox) : now.player == kOcelot ? in(kGunslinger) : now.player == kMantis ? in(kPsychic) : -1;
+    return now.player == kNinja    ? in(kFox)
+           : now.player == kOcelot ? in(kGunslinger)
+           : now.player == kMantis ? in(kPsychic)
+                                   : -1;
 }
 
 // --- what he hits ---------------------------------------------------------------------------
@@ -122,7 +133,9 @@ void blow(Guest& g, const float* at, const float* half, int life, int faint, con
     g.call(A.tgtCall, {t, kHostFnAt + 4, 0});
     g.call(A.tgtAdd, {t});
 }
-bool blowOf(u32 target) { return target >= kBlows && target < kBlows + 8 * kBlowBytes && rd32(target + 0x90) == 0x10000000u; }
+bool blowOf(u32 target) {
+    return target >= kBlows && target < kBlows + 8 * kBlowBytes && rd32(target + 0x90) == 0x10000000u;
+}
 
 namespace {
 
@@ -132,9 +145,9 @@ namespace {
 // Cross: a jump, and a shock where he lands. R1 held: a field around him that takes his own life as it goes
 struct Move {
     int motion;
-    float pace;                  // how much faster than it was made: on the PlayStation a cut takes half a second
+    float pace;  // how much faster than it was made: on the PlayStation a cut takes half a second
     int from, to, again, until;  // when it cuts, by the motion's own clock (two spells of it)
-    int over;                    // and when he is free again
+    int over;  // and when he is free again
     u32 sound;
 };
 constexpr Move kMoves[] = {{},
@@ -191,7 +204,8 @@ void bladeCuts(Guest& g) {
 // The field: whoever is within 750 of him dies of it, within 1500 he faints; it takes his own life as it goes
 void field(Guest& g) {
     const s32 step = now.actStep++;
-    if (step % 5 == 4) lifeIs(std::max(1, rs16(snake() + kHurt + kHurtLife) - 1));  // (as much of his whole life as there)
+    if (step % 5 == 4)
+        lifeIs(std::max(1, rs16(snake() + kHurt + kHurtLife) - 1));  // (as much of his whole life as there)
     if (step % 2) return;
     float at[3];
     for (u32 i = 0; i < 3; i++) at[i] = rdf(snake() + kSnakePos + 4 * i);
@@ -203,7 +217,8 @@ void field(Guest& g) {
 
 void ninjaState(Guest& g, s32 frame) {
     const Move& m = kMoves[now.act];
-    wr32(work() + kMay + 4, rd32(work() + kMay + 4) | 0x01006300);  // (as the game's own blows do: nothing else is to begin meanwhile)
+    wr32(work() + kMay + 4,
+         rd32(work() + kMay + 4) | 0x01006300);  // (as the game's own blows do: nothing else is to begin meanwhile)
     float me[3];
     for (u32 i = 0; i < 3; i++) me[i] = rdf(snake() + kSnakePos + 4 * i);
     if (!frame) {
@@ -303,7 +318,8 @@ void playerPad() {
     const u32 pad = rd32(work() + kPad);
     if (!inGame(pad)) return;
     const u32 held = rd32(pad + kHeld), pressed = rd32(pad + kPressed);
-    if (now.phase == Phase::Run && !paused() && his) now.padHeld = held & kAll, now.padPressed = pressed & kAll & ~now.padLast;
+    if (now.phase == Phase::Run && !paused() && his)
+        now.padHeld = held & kAll, now.padPressed = pressed & kAll & ~now.padLast;
     now.padLast = held & kAll;
     if (now.phase == Phase::Run) wr32(pad + kHeld, held & ~mine), wr32(pad + kPressed, pressed & ~mine);
 }
@@ -330,7 +346,8 @@ int playerFor(const Mission* q) {
 void playerMotion(Ctx& c) {
     static const bool say = lab() && envFlag("MGSTT_VR_MOTIONS");
     if (say && c.r[3] == snake())
-        logf("vr", "motion: layer %d, %d, %08X %08X %08X %08X %08X, stack %08X", s32(c.r[4]), s32(c.r[5]), c.r[6], c.r[7], c.r[8], c.r[9], c.r[10], rd32(c.r[1] + 8));
+        logf("vr", "motion: layer %d, %d, %08X %08X %08X %08X %08X, stack %08X", s32(c.r[4]), s32(c.r[5]), c.r[6],
+             c.r[7], c.r[8], c.r[9], c.r[10], rd32(c.r[1] + 8));
     if (now.player == kSnakeHimself || c.r[3] != snake() || s32(c.r[5]) < 0 || c.r[4] || !now.ownMotions) return;
     now.asked = s32(c.r[5]);
     if (now.asked == 11 || now.asked == 12 || now.asked == 13) now.cry = now.asked == 13 ? 2 : 1;
@@ -350,7 +367,9 @@ constexpr int kClimbFrames = 44;
 int s_climb = 0;  // frames he has been at it, 0 not
 float s_ledge = 0;
 bool lineMet(Guest& g, const float (&a)[3], const float (&b)[3], u32 what, float* where = nullptr) {
-    if (!g.call(A.lineCheck, {rd32(A.mapNow), g.floats({a[0], a[1], a[2], 1}), g.floats({b[0], b[1], b[2], 1}), what, 68, 68})) return false;
+    if (!g.call(A.lineCheck,
+                {rd32(A.mapNow), g.floats({a[0], a[1], a[2], 1}), g.floats({b[0], b[1], b[2], 1}), what, 68, 68}))
+        return false;
     if (!where) return true;
     const u32 p = g.floats({0, 0, 0, 1});
     g.call(A.linePoint, {p});
@@ -360,15 +379,20 @@ bool lineMet(Guest& g, const float (&a)[3], const float (&b)[3], u32 what, float
 constexpr u32 kWalls = 5, kAll = 15;
 bool wallBefore(Guest& g, u32 control, float feet) {
     const float way = float(facing()) * kTurn, x = rdf(control), z = rdf(control + 8);
-    return lineMet(g, {x, feet + 80, z}, {x + std::sin(way) * kLedgeNear, feet + 80, z + std::cos(way) * kLedgeNear}, kWalls);
+    return lineMet(g, {x, feet + 80, z}, {x + std::sin(way) * kLedgeNear, feet + 80, z + std::cos(way) * kLedgeNear},
+                   kWalls);
 }
 bool ledge(Guest& g, u32 control, float feet) {
     if (!wallBefore(g, control, feet)) return false;
-    const float way = float(facing()) * kTurn, dx = std::sin(way), dz = std::cos(way), x = rdf(control), z = rdf(control + 8), high = now.airFrom + kClimbMost + 60;
+    const float way = float(facing()) * kTurn, dx = std::sin(way), dz = std::cos(way), x = rdf(control),
+                z = rdf(control + 8), high = now.airFrom + kClimbMost + 60;
     for (const float far : {520.f, 700.f, 900.f}) {
         float at[3];
-        if (!lineMet(g, {x + dx * far, high, z + dz * far}, {x + dx * far, feet + 40, z + dz * far}, kAll, at) || at[1] > now.airFrom + kClimbMost) continue;
-        if (lineMet(g, {x, at[1] + 500, z}, {x + dx * far, at[1] + 500, z + dz * far}, kWalls)) continue;  // (no room to stand there)
+        if (!lineMet(g, {x + dx * far, high, z + dz * far}, {x + dx * far, feet + 40, z + dz * far}, kAll, at) ||
+            at[1] > now.airFrom + kClimbMost)
+            continue;
+        if (lineMet(g, {x, at[1] + 500, z}, {x + dx * far, at[1] + 500, z + dz * far}, kWalls))
+            continue;  // (no room to stand there)
         s_ledge = at[1];
         return true;
     }
@@ -380,7 +404,8 @@ bool ledge(Guest& g, u32 control, float feet) {
 void playerControl(Ctx& c, u32 control) {
     if (now.player == kSnakeHimself || !snake() || control != work() + kControl || powersControl(control)) return;
     const float up = rdf(control + kMiddle) - kStandingMiddle, t = clockNow();
-    if (now.act != kJump || rd32(work() + kStateFn) != kHostFnAt + 16) {  // hit up there: what is left of the motion's height
+    if (now.act != kJump ||
+        rd32(work() + kStateFn) != kHostFnAt + 16) {  // hit up there: what is left of the motion's height
         if (now.act == kJump && !now.actStep) now.airOut = 14;
         if (now.airOut && now.airOut-- && up > 150) wrf(control + kMiddle, kStandingMiddle);
         return;
@@ -399,21 +424,24 @@ void playerControl(Ctx& c, u32 control) {
     }
     if (now.air == 1 && t >= kJumpTop) now.air = 2;
     // up on what he jumped at, with his feet on it: there he stays, the rest of the motion's way up would carry him over it
-    if ((rd32(control + kStands) & kOnFloor) && feet > now.airFrom + kUpOn && now.airFrom + up < feet + 100) now.air = 2, s_climb = 0;
+    if ((rd32(control + kStands) & kOnFloor) && feet > now.airFrom + kUpOn && now.airFrom + up < feet + 100)
+        now.air = 2, s_climb = 0;
     if (now.air == 1) feet = std::max(feet, now.airFrom + up);
     else if (!s_climb) now.airFall += kDownPull, feet -= now.airFall;
     if (Guest g(c); s_climb || (t > 150 && now.airFall < 200 && ledge(g, control, feet))) {
         if (!s_climb && lab()) logf("vr", "lab: up onto %.0f from %.0f, his feet at %.0f", s_ledge, now.airFrom, feet);
         const bool over = feet > s_ledge && !wallBefore(g, control, feet);
         s_climb++;
-        if (over ? s_climb > 14 : s_climb > kClimbFrames) s_climb = 0, now.air = 2, now.airFall = 0;  // (over it, or it was not to be)
+        if (over ? s_climb > 14 : s_climb > kClimbFrames)
+            s_climb = 0, now.air = 2, now.airFall = 0;  // (over it, or it was not to be)
         else {
             feet = std::max(feet, std::min(feet + 96, s_ledge + 60)), now.airFall = 0;
             if (over && s_climb < 6) s_climb = 6;
         }
     }
     const float way = float(facing()) * kTurn;
-    wrf(control + kPace, std::sin(way) * kJumpOn), wrf(control + kPace + 4, 0), wrf(control + kPace + 8, std::cos(way) * kJumpOn);
+    wrf(control + kPace, std::sin(way) * kJumpOn), wrf(control + kPace + 4, 0),
+        wrf(control + kPace + 8, std::cos(way) * kJumpOn);
     wrf(control + kFeet, feet), wrf(control + kMiddle, kStandingMiddle);
 }
 
@@ -430,7 +458,8 @@ void playerFrame(Guest& g) {
     if (now.player == kSnakeHimself || !snake() || !now.ownMotions || paused()) return;
     if (static const bool say = lab() && envFlag("MGSTT_VR_MOTIONS"); say) {
         static u32 last = 0;
-        if (const u32 fn = rd32(work() + kStateFn); fn != last) logf("vr", "state: %08X -> %08X, act %d", last, fn, now.act), last = fn;
+        if (const u32 fn = rd32(work() + kStateFn); fn != last)
+            logf("vr", "state: %08X -> %08X, act %d", last, fn, now.act), last = fn;
     }
     if (now.act != kFree && rd32(work() + kStateFn) != kHostFnAt + 16) actEnds(nullptr);  // (hurt, or falling)
     if (now.player == kNinja) ninjaFrame(g);

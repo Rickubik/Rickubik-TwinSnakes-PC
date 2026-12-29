@@ -12,12 +12,13 @@
 namespace rt::vraw {
 
 // --- vr_core.cpp: what becomes of a mission
-void missionStarts(bool wholeRun);  // it begins, or begins again; wholeRun: the first of a VR MISSION's ten, as he sets out
+void missionStarts(
+    bool wholeRun);  // it begins, or begins again; wholeRun: the first of a VR MISSION's ten, as he sets out
 struct Victory {
-    int place = -1;          // its record's (vr_records.cpp, recordSlot)
-    uint32_t time = 0;       // in 1/60 s
-    uint32_t hits = 0;       // how many he brought down, in a battle of one minute
-    int runPlace = -1;       // the last of a VR MISSION's ten: the whole one's record and its time
+    int place = -1;  // its record's (vr_records.cpp, recordSlot)
+    uint32_t time = 0;  // in 1/60 s
+    uint32_t hits = 0;  // how many he brought down, in a battle of one minute
+    int runPlace = -1;  // the last of a VR MISSION's ten: the whole one's record and its time
     uint32_t runTime = 0;
 };
 void missionWon(const Victory& v);
@@ -30,8 +31,8 @@ constexpr const char* kPictures = "mgstt:vr/";
 int image(const std::string& url, uint32_t& w, uint32_t& h, std::vector<uint8_t>& rgba, std::string& png);
 
 // --- the menu
-bool here();   // there is a list to show
-int lists();   // 1: the port's own; 2: RetroAchievements' too, from the player's private copy of it
+bool here();  // there is a list to show
+int lists();  // 1: the port's own; 2: RetroAchievements' too, from the player's private copy of it
 struct Count {
     uint32_t had = 0, total = 0, points = 0, pointsTotal = 0;
 };

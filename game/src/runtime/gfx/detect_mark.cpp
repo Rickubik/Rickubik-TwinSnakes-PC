@@ -52,7 +52,8 @@ bool groundOf(float (&right)[2], float (&up)[2]) {
         if (!std::isfinite(v[i])) return false;
     }
     right[0] = v[0], right[1] = v[8];
-    up[0] = v[1] - v[2], up[1] = v[9] - v[10];  // (its up and its ahead: from above the first says it, from behind the other)
+    up[0] = v[1] - v[2],
+    up[1] = v[9] - v[10];  // (its up and its ahead: from above the first says it, from behind the other)
     const float r = std::hypot(right[0], right[1]), u = std::hypot(up[0], up[1]);
     if (r < 1e-4f || u < 1e-4f) return false;
     for (float& f : right) f /= r;
@@ -62,7 +63,8 @@ bool groundOf(float (&right)[2], float (&up)[2]) {
 float nearer(float a, float to, float by) { return a < to ? std::min(to, a + by) : std::max(to, a - by); }
 
 // an arc of light around (cx, cy): `half` its half width in radians, soft at its ends and at both edges
-void arc(ImDrawList* dl, float cx, float cy, float r, float angle, float half, float thick, float cr, float cg, float cb, float a) {
+void arc(ImDrawList* dl, float cx, float cy, float r, float angle, float half, float thick, float cr, float cg,
+         float cb, float a) {
     constexpr int kParts = 40, kBands = 4;
     static constexpr float kAt[kBands + 1] = {-1.f, -.22f, .22f, .55f, 1.7f}, kLit[kBands + 1] = {0, 1, 1, .42f, 0};
     const ImVec2 white = ImGui::GetFontTexUvWhitePixel();
@@ -78,7 +80,8 @@ void arc(ImDrawList* dl, float cx, float cy, float r, float angle, float half, f
             for (const int k : {p, q, q + 1, p, q + 1, p + 1}) dl->PrimWriteIdx(ImDrawIdx(n + k));
         }
     for (int i = 0; i <= kParts; i++) {
-        const float t = float(i) / kParts * 2 - 1, w = angle + t * half, s = std::sin(w), k = -std::cos(w), slim = 1 - .62f * t * t;
+        const float t = float(i) / kParts * 2 - 1, w = angle + t * half, s = std::sin(w), k = -std::cos(w),
+                    slim = 1 - .62f * t * t;
         for (int b = 0; b <= kBands; b++) {
             const float d = r + kAt[b] * thick * slim;
             dl->PrimWriteVtx(ImVec2(cx + s * d, cy + k * d), white, colour(i, b));
@@ -88,7 +91,8 @@ void arc(ImDrawList* dl, float cx, float cy, float r, float angle, float half, f
 }  // namespace
 
 void detectArc(ImDrawList* dl, const ImVec2& middle, float r, float angle, float s, float red, float k) {
-    const float cr = 1, cg = .97f - .80f * red, cb = .94f - .80f * red, half = .20f + .20f * s, thick = (9 + 15 * s) * k;
+    const float cr = 1, cg = .97f - .80f * red, cb = .94f - .80f * red, half = .20f + .20f * s,
+                thick = (9 + 15 * s) * k;
     arc(dl, middle.x, middle.y, r, angle, half * 1.15f, thick * 2.6f, cr, cg, cb, .20f * s);  // (its glow)
     arc(dl, middle.x, middle.y, r, angle, half, thick, cr, cg, cb, (.30f + .55f * s) * std::min(1.f, s * 3));
 }
@@ -134,7 +138,8 @@ void detectDraw() {
     float right[2], up[2];
     const bool seen = on && groundOf(right, up);
     const ImGuiIO& io = ImGui::GetIO();
-    const float k = std::min(io.DisplaySize.x / 1920, io.DisplaySize.y / 1080), cx = io.DisplaySize.x / 2, cy = io.DisplaySize.y * .51f;
+    const float k = std::min(io.DisplaySize.x / 1920, io.DisplaySize.y / 1080), cx = io.DisplaySize.x / 2,
+                cy = io.DisplaySize.y * .51f;
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
     for (Mark& m : s_marks) {
         if (!m.who) continue;
@@ -144,7 +149,8 @@ void detectDraw() {
         const float want = on && t ? t->want : 0;
         m.strong = nearer(m.strong, want, dt / (want > m.strong ? .22f : .95f));
         m.red = nearer(m.red, on && t && t->seen ? 1.f : 0.f, dt / (t && t->seen ? .14f : .80f));
-        if (t && want > 0) m.dx += (t->dx - m.dx) * std::min(1.f, dt * 12), m.dz += (t->dz - m.dz) * std::min(1.f, dt * 12);
+        if (t && want > 0)
+            m.dx += (t->dx - m.dx) * std::min(1.f, dt * 12), m.dz += (t->dz - m.dz) * std::min(1.f, dt * 12);
         if (m.strong <= 0) {
             m = {};
             continue;
@@ -155,7 +161,9 @@ void detectDraw() {
         const float pulse = 1 - .10f * m.red * (1 + std::sin(m.beat * 11));
         detectArc(dl, ImVec2(cx, cy), 338 * k, angle, std::min(1.f, m.strong * pulse), m.red, k);
         static const bool log = envFlag("MGSTT_GUARD_LOG");
-        if (log && now - m.told >= 200) m.told = now, logf("mark", "guard %08X strong %.2f red %.2f angle %.2f want %.2f", m.who, m.strong, m.red, angle, want);
+        if (log && now - m.told >= 200)
+            m.told = now,
+            logf("mark", "guard %08X strong %.2f red %.2f angle %.2f want %.2f", m.who, m.strong, m.red, angle, want);
     }
 }
 }  // namespace rt::gfx

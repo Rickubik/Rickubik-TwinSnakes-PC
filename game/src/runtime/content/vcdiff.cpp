@@ -157,7 +157,8 @@ bool applyWindow(PatchFile& patch, Base& base, std::vector<uint8_t>& raw, std::v
     static const Table table = defaultTable();
     uint8_t indicator = 0, compressed = 0;
     uint64_t sourceSize = 0, sourceAt = 0, all = 0, targetSize = 0, dataSize = 0, codeSize = 0, addressSize = 0;
-    if (!patch.byte(indicator) || indicator & ~5) return false;  // (a copy from the output so far: never written by xdelta3)
+    if (!patch.byte(indicator) || indicator & ~5)
+        return false;  // (a copy from the output so far: never written by xdelta3)
     if (indicator & 1 && (!patch.number(sourceSize) || !patch.number(sourceAt))) return false;
     if (!patch.number(all) || !patch.number(targetSize) || !patch.byte(compressed) || compressed ||
         !patch.number(dataSize) || !patch.number(codeSize) || !patch.number(addressSize))

@@ -207,7 +207,9 @@ int main(int argc, char** argv) {
     if (identify && d1.empty() && d2.empty()) return refuse(2, "Nenhum disco indicado (--disc / --disc2).");
     std::wstring module = selfDir() + L"mgstt_" + wide(config) + L".dll";
     {
-        const auto there = [](const std::wstring& p) { return GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES; };
+        const auto there = [](const std::wstring& p) {
+            return GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES;
+        };
         const std::wstring base = selfDir() + L"mgstt_" + wide(config) + L"_base.dll";
         wchar_t missing[128];
         cpuMissingV3(missing);

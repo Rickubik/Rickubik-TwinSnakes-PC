@@ -215,15 +215,16 @@ Regs regs(std::initializer_list<uint32_t> list) {
 
 void fixed() {
     Plan p;
-    check(regflow::plan("r3 = 1u; @F@ f(c); @R@ r4 = r3; @F@ return;", "", p) && p.marks.size() == 3 && p.entry.empty() &&
-              p.marks[0] == regs({3}) && p.marks[1] == regs({3}) && p.marks[2] == regs({4}),
+    check(regflow::plan("r3 = 1u; @F@ f(c); @R@ r4 = r3; @F@ return;", "", p) && p.marks.size() == 3 &&
+              p.entry.empty() && p.marks[0] == regs({3}) && p.marks[1] == regs({3}) && p.marks[2] == regs({4}),
           "a call hands over what changed and reads back what is needed");
     check(regflow::plan("r1 = r1 + 8u; c.r[1] = r1; @F@ return;", "", p) && p.entry == regs({1}) && p.marks[0].empty(),
           "r1 is never out of date in the Ctx");
-    check(regflow::plan("f1 = f2; p1 = p2; @F@ return;", "", p) && p.entry.has(1, 2) && p.entry.has(2, 2) && p.marks[0].has(1, 1) &&
-              p.marks[0].has(2, 1) && p.marks[0].count() == 2,
+    check(regflow::plan("f1 = f2; p1 = p2; @F@ return;", "", p) && p.entry.has(1, 2) && p.entry.has(2, 2) &&
+              p.marks[0].has(1, 1) && p.marks[0].has(2, 1) && p.marks[0].count() == 2,
           "the FPRs and the second lanes have their own banks");
-    check(regflow::plan("r3 = 1u; L_A: r4 = r5; @F@ return;", "L_A", p) && p.entry == regs({5}) && p.marks[0] == regs({4}),
+    check(regflow::plan("r3 = 1u; L_A: r4 = r5; @F@ return;", "L_A", p) && p.entry == regs({5}) &&
+              p.marks[0] == regs({4}),
           "a function that starts at a label");
     check(!regflow::plan("for (;;) { r3 = 1u; }", "", p), "a loop statement is refused");
     check(!regflow::plan("goto L_B; @F@ return;", "", p), "a label that is not there is refused");
@@ -255,7 +256,7 @@ int main(int argc, char** argv) {
                 break;
             }
     }
-    printf("%u functions, %.1f%% of the hand-overs kept\n%u checks, %d fail\n", count, full ? 100.0 * double(kept) / double(full) : 0.0,
-           count, failures);
+    printf("%u functions, %.1f%% of the hand-overs kept\n%u checks, %d fail\n", count,
+           full ? 100.0 * double(kept) / double(full) : 0.0, count, failures);
     return failures ? 1 : 0;
 }

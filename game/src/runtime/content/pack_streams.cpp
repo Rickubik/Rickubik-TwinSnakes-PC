@@ -111,7 +111,8 @@ public:
     Zstd(std::unique_ptr<Stream> from, [[maybe_unused]] const fs::path& scratch)
         : m_from(std::move(from)),
 #if defined(__ANDROID__)
-          m_memory(scratch), m_context(ZSTD_createDCtx_advanced(m_memory.calls())),
+          m_memory(scratch),
+          m_context(ZSTD_createDCtx_advanced(m_memory.calls())),
 #else
           m_context(ZSTD_createDCtx()),
 #endif

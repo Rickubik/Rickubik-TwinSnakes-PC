@@ -15,7 +15,8 @@ constexpr int kCigarettes = 17, kPuffs = 72;
 constexpr u32 kHead = 12;
 // from the head's bone, in his own directions: up, and the way he faces
 constexpr float kTipUp = 105, kTipOut = 215, kMouthOut = 150;
-constexpr int kBreath = 270, kDraws = 50, kLetsOut = 26;  // frames: from one to the next, how long he draws and lets out
+constexpr int kBreath = 270, kDraws = 50,
+              kLetsOut = 26;  // frames: from one to the next, how long he draws and lets out
 
 struct Puff {
     float at[3] = {}, by[3] = {}, radius = 0, grows = 0, strong = 0;
@@ -46,7 +47,8 @@ void smokeFrame(bool moves) {
     }
     gfx::paintBegin(gfx::PaintOwner::VrSmoke);
     if (smokes) {
-        const float turn = float(rs16(a + kSnakeFacing) & 4095) * 0.0015339808f, out[2] = {std::sin(turn), std::cos(turn)};
+        const float turn = float(rs16(a + kSnakeFacing) & 4095) * 0.0015339808f,
+                    out[2] = {std::sin(turn), std::cos(turn)};
         const float none[3] = {};
         float head[3];
         onBone(kHead, none, head);
@@ -60,11 +62,14 @@ void smokeFrame(bool moves) {
         }
         if (const int k = breath - kDraws - 14; moves && k >= 0 && k < kLetsOut && k % 2 == 0) {
             const float mouth[3] = {head[0] + out[0] * kMouthOut, head[1] + kTipUp - 12, head[2] + out[1] * kMouthOut};
-            const float quick = 15.f - .22f * float(k), by[3] = {out[0] * quick + either(1.6f), 1.2f + either(1.2f), out[1] * quick + either(1.6f)};
+            const float quick = 15.f - .22f * float(k),
+                        by[3] = {out[0] * quick + either(1.6f), 1.2f + either(1.2f), out[1] * quick + either(1.6f)};
             puff(mouth, by, 20, 2.3f, .11f, 105);
         }
-        const float glow = draws ? .5f + .5f * std::sin(float(breath) * 3.14159f / kDraws) : .34f + .06f * std::sin(float(s_t) * .21f);
-        gfx::paintPoint(tip, 40, {1.f, .34f, .08f, .8f * glow}), gfx::paintPoint(tip, 13, {1.f, .80f, .48f, std::min(1.f, 1.5f * glow)});
+        const float glow =
+            draws ? .5f + .5f * std::sin(float(breath) * 3.14159f / kDraws) : .34f + .06f * std::sin(float(s_t) * .21f);
+        gfx::paintPoint(tip, 40, {1.f, .34f, .08f, .8f * glow}),
+            gfx::paintPoint(tip, 13, {1.f, .80f, .48f, std::min(1.f, 1.5f * glow)});
     }
     for (Puff& p : s_puff) {
         if (p.age >= p.lasts) continue;

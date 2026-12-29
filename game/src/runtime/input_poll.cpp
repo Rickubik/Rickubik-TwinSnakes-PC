@@ -333,7 +333,8 @@ class LiveInputState {
     void setAxis(SDL_GamepadAxis axis, double percent) {
         const bool trigger = axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER || axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER;
         const double at = std::clamp(percent, trigger ? 0. : -100., 100.) / 100.;
-        if (pad_) SDL_SetJoystickVirtualAxis(pad_, axis, Sint16(std::lround(trigger ? at * 65535. - 32768. : at * 32767.)));
+        if (pad_)
+            SDL_SetJoystickVirtualAxis(pad_, axis, Sint16(std::lround(trigger ? at * 65535. - 32768. : at * 32767.)));
     }
 
     void dispatch(u64 now, size_t ordinal, const std::string& text) {
@@ -360,7 +361,8 @@ class LiveInputState {
             }
             // (a trigger or a stick's axis: "lefttrigger", "rightx@-50" - percent of its travel -, back at rest after the duration)
             const auto at = cmd.name.find('@');
-            if (const auto axis = SDL_GetGamepadAxisFromString(cmd.name.substr(0, at).c_str()); axis != SDL_GAMEPAD_AXIS_INVALID) {
+            if (const auto axis = SDL_GetGamepadAxisFromString(cmd.name.substr(0, at).c_str());
+                axis != SDL_GAMEPAD_AXIS_INVALID) {
                 if (virtualDeadline(now, cmd.duration, until)) {
                     axisUntil_[axis] = until;
                     setAxis(axis, at == std::string::npos ? 100. : atof(cmd.name.c_str() + at + 1));
@@ -593,7 +595,8 @@ void poll() {
     }
     if (st[0].err == PAD_ERR_NONE)
         cameraKeepWay(st[0].stickX, st[0].stickY,
-                      (st[0].button & (PAD_BUTTON_START | PAD_TRIGGER_L | PAD_TRIGGER_R | PAD_TRIGGER_Z)) || st[0].triggerLeft > 40 || st[0].triggerRight > 40);
+                      (st[0].button & (PAD_BUTTON_START | PAD_TRIGGER_L | PAD_TRIGGER_R | PAD_TRIGGER_Z)) ||
+                          st[0].triggerLeft > 40 || st[0].triggerRight > 40);
     // START + A as the game gets it: the player's own codec (realtime_codec.cpp)
     {
         const bool startA = st[0].err == PAD_ERR_NONE &&

@@ -9,7 +9,8 @@ namespace rt::wheel {
 
 inline constexpr int kPlaces = 14;  // the weapons there are
 using Order = std::array<int, kPlaces>;  // their slots (cheat_list.h), round from the top
-inline constexpr Order kUsual = {1, 3, 8, 9, 21, 6, 7, 17, 10, 11, 16, 18, 4, 19};  // the game's own window's, from the M9 on
+inline constexpr Order kUsual = {1,  3,  8,  9,  21, 6, 7,
+                                 17, 10, 11, 16, 18, 4, 19};  // the game's own window's, from the M9 on
 
 struct Card {
     int slot = 0, ammo = 0, most = 0;

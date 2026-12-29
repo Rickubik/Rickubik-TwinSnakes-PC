@@ -18,8 +18,8 @@ ScriptNow& S = now.script;
 constexpr u32 kIn = 0x0DD2, kOut = 0xD5CC, kAny = 0x14C9;
 constexpr u32 kSnake = 0x21CA, kGoal = 0xED86, kViews = 0xC356;
 constexpr u32 kDrawn = 0x1180000A, kPlaceVar = 0x11800010, kWeaponVar = 0x1180001C;
-constexpr int kAhead = 85;       // the ticks the disc's window takes to go once the briefing ends: here the play starts then
-constexpr int kFirstWay = 44;    // the stage's routes from there on are the disc's
+constexpr int kAhead = 85;  // the ticks the disc's window takes to go once the briefing ends: here the play starts then
+constexpr int kFirstWay = 44;  // the stage's routes from there on are the disc's
 constexpr float kNowhere = 30000.f;  // (a height: "no place given")
 // a man's traits: he leaves his footprints in the snow, his belly aches, he runs once he is told to go, he is the dead one,
 // he only seems to be, he is not yet known for what he is
@@ -28,9 +28,12 @@ constexpr u32 kGiant = 0xCB1F;
 constexpr u32 kBump = 10, kBumpSound = 78;  // what he does at a point of his route: he walks into the wall
 
 // a soldier's own structures, from his actor's address
-constexpr u32 kBrain = kSoldierBrain, kWayWait = 0x2432, kForGood = 20000, kWay = 0x243C, kWayFirst = 0x243E, kWayPoint = 0x2440;  // the wait: frames left at the point he is at
-constexpr u32 kEvents = kSoldierEvents, kStays = 390;  // in his brain: what has just happened, a bit each; 3: he is to go away
-constexpr u32 kEventBack = 0x80000000, kMode = 772, kModeDead = 4;  // his brain in its dead mode: this brings him back at once
+constexpr u32 kBrain = kSoldierBrain, kWayWait = 0x2432, kForGood = 20000, kWay = 0x243C, kWayFirst = 0x243E,
+              kWayPoint = 0x2440;  // the wait: frames left at the point he is at
+constexpr u32 kEvents = kSoldierEvents,
+              kStays = 390;  // in his brain: what has just happened, a bit each; 3: he is to go away
+constexpr u32 kEventBack = 0x80000000, kMode = 772,
+              kModeDead = 4;  // his brain in its dead mode: this brings him back at once
 
 const Program& program() { return mission()->prog; }
 
@@ -72,7 +75,8 @@ void gear(u32 at, s32 v) {
         ws16(ammo + w, v);
         if (rs16(most + w) < v) ws16(most + w, v);
     } else if (at >= 0x36 && at < 0x4A) ws16(most + 2 * u32(kWeapons[(at - 0x36) / 2]), v);
-    else if (at >= 0x4A && at < 0x7A && kThings[(at - 0x4A) / 2] > 0) ws16(item + 2 * u32(kThings[(at - 0x4A) / 2]), at == 0x78 && !v ? 1 : v);
+    else if (at >= 0x4A && at < 0x7A && kThings[(at - 0x4A) / 2] > 0)
+        ws16(item + 2 * u32(kThings[(at - 0x4A) / 2]), at == 0x78 && !v ? 1 : v);
 }
 s32 varRead(u32 id) { return id == kWeaponVar ? discWeapon() : var(id); }
 
@@ -203,7 +207,10 @@ private:
             if (w_[i].kind == Word::Opt && w_[i].v == name) return i + 1;
         return 0;
     }
-    bool ends(u32 i) const { return w_[i].kind == Word::Opt || w_[i].kind == Word::Close || w_[i].kind == Word::BlockEnd || w_[i].kind == Word::SumEnd; }
+    bool ends(u32 i) const {
+        return w_[i].kind == Word::Opt || w_[i].kind == Word::Close || w_[i].kind == Word::BlockEnd ||
+               w_[i].kind == Word::SumEnd;
+    }
     int values(u32 i, s32* to, int most) {
         int n = 0;
         while (i && n < most && !ends(i)) to[n++] = value(i);
@@ -233,7 +240,8 @@ private:
             break;
         }
         case nameCode("delay"): later(at); break;
-        case nameCode("trap"): case nameCode("ntrap"): trap(at); break;
+        case nameCode("trap"):
+        case nameCode("ntrap"): trap(at); break;
         case nameCode("mesg"): {
             s32 v[8] = {};
             const int n = values(at + 1, v, 8);
@@ -322,7 +330,8 @@ private:
         if (values(option(at, 'b'), b, 6) == 6) from = boxOf(b);
         if (values(option(at, 'l'), b, 6) == 6) look = boxOf(b);
         if (own) {
-            if (values(option(at, 's'), v, 10) < 10 || v[0] < 1 || v[0] > 3) return;  // (4, 5 and 7: before the briefing and after the end)
+            if (values(option(at, 's'), v, 10) < 10 || v[0] < 1 || v[0] > 3)
+                return;  // (4, 5 and 7: before the briefing and after the end)
             auto& c = S.view[v[0]];
             c.fixed = v[1] != 0;
             c.at = look, c.from = from;
@@ -374,14 +383,16 @@ private:
         auto& q = S.goal;
         switch (what) {
         case 0x3041: q.stopped = true; break;
-        case 0x2F6B: case 0xB247: q.stopped = false; break;
+        case 0x2F6B:
+        case 0xB247: q.stopped = false; break;
         case 0xBF4C: q.count++, rt::vr::sound(kRoomSounds, kTargetDown, nullptr, .8f); break;
         case 0x11F8:
             std::copy(q.to, q.to + 3, q.at);
             q.moved = true;
             break;
         case 0x48C1: goalRun(g_); break;
-        case 0x586C: case 0xEB2E:
+        case 0x586C:
+        case 0xEB2E:
             if (now.phase == Phase::Run) fail(Why::Rule);
             break;
         case 0xA6F9:
@@ -414,11 +425,15 @@ private:
         const u32 kind = u32(v[0]), name = u32(v[1]);
         const u32 mark = n > 2 && w_[at + 3].kind == Word::Mark ? u32(v[2]) : ~0u;
         switch (kind) {
-        case 0x6E9A: case 0x173C: case 0xCB1F: case 0xB30A: soldier(at, name); break;
+        case 0x6E9A:
+        case 0x173C:
+        case 0xCB1F:
+        case 0xB30A: soldier(at, name); break;
         case kFriend:
             if (const int i = manNamed(name); i >= 0) S.man[i].kind = kind, S.man[i].proc = u32(number(at, 'b', 0));
             break;
-        case 0xC6D7: case 0x9EB7: {
+        case 0xC6D7:
+        case 0x9EB7: {
             for (const char k : {'n', 'm', 'c', 's'}) {
                 s32 p[8];
                 const int c = values(option(at, k), p, 8);
@@ -435,14 +450,19 @@ private:
             }
             break;
         }
-        case 0xED86: case 0x30C8: goalMade(at, kind == 0x30C8); break;
-        case 0x548E: case 0x548F: case 0xDF0F: case 0x5490: {
+        case 0xED86:
+        case 0x30C8: goalMade(at, kind == 0x30C8); break;
+        case 0x548E:
+        case 0x548F:
+        case 0xDF0F:
+        case 0x5490: {
             if (mark == ~0u) break;
             s32 back = number(at, 't', 0);
             if (option(at, 'u')) back = number(at, 'u', 0) * 30;
             if (back) back = 2 * std::max(back, 30);
             const bool moves = kind == 0xDF0F || kind == 0x5490;
-            targetMake(g_, int(mark), name, u32(number(at, 'e', 0)), number(at, 'l', 150), option(at, 'l') != 0, number(at, 's', -1), back, !moves || option(at, 'i'));
+            targetMake(g_, int(mark), name, u32(number(at, 'e', 0)), number(at, 'l', 150), option(at, 'l') != 0,
+                       number(at, 's', -1), back, !moves || option(at, 'i'));
             break;
         }
         case 0xB103:
@@ -450,7 +470,8 @@ private:
             S.bar[mark] = true, S.barName[mark] = name;
             bar(int(mark), true);
             break;
-        case 0x118C: case 0xF74B: {
+        case 0x118C:
+        case 0xF74B: {
             if (S.clues >= kMaxClues) break;
             auto& c = S.clue[S.clues++];
             c = {};
@@ -463,7 +484,8 @@ private:
             if (c.take) piece(at, name, true);
             break;
         }
-        case 0xEC77: case 0xB98C: piece(at, name, true); break;
+        case 0xEC77:
+        case 0xB98C: piece(at, name, true); break;
         case 0x4E95: thingMade(name, kNobody, 0); break;
         case 0xF59E: {  // something on someone's body: its model, whose, on which of the disc's joints
             const u32 who = u32(number(at, 'c', 0));
@@ -490,7 +512,8 @@ private:
         placed(p, to);
         const auto& sets = program().sets;
         for (size_t k = 0; k < sets.size() && k < size_t(kMaxSets); k++)
-            if (sets[k].name == name && std::fabs(sets[k].at[0] - to[0]) < 2 && std::fabs(sets[k].at[2] - to[2]) < 2) S.set[k] = on;
+            if (sets[k].name == name && std::fabs(sets[k].at[0] - to[0]) < 2 && std::fabs(sets[k].at[2] - to[2]) < 2)
+                S.set[k] = on;
     }
 
     // the disc's bodies have 16 parts: hips, chest, right arm, neck, head, left arm, legs; here there are 21
@@ -592,7 +615,8 @@ void menFind() {
         int best = -1;
         float least = 1500;
         for (int k = 0; k < n && w; k++) {
-            const float d = std::hypot(rdf(free[k] + kSoldierPos) - (*w)[0].at[0], rdf(free[k] + kSoldierPos + 8) - (*w)[0].at[2]);
+            const float d =
+                std::hypot(rdf(free[k] + kSoldierPos) - (*w)[0].at[0], rdf(free[k] + kSoldierPos + 8) - (*w)[0].at[2]);
             if (d < least) least = d, best = k;
         }
         if (best < 0) continue;
@@ -615,7 +639,9 @@ void bumps(Guest& g, int i) {
     const auto* w = wayOf(m.route);
     for (size_t k = 0; w && k < w->size(); k++) {
         const RoutePoint& p = (*w)[k];
-        if ((p.orders & 31) != kBump || std::hypot(rdf(m.actor + kSoldierPos) - p.at[0], rdf(m.actor + kSoldierPos + 8) - p.at[2]) > 450) continue;
+        if ((p.orders & 31) != kBump ||
+            std::hypot(rdf(m.actor + kSoldierPos) - p.at[0], rdf(m.actor + kSoldierPos + 8) - p.at[2]) > 450)
+            continue;
         m.trait &= s32(~kShy);
         g.call(A.seAt, {kBumpSound, g.floats({p.at[0], p.at[1] + 1500, p.at[2], 1}), 1});
         logf("vr", "stage %d: %04X has walked into the wall", now.stage, m.name);
@@ -639,10 +665,13 @@ void poses(Guest& g, int i) {
     const u32 a = m.actor, body = bodyOf(a), layer = body ? rd32(rd32(body + 4) + 4) : 0;
     m.posed = false;
     if (!inRam(layer)) return;
-    if (const auto* w = wayOf(m.route); w && m.trait & s32(kLies | kSeemsDead) && !m.gone) {  // he decides nothing, and stays in his place
+    if (const auto* w = wayOf(m.route);
+        w && m.trait & s32(kLies | kSeemsDead) && !m.gone) {  // he decides nothing, and stays in his place
         wr32(a + kSoldierDecide, kHostFnAt + 4);
-        if (rd32(a + kSoldierState) != A.soldierStands) wr32(a + kSoldierState, A.soldierStands), wr32(a + kSoldierStep, 0);
-        if (std::hypot(rdf(a + kSoldierPos) - (*w)[0].at[0], rdf(a + kSoldierPos + 8) - (*w)[0].at[2]) > 40) manPut(g, a, (*w)[0].at);
+        if (rd32(a + kSoldierState) != A.soldierStands)
+            wr32(a + kSoldierState, A.soldierStands), wr32(a + kSoldierStep, 0);
+        if (std::hypot(rdf(a + kSoldierPos) - (*w)[0].at[0], rdf(a + kSoldierPos + 8) - (*w)[0].at[2]) > 40)
+            manPut(g, a, (*w)[0].at);
     }
     if (rd32(a + kSoldierState) != A.soldierStands) return;
     int want = m.trait & s32(kAches) ? kBellyAche : -1;
@@ -784,7 +813,8 @@ void trapsFrame(Guest& g) {
         const u32 what = in ? kIn : kOut;
         if (t.what != kAny && t.what != what) continue;
         const float* s = program().shift;
-        const s32 arg[7] = {s32(t.zone), s32(t.who), s32(what), s32(at[0] - s[0]), s32(at[1] - s[1]), s32(at[2] - s[2]), 0};
+        const s32 arg[7] = {s32(t.zone),       s32(t.who),        s32(what), s32(at[0] - s[0]),
+                            s32(at[1] - s[1]), s32(at[2] - s[2]), 0};
         Run(g, arg).block(t.block);
         if (now.phase != Phase::Run) return;
     }
@@ -799,7 +829,9 @@ void cluesFrame(Guest& g) {
         auto& c = S.clue[k];
         if (!c.on || c.done) continue;
         if (c.take) {
-            if (!there || std::fabs(p[0] - c.at[0]) > 600 || std::fabs(p[2] - c.at[2]) > 600 || std::fabs(p[1] - c.at[1]) > 1500) continue;
+            if (!there || std::fabs(p[0] - c.at[0]) > 600 || std::fabs(p[2] - c.at[2]) > 600 ||
+                std::fabs(p[1] - c.at[1]) > 1500)
+                continue;
             c.done = true;
             for (size_t j = 0; j < program().sets.size() && j < size_t(kMaxSets); j++)
                 if (program().sets[j].name == c.name) S.set[j] = false;
@@ -844,12 +876,15 @@ void goalStep(Guest& g) {
         return;
     }
     if (q.waits) {
-        const bool done = q.what == 's' ? S.returned && !menLeft() : q.what == 'b' ? q.count >= q.need : rs16(rd32(A.ammo) + 16) >= q.need;
+        const bool done = q.what == 's'   ? S.returned && !menLeft()
+                          : q.what == 'b' ? q.count >= q.need
+                                          : rs16(rd32(A.ammo) + 16) >= q.need;
         if (done && --q.soon <= 0) goalRun(g);
     }
     if (now.phase != Phase::Run) return;
     float p[3];
-    if (scriptGoalOpen() && snakePos(p) && std::fabs(p[0] - q.at[0]) <= 500 && std::fabs(p[1] - q.at[1]) <= 1000 && std::fabs(p[2] - q.at[2]) <= 500) {
+    if (scriptGoalOpen() && snakePos(p) && std::fabs(p[0] - q.at[0]) <= 500 && std::fabs(p[1] - q.at[1]) <= 1000 &&
+        std::fabs(p[2] - q.at[2]) <= 500) {
         if (q.kind != 3) return clear();
         if (S.held >= 0) {  // he is to bring the right one
             const auto& h = S.man[S.held];
@@ -874,7 +909,8 @@ void scriptSetUp(Guest& g) {
     const Program& p = program();
     for (const auto& v : p.vars) var(v.first) = v.second;
     const int men = int(std::min(p.men.size(), size_t(kMaxMen)));
-    for (int i = 0; i < men; i++) S.man[i].name = p.men[size_t(i)].name, S.man[i].route = p.men[size_t(i)].route, S.man[i].told = true;
+    for (int i = 0; i < men; i++)
+        S.man[i].name = p.men[size_t(i)].name, S.man[i].route = p.men[size_t(i)].route, S.man[i].told = true;
     Run::proc(g, p.main);
     delaysRun(g);  // (what it left for a few ticks later)
     S.setUp = true;
@@ -946,7 +982,9 @@ bool manRests(int i) {
 
 // (on the disc these two neither see nor hear)
 bool manDeaf(int i) { return S.man[i].size || S.man[i].kind == kFriend; }
-bool manSenseless(int i) { return manDeaf(i) || S.man[i].look == 67 || S.man[i].look == 68 || S.man[i].trait & s32(kLies | kSeemsDead); }
+bool manSenseless(int i) {
+    return manDeaf(i) || S.man[i].look == 67 || S.man[i].look == 68 || S.man[i].trait & s32(kLies | kSeemsDead);
+}
 bool manStill(u32 control) {
     for (const auto& m : S.man)
         if (m.posed && inRam(m.actor) && rd32(m.actor + kBrain + 4) == control) return true;
@@ -963,7 +1001,8 @@ bool manRuns(int i) { return S.man[i].moved && S.man[i].trait & s32(kRuns); }
 // (before the game makes up his mind: his events are this frame's)
 void manThinks(int i, u32 brain) {
     const auto& m = S.man[i];
-    if (m.ask && !standsIn(m.actor) && rd32(brain + kMode) == kModeDead) wr32(brain + kEvents, rd32(brain + kEvents) | kEventBack);
+    if (m.ask && !standsIn(m.actor) && rd32(brain + kMode) == kModeDead)
+        wr32(brain + kEvents, rd32(brain + kEvents) | kEventBack);
     if (m.hide && standsIn(m.actor)) ws16(brain + kStays, 3);
 }
 

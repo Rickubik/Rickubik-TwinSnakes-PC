@@ -58,7 +58,8 @@ int main() {
     // out of a call: at once, each its own
     {
         const Run r = play({{3, 0, false}, {6, R, false}, {6, 0, false}});
-        check(r.what == "r" && r.at[0] == 3 && r.held[1] == 6 && r.held[0] == 0, "out of a call R3 is the camera's as it goes down");
+        check(r.what == "r" && r.at[0] == 3 && r.held[1] == 6 && r.held[0] == 0,
+              "out of a call R3 is the camera's as it goes down");
     }
     expect("out of a call L3 and R3 are two clicks", {{4, L, false}, {6, L | R, false}}, "lr");
     expect("held for a second it is one click", {{60, R, false}}, "r");
@@ -80,11 +81,13 @@ int main() {
     {
         const Run r = play({{6, R}});
         check(r.what == "r" && r.at[0] == int(StickClicks::kTogether) && r.held[1] == int(StickClicks::kPulse),
-              "R3 on its own in a call: one click, " + std::to_string(StickClicks::kTogether) + " retraces after it went down");
+              "R3 on its own in a call: one click, " + std::to_string(StickClicks::kTogether) +
+                  " retraces after it went down");
     }
     {
         const Run r = play({{50, R}});
-        check(r.what == "r" && r.at[0] == 50 && r.held[1] >= 40, "R3 held in a call: the bindings have it held, one click as it is let go");
+        check(r.what == "r" && r.at[0] == 50 && r.held[1] >= 40,
+              "R3 held in a call: the bindings have it held, one click as it is let go");
     }
     expect("R3 clicked twice", {{3, R}, {2, 0}, {3, R}}, "rr");
     expect("R3 held for a while, then L3 too: the codec's and no click", {{40, R}, {10, L | R}, {20, R}}, "T");
@@ -94,13 +97,16 @@ int main() {
     expect("R3 pressed before the call and L3 in it", {{5, R, false}, {5, R}, {8, L | R}}, "rT");
     expect("both held as the call ends", {{10, L | R}, {60, L | R, false}, {20, 0, false}}, "T");
     expect("let go one by one after the call", {{10, L | R}, {10, R, false}, {10, 0, false}}, "T");
-    expect("pressed again after the call before both were up", {{10, L | R}, {10, R, false}, {10, L | R, false}, {10, 0, false}}, "T");
+    expect("pressed again after the call before both were up",
+           {{10, L | R}, {10, R, false}, {10, L | R, false}, {10, 0, false}}, "T");
     expect("R3 held as the call ends: not the camera's", {{12, R}, {30, R, false}, {10, 0, false}}, "");
-    expect("and the next R3 is the camera's at once", {{10, L | R}, {4, 0}, {6, 0, false}, {4, R, false}, {4, 0, false}}, "Tr");
+    expect("and the next R3 is the camera's at once",
+           {{10, L | R}, {4, 0}, {6, 0, false}, {4, R, false}, {4, 0, false}}, "Tr");
 
     // a menu over the call
     expect("under a menu nothing", {{10, L | R, true, true}, {10, 0, true, true}}, "");
-    expect("held as the menu closes: nothing until let go", {{10, L | R, true, true}, {20, L | R}, {8, 0}, {8, L | R}}, "T");
+    expect("held as the menu closes: nothing until let go", {{10, L | R, true, true}, {20, L | R}, {8, 0}, {8, L | R}},
+           "T");
     expect("the menu opens under both", {{3, L}, {10, L | R, true, true}, {10, 0, true, true}, {10, 0}}, "");
 
     // whatever is pressed: never a click of a press that switched the view, never two switches without both up between
@@ -128,9 +134,9 @@ int main() {
             if (up >= int(StickClicks::kRest)) switched = false, seen = 0;
         }
     }
-    check(!bad && switches > 1000 && clicks > 1000,
-          "8 million retraces at random: " + std::to_string(switches) + " switches, " + std::to_string(clicks) +
-              " clicks, " + std::to_string(bad) + " of them a press used twice");
+    check(!bad && switches > 1000 && clicks > 1000, "8 million retraces at random: " + std::to_string(switches) +
+                                                        " switches, " + std::to_string(clicks) + " clicks, " +
+                                                        std::to_string(bad) + " of them a press used twice");
     printf("%d checks, %d fail\n", checks, failures);
     return failures != 0;
 }

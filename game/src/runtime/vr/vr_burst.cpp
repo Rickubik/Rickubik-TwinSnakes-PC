@@ -30,7 +30,8 @@ float any() {  // -1 to 1
     return float(s_seed >> 8) / 8388608.f - 1;
 }
 void across(const Plate& p, float (&u)[3], float (&v)[3]) {
-    const float sx = std::sin(p.turn[0]), cx = std::cos(p.turn[0]), sy = std::sin(p.turn[1]), cy = std::cos(p.turn[1]), sz = std::sin(p.turn[2]), cz = std::cos(p.turn[2]);
+    const float sx = std::sin(p.turn[0]), cx = std::cos(p.turn[0]), sy = std::sin(p.turn[1]), cy = std::cos(p.turn[1]),
+                sz = std::sin(p.turn[2]), cz = std::cos(p.turn[2]);
     u[0] = cy * cz, u[1] = sz, u[2] = -sy * cz;
     v[0] = sy * sx - cy * sz * cx, v[1] = cz * cx, v[2] = cy * sx + sy * sz * cx;
 }
@@ -64,7 +65,8 @@ void burstsFrame(bool moves) {
         b.age += moves;
         const float t = float(b.age) / kLasts;
         if (b.age < 14) {  // the flash of it
-            const float s = 1 - float(b.age) / 14, wide = std::max({b.half[0], b.half[1], b.half[2]}), up[3] = {0, 1, 0};
+            const float s = 1 - float(b.age) / 14, wide = std::max({b.half[0], b.half[1], b.half[2]}),
+                        up[3] = {0, 1, 0};
             gfx::paintPoint(b.at, wide * (1.3f + 1.2f * (1 - s)), {.55f, 1.f, .82f, .50f * s});
             gfx::paintRing(b.at, wide * (1.f + 2.4f * (1 - s)), 26, {.62f, 1.f, .86f, .75f * s}, up);
         }
@@ -79,7 +81,8 @@ void burstsFrame(bool moves) {
                 }
             }
             float strong = 1 - .35f * t;
-            if (const int left = kLasts - b.age; left < kFlickers) {  // (each by its own, softly: not the whole of it on and off)
+            if (const int left = kLasts - b.age;
+                left < kFlickers) {  // (each by its own, softly: not the whole of it on and off)
                 const float beat = .5f + .5f * std::sin(float(b.age) * .95f + float(n) * 2.4f);
                 strong *= float(left) / kFlickers * (.35f + .65f * beat);
             }
@@ -91,7 +94,8 @@ void burstsFrame(bool moves) {
                 c[2][i] = p.at[i] + u[i] * p.w + v[i] * p.h, c[3][i] = p.at[i] - u[i] * p.w + v[i] * p.h;
             }
             const float lit = .55f + .45f * std::fabs(u[0] * v[2] - u[2] * v[0]);  // (as it turns to the light above)
-            const gfx::PaintColour body{.16f * lit, .50f * lit, .42f * lit, .62f * strong, .35f}, edge{.66f, 1.f, .88f, .85f * strong};
+            const gfx::PaintColour body{.16f * lit, .50f * lit, .42f * lit, .62f * strong, .35f},
+                edge{.66f, 1.f, .88f, .85f * strong};
             gfx::paintFlat(c[0], c[1], c[2], body, body, body), gfx::paintFlat(c[0], c[2], c[3], body, body, body);
             for (int k = 0; k < 4; k++) gfx::paintLine(c[k], c[(k + 1) & 3], 5, edge, edge);
         }

@@ -30,7 +30,8 @@ extern volatile u32 g_irqLine;  // (events.cpp)
 namespace {
 constexpr u32 kLevels = 12, kLevelSize = 0x44;  // (the actor lists, as guards.cpp)
 constexpr u32 kOver = 0x324 /* bit 0: it is gone */, kEye = 0x35C, kState = 0x7D9;
-constexpr u32 kPlace = 0, kPitch = 8, kYaw = 0xA, kPitchHalf = 0x10, kYawHalf = 0x12, kRange = 0x18, kMap = 0x40, kSees = 0x44 /* bit 0: him */;
+constexpr u32 kPlace = 0, kPitch = 8, kYaw = 0xA, kPitchHalf = 0x10, kYawHalf = 0x12, kRange = 0x18, kMap = 0x40,
+              kSees = 0x44 /* bit 0: him */;
 constexpr s8 kBroken = 1, kChaff = 3;
 constexpr u32 kSightMarks = 0x10000;
 constexpr int kWays = 512, kCells = 20, kEachTick = 4;
@@ -156,7 +157,8 @@ float between(float a, float b) { return std::remainder(a - b, 4096.f); }
 
 // how strongly the floor is painted there: 1 well inside, 0 from the very edge of what it sees
 float inside(const View& v, float way, float d, float down) {
-    const float round = std::fabs(between(way, v.yaw)) / v.yawHalf, up = std::fabs(between(std::atan2(down, d) * 4096 / kTurn, v.pitch)) / v.pitchHalf,
+    const float round = std::fabs(between(way, v.yaw)) / v.yawHalf,
+                up = std::fabs(between(std::atan2(down, d) * 4096 / kTurn, v.pitch)) / v.pitchHalf,
                 far = std::sqrt(d * d + down * down) / v.range;
     if (round >= 1 || up >= 1 || far >= 1) return 0;
     return (1 - part(.4f, 1, round)) * (1 - part(.6f, 1, up)) * (1 - part(.55f, 1, far)) * (1 - .35f * far);
@@ -169,9 +171,12 @@ void paint(const Camera& k, const View& v, float tall) {
     };
     const auto corner = [&](int way, float d, float floor) {
         const float a = float(way) * kTurn / kWays;
-        return Corner{{k.at[0] + std::sin(a) * d, floor + 14 + d * .002f, k.at[2] + std::cos(a) * d}, inside(v, float(way) * 4096 / kWays, d, k.at[1] - floor - tall)};
+        return Corner{{k.at[0] + std::sin(a) * d, floor + 14 + d * .002f, k.at[2] + std::cos(a) * d},
+                      inside(v, float(way) * 4096 / kWays, d, k.at[1] - floor - tall)};
     };
-    const auto colour = [&](float a) { return gfx::PaintColour{1, .13f - .05f * k.lit, .09f - .04f * k.lit, a * k.shown * (.20f + .17f * k.lit), .5f}; };
+    const auto colour = [&](float a) {
+        return gfx::PaintColour{1, .13f - .05f * k.lit, .09f - .04f * k.lit, a * k.shown * (.20f + .17f * k.lit), .5f};
+    };
     const auto tri = [&](const Corner& a, const Corner& b, const Corner& c) {
         if (a.a + b.a + c.a > .003f) gfx::paintFlat(a.at, b.at, c.at, colour(a.a), colour(b.a), colour(c.a));
     };
@@ -194,15 +199,18 @@ void paint(const Camera& k, const View& v, float tall) {
             if (!hq) q1 = q0;
             const auto height = [&](const Way& w, float d) {
                 const float a0 = stepAt(k, i), a1 = stepAt(k, i + 1), t = std::clamp((d - a0) / (a1 - a0), 0.f, 1.f);
-                return std::fabs(w.floor[i + 1] - w.floor[i]) > kJump ? w.floor[t < .5f ? i : i + 1] : w.floor[i] + (w.floor[i + 1] - w.floor[i]) * t;
+                return std::fabs(w.floor[i + 1] - w.floor[i]) > kJump ? w.floor[t < .5f ? i : i + 1]
+                                                                      : w.floor[i] + (w.floor[i + 1] - w.floor[i]) * t;
             };
             float fp0 = height(p, p0), fp1 = height(p, p1), fq0 = height(q, q0), fq1 = height(q, q1);
-            if (std::fabs(fp0 - fp1) > kJump || std::fabs(fq0 - fq1) > kJump || std::fabs(fp0 - fq0) > kJump || std::fabs(fp1 - fq1) > kJump) {
+            if (std::fabs(fp0 - fp1) > kJump || std::fabs(fq0 - fq1) > kJump || std::fabs(fp0 - fq0) > kJump ||
+                std::fabs(fp1 - fq1) > kJump) {
                 // the edge of something: flat, on the lower of the two
                 const float low = std::min({fp0, fp1, fq0, fq1});
                 fp0 = fp1 = fq0 = fq1 = low;
             }
-            const Corner a = corner(n, p0, fp0), b = corner(n, p1, fp1), c = corner(n + 1, q1, fq1), d = corner(n + 1, q0, fq0);
+            const Corner a = corner(n, p0, fp0), b = corner(n, p1, fp1), c = corner(n + 1, q1, fq1),
+                         d = corner(n + 1, q0, fq0);
             if (hp) tri(a, b, c);
             if (hq) tri(a, c, d);
         }
@@ -233,7 +241,8 @@ void cameraConesTick(Ctx& c, u32 me) {
     const u32 control = rd32(slot - 4), vi = viRetraceCount();
     if (!isMem1(control)) return;
     const std::vector<u32> actors = cameraActors();
-    std::erase_if(s_cameras, [&](const Camera& k) { return std::find(actors.begin(), actors.end(), k.actor) == actors.end(); });
+    std::erase_if(s_cameras,
+                  [&](const Camera& k) { return std::find(actors.begin(), actors.end(), k.actor) == actors.end(); });
     if (actors.empty()) return;
 
     const u64 t0 = SDL_GetTicksNS();
@@ -253,19 +262,27 @@ void cameraConesTick(Ctx& c, u32 me) {
     for (const u32 actor : actors) {
         const u32 e = actor + kEye, place = rd32(e + kPlace), map = rd32(e + kMap);
         const s8 state = s8(rd8(actor + kState));
-        const View v{float(rd16s(e + kPitch)), float(rd16s(e + kYaw)), float(rd16s(e + kPitchHalf)), float(rd16s(e + kYawHalf)), rdf(e + kRange)};
+        const View v{float(rd16s(e + kPitch)), float(rd16s(e + kYaw)), float(rd16s(e + kPitchHalf)),
+                     float(rd16s(e + kYawHalf)), rdf(e + kRange)};
         auto it = std::find_if(s_cameras.begin(), s_cameras.end(), [&](const Camera& k) { return k.actor == actor; });
         const bool works = !(rd32(actor + kOver) & 1) && state != kBroken && state != kChaff;
-        if (!isMem1(place) || !(v.range > 300 && v.range < 60000) || v.yawHalf < 8 || v.pitchHalf < 8 || v.yawHalf > 2048) continue;
+        if (!isMem1(place) || !(v.range > 300 && v.range < 60000) || v.yawHalf < 8 || v.pitchHalf < 8 ||
+            v.yawHalf > 2048)
+            continue;
         const float at[3] = {rdf(place), rdf(place + 4), rdf(place + 8)};
         if (!at[0] && !at[1] && !at[2]) continue;  // (it has just been made)
         if (it == s_cameras.end()) {
             s_cameras.push_back({.actor = actor}), it = s_cameras.end() - 1;
-            if (log) logf("cones", "camera %08X at %.0f %.0f %.0f state %d pitch %.0f +-%.0f yaw %.0f +-%.0f range %.0f map %08X", actor, at[0], at[1], at[2], state, v.pitch, v.pitchHalf, v.yaw, v.yawHalf, v.range, map);
+            if (log)
+                logf("cones",
+                     "camera %08X at %.0f %.0f %.0f state %d pitch %.0f +-%.0f yaw %.0f +-%.0f range %.0f map %08X",
+                     actor, at[0], at[1], at[2], state, v.pitch, v.pitchHalf, v.yaw, v.yawHalf, v.range, map);
         }
         Camera& k = *it;
         const float reach = std::ceil(v.range / 500) * 500;
-        if (k.ways.empty() || std::fabs(k.at[0] - at[0]) + std::fabs(k.at[1] - at[1]) + std::fabs(k.at[2] - at[2]) > 40 || reach > k.reach || reach < k.reach - 1500) {
+        if (k.ways.empty() ||
+            std::fabs(k.at[0] - at[0]) + std::fabs(k.at[1] - at[1]) + std::fabs(k.at[2] - at[2]) > 40 ||
+            reach > k.reach || reach < k.reach - 1500) {
             k.ways.assign(kWays, Way{}), std::copy(at, at + 3, k.at), k.reach = reach, k.shown = 0;
         }
         // from afar nothing of it is on the picture
@@ -281,11 +298,13 @@ void cameraConesTick(Ctx& c, u32 me) {
             const int way = (mid + (n & 1 ? (n + 1) / 2 : -n / 2)) & (kWays - 1);
             if (k.ways[size_t(way)].tall != tall) lookAlong(q, k, way, tall), left--;
         }
-        if (left == kEachTick && !(vi & 15)) lookAlong(q, k, (mid - half + int(k.round++ % u32(2 * half + 1))) & (kWays - 1), tall);  // (doors)
+        if (left == kEachTick && !(vi & 15))
+            lookAlong(q, k, (mid - half + int(k.round++ % u32(2 * half + 1))) & (kWays - 1), tall);  // (doors)
 
         const float dx = him[0] - at[0], dz = him[2] - at[2], down = at[1] - him[1], d = std::hypot(dx, dz);
         const bool sees = works && rd32(e + kSees) != ~0u && (rd32(e + kSees) & 1);
-        const bool in = works && inside(v, std::atan2(dx, dz) * 4096 / kTurn, d, down) > 0 && !q.between(at, him, kSightMarks);
+        const bool in =
+            works && inside(v, std::atan2(dx, dz) * 4096 / kTurn, d, down) > 0 && !q.between(at, him, kSightMarks);
         k.lit = std::clamp(k.lit + (in || sees ? .12f : -.05f), 0.f, 1.f);
         paint(k, v, shownTall);
         if (log && vi - k.vi >= 30) {
@@ -295,9 +314,15 @@ void cameraConesTick(Ctx& c, u32 me) {
             float best = 0, look[3] = {};
             for (int i = 0; i <= kCells && w.tall >= 0; i++) {
                 const float r = stepAt(k, i), a = inside(v, v.yaw, r, k.at[1] - w.floor[i] - float(tall));
-                if (i < kCells && w.lo[i] < w.hi[i] && a > best) best = a, look[0] = at[0] + std::sin(v.yaw * kTurn / 4096) * r, look[1] = w.floor[i], look[2] = at[2] + std::cos(v.yaw * kTurn / 4096) * r;
+                if (i < kCells && w.lo[i] < w.hi[i] && a > best)
+                    best = a, look[0] = at[0] + std::sin(v.yaw * kTurn / 4096) * r, look[1] = w.floor[i],
+                    look[2] = at[2] + std::cos(v.yaw * kTurn / 4096) * r;
             }
-            logf("cones", "camera %08X at %.0f %.0f %.0f state %d yaw %.0f pitch %.0f range %.0f sees %d in %d lit %.2f shown %.2f tall %d away %.0f look %.0f %.0f %.0f (%.2f)", actor, at[0], at[1], at[2], state, v.yaw, v.pitch, v.range, int(sees), int(in), k.lit, k.shown, tall, away, look[0], look[1], look[2], best);
+            logf(
+                "cones",
+                "camera %08X at %.0f %.0f %.0f state %d yaw %.0f pitch %.0f range %.0f sees %d in %d lit %.2f shown %.2f tall %d away %.0f look %.0f %.0f %.0f (%.2f)",
+                actor, at[0], at[1], at[2], state, v.yaw, v.pitch, v.range, int(sees), int(in), k.lit, k.shown, tall,
+                away, look[0], look[1], look[2], best);
         }
     }
     gfx::paintEnd(gfx::PaintOwner::Cones);
@@ -306,7 +331,10 @@ void cameraConesTick(Ctx& c, u32 me) {
         static int n = 0, rays = 0;
         const u64 t = SDL_GetTicksNS() - t0;
         worst = std::max(worst, t), sum += t, rays += q.asked;
-        if (++n == 120) logf("cones", "%zu cameras: %.3f ms a tick, %.3f at most, %d rays", actors.size(), double(sum) / 120e6, double(worst) / 1e6, rays / 120), worst = sum = 0, n = rays = 0;
+        if (++n == 120)
+            logf("cones", "%zu cameras: %.3f ms a tick, %.3f at most, %d rays", actors.size(), double(sum) / 120e6,
+                 double(worst) / 1e6, rays / 120),
+                worst = sum = 0, n = rays = 0;
     }
     (void)me;
 }

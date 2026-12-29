@@ -21,8 +21,8 @@ public:
 
     enum Posture : uint8_t { kOther, kUp, kLow, kDown };
     struct Out {
-        bool mine = false;      // the press is not for the game to see
-        Posture to = kOther;    // where he is to go from now on (kOther: nothing new)
+        bool mine = false;  // the press is not for the game to see
+        Posture to = kOther;  // where he is to go from now on (kOther: nothing new)
     };
 
     // down: the button as the game has it; now: the retraces; is: his posture before this frame of his

@@ -300,9 +300,10 @@ static u32 bootDisc() {
     // game is told 32 MiB, which the port maps anyway (runtime.h kMem1Mapped). MGSTT_VR_MEM32=0: 24 MiB.
     // With a playable character too, 27.5: the last 4.5 are theirs (cpu.cpp residentRoom).
     const u32 memTop = !filemods::vrMissionsMem32() ? addr::kMem1End
-                       : filemods::characterOn()     ? addr::kMem1EndCharacter
-                                                     : addr::kMem1EndMissions;
-    if (memTop != addr::kMem1End) logf("vr", "VR Missions: the game told %.1f MiB of memory", (memTop - 0x80000000u) / 1048576.);
+                       : filemods::characterOn()    ? addr::kMem1EndCharacter
+                                                    : addr::kMem1EndMissions;
+    if (memTop != addr::kMem1End)
+        logf("vr", "VR Missions: the game told %.1f MiB of memory", (memTop - 0x80000000u) / 1048576.);
     u32 fstAddr = 0, bi2Addr = 0;
     if (!bootFstLayout(memTop, fstSize, fstMax, fstAddr, bi2Addr)) fatal("invalid FST memory layout");
 
@@ -428,8 +429,10 @@ static void logSessionHeader(int argc, char** argv) {
     for (int i = 1; i < argc; i++) line += std::string(" ") + argv[i];
     logf("session", "MGSTT %s started %s; program %s (file written %s)%s", rt::update::version(),
          stamp(time(nullptr)).c_str(), program.c_str(),
-         ec ? "?" : stamp(std::chrono::system_clock::to_time_t(
-                              std::chrono::time_point_cast<std::chrono::system_clock::duration>(written))).c_str(),
+         ec ? "?"
+            : stamp(std::chrono::system_clock::to_time_t(
+                        std::chrono::time_point_cast<std::chrono::system_clock::duration>(written)))
+                  .c_str(),
          line.c_str());
     logf("session", "working directory %s%s%s", std::filesystem::current_path(ec).c_str(),
          s_sessionLog.empty() ? "" : "; log ", s_sessionLog.c_str());
@@ -630,11 +633,11 @@ int main(int argc, char** argv) {
     if (envFlag("MGSTT_TRACE")) g_trace = true;
 #if !defined(_WIN32)
     {
-        struct sigaction crash {};
+        struct sigaction crash{};
         crash.sa_sigaction = onHostCrash;
         crash.sa_flags = SA_SIGINFO | SA_ONSTACK;
         for (const int sig : {SIGSEGV, SIGBUS, SIGILL, SIGFPE}) sigaction(sig, &crash, nullptr);
-        struct sigaction stop {};
+        struct sigaction stop{};
         stop.sa_handler = [](int) { quit(0); };
         for (const int sig : {SIGINT, SIGTERM, SIGHUP}) sigaction(sig, &stop, nullptr);
         prctl(PR_SET_TIMERSLACK, 50000);  // (50 us: the pacing and the guest's timer wake on time)

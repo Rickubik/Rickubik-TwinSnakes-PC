@@ -398,9 +398,7 @@ void geckoWrite(const std::vector<std::pair<u32, u32>>& L, u32 i, u32 op, u32 ad
     case 0x02:  // 16-bit write and fill
         for (u32 k = 0; k <= (w1 >> 16); k++) write16(addr + 2 * k, w1);
         break;
-    case 0x04:
-        write32(addr, w1);
-        break;
+    case 0x04: write32(addr, w1); break;
     case 0x06:  // string write
         for (u32 k = 0; k < w1; k++) {
             const auto& [a, b] = L[std::min<size_t>(i + 1 + k / 8, L.size() - 1)];
@@ -440,15 +438,14 @@ bool geckoCompare(u32 op, u32 a, u32 w1) {
 void geckoRegister(u32 op, u32 w0, u32 w1, u32 ba, u32 po) {
     switch (op) {
     case 0x80:  // set / add grN
-        {
-            u32 v = w1;
-            const u32 y = (w0 >> 16) & 0xF;
-            if (y == 1) v += ba;
-            else if (y == 2) v += po;
-            u32& r = s_gr[w0 & 0xF];
-            r = ((w0 >> 20) & 0xF) == 1 ? r + v : v;
-        }
-        break;
+    {
+        u32 v = w1;
+        const u32 y = (w0 >> 16) & 0xF;
+        if (y == 1) v += ba;
+        else if (y == 2) v += po;
+        u32& r = s_gr[w0 & 0xF];
+        r = ((w0 >> 20) & 0xF) == 1 ? r + v : v;
+    } break;
     case 0x82: {  // load grN
         const u32 y = (w0 >> 16) & 0xF;
         const u32 a = w1 + (y == 1 ? ba : y == 2 ? po : 0);

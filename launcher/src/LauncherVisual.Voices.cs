@@ -28,16 +28,17 @@ partial class LauncherVisual
             }
         voicesBtn.Visible = here && (voices == SpanishVoices.State.Ready || voices == SpanishVoices.State.Done);
         voicesBtn.Enabled = voices == SpanishVoices.State.Ready && !importingVoices && !running && !updating;
-        voicesBtn.Text = Lang.S(voices == SpanishVoices.State.Done ? "OTACON EM ESPANHOL: PRONTO"
-                                                                   : "FALAS DO OTACON EM ESPANHOL");
+        voicesBtn.Text =
+            Lang.S(voices == SpanishVoices.State.Done ? "OTACON EM ESPANHOL: PRONTO" : "FALAS DO OTACON EM ESPANHOL");
         voicesBtn.AccessibleName = voicesBtn.Text;
     }
     string VoicesText()
     {
         string n = voicesNote();
         if (n != "" || voices != SpanishVoices.State.Ready) return n;
-        return Lang.S("A dublagem espanhola deixa 10 falas do Otacon em inglês. Com a imagem (.cue ou .bin) do seu disco 1 " +
-                      "espanhol do Metal Gear Solid de PlayStation, o launcher completa.");
+        return Lang.S(
+            "A dublagem espanhola deixa 10 falas do Otacon em inglês. Com a imagem (.cue ou .bin) do seu disco 1 " +
+            "espanhol do Metal Gear Solid de PlayStation, o launcher completa.");
     }
     void PickSpanishDisc()
     {

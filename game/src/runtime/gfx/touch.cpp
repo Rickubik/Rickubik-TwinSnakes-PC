@@ -36,7 +36,26 @@
 namespace rt::gfx {
 namespace {
 
-enum Ctl { Stick, CStick, DPad, A, B, X, Y, Z, L, R, Start, Codec, Pause, SaveState, LoadState, Cover, MenuBtn, kCtlCount };
+enum Ctl {
+    Stick,
+    CStick,
+    DPad,
+    A,
+    B,
+    X,
+    Y,
+    Z,
+    L,
+    R,
+    Start,
+    Codec,
+    Pause,
+    SaveState,
+    LoadState,
+    Cover,
+    MenuBtn,
+    kCtlCount
+};
 
 struct Def {
     const char* key;    // the setting touch_layout's name for it

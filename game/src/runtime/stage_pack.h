@@ -29,7 +29,7 @@ struct Block {
     uint32_t kind = 0;  // 7F00000N
     bool packed = false, changed = false;
     std::vector<uint8_t> raw;  // as on the disc
-    uint32_t size = 0;         // unpacked
+    uint32_t size = 0;  // unpacked
     std::vector<std::pair<uint32_t, uint32_t>> entries;
     std::vector<File> files;  // once opened
 };

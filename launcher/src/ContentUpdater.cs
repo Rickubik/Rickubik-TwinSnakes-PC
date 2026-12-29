@@ -39,9 +39,9 @@ class ContentState
 class ContentMove
 {
     public string path { get; set; }  // as in the record (Data\mods\...)
-    public bool put { get; set; }     // a new file goes there
-    public bool had { get; set; }     // there was one: it waits in the backup
-    public bool mine { get; set; }    // the player had changed it: it waits, and stays, in the kept folder
+    public bool put { get; set; }  // a new file goes there
+    public bool had { get; set; }  // there was one: it waits in the backup
+    public bool mine { get; set; }  // the player had changed it: it waits, and stays, in the kept folder
 }
 class ContentUndo
 {
@@ -53,12 +53,12 @@ class ContentUndo
 sealed class ContentPlan
 {
     public Dictionary<string, FileEntry> Wanted;  // every file, by its path in the record
-    public DataManifest Fetch;                    // the packs, patches and joins that bring what is missing
+    public DataManifest Fetch;  // the packs, patches and joins that bring what is missing
     public HashSet<string> Put = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     public List<string> Old = new List<string>();  // ours from before, that this content no longer has
     public HashSet<string> Mine = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     public List<string> LeftOut = new List<string>();  // packs only the player can have
-    public bool Optional, AskOptional;                 // the art is in; nobody asked this player yet
+    public bool Optional, AskOptional;  // the art is in; nobody asked this player yet
     public long Download, Room;
     public string Kept;  // where the files the player had changed are now
     public bool Nothing => Put.Count == 0 && Old.Count == 0;
@@ -69,27 +69,30 @@ static class ContentUpdater
     public const string DescriptorFile = "Data\\Config\\content.json";
     const string RecordFile = "installed-resources.json", StateFile = "update\\content.json",
                  CopyFile = "update\\content-manifest.json", UndoFile = "update\\content-undo.json",
-                 DoorFile = "update\\content.lock", LogFile = "update\\content-log.txt", BackupDir = "update\\content.backup",
-                 KeptDir = "update\\content-kept", Work = "update\\content", ConfigDir = "Data\\Config\\";
+                 DoorFile = "update\\content.lock", LogFile = "update\\content-log.txt",
+                 BackupDir = "update\\content.backup", KeptDir = "update\\content-kept", Work = "update\\content",
+                 ConfigDir = "Data\\Config\\";
     const string Voices = "Data\\mods\\voice-es\\disc1\\demo.dat";
 
     // the free tools that open the packs (their licenses in LICENCAS): they come with the update, and run only as they are here
     public const string ToolsDir = "bin\\tools";
-    public static readonly Dictionary<string, string> Tools = new Dictionary<string, string> {
-        ["zstd.exe"] = "059bf21f741cc615670a9c9d14b8b3d6a31d07d02c1dc4b7ea7e7682ff8d8b81",
-        ["libzstd.dll"] = "a4a29141c6dc489c59c260b5d4f781c195cea11ed231ee0cbfc6d3803b0708b7",
-        ["xzdec.exe"] = "f79e864d34875d4a435a57660feba197306f64b95767fef8b9387f4fc7ea04ce",
-        ["liblzma-5.dll"] = "0f69f59022c350bb1afd15a8ba68aa41aff32db73ba7f6776c1633e6d0b1df4b",
-        ["xdelta.exe"] = "6855c01cf4a1662ba421e6f95370cf9afa2b3ab6c148473c63efe60d634dfb9a"
-    };
+    public static readonly Dictionary<string, string> Tools =
+        new Dictionary<string,
+                       string> { ["zstd.exe"] = "059bf21f741cc615670a9c9d14b8b3d6a31d07d02c1dc4b7ea7e7682ff8d8b81",
+                                 ["libzstd.dll"] = "a4a29141c6dc489c59c260b5d4f781c195cea11ed231ee0cbfc6d3803b0708b7",
+                                 ["xzdec.exe"] = "f79e864d34875d4a435a57660feba197306f64b95767fef8b9387f4fc7ea04ce",
+                                 ["liblzma-5.dll"] = "0f69f59022c350bb1afd15a8ba68aa41aff32db73ba7f6776c1633e6d0b1df4b",
+                                 ["xdelta.exe"] = "6855c01cf4a1662ba421e6f95370cf9afa2b3ab6c148473c63efe60d634dfb9a" };
 
     // the keys of Lang.cs
     public const string Reading = "Conferindo os arquivos do jogo";
     public const string Placing = "Trocando os arquivos";
     public const string CloseGame = "Feche o jogo para terminar a atualização";
     public const string Changing = "O conteúdo do jogo está sendo atualizado: espere terminar.";
-    public const string NoTool = "Falta uma ferramenta do launcher, ou ela mudou: {0}. Clique em VERIFICAR para baixá-la de novo.";
-    public const string OtherList = "A lista de conteúdo do servidor não é a desta versão. Nada foi mudado: tente mais tarde.";
+    public const string NoTool =
+        "Falta uma ferramenta do launcher, ou ela mudou: {0}. Clique em VERIFICAR para baixá-la de novo.";
+    public const string OtherList =
+        "A lista de conteúdo do servidor não é a desta versão. Nada foi mudado: tente mais tarde.";
 
     static JavaScriptSerializer Json => new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
     static string In(string root, string rel) => Core.Safe(root, rel);
@@ -129,8 +132,9 @@ static class ContentUpdater
     static ContentDescriptor Descriptor(string root)
     {
         var d = Read<ContentDescriptor>(In(root, DescriptorFile));
-        return d == null || d.format != 1 || string.IsNullOrWhiteSpace(d.manifest) || string.IsNullOrWhiteSpace(d.url) ||
-                       d.sha256 == null || d.sha256.Length != 64 || !d.sha256.All(Uri.IsHexDigit)
+        return d == null || d.format != 1 || string.IsNullOrWhiteSpace(d.manifest) ||
+                       string.IsNullOrWhiteSpace(d.url) || d.sha256 == null || d.sha256.Length != 64 ||
+                       !d.sha256.All(Uri.IsHexDigit)
                    ? null
                    : d;
     }
@@ -235,8 +239,8 @@ static class ContentUpdater
         Listed,
         Read
     }
-    static ContentPlan Plan(string root, Installed inst, DataManifest m, PackSource at, bool? optional, Look look, Progress pr,
-                            CancellationToken cancel)
+    static ContentPlan Plan(string root, Installed inst, DataManifest m, PackSource at, bool? optional, Look look,
+                            Progress pr, CancellationToken cancel)
     {
         var plan = new ContentPlan();
         var ours = Ours(Record(root));
@@ -245,7 +249,9 @@ static class ContentUpdater
         var here = new HashSet<Pack>(DataPacks.For(m, inst.region, at).Where(Chosen));
         var wanted = Files(m, inst.region, here.Contains);
         plan.Wanted = wanted.ToDictionary(x => x.Key, x => x.Value.File, StringComparer.OrdinalIgnoreCase);
-        plan.LeftOut = m.packs.Where(p => (string.IsNullOrEmpty(p.region) || p.region == inst.region) && Chosen(p) && !here.Contains(p))
+        plan.LeftOut = m.packs
+                           .Where(p => (string.IsNullOrEmpty(p.region) || p.region == inst.region) && Chosen(p) &&
+                                       !here.Contains(p))
                            .Select(p => p.label ?? p.name)
                            .ToList();
         // what was ours and no longer is: only when all of the new content is to be here
@@ -271,11 +277,13 @@ static class ContentUpdater
             }
             if (look == Look.There) return;
             // (this very file, with the lines from the player's disc)
-            bool Imported() => path.Equals(Voices, StringComparison.OrdinalIgnoreCase) && was?.sha256 == w.File.sha256 &&
+            bool Imported() => path.Equals(Voices, StringComparison.OrdinalIgnoreCase) &&
+                               was?.sha256 == w.File.sha256 &&
                                SpanishVoices.Check(root, inst.region) == SpanishVoices.State.Done;
             if (look == Look.Listed && !ourConfig)
             {
-                if (w != null && (was?.sha256 != w.File.sha256 || file.Length != w.File.bytes && !Imported())) missing.Add(path);
+                if (w != null && (was?.sha256 != w.File.sha256 || file.Length != w.File.bytes && !Imported()))
+                    missing.Add(path);
                 return;
             }
             string sha = DataPacks.ShaFile(p);
@@ -293,10 +301,11 @@ static class ContentUpdater
         }
         var paths = wanted.Keys.Concat(old).ToList();
         if (look == Look.Read)
-            pr.Begin("the files here", paths.Select(p => new FileInfo(Core.Placed(root, p))).Where(f => f.Exists).Sum(f => f.Length));
-        using (var stop = CancellationTokenSource.CreateLinkedTokenSource(cancel))
-            DataPacks.Lanes(look == Look.Read && !Core.Seeks(root) ? Math.Max(1, Math.Min(6, Environment.ProcessorCount / 2)) : 1,
-                            paths.Select(p => (Action)(() => One(p))), stop);
+            pr.Begin("the files here",
+                     paths.Select(p => new FileInfo(Core.Placed(root, p))).Where(f => f.Exists).Sum(f => f.Length));
+        using (var stop = CancellationTokenSource.CreateLinkedTokenSource(cancel)) DataPacks.Lanes(
+            look == Look.Read && !Core.Seeks(root) ? Math.Max(1, Math.Min(6, Environment.ProcessorCount / 2)) : 1,
+            paths.Select(p => (Action)(() => One(p))), stop);
         if (look == Look.Read) pr.End();
         foreach (string p in missing)
             if (wanted.ContainsKey(p)) plan.Put.Add(p);
@@ -309,11 +318,11 @@ static class ContentUpdater
                                         patches = need.Where(o => o.Patch != null).Select(o => o.Patch).ToList(),
                                         joins = need.Where(o => o.Join != null).Select(o => o.Join).ToList() };
         // (a disc's file is taken out to make a mod from it, about as large as the mod)
-        plan.Room = DataPacks.DownloadBytes(plan.Fetch, inst.region, at) + DataPacks.UnpackedBytes(plan.Fetch, inst.region, at) +
-                    plan.Fetch.patches.Sum(e => e.bytes);
-        long got = plan.Fetch.packs.Count == 0
-                       ? 0
-                       : DataPacks.Downloaded(DataPacks.Source(at), plan.Fetch, inst.region, Path.Combine(root, Work), at);
+        plan.Room = DataPacks.DownloadBytes(plan.Fetch, inst.region, at) +
+                    DataPacks.UnpackedBytes(plan.Fetch, inst.region, at) + plan.Fetch.patches.Sum(e => e.bytes);
+        long got = plan.Fetch.packs.Count == 0 ? 0
+                                               : DataPacks.Downloaded(DataPacks.Source(at), plan.Fetch, inst.region,
+                                                                      Path.Combine(root, Work), at);
         plan.Download = plan.Fetch.packs.Where(p => !p.local).Sum(p => p.parts.Sum(x => x.bytes)) - got;
         plan.Room -= got;
         return plan;
@@ -323,7 +332,8 @@ static class ContentUpdater
     static readonly object one = new object();  // (one check or update at a time)
     // What there is to bring; null: nothing, or it cannot be told now (no network). Never throws. all: every file is read,
     // not only looked for. optional: the player's answer about the art, once there is one.
-    public static ContentPlan Check(string root, Installed inst, bool all, bool? optional, Progress pr, CancellationToken ct)
+    public static ContentPlan Check(string root, Installed inst, bool all, bool? optional, Progress pr,
+                                    CancellationToken ct)
     {
         if (!Updater.Enabled || root == null || inst == null) return null;
         try
@@ -362,16 +372,18 @@ static class ContentUpdater
         return null;
     }
 
-    static ContentState NewState(PackSource at, ContentPlan plan) =>
-        new ContentState { manifest = at.Name, sha256 = at.Sha256, optional = plan.AskOptional ? (bool?)null : plan.Optional,
-                           at = DateTime.UtcNow.ToString("o") };
+    static ContentState NewState(PackSource at, ContentPlan plan) => new ContentState {
+        manifest = at.Name, sha256 = at.Sha256, optional = plan.AskOptional ? (bool?)null : plan.Optional,
+        at = DateTime.UtcNow.ToString("o")
+    };
     // the program's files as they are listed, then the content's: the new one, and what stays of the one before
     static List<FileEntry> NewRecord(string root, ContentPlan plan)
     {
         var record = Record(root);
         var gone = new HashSet<string>(plan.Old, StringComparer.OrdinalIgnoreCase);
         var content = Ours(record)
-                          .Where(x => !plan.Wanted.ContainsKey(x.Key) && !gone.Contains(x.Key) && File.Exists(Core.Placed(root, x.Key)))
+                          .Where(x => !plan.Wanted.ContainsKey(x.Key) && !gone.Contains(x.Key) &&
+                                      File.Exists(Core.Placed(root, x.Key)))
                           .Select(x => x.Value)
                           .Concat(plan.Wanted.Values)
                           .ToList();
@@ -427,15 +439,19 @@ static class ContentUpdater
                 if (plan.Fetch.patches.Count > 0 || plan.Fetch.packs.Any(p => p.codec != "none")) CheckTools(at.Tools);
                 var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(root)));
                 if (drive.AvailableFreeSpace < plan.Room + (256L << 20))
-                    throw Err.E(203, Lang.F("Espaço insuficiente em {0}: precisa de {1:0.0} GB", drive.Name, plan.Room / 1073741824.0));
+                    throw Err.E(203, Lang.F("Espaço insuficiente em {0}: precisa de {1:0.0} GB", drive.Name,
+                                            plan.Room / 1073741824.0));
                 // (a file joined to one that is right here already starts from a copy of it)
-                foreach (string p in plan.Fetch.joins.Select(j => DataPacks.DataPath(j.prefix)).Distinct().Where(p => !plan.Put.Contains(p)))
+                foreach (string p in plan.Fetch.joins.Select(j => DataPacks.DataPath(j.prefix))
+                             .Distinct()
+                             .Where(p => !plan.Put.Contains(p)))
                 {
                     string to = In(stage, Core.StorePath(p));
                     Directory.CreateDirectory(Path.GetDirectoryName(to));
                     File.Copy(Core.Placed(root, p), to);
                 }
-                long work = DataPacks.DownloadBytes(plan.Fetch, inst.region, at) + DataPacks.UnpackedBytes(plan.Fetch, inst.region, at);
+                long work = DataPacks.DownloadBytes(plan.Fetch, inst.region, at) +
+                            DataPacks.UnpackedBytes(plan.Fetch, inst.region, at);
                 pr.Total = pr.Done + work;
                 pr.Begin("the new content", work);
                 DataPacks.Install(DataPacks.Source(at), plan.Fetch, inst.region, stage, pr, ct, at);
@@ -444,7 +460,8 @@ static class ContentUpdater
                 foreach (string p in plan.Put)
                 {
                     var f = new FileInfo(In(stage, Core.StorePath(p)));
-                    if (!f.Exists || f.Length != plan.Wanted[p].bytes) throw Err.E(205, "Montagem conferida falhou: " + p);
+                    if (!f.Exists || f.Length != plan.Wanted[p].bytes)
+                        throw Err.E(205, "Montagem conferida falhou: " + p);
                 }
             }
             Write(In(stage, RecordFile), Text(NewRecord(root, plan)));
@@ -453,7 +470,9 @@ static class ContentUpdater
         }
         catch (Exception e)
         {
-            Log(root, at.Name + ": " + (e is OperationCanceledException ? "stopped" : "not done: E" + Err.CodeOf(e) + " " + e.Message));
+            Log(root,
+                at.Name + ": " +
+                    (e is OperationCanceledException ? "stopped" : "not done: E" + Err.CodeOf(e) + " " + e.Message));
             throw;
         }
         finally
@@ -462,9 +481,10 @@ static class ContentUpdater
         }
         DataPacks.DropDownloads(Path.Combine(root, Work));
         foreach (string line in pr.Times) Log(root, line);
-        Log(root, string.Format("{0}: {1} files placed, {2} taken away, {3} of the player's kept{4}{5}", at.Name, plan.Put.Count,
-                                plan.Old.Count, plan.Mine.Count, plan.Kept == null ? "" : " in " + plan.Kept,
-                                plan.LeftOut.Count == 0 ? "" : "; not given away: " + string.Join(", ", plan.LeftOut)));
+        Log(root,
+            string.Format("{0}: {1} files placed, {2} taken away, {3} of the player's kept{4}{5}", at.Name,
+                          plan.Put.Count, plan.Old.Count, plan.Mine.Count, plan.Kept == null ? "" : " in " + plan.Kept,
+                          plan.LeftOut.Count == 0 ? "" : "; not given away: " + string.Join(", ", plan.LeftOut)));
         return plan;
     }
 
@@ -477,19 +497,19 @@ static class ContentUpdater
     }
 
     // ---------- the files change places ----------
-    static string Saved(string root, ContentUndo u, ContentMove x) =>
-        In(root, (x.mine ? KeptDir + "\\" + u.kept : BackupDir) + "\\" + Core.StorePath(x.path));
+    static string Saved(string root, ContentUndo u,
+                        ContentMove x) => In(root, (x.mine ? KeptDir + "\\" + u.kept : BackupDir) + "\\" +
+                                                       Core.StorePath(x.path));
     static void Move(string from, string to)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(to));
-        for (int tries = 0;; tries++)
-            try
+        for (int tries = 0;; tries++) try
             {
                 File.Move(from, to);
                 return;
             }
-            catch (Exception e) when ((e is IOException || e is UnauthorizedAccessException) && tries < 12 && File.Exists(from) &&
-                                      !File.Exists(to))
+            catch (Exception e) when ((e is IOException || e is UnauthorizedAccessException) && tries < 12 &&
+                                      File.Exists(from) && !File.Exists(to))
             {
                 Thread.Sleep(250);  // (an antivirus reads a new file for a moment)
             }
@@ -567,10 +587,13 @@ static class ContentUpdater
         }
         // (a list that cannot be read: what waits in the backup goes back all the same)
         if (u?.moves == null)
-            u = new ContentUndo { kept = "-", moves = (Directory.Exists(backup) ? Directory.GetFiles(backup, "*", SearchOption.AllDirectories)
-                                                                                : new string[0])
-                                                          .Select(f => new ContentMove { path = f.Substring(backup.Length + 1), had = true })
-                                                          .ToList() };
+            u = new ContentUndo {
+                kept = "-",
+                moves = (Directory.Exists(backup) ? Directory.GetFiles(backup, "*", SearchOption.AllDirectories)
+                                                  : new string[0])
+                            .Select(f => new ContentMove { path = f.Substring(backup.Length + 1), had = true })
+                            .ToList()
+            };
         steps = 0;
         foreach (var x in Enumerable.Reverse(u.moves))
         {
@@ -593,7 +616,8 @@ static class ContentUpdater
         File.Delete(list);
         Drop(backup);
         string kept = Path.Combine(root, KeptDir, u.kept);
-        if (Directory.Exists(kept) && !Directory.EnumerateFiles(kept, "*", SearchOption.AllDirectories).Any()) Drop(kept);
+        if (Directory.Exists(kept) && !Directory.EnumerateFiles(kept, "*", SearchOption.AllDirectories).Any())
+            Drop(kept);
         Log(root, "an update that did not finish was undone");
     }
     // An update cut short while files changed places (a power cut, the process ended): the installation as it was before it.
@@ -615,7 +639,8 @@ static class ContentUpdater
         Directory.CreateDirectory(Path.GetDirectoryName(p));
         try
         {
-            return new FileStream(p, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+            return new FileStream(p, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1,
+                                  FileOptions.DeleteOnClose);
         }
         catch (IOException)
         {
@@ -652,7 +677,8 @@ static class ContentUpdater
                 throw;
             }
         }
-        catch (UnauthorizedAccessException ignored)  // (a folder that cannot be written: nothing is updated there either)
+        catch (
+            UnauthorizedAccessException ignored)  // (a folder that cannot be written: nothing is updated there either)
         {
             Err.Ignore(ignored);
             return null;
@@ -665,12 +691,14 @@ static class ContentUpdater
         try
         {
             string top = Path.GetFullPath(root).TrimEnd('\\');
-            for (string dir = Path.GetDirectoryName(file); dir.Length > top.Length && Directory.Exists(dir) &&
-                                                           !Directory.EnumerateFileSystemEntries(dir).Any();
+            for (string dir = Path.GetDirectoryName(file);
+                 dir.Length > top.Length && Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any();
                  dir = Path.GetDirectoryName(dir))
             {
                 string rel = dir.Substring(top.Length + 1);
-                if (rel.IndexOf('\\') < 0 || rel.StartsWith("rt\\", StringComparison.OrdinalIgnoreCase) && rel.IndexOf('\\', 3) < 0) return;
+                if (rel.IndexOf('\\') < 0 ||
+                    rel.StartsWith("rt\\", StringComparison.OrdinalIgnoreCase) && rel.IndexOf('\\', 3) < 0)
+                    return;
                 Directory.Delete(dir);
             }
         }

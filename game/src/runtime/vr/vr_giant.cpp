@@ -14,8 +14,8 @@ constexpr u32 kBones[kParts] = {0, 2, 12, 14, 18};  // his hips, chest, head and
 constexpr float kPart[3] = {600, 1500, 600}, kNear = 800;
 constexpr int kBlastHurts = 256, kStunned = 70, kFallen = 150;  // frames
 constexpr int kWaits = 0, kWalks = 1, kStaggers = 164, kFalls = 146;  // his motions
-constexpr float kPace = 18;                                           // a soldier's own: so far in a frame
-constexpr s32 kTurns = 24;                                            // of 4096, in a frame
+constexpr float kPace = 18;  // a soldier's own: so far in a frame
+constexpr s32 kTurns = 24;  // of 4096, in a frame
 constexpr u32 kFeet = 0x3C, kYaw = 0x22, kYawTo = 0x2A;  // in his control
 constexpr float kHerReach = 1500;
 // what he is heard by ("godzila.c"): a foot and the other as they come down, two cries when he is hit, his fall and the two
@@ -23,8 +23,9 @@ constexpr float kHerReach = 1500;
 constexpr u32 kFoot[2] = {198, 197}, kCries[2] = {132, 139}, kDrops = 201, kBlows[2] = {205, 206};
 constexpr int kBlowAt[2] = {86, 146};
 constexpr float kStepRise = 90;
-constexpr u32 kABody = 0x01000000, kSecondFlags = 816, kHerMark = 0x10000000;  // (from a soldier's brain: his script's -t)
-constexpr u32 kAllJoints = 0xFFFFFF, kBoneAt = 444, kBoneBytes = 324;    // an object's bones, each with where it is
+constexpr u32 kABody = 0x01000000, kSecondFlags = 816,
+              kHerMark = 0x10000000;  // (from a soldier's brain: his script's -t)
+constexpr u32 kAllJoints = 0xFFFFFF, kBoneAt = 444, kBoneBytes = 324;  // an object's bones, each with where it is
 
 u32 partAt(int n, int k) { return kTargetsAt + u32(kMaxTargets + kMaxPanes + kParts * n + k) * kTargetBytes; }
 
@@ -40,7 +41,8 @@ void partsGone(Guest& g, ScriptNow::Man& m, int n) {
 
 void moves(Guest& g, u32 body, int motion) {
     const u32 layer = rd32(rd32(body + 4) + 4);
-    if (inRam(layer) && int(rd32(layer)) != motion) g.callWithStack(A.motionSet, {body, 0, u32(motion), 0, 12, kAllJoints, 0}, {});
+    if (inRam(layer) && int(rd32(layer)) != motion)
+        g.callWithStack(A.motionSet, {body, 0, u32(motion), 0, 12, kAllJoints, 0}, {});
 }
 
 const std::vector<RoutePoint>* wayOf(int route) {
@@ -55,7 +57,8 @@ int nextWay(const ScriptNow::Man& m, const float* p) {
     int next = -1;
     float least = 6000;
     for (const auto& q : mission()->prog.ways)
-        if (q.first != m.route && q.second.size() > 1 && from(p, q.second[0]) < least) least = from(p, q.second[0]), next = q.first;
+        if (q.first != m.route && q.second.size() > 1 && from(p, q.second[0]) < least)
+            least = from(p, q.second[0]), next = q.first;
     return next;
 }
 
@@ -71,7 +74,8 @@ bool walks(ScriptNow::Man& m, u32 control) {
         wrf(control, p[0] + dx * kPace / far), wrf(control + 8, p[2] + dz * kPace / far);
         const s32 want = s32(std::lround(std::atan2(dx, dz) * 2048 / 3.14159265f)), is = rs16(control + kYaw);
         const s32 off = ((want - is + 2048) & 4095) - 2048;
-        ws16(control + kYaw, is + std::clamp(off, -kTurns, kTurns)), ws16(control + kYawTo, is + std::clamp(off, -kTurns, kTurns));
+        ws16(control + kYaw, is + std::clamp(off, -kTurns, kTurns)),
+            ws16(control + kYawTo, is + std::clamp(off, -kTurns, kTurns));
         return true;
     }
     if (size_t(++m.leg) < w->size()) return true;
@@ -177,7 +181,8 @@ void giantsFrame(Guest& g) {
         }
         if (!m.way && !m.fallen && !m.stun) continue;  // (he stands where he was made)
         wr32(a + kSoldierDecide, kHostFnAt + 4);
-        if (rd32(a + kSoldierState) != A.soldierStands) wr32(a + kSoldierState, A.soldierStands), wr32(a + kSoldierStep, 0);
+        if (rd32(a + kSoldierState) != A.soldierStands)
+            wr32(a + kSoldierState, A.soldierStands), wr32(a + kSoldierStep, 0);
         m.posed = true;
         moves(g, body, m.fallen ? kFalls : m.stun ? kStaggers : m.goes ? kWalks : kWaits);
         if (m.goes && !m.stun && !m.fallen) footfalls(m, body, heard);
@@ -203,7 +208,8 @@ void friendsFrame(Guest& g) {
         if (m.kind != kFriend || !inRam(m.actor)) continue;
         const u32 a = m.actor;
         wr32(a + kSoldierDecide, kHostFnAt + 4);
-        if (rd32(a + kSoldierState) != A.soldierStands) wr32(a + kSoldierState, A.soldierStands), wr32(a + kSoldierStep, 0);
+        if (rd32(a + kSoldierState) != A.soldierStands)
+            wr32(a + kSoldierState, A.soldierStands), wr32(a + kSoldierStep, 0);
         m.posed = true;
         if (const auto* w = wayOf(m.route))
             for (u32 at : {kYaw, kYawTo}) ws16(a + kSoldierPos + at, s32((*w)[0].orders >> 8 & 3) * 1024);

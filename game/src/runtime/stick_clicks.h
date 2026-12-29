@@ -21,8 +21,8 @@ public:
     static constexpr unsigned kTogether = 8, kPulse = 4, kRest = 4;  // retraces
 
     struct Out {
-        uint32_t held = 0;      // the two buttons as the bindings and the hotkeys get them
-        uint32_t clicks = 0;    // one retrace each: the camera, the shoulder, the weapon lowered, cover
+        uint32_t held = 0;  // the two buttons as the bindings and the hotkeys get them
+        uint32_t clicks = 0;  // one retrace each: the camera, the shoulder, the weapon lowered, cover
         bool together = false;  // the codec's switch of view
     };
 

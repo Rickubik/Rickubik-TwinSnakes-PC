@@ -31,14 +31,14 @@ constexpr u8 kFnVr = 32;  // g_fnFlags: a function the VR Missions look in at
 constexpr u32 kMovesRoom = 0x8F200000u, kMovesRoomSize = 0x200000u;
 
 void init(const std::string& folder);  // <mod>/vr, once the mods are known ("" or nothing there: off)
-bool loaded();                          // the missions are here
+bool loaded();  // the missions are here
 void discHasThem(int disc, bool yes);  // and that disc takes them
-bool on();                              // both, for the disc in the drive
-void flagsApply();                       // the functions' flags (cpu.cpp: after the table is made)
+bool on();  // both, for the disc in the drive
+void flagsApply();  // the functions' flags (cpu.cpp: after the table is made)
 bool entry(Ctx& c, u32 addr, u32 index);  // cpu.cpp fnEntry: true = the function was run or left out here
-GuestFn hostFn(u32 addr);                // cpu.cpp lookupFn: the port's own functions handed to the game
+GuestFn hostFn(u32 addr);  // cpu.cpp lookupFn: the port's own functions handed to the game
 
-bool inPlay();   // a mission's stage is the one loaded
+bool inPlay();  // a mission's stage is the one loaded
 bool running();  // and he who plays it has it in hand: not its briefing, its pause or its ending, whose screens take a menu's buttons
 struct PauseLook {
     bool on = false;
@@ -65,13 +65,15 @@ struct HudLine {
     std::string text;
 };
 std::vector<HudLine> hudLines();  // the words over the mission in play (gfx/vr_hud.cpp)
-std::vector<u8> contentAdded(const std::string& name);  // vr_changes.cpp: a file this version adds to the content, empty if it is not there
-float showWhite();   // vr_show.cpp: how white the picture is as he comes in
+std::vector<u8> contentAdded(
+    const std::string& name);  // vr_changes.cpp: a file this version adds to the content, empty if it is not there
+float showWhite();  // vr_show.cpp: how white the picture is as he comes in
 bool curtainOn();  // something else is being read: nothing of what comes and goes meanwhile is to be seen
 bool otherPlayer();  // and it is not Snake who plays it
-void recordsTick();                       // hw.cpp, every retrace: the records to the profile
-bool labPad(int port, PadState& pad);     // hw.cpp: (test runs) the controller held from the board
-bool soundBlock(u32 frames, u32 rate, std::vector<float>& stereo);  // audio.cpp: what the port itself plays (vr_sound.cpp); false: nothing
+void recordsTick();  // hw.cpp, every retrace: the records to the profile
+bool labPad(int port, PadState& pad);  // hw.cpp: (test runs) the controller held from the board
+bool soundBlock(u32 frames, u32 rate,
+                std::vector<float>& stereo);  // audio.cpp: what the port itself plays (vr_sound.cpp); false: nothing
 
 // --- the disc (file_mods.cpp) ---------------------------------------------------------------
 // The two VR stages' names in stage.dat's table: one is loaded while the other is on, so the game always loads anew
@@ -98,7 +100,7 @@ struct TitleLook {
     bool menu = false;  // the game's main menu is on
     int state = kTitleOff, wheel = 0;
     u32 idle = 0;  // frames without a key
-    u64 at = 0;    // when it was so (ms)
+    u64 at = 0;  // when it was so (ms)
 };
 TitleLook titleLook();
 
@@ -110,7 +112,7 @@ struct SelectLook {
         std::string name, value;  // keys of the languages' table
         RowState state = RowState::Open;
         int won = 0, all = 0;  // of the missions it leads to
-        int bar = -1;          // 0-100, or none
+        int bar = -1;  // 0-100, or none
     };
     bool on = false, leaves = false, going = false;  // back to the title; to a mission
     int kind = List;
@@ -121,7 +123,7 @@ struct SelectLook {
     int percent = 0;
     std::string who;
     bool discs = true;  // the backdrop is the disc's own
-    int needs = 0;      // the row chosen is shut: how much of the whole opens it, -1 the missions before it
+    int needs = 0;  // the row chosen is shut: how much of the whole opens it, -1 the missions before it
     // the mission chosen
     bool level = false, match = false;
     std::string weapon;
@@ -132,7 +134,7 @@ struct SelectLook {
 };
 SelectLook selectLook();
 std::string folder();  // the converter's files
-bool folderIsNew();    // once after each folder read: its textures are to be loaded
+bool folderIsNew();  // once after each folder read: its textures are to be loaded
 
 void saveState(state::Writer& w);
 void loadState(state::Reader& r);
@@ -140,11 +142,12 @@ void loadState(state::Reader& r);
 }  // namespace rt::vr
 namespace rt::gfx {
 bool vrBriefHas(int stage, int variant);  // vr_brief.cpp: the words of a mission's orders are there
-void vrBriefLetters(const std::function<void(const char*)>& add);  // every word of them, for the menu's Japanese and Korean letters
+void vrBriefLetters(
+    const std::function<void(const char*)>& add);  // every word of them, for the menu's Japanese and Korean letters
 void vrBriefDraw();
 void vrHudDraw();
 void vrTitleDraw();  // menu_letters.cpp, each frame
 void vrSelectDraw();
 void vrPauseDraw();
 void vrEndDraw();  // the ending's window and the curtain, over the others
-}
+}  // namespace rt::gfx

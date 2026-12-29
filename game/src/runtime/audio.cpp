@@ -53,7 +53,7 @@ FILE* s_dump = nullptr;
 u32 s_dumpBytes = 0, s_dumpRate = 0;
 int s_dumpChannels = 0;
 
-double s_targetMs = 50.0;     // the cushion playback keeps
+double s_targetMs = 50.0;  // the cushion playback keeps
 constexpr double kMaxMs = 150.0;  // past this blocks are dropped (only after a burst)
 constexpr double kMaxRatioOff = 0.005;
 bool s_playing = false;
@@ -285,9 +285,7 @@ void push(const u8* data, u32 frames, u32 rate) {
     s_perfBlocks++;
     if (peak > s_perfPeak.load(std::memory_order_relaxed)) s_perfPeak.store(peak, std::memory_order_relaxed);
     if (s_dump && !s_dumpChannels) s_dumpChannels = outputChannels();
-    const s16* discrete = (s_stream && s_channels > 2) || s_dumpChannels > 2
-                              ? axDiscreteBlock(data, frames)
-                              : nullptr;
+    const s16* discrete = (s_stream && s_channels > 2) || s_dumpChannels > 2 ? axDiscreteBlock(data, frames) : nullptr;
     static std::vector<s16> buf;
     static std::vector<float> more;  // the VR Missions' own sounds, on the front pair
     const bool ours = vr::soundBlock(frames, rate, more);

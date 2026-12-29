@@ -230,8 +230,8 @@ void roofDump(u32 cam) {
     if (!isMem1(list) && !isVm(list)) return;
     const u32 n = rd32(list + 4), arr = rd32(list + 8);
     logf("roof", "camera list %08X: %u objects; gates core %08X +C %08X +88 %08X ADC %08X 3000 %08X D8C %08X D94 %08X",
-         list, n, rd32(addr::kCameraMod), rd32(addr::kCameraMod + 0x0C), rd32(addr::kCameraMod + 0x88), rd32(kRoof.view), rd32(kRoof.codec),
-         rd32(addr::kCameraModMode), rd32(addr::kCameraModAside));
+         list, n, rd32(addr::kCameraMod), rd32(addr::kCameraMod + 0x0C), rd32(addr::kCameraMod + 0x88),
+         rd32(kRoof.view), rd32(kRoof.codec), rd32(addr::kCameraModMode), rd32(addr::kCameraModAside));
     {
         const u32 g = kRoof.cull, link = rd32(kRoof.link);
         logf(
@@ -472,7 +472,8 @@ unsigned observeTitleExit() {
 }  // namespace hle
 
 unsigned titleExitFlags() {
-    static const bool syncFixOn = !rt::envGet("MGSTT_TITLE_MENU_SYNC_FIX") || atoi(rt::envGet("MGSTT_TITLE_MENU_SYNC_FIX")) != 0;
+    static const bool syncFixOn =
+        !rt::envGet("MGSTT_TITLE_MENU_SYNC_FIX") || atoi(rt::envGet("MGSTT_TITLE_MENU_SYNC_FIX")) != 0;
     if (!syncFixOn) return s_titleExitFlags.load();
     unsigned flags = s_titleExitFlags.load();
     const unsigned observed = s_titleExitObservation.load();
@@ -623,7 +624,8 @@ void hle_TitleUpdate(Ctx& c) {
         // open over the title, the game sees idle pads and its waiting screens count on to the intro: their state's
         // ticks (+0x48C) are held where they were when the menu opened. MGSTT_TITLE_HOLD=0: not held.
         {
-            static const bool hold = !rt::envGet("MGSTT_TITLE_HOLD") || strcmp(rt::envGet("MGSTT_TITLE_HOLD"), "0") != 0;
+            static const bool hold =
+                !rt::envGet("MGSTT_TITLE_HOLD") || strcmp(rt::envGet("MGSTT_TITLE_HOLD"), "0") != 0;
             static u32 heldState = ~0u, heldTicks = 0;
             static u64 holds = 0;
             const bool waiting = state == 2 || state == 3 || (state >= 5 && state <= 8);

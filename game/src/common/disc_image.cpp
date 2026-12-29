@@ -1,6 +1,6 @@
 // GameCube disc images: ISO/GCM, RVZ/WIA and GCZ. The RVZ/WIA layout follows Dolphin's format
 // description (docs/WiaAndRvz.md); no Dolphin code. Only what a GameCube disc needs: no Wii
-// partitions, zstd or no compression (what Dolphin writes by default). 
+// partitions, zstd or no compression (what Dolphin writes by default).
 // GCZ (zlib blocks) from its header's layout (class Gcz).
 // CISO (class Ciso) and an extracted disc's folder (class Folder).
 #include "disc_image.h"
@@ -604,7 +604,7 @@ FILE* openDocument(int fd) {
         nullptr,
         [](void* from, fpos64_t to, int whence) -> fpos64_t {
             auto& d = *static_cast<Document*>(from);
-            struct stat64 info {};
+            struct stat64 info{};
             if (whence == SEEK_CUR) to += d.at;
             else if (whence == SEEK_END) to += fstat64(d.fd, &info) == 0 ? info.st_size : 0;
             return d.at = to;

@@ -71,9 +71,9 @@ bool write(const fs::path& p, const Bytes& b) { return write(p, b.data(), b.size
 
 // A card kept under <dir>/<prefix><time>-<hash>.raw; the oldest past `most` go
 bool keep(const fs::path& dir, const std::string& prefix, const Bytes& card, size_t most) {
-    const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(
-                         std::chrono::system_clock::now().time_since_epoch())
-                         .count();
+    const auto now =
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
+            .count();
     char tail[64];
     snprintf(tail, sizeof tail, "%013lld-%08x.raw", (long long)now, unsigned(hash(card)));
     if (!write(dir / (prefix + tail), card)) return false;
@@ -208,30 +208,36 @@ Result start(const std::string& card, const std::string& folder, std::string& de
     detail.clear();
     const Places p = places(card, folder);
     std::error_code ec;
-    if (folder.empty() || !fs::is_directory(path(folder), ec)) return detail = "the folder is not there", Result::Failed;
+    if (folder.empty() || !fs::is_directory(path(folder), ec))
+        return detail = "the folder is not there", Result::Failed;
     const auto here = read(p.card), there = read(p.remote);
     const Bytes base = read(p.base).value_or(Bytes{});
     if (here && here->empty()) return detail = "this card cannot be read", Result::Failed;
     if (!here && !there) return detail = "no card yet", Result::Same;
     if (!there) {
-        if (!publish(p, *here, there) || !write(p.base, *here)) return detail = "the folder cannot be written", Result::Failed;
+        if (!publish(p, *here, there) || !write(p.base, *here))
+            return detail = "the folder cannot be written", Result::Failed;
         return Result::Sent;
     }
     if (here && *here == *there) {
-        if (!arrived(p, *there) && !publish(p, *here, there)) return detail = "the folder cannot be written", Result::Failed;
+        if (!arrived(p, *there) && !publish(p, *here, there))
+            return detail = "the folder cannot be written", Result::Failed;
         if (base != *here && !write(p.base, *here)) return detail = "saves/sync cannot be written", Result::Failed;
         return Result::Same;
     }
     // (the folder's card is the one this computer left there: whatever its mark says, it is whole)
     if (here && *there == base) {
-        if (!publish(p, *here, there) || !write(p.base, *here)) return detail = "the folder cannot be written", Result::Failed;
+        if (!publish(p, *here, there) || !write(p.base, *here))
+            return detail = "the folder cannot be written", Result::Failed;
         return Result::Sent;
     }
     if (there->empty() || !arrived(p, *there)) return detail = "the folder's card has not all arrived", Result::Waiting;
     if (!card::isFormatted(*there)) return detail = "the folder's file is not a memory card", Result::Failed;
     if (!here || *here == base) {
-        if (here && !keep(p.backup, "sync-", *here, 20)) return detail = "saves/backup cannot be written", Result::Failed;
-        if (!write(p.card, *there) || !write(p.base, *there)) return detail = "the card cannot be written", Result::Failed;
+        if (here && !keep(p.backup, "sync-", *here, 20))
+            return detail = "saves/backup cannot be written", Result::Failed;
+        if (!write(p.card, *there) || !write(p.base, *there))
+            return detail = "the card cannot be written", Result::Failed;
         return Result::Received;
     }
     if (!keep(p.backup, "sync-", *here, 20) || !keep(p.backup, "sync-", *there, 20))
@@ -239,22 +245,26 @@ Result start(const std::string& card, const std::string& folder, std::string& de
     Bytes joined;
     if (!join(*here, *there, base, joined, detail)) return Result::Conflict;
     if (!write(p.card, joined)) return detail = "the card cannot be written", Result::Failed;
-    if (!publish(p, joined, there) || !write(p.base, joined)) return detail = "the folder cannot be written", Result::Failed;
+    if (!publish(p, joined, there) || !write(p.base, joined))
+        return detail = "the folder cannot be written", Result::Failed;
     return Result::Joined;
 }
 
-Result send(const std::string& card, const std::vector<uint8_t>& image, const std::string& folder, std::string& detail) {
+Result send(const std::string& card, const std::vector<uint8_t>& image, const std::string& folder,
+            std::string& detail) {
     detail.clear();
     const Places p = places(card, folder);
     std::error_code ec;
-    if (folder.empty() || !fs::is_directory(path(folder), ec)) return detail = "the folder is not there", Result::Failed;
+    if (folder.empty() || !fs::is_directory(path(folder), ec))
+        return detail = "the folder is not there", Result::Failed;
     if (image.empty() || !card::isFormatted(image)) return detail = "the card is not formatted", Result::Failed;
     const auto there = read(p.remote);
     const Bytes base = read(p.base).value_or(Bytes{});
     if (there && *there == image && base == image && arrived(p, image)) return Result::Same;
     if (there && *there != base && *there != image)
         return detail = "another computer's card is in the folder: the next start joins them", Result::Waiting;
-    if (!publish(p, image, there) || !write(p.base, image)) return detail = "the folder cannot be written", Result::Failed;
+    if (!publish(p, image, there) || !write(p.base, image))
+        return detail = "the folder cannot be written", Result::Failed;
     return Result::Sent;
 }
 

@@ -57,7 +57,7 @@ sealed class Progress
     public long Done, Total;
     public string Phase = "";
     public List<string> Without = new List<string>();  // the packs left out: only in the player's own "pacotes" folder
-    public string Kept;                                // where the older version is, after an update over it
+    public string Kept;  // where the older version is, after an update over it
     public double Fraction => Total <= 0 ? 0 : Math.Min(1.0, (double)Interlocked.Read(ref Done) / Total);
     // The stage that runs: which of how many, what was done as it began, and how much it has to do. How long each took
     // goes to the record (Times: Profile\logs\install-times.txt, and what --install-local prints).
@@ -84,15 +84,14 @@ sealed class Progress
     }
     public void Note(string what, long bytes, double seconds)
     {
-        string line = string.Format(System.Globalization.CultureInfo.InvariantCulture,
-                                    "{0,8:0.0} s {1,8:0} MB {2,6:0} MB/s  {3}", seconds, bytes / 1048576.0,
-                                    seconds > 0 ? bytes / 1048576.0 / seconds : 0, what);
+        string line =
+            string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0,8:0.0} s {1,8:0} MB {2,6:0} MB/s  {3}",
+                          seconds, bytes / 1048576.0, seconds > 0 ? bytes / 1048576.0 / seconds : 0, what);
         lock (times) times.Add(line);
     }
     public string[] Times
     {
-        get
-        {
+        get {
             lock (times) return times.ToArray();
         }
     }

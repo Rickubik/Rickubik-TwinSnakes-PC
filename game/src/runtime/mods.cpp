@@ -266,7 +266,8 @@ void ownTexMods(const settings::Settings& st, const FolderSwitch (&mods)[2], con
         if (fs::is_directory(dir, ec)) {
             aurora::texture::ReplacementOptions o;
             o.priority = 100;
-            o.immediate = true;  // (each mouth was the game's own, coarse, the first times it was shown: seen in the live call)
+            o.immediate =
+                true;  // (each mouth was the game's own, coarse, the first times it was shown: seen in the live call)
             auto g = aurora::texture::load_replacement_directory(dir, o);
             logf("mods", "texture mod %s: %zu textures", folder, g.registrations.size());
             s_texMods.push_back(std::move(g));
@@ -339,7 +340,8 @@ void loadTexMods() {
             aurora::texture::ReplacementOptions o;
             o.priority = priority;
             auto g = aurora::texture::load_replacement_directory(dir, o);
-            logf("mods", "VR Missions' textures (%s): %zu", str(dir.lexically_relative(u8(v))).c_str(), g.registrations.size());
+            logf("mods", "VR Missions' textures (%s): %zu", str(dir.lexically_relative(u8(v))).c_str(),
+                 g.registrations.size());
             s_texMods.push_back(std::move(g));
         };
         const fs::path base = u8(v) / "textures";
@@ -714,7 +716,8 @@ u64 s_hits = 0, s_published = 0, s_publishedBytes = 0, s_pending = 0;
 
 void textureFrame(bool ended) {
     if (!ended) tickTexAnims();
-    if (!ended && vr::folderIsNew()) loadTexMods();  // (the disc, and VR Missions with it, is mounted after the textures' start)
+    if (!ended && vr::folderIsNew())
+        loadTexMods();  // (the disc, and VR Missions with it, is mounted after the textures' start)
     if (s_packs.empty()) return;
     const auto& st = aurora::gx::texture_stats();  // (the GX thread is drained by now)
     if (!ended) {

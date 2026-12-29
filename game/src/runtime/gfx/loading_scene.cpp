@@ -322,8 +322,8 @@ void draw172(u64 now) {
             x += uw172(ids[i]);
         }
         const int label = s_id172[settings::languageNow() == "pt-br" ? A_TXTPT : A_TXTEN];
-        quad172(label, kBx0 - 0.7f, ty + dh - uh172(label) - 0.4f, uw172(label), uh172(label), 150.f / 255.f, 220.f / 255.f,
-                170.f / 255.f, 0.78f);
+        quad172(label, kBx0 - 0.7f, ty + dh - uh172(label) - 0.4f, uw172(label), uh172(label), 150.f / 255.f,
+                220.f / 255.f, 170.f / 255.f, 0.78f);
     }
     const float gx = kBx1 + 12.f;
     const bool up = fin >= 450.f;
@@ -671,8 +671,10 @@ void draw174(u64 now) {
         }
     }
     const float sx = s_pace.x;
-    const int clip = s_pace.clip == LoadingPace::Run ? Q_RUN : s_pace.clip == LoadingPace::Aim ? Q_AIM
-                     : s_pace.foot                   ? Q_STOPB : Q_STOPA;
+    const int clip = s_pace.clip == LoadingPace::Run   ? Q_RUN
+                     : s_pace.clip == LoadingPace::Aim ? Q_AIM
+                     : s_pace.foot                     ? Q_STOPB
+                                                       : Q_STOPA;
     const int sn = s_q[clip][s_pace.frame()];
     if (s_pace.strikes) stepSound(sx, 1.f);
     if (s_pace.last && s_tc < 0.f) s_tc = fin;

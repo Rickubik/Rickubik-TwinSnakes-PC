@@ -50,7 +50,8 @@ struct Pack {
             Effect e;
             e.number = u16(le16(p + 32)), e.theirs = u16(le16(p + 34));
             e.who = p[36] == 0xFF ? -1 : p[36], e.status = p[37];
-            if (e.status > 2 || (e.who >= 0 && size_t(e.who) >= keys.size())) return error = "effects.bin is damaged", false;
+            if (e.status > 2 || (e.who >= 0 && size_t(e.who) >= keys.size()))
+                return error = "effects.bin is damaged", false;
             if (!e.status) {
                 const size_t s = le16(p + 38);
                 if (s >= sounds) return error = "effects.bin is damaged", false;
@@ -75,8 +76,10 @@ struct Tally {
     int theirs = 0, own = 0, absent = 0, pending = 0;
     void line() const {
         if (theirs + own + absent + pending)
-            logf("sound", "effects in %s: %d PlayStation, %d Twin Snakes as switched, %d the PlayStation game has not, %d not in the pack yet",
-                 stage.empty() ? "(none)" : stage.c_str(), theirs, own, absent, pending);
+            logf(
+                "sound",
+                "effects in %s: %d PlayStation, %d Twin Snakes as switched, %d the PlayStation game has not, %d not in the pack yet",
+                stage.empty() ? "(none)" : stage.c_str(), theirs, own, absent, pending);
     }
 } s_tally;
 }  // namespace
@@ -91,13 +94,16 @@ void effectSoundFound(const std::string& folder, const std::vector<std::string>&
     p->keys = characters;
     std::string error;
     if (!p->load(fs::path(std::u8string(folder.begin(), folder.end())), error)) {
-        if (!error.empty()) logf("sound", "%s: %s: the effects in play stay the game's own", folder.c_str(), error.c_str());
+        if (!error.empty())
+            logf("sound", "%s: %s: the effects in play stay the game's own", folder.c_str(), error.c_str());
         return;
     }
     int count[3] = {};
     for (const auto& [c, e] : p->effects) count[e.status]++;
-    logf("sound", "PSX effects: %d samples of the game's banks have the PlayStation's sound, %d have none there, %d not made yet",
-         count[0], count[1], count[2]);
+    logf(
+        "sound",
+        "PSX effects: %d samples of the game's banks have the PlayStation's sound, %d have none there, %d not made yet",
+        count[0], count[1], count[2]);
     s_pack = std::move(p);
 }
 
@@ -118,7 +124,8 @@ const EffectSound* effectSoundStart(const u16* coefs, double second) {
     if (it == s_pack->effects.end()) {  // (not an effect of the banks: music, speech)
         static std::map<Coefs, int> strange;
         if (envFlag("MGSTT_EFFECTS_LOG") && strange.size() < 200 && !strange[c]++)
-            logf("sound", "a sample of no bank at %.2f s: %04X %04X %04X %04X %04X %04X", second, c[0], c[1], c[2], c[3], c[4], c[5]);
+            logf("sound", "a sample of no bank at %.2f s: %04X %04X %04X %04X %04X %04X", second, c[0], c[1], c[2],
+                 c[3], c[4], c[5]);
         return nullptr;
     }
     Effect& e = it->second;
@@ -136,7 +143,10 @@ const EffectSound* effectSoundStart(const u16* coefs, double second) {
         if (e.status) snprintf(cue, sizeof cue, "%d", e.number);
         else snprintf(cue, sizeof cue, "%d (PlayStation %02X)", e.number, e.theirs);
         audiosource::played("effect", cue, what, e.who < 0 ? "" : s_pack->keys[size_t(e.who)], theirs,
-                            e.status == 1 ? Why::Absent : e.status == 2 ? Why::Pending : Why::Switched, second);
+                            e.status == 1   ? Why::Absent
+                            : e.status == 2 ? Why::Pending
+                                            : Why::Switched,
+                            second);
     }
     return theirs ? &e.sound : nullptr;
 }

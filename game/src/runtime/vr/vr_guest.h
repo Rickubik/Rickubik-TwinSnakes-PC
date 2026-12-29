@@ -116,17 +116,24 @@ void eachActor(Fn&& fn) {
 }
 
 // a soldier's actor (soldierAct)
-constexpr u32 kSoldierPos = 0x30, kSoldierDir = 0x52, kSoldierBody = 0x1C0, kSoldierState = 0x1800, kSoldierStep = 0x1808, kSoldierDecide = 0x14B4, kSoldierBrain = 0x2480;
+constexpr u32 kSoldierPos = 0x30, kSoldierDir = 0x52, kSoldierBody = 0x1C0, kSoldierState = 0x1800,
+              kSoldierStep = 0x1808, kSoldierDecide = 0x14B4, kSoldierBrain = 0x2480;
 constexpr u32 kSoldierEvents = 592;  // (from his brain) what has just happened to him, a bit each
-constexpr u32 kSoldierWork = 0x4F0, kGait = 0xF4E, kGaitRun = 7;  // what his states are given: that far into his actor; how he goes along
+constexpr u32 kSoldierWork = 0x4F0, kGait = 0xF4E,
+              kGaitRun = 7;  // what his states are given: that far into his actor; how he goes along
 constexpr u32 kSoldierTraits = 0x1414, kNoGlimpse = 0x400;
-constexpr u32 kSoldierFlags = 0x1470, kSightless = 0x1000, kSenseless = 8;  // this frame's flags, two words: he sees nothing (the first), nothing happens to him (the second)
+constexpr u32 kSoldierFlags = 0x1470, kSightless = 0x1000,
+              kSenseless =
+                  8;  // this frame's flags, two words: he sees nothing (the first), nothing happens to him (the second)
 constexpr float kPutAway = 900000.f;  // (a dead one stays on the lists, put away at 1000000)
 // Snake's: what the game calls his is his body, that far into his actor
-constexpr u32 kSnakeHurt = 0x5A0, kHurtLife = 0x12;  // (from the body) what has hit him: force, +12 his life, +14 what it takes, +16 faint
+constexpr u32 kSnakeHurt = 0x5A0,
+              kHurtLife = 0x12;  // (from the body) what has hit him: force, +12 his life, +14 what it takes, +16 faint
 constexpr u32 kSnakeBody = 0x1D0;
 constexpr u32 kSnakePos = 0x330, kSnakeDir = 0xF2;  // (the way he is told to face as he comes in)
-constexpr u32 kSnakeFacing = 0x352, kSnakeHolds = 0x6A8, kSoldierHeld = 0x5C0, kSoldierHeldFor = 0x1494;  // the way he faces; who he has in his arms: into that one's actor; and for how long
+constexpr u32 kSnakeFacing = 0x352, kSnakeHolds = 0x6A8, kSoldierHeld = 0x5C0,
+              kSoldierHeldFor =
+                  0x1494;  // the way he faces; who he has in his arms: into that one's actor; and for how long
 // the status record
 constexpr u32 kRecordFromAmmo = 0x2D4, kLife = 0x11E, kLifeFull = 0x120, kWeaponNow = 0x128, kItemNow = 0x12A,
               kAlertPhase = 0x13E;

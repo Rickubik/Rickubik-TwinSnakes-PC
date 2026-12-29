@@ -25,24 +25,24 @@ public:
 
     struct In {
         uint64_t ms = 0;
-        bool held = false;   // its button
-        bool may = false;    // it can be up here and now
-        bool hurt = false;   // he was hit
+        bool held = false;  // its button
+        bool may = false;  // it can be up here and now
+        bool hurt = false;  // he was hit
         float x = 0, y = 0;  // the stick, y up
         bool pointer = false;  // the mouse is the stick: it stays where it is put, and only the button chooses
-        int step = 0;        // the next one round (1), the one before (-1)
-        bool take = false;   // chosen by a press of its own
-        int count = 0;       // how many there are round it
-        int now = -1;        // the one he has
+        int step = 0;  // the next one round (1), the one before (-1)
+        bool take = false;  // chosen by a press of its own
+        int count = 0;  // how many there are round it
+        int now = -1;  // the one he has
         uint32_t may_take = ~0u;  // those he may have in his hand here
     };
     struct Out {
         bool up = false, opened = false, moved = false;  // up: open, not closing. The others: just now
-        int lit = -1;                                    // pointed at
-        int chosen = -1;                                 // just now
-        Closed closed = kNot;                            // just now, why
-        float size = 0;                                  // 0..1, linear in time
-        bool sticks = false;                             // the sticks are the wheel's
+        int lit = -1;  // pointed at
+        int chosen = -1;  // just now
+        Closed closed = kNot;  // just now, why
+        float size = 0;  // 0..1, linear in time
+        bool sticks = false;  // the sticks are the wheel's
     };
 
     Out update(const In& in) {
@@ -98,7 +98,8 @@ private:
         }
         rest_ = push < kRest ? rest_ + dt : 0;
         if (waits_) {
-            const float turned = push >= kPush ? std::fabs(between(std::atan2(in.x, in.y), std::atan2(fromX_, fromY_))) : 0;
+            const float turned =
+                push >= kPush ? std::fabs(between(std::atan2(in.x, in.y), std::atan2(fromX_, fromY_))) : 0;
             if (push < kRest || turned > 0.7f) waits_ = false;
         }
         if (!waits_ && push >= kPush) {

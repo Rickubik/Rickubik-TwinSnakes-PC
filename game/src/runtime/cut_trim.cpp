@@ -162,8 +162,7 @@ void cutTrimEvent(u32 kind, u32 subject, u32 value) {
             s_now = nullptr;
         }
         break;
-    default:
-        break;
+    default: break;
     }
 }
 

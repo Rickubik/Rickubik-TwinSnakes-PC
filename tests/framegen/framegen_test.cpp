@@ -21,8 +21,8 @@ void scene(double x, double y, double* c) {
     const bool disc = std::hypot((x - 0.6) * 4 / 3, y - 0.45) < 0.18;
     const bool checks = x > 0.15 && x < 0.4 && y > 0.55 && y < 0.85 && ((int(x * 40) + int(y * 30)) & 1);
     // a texture of no period: several waves at unrelated angles and lengths
-    const double grain = 0.02 * (std::sin(x * 97 + y * 31) + std::sin(x * 41 - y * 73 + 1.3) + std::sin(x * 13 + y * 59 + 0.7) +
-                                 std::sin(x * 151 - y * 19 + 2.1));
+    const double grain = 0.02 * (std::sin(x * 97 + y * 31) + std::sin(x * 41 - y * 73 + 1.3) +
+                                 std::sin(x * 13 + y * 59 + 0.7) + std::sin(x * 151 - y * 19 + 2.1));
     c[0] = disc ? 0.9 : line ? 0.85 : checks ? 0.8 : 0.1 + 0.2 * x + grain;
     c[1] = disc ? 0.3 : line ? 0.9 : checks ? 0.8 : 0.15 + grain;
     c[2] = disc ? 0.1 : line ? 0.7 : checks ? 0.7 : 0.2 + 0.2 * y + grain;
@@ -97,7 +97,8 @@ struct Gpu : SoftwareGpu {
     Picture between(const Picture& last, const Picture& now) {
         const uint32_t w = last.w, h = last.h, lw = w / 4, lh = h / 4;
         const auto a = upload(last), b = upload(now);
-        const auto la = texture(lw, lh, wgpu::TextureFormat::R16Float), lb = texture(lw, lh, wgpu::TextureFormat::R16Float);
+        const auto la = texture(lw, lh, wgpu::TextureFormat::R16Float),
+                   lb = texture(lw, lh, wgpu::TextureFormat::R16Float);
         const auto da = texture(lw / 4, lh / 4, wgpu::TextureFormat::R16Float),
                    db = texture(lw / 4, lh / 4, wgpu::TextureFormat::R16Float);
         const auto coarse = texture((lw + 7) / 8, (lh + 7) / 8, wgpu::TextureFormat::RGBA16Float);
@@ -125,7 +126,10 @@ int main(int argc, char** argv) {
     if (shader.empty() || !gpu.open(shader)) return 2;
     const uint32_t w = 1280, h = 720;
 
-    struct Move { double dx, dy; const char* what; };
+    struct Move {
+        double dx, dy;
+        const char* what;
+    };
     for (const Move m : {Move{8, 0, "8 px to the right"}, Move{24, 0, "24 px to the right"}, Move{0, -20, "20 px up"},
                          Move{30, 18, "30 px right and 18 down"}, Move{44, 0, "44 px"},
                          Move{-70, 30, "70 px left and 30 down"}, Move{120, 0, "120 px (a fast turn)"}}) {
@@ -144,7 +148,8 @@ int main(int argc, char** argv) {
         check(pm > pb + 3 && pm > pn + 3, "closer to the true middle than a blend or a repeat");
         if (argc > 2 && m.dx == 24) {
             const std::string d = std::string(argv[2]) + "/";
-            save(d + "last.ppm", last), save(d + "now.ppm", now), save(d + "truth.ppm", truth), save(d + "made.ppm", made);
+            save(d + "last.ppm", last), save(d + "now.ppm", now), save(d + "truth.ppm", truth),
+                save(d + "made.ppm", made);
             save(d + "blend.ppm", blend(last, now));
         }
     }

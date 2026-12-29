@@ -777,8 +777,34 @@ void run(Ctx& c, u32 pc) {
         case 31:
             if (!op31Arithmetic(c, ins)) op31(c, ins, pc);
             break;
-        case 32: case 33: case 34: case 35: case 36: case 37: case 38: case 39: case 40: case 41: case 42: case 43: case 44: case 45: case 46:
-        case 47: case 48: case 49: case 50: case 51: case 52: case 53: case 54: case 55: case 56: case 57: case 60: case 61: loadStore(c, ins); break;
+        case 32:
+        case 33:
+        case 34:
+        case 35:
+        case 36:
+        case 37:
+        case 38:
+        case 39:
+        case 40:
+        case 41:
+        case 42:
+        case 43:
+        case 44:
+        case 45:
+        case 46:
+        case 47:
+        case 48:
+        case 49:
+        case 50:
+        case 51:
+        case 52:
+        case 53:
+        case 54:
+        case 55:
+        case 56:
+        case 57:
+        case 60:
+        case 61: loadStore(c, ins); break;
         case 59: op59(c, ins, pc); break;
         case 63: op63(c, ins, pc); break;
         case 4: op4(c, ins, pc); break;
@@ -796,9 +822,7 @@ void call(Ctx& c, u32 target) {
 }  // namespace
 
 // a function whose code changed (code_patch.cpp) or a code's own PowerPC code (codes.cpp)
-void interpretFunction(Ctx& c, u32 addr) {
-    run(c, addr);
-}
+void interpretFunction(Ctx& c, u32 addr) { run(c, addr); }
 
 void interpret(Ctx& c, u32 addr) {
     static bool logged = false;

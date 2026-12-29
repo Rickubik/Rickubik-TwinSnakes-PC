@@ -41,50 +41,51 @@ sealed class LocalServer : IDisposable
     void Answer(TcpClient c)
     {
         using (c)
-            try
+        try
+        {
+            var s = c.GetStream();
+            var sb = new StringBuilder();
+            for (int b; !sb.ToString().EndsWith("\r\n\r\n", StringComparison.Ordinal) && (b = s.ReadByte()) >= 0;)
+                sb.Append((char)b);
+            Asked++;
+            if (Dead) return;
+            if (Refuse > 0)
             {
-                var s = c.GetStream();
-                var sb = new StringBuilder();
-                for (int b; !sb.ToString().EndsWith("\r\n\r\n", StringComparison.Ordinal) && (b = s.ReadByte()) >= 0;)
-                    sb.Append((char)b);
-                Asked++;
-                if (Dead) return;
-                if (Refuse > 0)
-                {
-                    From.Add(-1);
-                    var no = Encoding.ASCII.GetBytes("HTTP/1.1 " + Refuse + " No\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-                    s.Write(no, 0, no.Length);
-                    return;
-                }
-                var m = Regex.Match(sb.ToString(), @"Range: bytes=(\d+)-");
-                long from = m.Success && Ranges ? long.Parse(m.Groups[1].Value) : 0;
-                From.Add(from);
-                string h = (from > 0 ? "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes " + from + "-" +
-                                           (Data.Length - 1) + "/" + Data.Length
-                                     : "HTTP/1.1 200 OK") +
-                           "\r\nContent-Length: " + (Data.Length - from) + "\r\nConnection: close\r\n\r\n";
-                var hb = Encoding.ASCII.GetBytes(h);
-                s.Write(hb, 0, hb.Length);
-                int n = (int)(Data.Length - from);
-                if (Cut > 0) n = Math.Min(n, Cut);
-                var body = Data;
-                if (Spoil-- > 0)
-                {
-                    body = (byte[])Data.Clone();
-                    body[from] ^= 255;
-                }
-                s.Write(body, (int)from, n);
-                Sent += n;
-                s.Flush();
-                if (Reset)
-                {
-                    Thread.Sleep(150);  // (what was sent has been read)
-                    c.LingerState = new LingerOption(true, 0);
-                }
+                From.Add(-1);
+                var no = Encoding.ASCII.GetBytes("HTTP/1.1 " + Refuse +
+                                                 " No\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                s.Write(no, 0, no.Length);
+                return;
             }
-            catch (IOException)
+            var m = Regex.Match(sb.ToString(), @"Range: bytes=(\d+)-");
+            long from = m.Success && Ranges ? long.Parse(m.Groups[1].Value) : 0;
+            From.Add(from);
+            string h = (from > 0 ? "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes " + from + "-" +
+                                       (Data.Length - 1) + "/" + Data.Length
+                                 : "HTTP/1.1 200 OK") +
+                       "\r\nContent-Length: " + (Data.Length - from) + "\r\nConnection: close\r\n\r\n";
+            var hb = Encoding.ASCII.GetBytes(h);
+            s.Write(hb, 0, hb.Length);
+            int n = (int)(Data.Length - from);
+            if (Cut > 0) n = Math.Min(n, Cut);
+            var body = Data;
+            if (Spoil-- > 0)
             {
-            }  // (the other side has gone)
+                body = (byte[])Data.Clone();
+                body[from] ^= 255;
+            }
+            s.Write(body, (int)from, n);
+            Sent += n;
+            s.Flush();
+            if (Reset)
+            {
+                Thread.Sleep(150);  // (what was sent has been read)
+                c.LingerState = new LingerOption(true, 0);
+            }
+        }
+        catch (IOException)
+        {
+        }  // (the other side has gone)
     }
     public void Dispose() => l.Stop();
 }

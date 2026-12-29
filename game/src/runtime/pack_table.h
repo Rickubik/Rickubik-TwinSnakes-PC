@@ -34,7 +34,7 @@ public:
     u32 w() { return le32(take(4)); }
     u64 d() { return le64(take(8)); }
     std::string s(size_t n);  // a name in n bytes
-    u32 count(size_t each);   // a list's length: never more than the table has room for
+    u32 count(size_t each);  // a list's length: never more than the table has room for
     bool bad = false;
 
 private:

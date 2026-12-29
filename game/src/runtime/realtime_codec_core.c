@@ -93,7 +93,7 @@ void mgs_rtcodec_pcm_pause(MgsRtCodecPcm* s, int paused) {
     if (s) s->paused = paused != 0;
 }
 size_t mgs_rtcodec_pcm_read(MgsRtCodecPcm* s, const int16_t* block, uint64_t first, size_t frames, int16_t* out,
-                                size_t requested) {
+                            size_t requested) {
     if (!s || !out || (s->channels != 1 && s->channels != 2) || requested > SIZE_MAX / (sizeof *out * s->channels))
         return 0;
     memset(out, 0, requested * s->channels * sizeof *out);

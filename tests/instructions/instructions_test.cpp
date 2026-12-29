@@ -45,7 +45,9 @@ u32 s_spr[1024], s_sr[16];
 
 void called(u32 what, u32 a, u32 b = 0) { s_calls.push_back(u64(what) << 56 ^ u64(a) << 20 ^ b); }
 
-constexpr struct { u32 at, size; } kMemory[] = {{0, 0x10000}, {0x80000000u, 0x01000000u}, {rt::kLockedCache, 0x10000}};
+constexpr struct {
+    u32 at, size;
+} kMemory[] = {{0, 0x10000}, {0x80000000u, 0x01000000u}, {rt::kLockedCache, 0x10000}};
 
 bool reserve() {
 #ifdef _WIN32
@@ -74,22 +76,42 @@ struct Random {
 };
 
 u32 edgeWord(Random& r) {
-    static constexpr u32 kEdges[] = {0, 1, 2, 0xFFFFFFFFu, 0xFFFFFFFEu, 0x7FFFFFFFu, 0x80000000u, 0x80000001u, 0x7FFF, 0x8000, 0xFFFF, 0x10000,
-                                     31, 32, 33, 63, 64, 0xFFFF8000u, 0xFFFF7FFFu, 0x55555555u, 0xAAAAAAAAu};
+    static constexpr u32 kEdges[] = {0,           1,      2,      0xFFFFFFFFu, 0xFFFFFFFEu, 0x7FFFFFFFu, 0x80000000u,
+                                     0x80000001u, 0x7FFF, 0x8000, 0xFFFF,      0x10000,     31,          32,
+                                     33,          63,     64,     0xFFFF8000u, 0xFFFF7FFFu, 0x55555555u, 0xAAAAAAAAu};
     const u32 k = r.below(40);
     return k < std::size(kEdges) ? kEdges[k] : k < 30 ? r.next() & 0xFF : r.next();
 }
 
 double edgeDouble(Random& r) {
-    static constexpr u64 kEdges[] = {
-        0, 0x8000000000000000ull, 0x3FF0000000000000ull, 0xBFF0000000000000ull,  // zeros and ones
-        0x7FF0000000000000ull, 0xFFF0000000000000ull, 0x7FF8000000000000ull, 0xFFF8000000000000ull,  // infinities, quiet NaNs
-        0x7FF4000000000000ull, 0x7FF8000020000000ull,  // a signaling NaN, a payload
-        0x3FE0000000000000ull, 0x3FF8000000000000ull, 0x4004000000000000ull, 0xBFE0000000000000ull,  // halves: ties
-        0x41DFFFFFFFC00000ull, 0x41E0000000000000ull, 0xC1E0000000000000ull, 0xC1E0000000200000ull,  // around 2^31
-        0x47EFFFFFE0000000ull, 0x47EFFFFFF0000000ull, 0x3810000000000000ull, 0x36A0000000000000ull,  // the ends of single
-        0x3FF0000010000000ull, 0x3FF0000030000000ull, 0x3FF0000010000001ull,  // single's rounding: ties and just past one
-        0x7FEFFFFFFFFFFFFFull, 0x0010000000000000ull, 0x0000000000000001ull};  // the ends of double
+    static constexpr u64 kEdges[] = {0,
+                                     0x8000000000000000ull,
+                                     0x3FF0000000000000ull,
+                                     0xBFF0000000000000ull,  // zeros and ones
+                                     0x7FF0000000000000ull,
+                                     0xFFF0000000000000ull,
+                                     0x7FF8000000000000ull,
+                                     0xFFF8000000000000ull,  // infinities, quiet NaNs
+                                     0x7FF4000000000000ull,
+                                     0x7FF8000020000000ull,  // a signaling NaN, a payload
+                                     0x3FE0000000000000ull,
+                                     0x3FF8000000000000ull,
+                                     0x4004000000000000ull,
+                                     0xBFE0000000000000ull,  // halves: ties
+                                     0x41DFFFFFFFC00000ull,
+                                     0x41E0000000000000ull,
+                                     0xC1E0000000000000ull,
+                                     0xC1E0000000200000ull,  // around 2^31
+                                     0x47EFFFFFE0000000ull,
+                                     0x47EFFFFFF0000000ull,
+                                     0x3810000000000000ull,
+                                     0x36A0000000000000ull,  // the ends of single
+                                     0x3FF0000010000000ull,
+                                     0x3FF0000030000000ull,
+                                     0x3FF0000010000001ull,  // single's rounding: ties and just past one
+                                     0x7FEFFFFFFFFFFFFFull,
+                                     0x0010000000000000ull,
+                                     0x0000000000000001ull};  // the ends of double
     const u32 k = r.below(64);
     if (k < std::size(kEdges)) return rt::bdbl(kEdges[k]);
     if (k < 50) return double(float(rt::s32(r.next())) / float(1 + r.below(1000)));
@@ -155,7 +177,8 @@ bool arithmetic(const char* form) {
 std::string difference(const State& a, const State& b) {
     char t[160];
     const auto say = [&](const char* what, u32 i, u64 x, u64 y) {
-        snprintf(t, sizeof t, "%s%u: translated %llX, interpreted %llX", what, i, static_cast<unsigned long long>(x), static_cast<unsigned long long>(y));
+        snprintf(t, sizeof t, "%s%u: translated %llX, interpreted %llX", what, i, static_cast<unsigned long long>(x),
+                 static_cast<unsigned long long>(y));
         return std::string(t);
     };
     for (u32 i = 0; i < 32; i++) {
@@ -186,7 +209,8 @@ int known() {
         rt::Ctx c{};
         const u64 got = k.run(c);
         if (got == k.want) continue;
-        printf("FAIL known answer, %s: %llX, not %llX\n", k.what, static_cast<unsigned long long>(got), static_cast<unsigned long long>(k.want));
+        printf("FAIL known answer, %s: %llX, not %llX\n", k.what, static_cast<unsigned long long>(got),
+               static_cast<unsigned long long>(k.want));
         bad++;
     }
     return bad;
@@ -283,7 +307,8 @@ int main(int argc, char** argv) {
             runs++;
             const std::string why = difference(a, b);
             if (why.empty()) continue;
-            if (!failed[size_t(k.form)]++) printf("FAIL %s at %08X (%08X): %s\n", kForms[k.form], k.entry, rt::rd32(k.entry), why.c_str());
+            if (!failed[size_t(k.form)]++)
+                printf("FAIL %s at %08X (%08X): %s\n", kForms[k.form], k.entry, rt::rd32(k.entry), why.c_str());
             bad++;
             break;
         }
@@ -292,7 +317,8 @@ int main(int argc, char** argv) {
     size_t forms = 0;
     for (int n : tested) forms += n > 0;
     if (forms != std::size(kForms)) printf("FAIL %zu forms were not tested\n", std::size(kForms) - forms), bad++;
-    printf("%zu forms, %zu functions, %llu runs, %zu known answers\n", forms, std::size(kCases), static_cast<unsigned long long>(runs), std::size(kKnown));
+    printf("%zu forms, %zu functions, %llu runs, %zu known answers\n", forms, std::size(kCases),
+           static_cast<unsigned long long>(runs), std::size(kKnown));
     printf("%zu checks, %d fail\n", std::size(kCases) + std::size(kKnown), bad);
     return bad ? 1 : 0;
 }

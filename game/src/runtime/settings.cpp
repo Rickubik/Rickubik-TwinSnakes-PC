@@ -55,7 +55,9 @@ Settings* s_into = &s_settings;  // where a line of a settings file goes (readFr
 void set(const std::string& key, const std::string& value) {
     switch (take(*s_into, key, value)) {
     case Taken::Yes: break;
-    case Taken::NotAValue: logf("config", "%s: '%s' is not one of its values; it stays as it was", key.c_str(), value.c_str()); break;
+    case Taken::NotAValue:
+        logf("config", "%s: '%s' is not one of its values; it stays as it was", key.c_str(), value.c_str());
+        break;
     case Taken::NoSuchKey: logf("config", "unknown setting '%s'", key.c_str()); break;
     }
 }
@@ -114,8 +116,9 @@ void load() {
             s_settings.prefetchTextures = false;
             s_settings.shadows = 0;  // (the GPU's room goes to a steady 60)
             s_settings.ubershaders = false;  // (a faster start: they take long to compile there)
-            logf("config",
-                 "first start on a Steam Deck: fullscreen, aspect of the screen, no texture prefetch, no ubershaders, no added shadows");
+            logf(
+                "config",
+                "first start on a Steam Deck: fullscreen, aspect of the screen, no texture prefetch, no ubershaders, no added shadows");
         } else {
         }
     }
@@ -157,9 +160,9 @@ std::string summary() {
         s.gameDither, s.crtGamma, s.showFps, s.vsync, s.pauseInMenu, s.volume, s.backgroundAudio,
         speakersName(s.speakers), s.noLetterbox, s.crawlShade, s.startDisc, s.controllerPort,
         kMantisCardNames[std::clamp(s.mantisCard, -1, kMantisCardCount - 2) + 1],
-        kMantisSavesNames[std::clamp(s.mantisSaves, -1, 1) + 1], s.skipLogos, s.exaggeratedScenes, s.fastDisc, s.invincible, s.passTorture,
-        s.infiniteAmmo, s.infiniteO2, s.infiniteGrip, s.noReload, s.stealthSuit, s.bandana, s.customTextures,
-        s.prefetchTextures, s.texturesFolder.empty() ? "-" : s.texturesFolder.c_str(),
+        kMantisSavesNames[std::clamp(s.mantisSaves, -1, 1) + 1], s.skipLogos, s.exaggeratedScenes, s.fastDisc,
+        s.invincible, s.passTorture, s.infiniteAmmo, s.infiniteO2, s.infiniteGrip, s.noReload, s.stealthSuit, s.bandana,
+        s.customTextures, s.prefetchTextures, s.texturesFolder.empty() ? "-" : s.texturesFolder.c_str(),
         s.buttonLayout ? "gamecube" : "mgs2", keyboardLayoutName(s.keyboardLayout), lowerWeaponName(s.lowerWeapon),
         s.mouseSpeed, s.mouseRaw, s.aimMouse, ownKeys, ownButtons, s.triggerQuick, buttonPromptsName(s.buttonPrompts),
         s.stickDeadzone, s.stickSensitivity, stickCurveName(s.stickCurve), s.cStickDeadzone, s.cStickSensitivity,
@@ -174,8 +177,7 @@ std::string summary() {
              "rank_999_kills=%d rank_no_rations=%d",
              cheats::kPalKeyNames[std::clamp(s.palKey, -1, 3) + 1], s.maxGrip, s.radarAlert, s.rankLowTime,
              s.rankNoSaves, s.rankNoContinues, s.rank999Kills, s.rankNoRations);
-    const std::string items = cheatItemNames(s.cheatItems),
-                      weapons = cheatWeaponNames(s.cheatWeapons);
+    const std::string items = cheatItemNames(s.cheatItems), weapons = cheatWeaponNames(s.cheatWeapons);
     return std::string(b) + " cheat_items=" + (items.empty() ? "-" : items) +
            " cheat_weapons=" + (weapons.empty() ? "-" : weapons) + c +
            " mods_off=" + (s.modsOff.empty() ? "-" : s.modsOff) +
@@ -260,8 +262,6 @@ const char* lowerWeaponName(int which) {
     return kNames[std::clamp(which, 0, 3)];
 }
 const char* keyboardLayoutName(int layout) { return layout == 2 ? "gamecube" : layout == 1 ? "mc_a" : "mc_b"; }
-
-
 
 
 const char* gyroModeName(GyroMode m) {

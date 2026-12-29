@@ -16,10 +16,12 @@ namespace {
 constexpr float kFar = 5000, kTurn = 0.0015339808f, kMiddle = 0;  // (his place is his middle)
 constexpr int kSparks = 32, kSwarms = 3;
 // the script's: the light at 30, he at 70 (fifteen ticks to open), the second sound at 80, play at 86; the light lasts 45
-constexpr int kLight = 2 * 12, kLasts = 2 * 45, kOpens = kLight + 2 * 40, kOpensFor = 2 * 15, kLands = kLight + 2 * 50, kPlay = kLight + 2 * 56;
+constexpr int kLight = 2 * 12, kLasts = 2 * 45, kOpens = kLight + 2 * 40, kOpensFor = 2 * 15, kLands = kLight + 2 * 50,
+              kPlay = kLight + 2 * 56;
 constexpr int kCloses = 20, kAllGone = kCloses + kOpensFor + 34;
 // how wide and how tall he is, a tick each, as he closes
-constexpr float kWide[16] = {1, .25f, .0625f, .0156f, .004f, .001f, .0005f, .0005f, .0005f, .0005f, .0005f, .0005f, 0, 0, 0, 0};
+constexpr float kWide[16] = {1,      .25f,   .0625f, .0156f, .004f, .001f, .0005f, .0005f,
+                             .0005f, .0005f, .0005f, .0005f, 0,     0,     0,      0};
 constexpr float kTall[16] = {1, 1.953f, 2.93f, 3.906f, 1.953f, 1, .5f, .125f, .031f, .008f, .004f, .0005f, 0, 0, 0, 0};
 constexpr gfx::PaintColour kOrange{1.f, .36f, .10f, 1}, kPale{1.f, .86f, .62f, 1}, kThread{.80f, .93f, 1.f, 1};
 
@@ -54,7 +56,8 @@ void streak(Streak& s, float from, int wait) {
     s = {any(1024) * kTurn, any(4096) * kTurn, out, out * 7 / 8, wait};
 }
 void placeOf(float pitch, float yaw, float far, float out[3]) {
-    out[0] = s_at[0] + std::sin(yaw) * std::cos(pitch) * far, out[1] = s_at[1] + kMiddle + std::sin(pitch) * far, out[2] = s_at[2] + std::cos(yaw) * std::cos(pitch) * far;
+    out[0] = s_at[0] + std::sin(yaw) * std::cos(pitch) * far, out[1] = s_at[1] + kMiddle + std::sin(pitch) * far,
+    out[2] = s_at[2] + std::cos(yaw) * std::cos(pitch) * far;
 }
 gfx::PaintColour times(gfx::PaintColour c, float a) {
     c.a *= a;
@@ -89,7 +92,8 @@ void lightFrame(int t, bool out) {
             if (s.out <= 0) continue;
             s.out = std::max(0.f, s.out * half - 5), s.in = std::max(0.f, s.in * quick - 5);
             float a[3], b[3];
-            placeOf(s.pitch, s.yaw, out ? kFar - s.in : s.in, a), placeOf(s.pitch, s.yaw, out ? kFar - s.out : s.out, b);
+            placeOf(s.pitch, s.yaw, out ? kFar - s.in : s.in, a),
+                placeOf(s.pitch, s.yaw, out ? kFar - s.out : s.out, b);
             gfx::paintLine(a, b, 16, times(kOrange, 0), times(kPale, .8f * std::min(1.f, s.out / kFar)));
             if (s.out <= 0 && on) streak(s, kFar / float(k + 1), 1);
         }
@@ -99,7 +103,8 @@ void lightFrame(int t, bool out) {
 // him as a thread of light: how far closed, 0 (himself) to 15
 void thread(float closed) {
     const int i = std::clamp(int(closed), 0, 14);
-    const float f = closed - float(i), tall = kTall[i] + (kTall[i + 1] - kTall[i]) * f, wide = kWide[i] + (kWide[i + 1] - kWide[i]) * f;
+    const float f = closed - float(i), tall = kTall[i] + (kTall[i + 1] - kTall[i]) * f,
+                wide = kWide[i] + (kWide[i + 1] - kWide[i]) * f;
     if (closed < .15f || tall < .002f) return;
     const float up = 1000 * tall, across = 30 + 330 * wide, strong = std::min(1.f, closed) * std::min(1.f, tall * 2);
     const float a[3] = {s_at[0], s_at[1] - std::min(up, 980.f), s_at[2]}, b[3] = {s_at[0], s_at[1] + up, s_at[2]};
@@ -116,7 +121,8 @@ void white(float a) {
 void begin(Show what) {
     s_show = what, s_t = 0;
     snakePos(s_at);
-    if (lab()) logf("vr", "lab: he %s at %.0f %.0f %.0f", what == Show::In ? "comes" : "goes", s_at[0], s_at[1], s_at[2]);
+    if (lab())
+        logf("vr", "lab: he %s at %.0f %.0f %.0f", what == Show::In ? "comes" : "goes", s_at[0], s_at[1], s_at[2]);
     for (Spark& s : s_spark) spark(s, 1 + int(any(what == Show::In ? 64 : 10)));
     for (int k = 0; k < kSwarms; k++)
         for (Streak& s : s_streak[k]) streak(s, kFar / float(k + 1), 1 + int(any(32)));
@@ -150,7 +156,9 @@ bool showIn(bool hurry) {
         lightFrame(lit, false);
         for (int i = 0; i < 2; i++) s_drift[i] += s_driftBy[i];
         const float strong = std::min({1.f, float(lit) / 20, float(kLasts + 10 - lit) / 24});
-        if (strong > 0) gfx::paintFlare(s_at, s_drift, strong), gfx::paintStar(s_at, 700 + 500 * std::min(1.f, float(lit) / kLasts), times(kPale, .5f * strong), .2f);
+        if (strong > 0)
+            gfx::paintFlare(s_at, s_drift, strong),
+                gfx::paintStar(s_at, 700 + 500 * std::min(1.f, float(lit) / kLasts), times(kPale, .5f * strong), .2f);
     }
     if (t >= kOpens) {
         const float closed = 15.f * (1 - float(t - kOpens) / kOpensFor);
@@ -160,7 +168,10 @@ bool showIn(bool hurry) {
     if (t == kLands) sound(kRoomSounds, 188, s_at);
     gfx::paintEnd(gfx::PaintOwner::VrShow);
     // a quarter of the way to white while the light lasts, then a flash that goes in fifteen ticks
-    white(lit < 0 ? 0 : lit < kLasts ? .22f * float(lit) / kLasts : lit < kLasts + 30 ? .55f * (1 - float(lit - kLasts) / 30) : 0);
+    white(lit < 0             ? 0
+          : lit < kLasts      ? .22f * float(lit) / kLasts
+          : lit < kLasts + 30 ? .55f * (1 - float(lit - kLasts) / 30)
+                              : 0);
     if (t < kPlay) return false;
     bodySeen(true);
     showEnd();

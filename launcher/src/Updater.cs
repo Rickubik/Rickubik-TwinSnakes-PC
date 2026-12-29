@@ -217,7 +217,8 @@ static class Updater
                     if (have > 0 && (resp as HttpWebResponse)?.StatusCode != HttpStatusCode.PartialContent)
                         at = have = 0;  // (no resume: from the start)
                     using (var input = resp.GetResponseStream()) using (
-                        var output = new FileStream(staged, have > 0 ? FileMode.Append : FileMode.Create, FileAccess.Write))
+                        var output =
+                            new FileStream(staged, have > 0 ? FileMode.Append : FileMode.Create, FileAccess.Write))
                     {
                         var buf = new byte[1 << 18];
                         int n;
@@ -277,7 +278,9 @@ static class Updater
                 var m = Core.Json.Deserialize<UpdateManifest>(GetText(manifestUrl, "application/octet-stream"));
                 if (m?.files == null) return null;
                 int newer = Compare(m.version, InstalledVersion(root));
-                return newer > 0 || newer == 0 && (m.filesNoAvx2?.Count > 0 && LacksCpuModule(root) || Lost(root, m)) ? m : null;
+                return newer > 0 || newer == 0 && (m.filesNoAvx2?.Count > 0 && LacksCpuModule(root) || Lost(root, m))
+                           ? m
+                           : null;
             }
             catch
             {

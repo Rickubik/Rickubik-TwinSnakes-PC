@@ -334,8 +334,8 @@ static class Zstd
             }
             else
             {
-                long h =
-                    (long)b0 | (long)d[ip + 1] << 8 | (long)d[ip + 2] << 16 | (long)d[ip + 3] << 24 | (long)d[ip + 4] << 32;
+                long h = (long)b0 | (long)d[ip + 1] << 8 | (long)d[ip + 2] << 16 | (long)d[ip + 3] << 24 |
+                         (long)d[ip + 4] << 32;
                 regen = (int)((h >> 4) & 0x3FFFF);
                 comp = (int)((h >> 22) & 0x3FFFF);
                 hsz = 5;
@@ -796,7 +796,7 @@ static class Lzma
                             dist += rc.Direct(nd - 4) << 4;
                             dist += (uint)rc.TreeRev(align, -1, 4);
                         }
-                        if (dist == 0xFFFFFFFF) return op;   // end marker
+                        if (dist == 0xFFFFFFFF) return op;  // end marker
                     }
                     r0 = dist;
                 }
@@ -997,10 +997,10 @@ static class Bzip2
                     int cnt = 0;
                     for (int s = 0; s < alpha; s++)
                         if (lens[g, s] == l) cnt++;
-                    bas[g, l] = idx - code;          // perm index = code + bas
+                    bas[g, l] = idx - code;  // perm index = code + bas
                     code += cnt;
                     idx += cnt;
-                    limit[g, l] = code - 1;          // largest code of this length
+                    limit[g, l] = code - 1;  // largest code of this length
                     code <<= 1;
                 }
             }
@@ -1127,7 +1127,7 @@ static class Bzip2
                 }
                 if (magic != 0x314159265359L) throw Bad();
                 b.Get(32);
-                if (b.Get(1) != 0) throw Bad();   // randomized blocks: not written for decades
+                if (b.Get(1) != 0) throw Bad();  // randomized blocks: not written for decades
                 int orig = b.Get(24);
                 var seq = SymbolsInUse(b, out int nUsed);
                 int alpha = nUsed + 2;
@@ -1138,7 +1138,7 @@ static class Bzip2
                 if (orig >= n) throw Bad();
                 op = Unfold(tt, n, orig, cnts, o, op);
             }
-            break;   // one stream per group
+            break;  // one stream per group
         }
         if (op != outLen) throw Bad();
         return o;

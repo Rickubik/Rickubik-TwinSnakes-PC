@@ -40,8 +40,9 @@ namespace rt {
 namespace {
 
 // his work
-constexpr u32 kAt = 0x40, kGoes = 0x50, kFacing = 0x62, kTouching = 0xDB, kPlaces = 0x134, kFar = 0x3EC /* the wall itself: 0 none */, kInto = 0x3F0, kKind = 0x3F8, kSquare = 0x3FC,
-              kPush = 0x404, kState = 0xA44, kAction = 0xA58, kCount = 0xA70, kPad = 0xACC, kPadWas = 0xB50;
+constexpr u32 kAt = 0x40, kGoes = 0x50, kFacing = 0x62, kTouching = 0xDB, kPlaces = 0x134,
+              kFar = 0x3EC /* the wall itself: 0 none */, kInto = 0x3F0, kKind = 0x3F8, kSquare = 0x3FC, kPush = 0x404,
+              kState = 0xA44, kAction = 0xA58, kCount = 0xA70, kPad = 0xACC, kPadWas = 0xB50;
 // his control (the word before his slot): the map he is on
 constexpr u32 kControlMap = 0xA4;
 // the pad's record it points at: the buttons held (the directions as buttons 0xF000), the stick's way (-1 let go)
@@ -50,13 +51,16 @@ constexpr u32 kNotForCover = 0x400;  // a wall's kind
 constexpr u32 kLedge = 0x0047BFE3;
 // his status (two words before his slot): flat against a wall, the first person view, the crawl view; held by the stage
 constexpr u32 kStatusHi = 0x4C, kStatusLo = 0x48, kAgainst = 0x40, kViews = 3, kBusy = 0x4004;
-constexpr int kAlong = 0x370;  // the game's own reach round the way into the wall is 0x380 (79 degrees), for the steps along it;
-                               // the wall's own angle comes a unit more or less from frame to frame
+constexpr int kAlong =
+    0x370;  // the game's own reach round the way into the wall is 0x380 (79 degrees), for the steps along it;
+// the wall's own angle comes a unit more or less from frame to frame
 constexpr int kAway = 0x4C0;  // past this he is walking away from it (107 degrees)
 constexpr int kAwayFrames = 5, kLostFrames = 12, kAskFrames = 12, kSettled = 24;
 constexpr int kTurned = 0x40;  // (6 degrees)
-constexpr float kReach = 475.f, kHalf = 200.f;  // from his middle to past the wall he is flat against (225); to each side
-constexpr float kLeft = 60.f, kNudge = 6.f;  // no farther than that from where he last touched a wall; a frame's step back to it
+constexpr float kReach = 475.f,
+                kHalf = 200.f;  // from his middle to past the wall he is flat against (225); to each side
+constexpr float kLeft = 60.f,
+                kNudge = 6.f;  // no farther than that from where he last touched a wall; a frame's step back to it
 constexpr u32 kFirm = 0x40;  // a push of the stick that is meant (0xFF: all the way)
 
 std::atomic<u32> s_asks{0};
@@ -92,10 +96,11 @@ u32 guest(Ctx& c, GuestFn fn, u32 a, u32 b = 0) {
 }
 
 struct Game {
-    GuestFn between = lookupFn(gameSym("WallBetween")), probe = lookupFn(gameSym("SnakeWallProbe")), go = lookupFn(gameSym("SnakeStateSet")),
-            runEnds = lookupFn(gameSym("SnakeRunEnds"));
-    u32 slot = gameSym("PlayerSlot"), stand = gameSym("SnakeStand"), run = gameSym("SnakeRun"), crouch = gameSym("SnakeCrouch"),
-        wall = gameSym("SnakeWall"), wallLow = gameSym("SnakeWallLow"), wallEnd = gameSym("SnakeWallEnd");
+    GuestFn between = lookupFn(gameSym("WallBetween")), probe = lookupFn(gameSym("SnakeWallProbe")),
+            go = lookupFn(gameSym("SnakeStateSet")), runEnds = lookupFn(gameSym("SnakeRunEnds"));
+    u32 slot = gameSym("PlayerSlot"), stand = gameSym("SnakeStand"), run = gameSym("SnakeRun"),
+        crouch = gameSym("SnakeCrouch"), wall = gameSym("SnakeWall"), wallLow = gameSym("SnakeWallLow"),
+        wallEnd = gameSym("SnakeWallEnd");
     bool whole = between && probe && go && runEnds && slot && stand && run && crouch && wall && wallLow && wallEnd;
 };
 const Game& game() {
@@ -193,16 +198,23 @@ void trace(u32 me, u32 pad, u32 lo) {
     static const bool on = envFlag("MGSTT_COVER_LOG");
     if (!on) return;
     static u32 last[7] = {};
-    const u32 v[7] = {rd32(me + kState), rd32(me + kSquare), rd32(me + kInto), rd16(pad + kPadWay) | u32(rd8(me + kTouching)) << 16,
-                      rd32(me + kAction), lo & 0x43, u32(s.held) | u32(s.leaving) << 1 | u32(coverOnButton()) << 2};
+    const u32 v[7] = {rd32(me + kState),
+                      rd32(me + kSquare),
+                      rd32(me + kInto),
+                      rd16(pad + kPadWay) | u32(rd8(me + kTouching)) << 16,
+                      rd32(me + kAction),
+                      lo & 0x43,
+                      u32(s.held) | u32(s.leaving) << 1 | u32(coverOnButton()) << 2};
     if (!memcmp(v, last, sizeof v)) return;
     memcpy(last, v, sizeof v);
-    logf("cover", "state %08X square %d into %d way %d push %d touching %d far %08X kind %X action %08X status %X held %d leaving %d "
-                  "button %d at %d %d facing %d count %u",
-         v[0], int(v[1]), int(v[2]), int(s16(rd16(pad + kPadWay))), int(rd32(me + kPush)), int(rd8(me + kTouching)), rd32(me + kFar),
-         rd32(me + kKind), v[4], v[5], int(s.held), int(s.leaving), int(coverOnButton()),
-         int(std::bit_cast<float>(rd32(me + 0x40))), int(std::bit_cast<float>(rd32(me + 0x48))), rd16(me + kFacing) & 0xFFF,
-         rd32(me + kCount));
+    logf(
+        "cover",
+        "state %08X square %d into %d way %d push %d touching %d far %08X kind %X action %08X status %X held %d leaving %d "
+        "button %d at %d %d facing %d count %u",
+        v[0], int(v[1]), int(v[2]), int(s16(rd16(pad + kPadWay))), int(rd32(me + kPush)), int(rd8(me + kTouching)),
+        rd32(me + kFar), rd32(me + kKind), v[4], v[5], int(s.held), int(s.leaving), int(coverOnButton()),
+        int(std::bit_cast<float>(rd32(me + 0x40))), int(std::bit_cast<float>(rd32(me + 0x48))),
+        rd16(me + kFacing) & 0xFFF, rd32(me + kCount));
 }
 
 }  // namespace
@@ -304,7 +316,8 @@ void tick(Ctx& c, u32 me) {
 
     if (!s.held && !against) {
         const bool square = rd32(me + kSquare) == 0;
-        if (const int into = int(rd32(me + kInto)); into != -1) s.near = into & 0xFFF, s.nearX = rdf(me + kAt), s.nearZ = rdf(me + kAt + 8);
+        if (const int into = int(rd32(me + kInto)); into != -1)
+            s.near = into & 0xFFF, s.nearX = rdf(me + kAt), s.nearZ = rdf(me + kAt + 8);
         const bool free = fn == g.stand || fn == g.run || fn == g.crouch;
         if (s.ask > 0) {
             s.ask--;
@@ -328,8 +341,9 @@ void tick(Ctx& c, u32 me) {
                 wrf(me + kGoes, rdf(me + kGoes) + kNudge * std::sin(a));
                 wrf(me + kGoes + 8, rdf(me + kGoes + 8) + kNudge * std::cos(a));
             }
-            if (!s.ask) logf("cover", "the button: no cover here (touching %d, kind %X, state %08X, action %08X, status %X:%X)",
-                             rd8(me + kTouching), rd32(me + kKind), fn, rd32(me + kAction), hi, lo);
+            if (!s.ask)
+                logf("cover", "the button: no cover here (touching %d, kind %X, state %08X, action %08X, status %X:%X)",
+                     rd8(me + kTouching), rd32(me + kKind), fn, rd32(me + kAction), hi, lo);
         }
         s.pushing = square && way >= 0 && (fn == g.stand || fn == g.run) ? s.pushing + 1 : 0;
         if (s.pushing == 12) hint();

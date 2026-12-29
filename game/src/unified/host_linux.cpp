@@ -45,9 +45,10 @@ void desktopEntry() {
         exec += *p;
     }
     exec += "\"";
-    const std::string text = "[Desktop Entry]\nType=Application\nName=MGS Twin Snakes\n"
-                             "Comment=Metal Gear Solid: The Twin Snakes on PC\nExec=" +
-                             exec + "\nIcon=mgstt\nTerminal=false\nCategories=Game;\nStartupWMClass=MGSTT\n";
+    const std::string text =
+        "[Desktop Entry]\nType=Application\nName=MGS Twin Snakes\n"
+        "Comment=Metal Gear Solid: The Twin Snakes on PC\nExec=" +
+        exec + "\nIcon=mgstt\nTerminal=false\nCategories=Game;\nStartupWMClass=MGSTT\n";
     std::error_code ec;
     const fs::path apps = fs::path(data) / "applications", icons = fs::path(data) / "icons/hicolor/256x256/apps";
     const fs::path entry = apps / "mgstt.desktop";
@@ -94,7 +95,8 @@ int main(int argc, char** argv) {
     }
     std::string config = "GGSEA4";  // (no disc given: this one looks for it and starts the right one)
     if (!disc1.empty() || !disc2.empty()) {
-        const disc::Edition a = disc1.empty() ? disc::Edition{} : disc::edition(disc1), b = disc2.empty() ? disc::Edition{} : disc::edition(disc2);
+        const disc::Edition a = disc1.empty() ? disc::Edition{} : disc::edition(disc1),
+                            b = disc2.empty() ? disc::Edition{} : disc::edition(disc2);
         if (!disc1.empty() && a.config.empty()) return refuse(2, disc1 + ": " + a.error);
         if (!disc2.empty() && b.config.empty()) return refuse(2, disc2 + ": " + b.error);
         if (!a.config.empty() && !b.config.empty() && a.config != b.config)

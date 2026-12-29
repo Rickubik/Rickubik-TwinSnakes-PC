@@ -120,11 +120,14 @@ void hle_GuardSight(Ctx& c) {
     const u32 w = c.r[3], t = c.r[4];
     if (static const bool all = envFlag("MGSTT_GUARD_LOG"); all && isMem1(w)) {  // (diagnosis: who asks, once each)
         static std::vector<std::pair<u32, u32>> asked;
-        if (const std::pair<u32, u32> one{w, c.lr}; asked.size() < 200 && std::find(asked.begin(), asked.end(), one) == asked.end()) {
+        if (const std::pair<u32, u32> one{w, c.lr};
+            asked.size() < 200 && std::find(asked.begin(), asked.end(), one) == asked.end()) {
             asked.push_back(one);
-            logf("guards", "sight asked: senses %08X target +%X (%08X) from %08X; range %d angle %d facing %d ranges %d %d %d %d", w, t - w, rd32(t), c.lr,
-                 s32(rd32(w + kRange)), rd16s(w + kAngle), rd16s(w + kFacing), s32(rd32(w + kRanges)), s32(rd32(w + kRanges + 4)),
-                 s32(rd32(w + kRanges + 8)), s32(rd32(w + kRanges + 12)));
+            logf("guards",
+                 "sight asked: senses %08X target +%X (%08X) from %08X; range %d angle %d facing %d ranges %d %d %d %d",
+                 w, t - w, rd32(t), c.lr, s32(rd32(w + kRange)), rd16s(w + kAngle), rd16s(w + kFacing),
+                 s32(rd32(w + kRanges)), s32(rd32(w + kRanges + 4)), s32(rd32(w + kRanges + 8)),
+                 s32(rd32(w + kRanges + 12)));
         }
     }
     const int mode = sightMode();
@@ -133,7 +136,8 @@ void hle_GuardSight(Ctx& c) {
     const auto told = [&](float sure) {
         if (!ofSnake || !settings::get().detectMark) return;
         const float turn = float(rd16s(t + 0x18) & 4095) * 0.0015339808f;  // (from him to Snake)
-        gfx::detectNote(w, -std::sin(turn), -std::cos(turn), rd16s(t + 0x1A), sure, float(s32(rd32(t + 0x14))) / std::max(500.f, float(s32(rd32(w + kRange)))));
+        gfx::detectNote(w, -std::sin(turn), -std::cos(turn), rd16s(t + 0x1A), sure,
+                        float(s32(rd32(t + 0x14))) / std::max(500.f, float(s32(rd32(w + kRange)))));
     };
     if (!mode || !s_inPlay || !isMem1(w) || !isMem1(w + 0x400) || t != w + kOwnSlot || rd32(t) != snakePoint()) {
         orig(c);

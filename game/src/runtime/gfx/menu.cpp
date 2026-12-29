@@ -130,7 +130,9 @@ std::vector<std::string> wrapText(const std::string& text, float px, float room,
         const unsigned char c = static_cast<unsigned char>(text[at]);
         return c >= 0xE3 && c <= 0xE9;
     };
-    const auto closes = [&](size_t at) { return oneOf(kClose, at) || (text[at] && std::strchr(").,:;!?%]", text[at])); };
+    const auto closes = [&](size_t at) {
+        return oneOf(kClose, at) || (text[at] && std::strchr(").,:;!?%]", text[at]));
+    };
     std::vector<std::string> lines;
     std::string cur;
     for (size_t i = 0; i < text.size();) {
@@ -256,7 +258,7 @@ bool padTest() {
 }
 
 int s_section = 0;
-int s_rowSel[SectionAll] = {};    // each page's selected row
+int s_rowSel[SectionAll] = {};  // each page's selected row
 int s_rowCount[SectionAll] = {};  // the rows each page had when it was last drawn
 
 }  // namespace menu_impl

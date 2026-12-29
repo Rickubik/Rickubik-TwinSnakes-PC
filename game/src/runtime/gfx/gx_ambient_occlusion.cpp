@@ -114,8 +114,7 @@ void aoDraw(const aurora::gfx::DrawContext& ctx, const wgpu::RenderPassEncoder& 
             uniformEntry(1, wgpu::ShaderStage::Fragment, 64)};
         // the colour times the shader's output; alpha kept
         pp = makePassPipe(
-            ctx,
-            {.label = "ambient occlusion", .shader = kAoShader, .entries = entries, .blend = &kBlendMultiply});
+            ctx, {.label = "ambient occlusion", .shader = kAoShader, .entries = entries, .blend = &kBlendMultiply});
     }
     const wgpu::BindGroupEntry bge[] = {
         {.binding = 0, .textureView = depth},

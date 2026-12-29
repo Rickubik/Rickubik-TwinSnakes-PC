@@ -19,29 +19,33 @@ class DpadKeys {
 public:
     enum Dir : uint32_t { kUp = 1, kDown = 2, kLeft = 4, kRight = 8, kAll = 15 };
     enum Does : uint8_t { kNothing, kItems, kWeapons, kCodec, kCamera, kShoulder, kCover, kMap, kDoesCount };
-    static constexpr int kTap = 12, kQuick = 5, kRest = 3;  // retraces: a tap at most (as the triggers'); the pull it becomes; a contact that bounces
+    static constexpr int
+        kTap = 12,
+        kQuick = 5,
+        kRest = 3;  // retraces: a tap at most (as the triggers'); the pull it becomes; a contact that bounces
 
     struct Where {
-        bool play = false;      // Snake is in the player's hands: no screen, menu or list of the game's or ours
-        bool window = false;    // (in play) the item or the weapon window is open: the directions choose in it
+        bool play = false;  // Snake is in the player's hands: no screen, menu or list of the game's or ours
+        bool window = false;  // (in play) the item or the weapon window is open: the directions choose in it
         bool shoulder = false;  // the camera on the screen is over his shoulder
-        bool talk = false;      // a conversation whose view can be switched
-        bool muted = false;     // a hotkey's modifier is down
+        bool talk = false;  // a conversation whose view can be switched
+        bool muted = false;  // a hotkey's modifier is down
     };
     struct How {
-        bool on = false;           // the shortcuts (else he walks)
-        uint32_t ours = kAll;      // the directions the player has not bound to something of his own
+        bool on = false;  // the shortcuts (else he walks)
+        uint32_t ours = kAll;  // the directions the player has not bound to something of his own
         Does does[4] = {kNothing, kCodec, kItems, kWeapons};  // up, down, left, right
         Does upShoulder = kShoulder;
         bool downSwitches = false;
         bool wheel = false;
     };
     struct Out {
-        uint32_t native = 0;                  // the directions the game gets
+        uint32_t native = 0;  // the directions the game gets
         bool items = false, weapons = false;  // held: the game's windows
-        bool quick = false;                   // the weapon off, or on again
-        bool wheel = false;                   // held: the wheel
-        bool codec = false, camera = false, shoulder = false, cover = false, map = false, view = false;  // one retrace each
+        bool quick = false;  // the weapon off, or on again
+        bool wheel = false;  // held: the wheel
+        bool codec = false, camera = false, shoulder = false, cover = false, map = false,
+             view = false;  // one retrace each
     };
 
     Out update(uint32_t down, const Where& where, const How& how) {
@@ -64,7 +68,8 @@ public:
                     if (k.does == kWeapons) (!k.wheel ? out.weapons : k.held > kTap ? out.wheel : k.waits) = true;
                 }
             } else if (k.owner != kNobody && k.up > kRest) {  // let go
-                if (k.owner == kPlay && k.does == kWeapons && k.waits && k.held <= kTap && where.play && !where.window) quick_ = kQuick;
+                if (k.owner == kPlay && k.does == kWeapons && k.waits && k.held <= kTap && where.play && !where.window)
+                    quick_ = kQuick;
                 k.owner = kNobody, k.waits = false;
             }
             k.down = now;

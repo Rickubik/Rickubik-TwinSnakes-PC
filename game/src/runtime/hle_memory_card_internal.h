@@ -39,7 +39,7 @@ struct CardTen {
     bool live = false, failed = false, redrawPending = false, posAll = false;
     u64 animMs = 0, redrawAt = 0;
     u64 askAt = 0, backAt = 0;  // (the question over the list came up / was answered NO: tenQuestion)
-    bool out = false;           // (B in the list: the whole of it goes)
+    bool out = false;  // (B in the list: the whole of it goes)
     TenRun runs[kTenMaxNodes] = {};
     unsigned nruns = 0;
 };

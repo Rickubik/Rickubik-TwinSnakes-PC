@@ -60,9 +60,7 @@ std::string clockText(int seconds) {
     return b;
 }
 // how long a part is, its calls included
-std::string lengthOf(const LibPart& p) {
-    return p.seconds ? clockText(p.seconds) : std::string();
-}
+std::string lengthOf(const LibPart& p) { return p.seconds ? clockText(p.seconds) : std::string(); }
 
 std::string chapterText() {
     const LibChapter c = sceneLibChapter();
@@ -85,9 +83,7 @@ std::string gameButton(const char* name) {
                 if (t == "RETURN") return lang::t("ENTER");  // (as the page's own buttons say it)
                 if (t != "-") return t;
             }
-    return !strcmp(name, "B")   ? padName("B", "CIRCLE")
-           : !strcmp(name, "Y") ? padName("Y", "TRIANGLE")
-                                : padStartName();
+    return !strcmp(name, "B") ? padName("B", "CIRCLE") : !strcmp(name, "Y") ? padName("Y", "TRIANGLE") : padStartName();
 }
 
 // a row of "KEY = WHAT", as the game's own screens write them
@@ -140,8 +136,8 @@ void theaterKeys(int n, int kWhole, int kMake, bool input, int cols, int rows, i
     }
 }
 
-void theaterRows(float t, const std::vector<const LibPart*>& parts, int n, const TheaterPen& pen, float gx, float top, float bottom, int cols, float card,
-                 float step, auto& place, auto& mouse) {
+void theaterRows(float t, const std::vector<const LibPart*>& parts, int n, const TheaterPen& pen, float gx, float top,
+                 float bottom, int cols, float card, float step, auto& place, auto& mouse) {
     ImDrawList* dl = pen.dl;
     const float k = pen.k;
     for (int i = 0; i < n; i++) {
@@ -155,7 +151,8 @@ void theaterRows(float t, const std::vector<const LibPart*>& parts, int n, const
             for (int r = 4; r >= 1; r--)
                 dl->AddRect(ImVec2(a.x - float(r) * 0.9f * k, a.y - float(r) * 0.9f * k),
                             ImVec2(b.x + float(r) * 0.9f * k, b.y + float(r) * 0.9f * k),
-                            IM_COL32(120, 226, 235, int(70.f / float(r) * (0.8f + 0.2f * std::sin(t * 3.f)))), 0.f, 0, k);
+                            IM_COL32(120, 226, 235, int(70.f / float(r) * (0.8f + 0.2f * std::sin(t * 3.f)))), 0.f, 0,
+                            k);
         const Picture& pic = pictureOf(p);
         const bool here = sceneLibDiscHere(p);
         char num[8];
@@ -171,9 +168,11 @@ void theaterRows(float t, const std::vector<const LibPart*>& parts, int n, const
             }
         } else {  // (not made yet: the number, on lines as a tube's)
             for (float ly = a.y; ly < b.y; ly += 3.f * std::max(1.f, k * 0.5f))
-                dl->AddRectFilled(ImVec2(a.x, ly), ImVec2(b.x, ly + std::max(1.f, k * 0.4f)), IM_COL32(60, 130, 138, 26));
+                dl->AddRectFilled(ImVec2(a.x, ly), ImVec2(b.x, ly + std::max(1.f, k * 0.4f)),
+                                  IM_COL32(60, 130, 138, 26));
             const float cap = 22.f, w = pen.wide(cap, num);
-            pen.text(x + (card - w) * 0.5f, y + card * 0.36f - cap * 0.5f, cap, IM_COL32(64, 128, 136, on ? 190 : 120), num);
+            pen.text(x + (card - w) * 0.5f, y + card * 0.36f - cap * 0.5f, cap, IM_COL32(64, 128, 136, on ? 190 : 120),
+                     num);
         }
         dl->AddRectFilledMultiColor(pen.at(x, y + card * 0.45f), b, IM_COL32(0, 0, 0, 0), IM_COL32(0, 0, 0, 0),
                                     IM_COL32(0, 5, 6, 238), IM_COL32(0, 5, 6, 238));
@@ -195,24 +194,28 @@ void theaterRows(float t, const std::vector<const LibPart*>& parts, int n, const
         };
         // (an article alone in a line, "A / SUSPEITA / DE MILLER": letters a little smaller, if that saves the line)
         for (float c = cap - 0.2f; lines.size() > 1 && c > 4.3f; c -= 0.3f)
-            if (auto fewer = wrapAtMost(lang::t(p.title), pen.size(c), (card - 10.f) * k, 9); fewer.size() < lines.size()) {
+            if (auto fewer = wrapAtMost(lang::t(p.title), pen.size(c), (card - 10.f) * k, 9);
+                fewer.size() < lines.size()) {
                 lines = std::move(fewer);
                 cap = c;
                 break;
             }
-        while (!fits() && cap > 3.6f) lines = wrapAtMost(lang::t(p.title), pen.size(cap *= 0.95f), (card - 10.f) * k, 9);
+        while (!fits() && cap > 3.6f)
+            lines = wrapAtMost(lang::t(p.title), pen.size(cap *= 0.95f), (card - 10.f) * k, 9);
         if (lines.size() > 3) lines.resize(3);
         for (size_t l = 0; l < lines.size(); l++)
-            pen.text(x + 5.f, y + card - 5.f - cap - float(lines.size() - 1 - l) * (cap + 3.6f), cap, on ? kSelText : kText,
-                 lines[l].c_str());
+            pen.text(x + 5.f, y + card - 5.f - cap - float(lines.size() - 1 - l) * (cap + 3.6f), cap,
+                     on ? kSelText : kText, lines[l].c_str());
         if (p.kind == LibKind::Codec && !pic.id)  // (a part that is only a call says so, until its picture does)
-            pen.text(x + 5.f, y + card - 5.f - 4.2f - float(lines.size()) * (cap + 3.6f), 4.2f, kAmber, lang::t("CODEC"));
+            pen.text(x + 5.f, y + card - 5.f - 4.2f - float(lines.size()) * (cap + 3.6f), 4.2f, kAmber,
+                     lang::t("CODEC"));
         dl->AddRect(a, b, on ? kSelText : IM_COL32(110, 165, 172, 90), 0.f, 0, (on ? 1.5f : 0.6f) * k);
     }
 }
 
 // the chosen one, large, in the theater's strip of film
-void theaterChosen(const std::vector<const LibPart*>& parts, int n, int kWhole, const TheaterPen& pen, float x0, float kSide, float top, float bottom) {
+void theaterChosen(const std::vector<const LibPart*>& parts, int n, int kWhole, const TheaterPen& pen, float x0,
+                   float kSide, float top, float bottom) {
     ImDrawList* dl = pen.dl;
     const float k = pen.k;
     {
@@ -232,7 +235,7 @@ void theaterChosen(const std::vector<const LibPart*>& parts, int n, int kWhole, 
                 drawPicture(dl, pic, a, b, IM_COL32_WHITE, face->kind == LibKind::Codec);
         float ty = y + ph + 32.f;
         const float room = kSide - 2.f;
-        const std::string title = p              ? std::string(lang::t(p->title))
+        const std::string title = p                 ? std::string(lang::t(p->title))
                                   : s_sel == kWhole ? std::string(lang::t("WATCH THE WHOLE CHAPTER"))
                                                     : std::string(lang::t("MAKE THE CARDS' PICTURES"));
         if (p) {
@@ -262,7 +265,8 @@ void theaterChosen(const std::vector<const LibPart*>& parts, int n, int kWhole, 
         } else if (s_sel == kWhole) {
             info = lang::t("As the game plays it, with its own pages between the parts.");
         } else {
-            info = lang::t("The game runs by itself, unseen, and takes one picture of each part. A few minutes; it can be stopped.");
+            info = lang::t(
+                "The game runs by itself, unseen, and takes one picture of each part. A few minutes; it can be stopped.");
         }
         for (const std::string& l : wrapAtMost(info, pen.size(5.6f), room * k, 6)) {
             if (ty + 6.f > bottom) break;
@@ -297,7 +301,9 @@ void theaterPage(float t) {
     if (static const bool lab = envFlag("MGSTT_CUT_TRIM_LOG") && automatedRun(); lab) {
         const ImGuiKeyData* e = ImGui::GetKeyData(ImGuiKey_Enter);
         static bool was = false;
-        if (e->Down != was) logf("scenes", "lab: Enter %d (%.3f), accept %d, frame %d, shown %d", e->Down, e->DownDuration, s_nav[NavAccept], ImGui::GetFrameCount(), input);
+        if (e->Down != was)
+            logf("scenes", "lab: Enter %d (%.3f), accept %d, frame %d, shown %d", e->Down, e->DownDuration,
+                 s_nav[NavAccept], ImGui::GetFrameCount(), input);
         was = e->Down;
     }
     const ImVec2 disp = io.DisplaySize;
@@ -357,7 +363,8 @@ void theaterPage(float t) {
     int clicked = INT_MIN;
     const bool moved = io.MouseDelta.x != 0.f || io.MouseDelta.y != 0.f;
     const auto mouse = [&](int i, ImVec2 a, ImVec2 b) {
-        if (!input || io.MousePos.y < top * k || io.MousePos.y > bottom * k || !ImGui::IsMouseHoveringRect(a, b, false)) return;
+        if (!input || io.MousePos.y < top * k || io.MousePos.y > bottom * k || !ImGui::IsMouseHoveringRect(a, b, false))
+            return;
         if (moved) s_sel = i;
         if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) clicked = i, s_sel = i;
     };
@@ -394,7 +401,8 @@ void theaterPage(float t) {
         const float px = pen.size(6.f), y = H - 21.f;
         const bool card1 = s_sel >= 0 && s_sel < n;
         std::vector<std::pair<std::string, const char*>> h;
-        h.push_back({s_usingPad ? padName("A", "CROSS") : lang::t("ENTER"), card1 ? lang::t("PLAY THIS PART") : lang::t("OK")});
+        h.push_back(
+            {s_usingPad ? padName("A", "CROSS") : lang::t("ENTER"), card1 ? lang::t("PLAY THIS PART") : lang::t("OK")});
         if (card1) h.push_back({s_usingPad ? padName("X", "SQUARE") : lang::t("DELETE"), lang::t("PLAY FROM HERE ON")});
         h.push_back({s_usingPad ? padName("B", "CIRCLE") : lang::t("ESC"), lang::t("CHAPTERS")});
         float w = -px * 1.5f, fit = px;
@@ -445,7 +453,8 @@ void theaterOverlay(float t) {
             const float bw = std::min(260.f, W - 80.f), bx = (W - bw) * 0.5f;
             const float part = o.toMake ? std::clamp(float(o.made) / float(o.toMake), 0.f, 1.f) : 0.f;
             dl->AddRect(pen.at(bx, mid), pen.at(bx + bw, mid + 5.f), kLine, 0.f, 0, 0.6f * k);
-            dl->AddRectFilled(pen.at(bx + 1.2f, mid + 1.2f), pen.at(bx + 1.2f + (bw - 2.4f) * part, mid + 3.8f), kAmber);
+            dl->AddRectFilled(pen.at(bx + 1.2f, mid + 1.2f), pen.at(bx + 1.2f + (bw - 2.4f) * part, mid + 3.8f),
+                              kAmber);
             char b[32];
             snprintf(b, sizeof b, "%d / %d", o.made, o.toMake);
             centred(mid + 13.f, 6.f, kText, b);
@@ -475,23 +484,27 @@ void theaterOverlay(float t) {
         const int bands = o.speed == 4 ? 3 : 2;
         for (int i = 0; i < bands; i++) {
             const float h = (7.f + 5.f * float(i)) * k;
-            const float at = std::fmod(t * (0.05f + 0.02f * float(i)) * float(o.speed) + 0.37f * float(i), 1.15f) - 0.08f;
+            const float at =
+                std::fmod(t * (0.05f + 0.02f * float(i)) * float(o.speed) + 0.37f * float(i), 1.15f) - 0.08f;
             const float y = disp.y * (1.f - at);
             dl->AddRectFilled(ImVec2(0, y), ImVec2(disp.x, y + h), IM_COL32(200, 225, 230, int(13.f * strong)));
             for (int j = 0; j < 46; j++) {
                 const float x = rnd() * disp.x, w = (2.f + 26.f * rnd() * rnd()) * k, dy = rnd() * h;
-                dl->AddRectFilled(ImVec2(x, y + dy), ImVec2(x + w, y + dy + line), IM_COL32(225, 240, 245, int((26.f + 60.f * rnd()) * strong)));
+                dl->AddRectFilled(ImVec2(x, y + dy), ImVec2(x + w, y + dy + line),
+                                  IM_COL32(225, 240, 245, int((26.f + 60.f * rnd()) * strong)));
             }
         }
         // FF, in a corner, with its arrows drawn
         char b[8];
         snprintf(b, sizeof b, "x%d", o.speed);
         const float x = W - 26.f - pen.wide(9.f, b), y = 20.f, s = 4.6f;
-        const ImU32 shade = IM_COL32(0, 0, 0, 150), ink = IM_COL32(232, 248, 250, int(205.f + 45.f * std::sin(t * 3.f)));
+        const ImU32 shade = IM_COL32(0, 0, 0, 150),
+                    ink = IM_COL32(232, 248, 250, int(205.f + 45.f * std::sin(t * 3.f)));
         for (const auto& [d, col] : {std::pair{0.8f, shade}, std::pair{0.f, ink}}) {
             for (int i = 0; i < 2; i++) {
                 const float ax = x - 24.f + float(i) * (s * 1.55f) + d;
-                dl->AddTriangleFilled(pen.at(ax, y + d), pen.at(ax + s * 1.6f, y + s + d), pen.at(ax, y + 2.f * s + d), col);
+                dl->AddTriangleFilled(pen.at(ax, y + d), pen.at(ax + s * 1.6f, y + s + d), pen.at(ax, y + 2.f * s + d),
+                                      col);
             }
             pen.text(x + d, y + d, 9.f, col, b);
         }
@@ -507,11 +520,13 @@ void theaterOverlay(float t) {
         const std::string head = std::string(num) + "   " + lang::t(p->title);
         char sp[32];
         snprintf(sp, sizeof sp, "%s x%d", lang::t("SPEED"), o.speed);
-        const std::pair<std::string, std::string> h[] = {
-            {gameButton("Y"), sp}, {gameButton("START"), lang::t("SKIP")}, {gameButton("B"), lang::t("HOLD: THE LIST")}};
+        const std::pair<std::string, std::string> h[] = {{gameButton("Y"), sp},
+                                                         {gameButton("START"), lang::t("SKIP")},
+                                                         {gameButton("B"), lang::t("HOLD: THE LIST")}};
         const auto buttonsWide = [&] {
             float w = -cap * 1.5f;
-            for (const auto& [key, what] : h) w += pen.wide(cap, (key + " ").c_str()) + pen.wide(cap, what.c_str()) + cap * 2.6f;
+            for (const auto& [key, what] : h)
+                w += pen.wide(cap, (key + " ").c_str()) + pen.wide(cap, what.c_str()) + cap * 2.6f;
             return w;
         };
         while (cap > 3.4f && pen.wide(cap, head.c_str()) + buttonsWide() > W - 64.f) cap *= 0.96f;
@@ -548,7 +563,8 @@ void theaterPictureAsk() {
 }
 
 bool theaterPicture(const char* file, bool lastTry, LibKind kind) {
-    const bool call = kind == LibKind::Codec, credits = kind == LibKind::Credits;  // (white letters on black, all of it)
+    const bool call = kind == LibKind::Codec,
+               credits = kind == LibKind::Credits;  // (white letters on black, all of it)
     std::vector<u8> px(size_t(s_askW) * size_t(s_askH) * 4);
     if (px.empty() || !aurora_picture_take(px.data(), px.size())) return false;
     const auto brightest = [&](int y) {
@@ -614,9 +630,10 @@ bool theaterPicture(const char* file, bool lastTry, LibKind kind) {
     int level = 255;
     for (u32 rest = u32(w) * u32(h) / 50; level > 1 && rest >= count[level]; level--) rest -= count[level];
     const float gain = std::clamp(205.f / float(level), 1.f, 1.9f);
-    if (gain > 1.f) each([&](u8* c) {
-        for (int i = 0; i < 3; i++) c[i] = u8(std::min(255.f, float(c[i]) * gain + 0.5f));
-    });
+    if (gain > 1.f)
+        each([&](u8* c) {
+            for (int i = 0; i < 3; i++) c[i] = u8(std::min(255.f, float(c[i]) * gain + 0.5f));
+        });
     png_image img{};
     img.version = PNG_IMAGE_VERSION;
     img.width = png_uint_32(w);
@@ -635,7 +652,8 @@ bool theaterPicture(const char* file, bool lastTry, LibKind kind) {
         fwrite(out.data(), 1, size, f);
         fclose(f);
     }
-    logf("scenes", "picture: %dx%d, %.1f KB, brightness %.0f, by %.2f: %s", w, h, double(size) / 1024.0, mean, gain, file);
+    logf("scenes", "picture: %dx%d, %.1f KB, brightness %.0f, by %.2f: %s", w, h, double(size) / 1024.0, mean, gain,
+         file);
     return true;
 }
 

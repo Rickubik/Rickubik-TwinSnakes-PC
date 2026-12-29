@@ -47,7 +47,8 @@ public:
         if ((i.status & kCrawlView) || (floor && (i.touches & 2) && i.room < kLow)) why |= kPassage;
         if (floor && (i.floor & kStairMark)) {
             stairs_ = true, x_ = i.x, y_ = i.y, z_ = i.z, ground_ = i.ground;
-        } else if (stairs_ && std::sqrt((i.x - x_) * (i.x - x_) + (i.y - y_) * (i.y - y_) + (i.z - z_) * (i.z - z_)) > (i.landing ? kLanding : kAway)) {
+        } else if (stairs_ && std::sqrt((i.x - x_) * (i.x - x_) + (i.y - y_) * (i.y - y_) + (i.z - z_) * (i.z - z_)) >
+                                  (i.landing ? kLanding : kAway)) {
             stairs_ = false;
         }
         if (stairs_) why |= kStairs;

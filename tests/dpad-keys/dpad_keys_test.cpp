@@ -13,12 +13,17 @@ static void want(bool ok, const char* what) {
     if (!ok) bad++, printf("FAILS: %s\n", what);
 }
 struct Sum {
-    int native[4] = {}, items = 0, weapons = 0, quick = 0, wheel = 0, codec = 0, camera = 0, shoulder = 0, cover = 0, map = 0, view = 0;
-    int all() const { return native[0] + native[1] + native[2] + native[3] + items + weapons + quick + wheel + codec + camera + shoulder + cover + map + view; }
+    int native[4] = {}, items = 0, weapons = 0, quick = 0, wheel = 0, codec = 0, camera = 0, shoulder = 0, cover = 0,
+        map = 0, view = 0;
+    int all() const {
+        return native[0] + native[1] + native[2] + native[3] + items + weapons + quick + wheel + codec + camera +
+               shoulder + cover + map + view;
+    }
 };
 static void add(Sum& s, const D::Out& o) {
     for (int i = 0; i < 4; i++) s.native[i] += (o.native >> i) & 1;
-    s.items += o.items, s.weapons += o.weapons, s.quick += o.quick, s.wheel += o.wheel, s.codec += o.codec, s.camera += o.camera;
+    s.items += o.items, s.weapons += o.weapons, s.quick += o.quick, s.wheel += o.wheel, s.codec += o.codec,
+        s.camera += o.camera;
     s.shoulder += o.shoulder, s.cover += o.cover, s.map += o.map, s.view += o.view;
 }
 using At = std::function<void(int, D::Where&, D::How&)>;  // the context at each retrace
@@ -47,7 +52,9 @@ static void anything(D& d, D::How h) {
         if (rand() % 40 == 0) w.talk = rand() % 3 == 0;
         if (rand() % 40 == 0) w.shoulder = rand() & 1;
         if (rand() % 60 == 0) w.muted = rand() % 5 == 0;
-        if (rand() % 200 == 0) h.on = rand() % 4 != 0, h.wheel = rand() & 1, h.downSwitches = rand() & 1, h.does[0] = D::Does(rand() % D::kDoesCount);
+        if (rand() % 200 == 0)
+            h.on = rand() % 4 != 0, h.wheel = rand() & 1, h.downSwitches = rand() & 1,
+            h.does[0] = D::Does(rand() % D::kDoesCount);
         for (int k = 0; k < 4; k++)
             if ((down & ~was) >> k & 1) answers[k] = 0;
         const auto o = d.update(down, w, h);
@@ -150,7 +157,8 @@ int main() {
     s = run(d, D::kDown, 40, play, sw, [](int t, D::Where& w, D::How&) { w.play = t < 6, w.talk = t >= 20; });
     want(s.codec == 1 && s.all() == 1, "held from the press that called: no switch");
     s = run(d, D::kUp | D::kLeft | D::kRight, 20, screen, sw);
-    want(s.native[0] == 20 && s.native[2] == 20 && s.native[3] == 20 && s.view == 0, "the others in a call: the game's");
+    want(s.native[0] == 20 && s.native[2] == 20 && s.native[3] == 20 && s.view == 0,
+         "the others in a call: the game's");
     D::How classic = off;
     classic.downSwitches = true;
     s = run(d, D::kDown, 40, screen, classic);

@@ -11,9 +11,9 @@ namespace {
 
 constexpr u32 kPropPos = 336, kPropTurn = 368, kPropObject = 32;
 constexpr float kHidden = 30100.f, kTurn = 0.0015339808f;  // (4096 a turn)
-constexpr int kLookWait = 61;                              // how long a light stays at each end of its way
-constexpr u32 kBox = 16;                                   // the item: the cardboard box
-constexpr s32 kPrintSeen = 6;                              // (of the game's noises: a slight one)
+constexpr int kLookWait = 61;  // how long a light stays at each end of its way
+constexpr u32 kBox = 16;  // the item: the cardboard box
+constexpr s32 kPrintSeen = 6;  // (of the game's noises: a slight one)
 
 using Kind = Piece::Kind;
 
@@ -27,7 +27,8 @@ void put(Guest& g, u32 a, const float* at, int pitch, int yaw) {
 // a leaf of a door: it slides away as someone the door is told of comes near, and back a second after he has gone
 void door(Guest& g, const Piece& d, PieceNow& t, bool running) {
     float p[3];
-    const bool near = t.prop && snakePos(p) && std::hypot(p[0] - d.n[1], p[2] - d.n[3]) < 1900 && std::fabs(p[1] - d.n[2]) < 4000;
+    const bool near =
+        t.prop && snakePos(p) && std::hypot(p[0] - d.n[1], p[2] - d.n[3]) < 1900 && std::fabs(p[1] - d.n[2]) < 4000;
     if (running) {
         if (near && t.hold) t.hold = 60;
         else if (t.hold) t.hold--;
@@ -63,7 +64,8 @@ void light(Guest& g, const Piece& d, PieceNow& t, bool running) {
     if (!running || d.kind != Kind::Ray || !snakePos(p)) return;
     float to[3] = {p[0] - d.n[0], d.n[3] - d.n[1], p[2] - d.n[2]};
     const float n = std::sqrt(to[0] * to[0] + to[1] * to[1] + to[2] * to[2]);
-    const bool in = n > 1 && std::fabs(p[1] - 1000 - d.n[3]) < 2500 && (to[0] * way[0] + to[1] * way[1] + to[2] * way[2]) / n > std::cos(d.n[6] * kTurn);
+    const bool in = n > 1 && std::fabs(p[1] - 1000 - d.n[3]) < 2500 &&
+                    (to[0] * way[0] + to[1] * way[1] + to[2] * way[2]) / n > std::cos(d.n[6] * kTurn);
     const bool boxed = record() && rs16(record() + kItemNow) == int(kBox);
     if (!in) t.was = false;
     else if (!boxed) now.seenByBeam = true;
@@ -91,11 +93,15 @@ void held(Guest& g, PieceNow& t) {
 // whatever goes into the furnace does not come out
 void furnace(Guest& g, const Piece& d, PieceNow& t, bool running) {
     if (!running) return;
-    const auto in = [&](const float* p, float lower) { return p[0] > d.n[0] && p[0] < d.n[3] && p[1] - lower < d.n[4] && p[1] > d.n[1] - 3000 && p[2] > d.n[2] && p[2] < d.n[5]; };
+    const auto in = [&](const float* p, float lower) {
+        return p[0] > d.n[0] && p[0] < d.n[3] && p[1] - lower < d.n[4] && p[1] > d.n[1] - 3000 && p[2] > d.n[2] &&
+               p[2] < d.n[5];
+    };
     float p[3];
     if (snakePos(p) && in(p, 900) && p[1] < d.n[4]) return fail(Why::Fell);
     const float at[3] = {(d.n[0] + d.n[3]) / 2, (d.n[1] + d.n[4]) / 2 - 400, (d.n[2] + d.n[5]) / 2};
-    const float half[3] = {(d.n[3] - d.n[0]) / 2, (d.n[4] - d.n[1]) / 2 - 400, (d.n[5] - d.n[2]) / 2}, force[3] = {0, 10, 0};
+    const float half[3] = {(d.n[3] - d.n[0]) / 2, (d.n[4] - d.n[1]) / 2 - 400, (d.n[5] - d.n[2]) / 2},
+                force[3] = {0, 10, 0};
     if (++t.hold % 4 == 0) blow(g, at, half, 1000, 0, force);
 }
 
@@ -117,7 +123,9 @@ void printsDraw(const Piece& d, PieceNow& t) {
         // its corners in a ring: ahead on the left, behind, behind on the right, ahead
         static constexpr float kSide[4] = {-1, -1, 1, 1}, kAhead[4] = {1, -1, -1, 1};
         const float a = p.yaw * kTurn, s = std::sin(a), c = std::cos(a), y = p.left ? d.n[3] + 13 : d.n[3] - 30;
-        const float f = p.whole > kTheirFade ? std::min(1.f, float(p.left) / kTheirFade) : p.whole ? float(p.left) / p.whole : 0;
+        const float f = p.whole > kTheirFade ? std::min(1.f, float(p.left) / kTheirFade)
+                        : p.whole            ? float(p.left) / p.whole
+                                             : 0;
         const u32 level = f > .75f ? 0 : f > .5f ? 1 : f > .25f ? 2 : 3;
         for (int side = 0; side < 2; side++) {  // (seen from above, whichever way round the picture is drawn)
             static constexpr int kOrder[2][4] = {{0, 1, 3, 2}, {3, 2, 0, 1}};
@@ -149,7 +157,8 @@ void printsFollowed(const Piece& d) {
             if (!best || p.left > best->left) best = &p;
         }
         if (best && lab()) logf("vr", "a guard at %.0f %.0f sees a footprint at %.0f %.0f", x, z, best->x, best->z);
-        if (best) now.heard = kPrintSeen, now.heardAt[0] = best->x, now.heardAt[1] = d.n[3] + 500, now.heardAt[2] = best->z;
+        if (best)
+            now.heard = kPrintSeen, now.heardAt[0] = best->x, now.heardAt[1] = d.n[3] + 500, now.heardAt[2] = best->z;
     });
 }
 
@@ -163,7 +172,8 @@ void prints(Guest& g, const Piece& d, PieceNow& t, bool running) {
             WalkerNow& w = now.walker[i];
             const float dx = at[0] - w.x, dz = at[2] - w.z, step = std::hypot(dx, dz);
             w.x = at[0], w.z = at[2];
-            if (step > 400 || at[0] < d.n[2] || at[0] > d.n[5] || at[2] < d.n[4] || at[2] > d.n[7] || std::fabs(at[1] - 1000 - d.n[3]) > 700) {
+            if (step > 400 || at[0] < d.n[2] || at[0] > d.n[5] || at[2] < d.n[4] || at[2] > d.n[7] ||
+                std::fabs(at[1] - 1000 - d.n[3]) > 700) {
                 w.gone = 0;
                 continue;
             }
@@ -217,7 +227,8 @@ void thingsFrame(Guest& g, bool running) {
     const size_t n = std::min(q->pieces.size(), size_t(kMaxPieces));
     if (now.timer % 30 == 0) {
         eachActor([&](u32 a) {
-            if (rd32(a + 4) != A.propAct || rdf(a + kPropPos + 4) != -30000.f || rdf(a + kPropPos + 8) != 2000.f) return;
+            if (rd32(a + 4) != A.propAct || rdf(a + kPropPos + 4) != -30000.f || rdf(a + kPropPos + 8) != 2000.f)
+                return;
             const long k = std::lround(rdf(a + kPropPos) / 100);
             if (k < 0 || size_t(k) >= n || now.piece[k].prop) return;
             now.piece[k].prop = a;
@@ -229,7 +240,8 @@ void thingsFrame(Guest& g, bool running) {
         PieceNow& t = now.piece[k];
         switch (d.kind) {
         case Kind::Door: door(g, d, t, running); break;
-        case Kind::Ray: case Kind::Spot: light(g, d, t, running); break;
+        case Kind::Ray:
+        case Kind::Spot: light(g, d, t, running); break;
         case Kind::Held: held(g, t); break;
         case Kind::Blood:
             if (t.prop && t.on != t.was) {

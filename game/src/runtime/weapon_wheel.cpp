@@ -22,16 +22,18 @@
 
 namespace rt::wheel {
 namespace {
-constexpr u32 kLifeNow = 0x11E, kWeaponNow = 0x128;      // the status record: s16
+constexpr u32 kLifeNow = 0x11E, kWeaponNow = 0x128;  // the status record: s16
 constexpr u32 kMayBeEmpty = 0x4000, kNoCount = 0x8000;  // WeaponFlags
 constexpr u32 kOpens = 0x15, kMoves = 0x17, kTakes = 0x14;  // the window's own sounds
-constexpr u32 kFreshPress = 0x1000000;                     // HudWindowFlags: thrown off his feet, till a window's button is pressed anew
-constexpr int kLongest = 4000, kAgain = 600;  // ms of it slowly, given back one for one while it is down; the least to begin with
+constexpr u32 kFreshPress = 0x1000000;  // HudWindowFlags: thrown off his feet, till a window's button is pressed anew
+constexpr int kLongest = 4000,
+              kAgain = 600;  // ms of it slowly, given back one for one while it is down; the least to begin with
 
 struct Game {
-    u32 status = gameSym("ViewMode"), windows = gameSym("HudWindowFlags"), pause = gameSym("PauseMask"), ammo = gameSym("WeaponAmmoPtr"),
-        most = gameSym("WeaponAmmoMaxPtr"), set = gameSym("SetWeapon"), refuses = gameSym("WeaponMayHold"), names = gameSym("WeaponNames"),
-        flags = gameSym("WeaponFlags"), sound = gameSym("MenuSe");
+    u32 status = gameSym("ViewMode"), windows = gameSym("HudWindowFlags"), pause = gameSym("PauseMask"),
+        ammo = gameSym("WeaponAmmoPtr"), most = gameSym("WeaponAmmoMaxPtr"), set = gameSym("SetWeapon"),
+        refuses = gameSym("WeaponMayHold"), names = gameSym("WeaponNames"), flags = gameSym("WeaponFlags"),
+        sound = gameSym("MenuSe");
     bool whole = status && windows && pause && ammo && most && set && refuses && names && flags && sound;
 };
 const Game& game() {
@@ -41,8 +43,8 @@ const Game& game() {
 
 WheelCore s_core;
 Look s_look;
-int s_take = 0;      // the slot taken, till his next frame
-u32 s_sound = 0;     // the same
+int s_take = 0;  // the slot taken, till his next frame
+u32 s_sound = 0;  // the same
 int s_life = 0;
 bool s_held = false, s_seen = false;  // the hold is down; his weapons were looked at since it is
 char s_names[22][16];
@@ -55,7 +57,7 @@ bool logs() {
 // --- its slow motion ---
 bool s_slow = false;
 int s_left = kLongest;  // ms
-u64 s_slowAt = 0;       // when s_left was counted last
+u64 s_slowAt = 0;  // when s_left was counted last
 void slow(bool on) {
     if (on == s_slow) return;
     s_slow = on;
@@ -81,7 +83,8 @@ bool leans() {
 // The game's window does not open, or closes, in all of these
 bool here() {
     const Game& g = game();
-    if (!g.whole || !inHand() || !gfx::frameHadWorld() || codecOpen() || gamePaused() || gfx::menuOpen() || hudWindowSide() || leans())
+    if (!g.whole || !inHand() || !gfx::frameHadWorld() || codecOpen() || gamePaused() || gfx::menuOpen() ||
+        hudWindowSide() || leans())
         return false;
     if (vr::inPlay() && (vr::otherPlayer() || !vr::running())) return false;
     const u32 hi = rd32(g.status - 4), lo = rd32(g.status), windows = rd32(g.windows);
@@ -109,13 +112,16 @@ const char* nameOf(int slot) {
 const Look& look() { return s_look; }
 bool up() { return s_look.up; }
 bool slowed() { return s_slow; }
-bool wanted() { return settings::get().weaponWheel && game().whole && !leans() && !(vr::inPlay() && vr::otherPlayer()); }
+bool wanted() {
+    return settings::get().weaponWheel && game().whole && !leans() && !(vr::inPlay() && vr::otherPlayer());
+}
 
 Order order() {
     Order o{};
     size_t n = 0;
     const auto add = [&](int slot) {
-        if (n < o.size() && std::find(kUsual.begin(), kUsual.end(), slot) != kUsual.end() && std::find(o.begin(), o.begin() + n, slot) == o.begin() + n)
+        if (n < o.size() && std::find(kUsual.begin(), kUsual.end(), slot) != kUsual.end() &&
+            std::find(o.begin(), o.begin() + n, slot) == o.begin() + n)
             o[n++] = slot;
     };
     const std::string& set = settings::get().wheelOrder;
@@ -165,9 +171,15 @@ bool hand(const Hand& h) {
     slowTick(out.up, now);
     if (logs()) {
         static const char* const kWhy[] = {"", "taken", "kept", "ended", "hit"};
-        if (out.opened) logf("wheel", "open: %d weapons, %d in his hand%s, vi=%u", s_look.count, s_look.now >= 0 ? s_look.cards[s_look.now].slot : 0, s_slow ? ", slowly" : "", viRetraceCount());
-        if (out.moved) logf("wheel", "points at %d (%s)%s", s_look.cards[out.lit].slot, s_look.cards[out.lit].name, s_look.cards[out.lit].may ? "" : ", not here");
-        if (out.closed) logf("wheel", "closed: %s%s%s, vi=%u", kWhy[out.closed], out.chosen >= 0 ? " " : "", out.chosen >= 0 ? s_look.cards[out.chosen].name : "", viRetraceCount());
+        if (out.opened)
+            logf("wheel", "open: %d weapons, %d in his hand%s, vi=%u", s_look.count,
+                 s_look.now >= 0 ? s_look.cards[s_look.now].slot : 0, s_slow ? ", slowly" : "", viRetraceCount());
+        if (out.moved)
+            logf("wheel", "points at %d (%s)%s", s_look.cards[out.lit].slot, s_look.cards[out.lit].name,
+                 s_look.cards[out.lit].may ? "" : ", not here");
+        if (out.closed)
+            logf("wheel", "closed: %s%s%s, vi=%u", kWhy[out.closed], out.chosen >= 0 ? " " : "",
+                 out.chosen >= 0 ? s_look.cards[out.chosen].name : "", viRetraceCount());
     }
     return out.sticks;
 }
@@ -176,7 +188,8 @@ void frame(Ctx& c, u32) {
     const Game& g = game();
     if (!g.whole || !settings::get().weaponWheel) return;
     if (const u32 id = std::exchange(s_sound, 0)) cardGuestCall(c, g.sound, {0x20, 0x3F, id});
-    if (const u32 windows = rd32(g.windows); s_look.up && windows & kFreshPress) wr32(g.windows, windows & ~kFreshPress);  // (as the window does)
+    if (const u32 windows = rd32(g.windows); s_look.up && windows & kFreshPress)
+        wr32(g.windows, windows & ~kFreshPress);  // (as the window does)
     const u32 rec = statusRecord(), ammo = rd32(g.ammo), most = rd32(g.most);
     if (const int slot = std::exchange(s_take, 0); slot && rec && rd16s(rec + kWeaponNow) != slot) {
         if (!cardGuestCall(c, g.refuses, {u32(slot)})) {

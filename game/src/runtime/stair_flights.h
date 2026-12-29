@@ -24,7 +24,9 @@ bool otherFlightNear(const Peek& peek, uint32_t list, uint32_t rooms, Spot at, S
     constexpr uint32_t kMark = 0x8000u;
     constexpr float kLevel = 300.f, kSame = 300.f;  // a flight's foot or top on his floor; the one he came off
     const auto u16be = [](const uint8_t* p) { return uint32_t(p[0]) << 8 | p[1]; };
-    const auto u32be = [](const uint8_t* p) { return uint32_t(p[0]) << 24 | uint32_t(p[1]) << 16 | uint32_t(p[2]) << 8 | p[3]; };
+    const auto u32be = [](const uint8_t* p) {
+        return uint32_t(p[0]) << 24 | uint32_t(p[1]) << 16 | uint32_t(p[2]) << 8 | p[3];
+    };
     const auto s16f = [&](const uint8_t* p) { return float(int16_t(u16be(p))); };
     const auto word = [&](uint32_t a) {
         uint8_t b[4];
@@ -42,12 +44,15 @@ bool otherFlightNear(const Peek& peek, uint32_t list, uint32_t rooms, Spot at, S
         for (uint32_t k = 0; cell0 && k < cells; k++) {
             uint8_t cell[52];
             if (!peek(cell0 + 52u * k, cell, sizeof cell)) continue;
-            const float ox = float(int32_t(u32be(cell))), oz = float(int32_t(u32be(cell + 4))), oy = float(int32_t(u32be(cell + 8)));
+            const float ox = float(int32_t(u32be(cell))), oz = float(int32_t(u32be(cell + 4))),
+                        oy = float(int32_t(u32be(cell + 8)));
             const uint32_t floors = std::min(u16be(cell + 0x16), 256u), floor0 = u32be(cell + 0x24);
             for (uint32_t i = 0; floor0 && i < floors; i++) {
                 uint8_t f[32];
                 if (!peek(floor0 + 32u * i, f, sizeof f) || !(u32be(f + 0x14) & kMark)) continue;
-                if (off(at.x, ox + s16f(f), ox + s16f(f + 8)) > reach || off(at.z, oz + s16f(f + 4), oz + s16f(f + 12)) > reach) continue;
+                if (off(at.x, ox + s16f(f), ox + s16f(f + 8)) > reach ||
+                    off(at.z, oz + s16f(f + 4), oz + s16f(f + 12)) > reach)
+                    continue;
                 const uint32_t corners = std::min(u16be(f + 6), 160u), at1 = u32be(f + 0x10);
                 const uint32_t each = u16be(f + 14) >= 3 && u16be(f + 14) <= 8 ? u16be(f + 14) : 4u;
                 for (uint32_t c = 0; at1 && c + each <= corners; c += each) {
@@ -62,7 +67,8 @@ bool otherFlightNear(const Peek& peek, uint32_t list, uint32_t rooms, Spot at, S
                     if (!all || hi[1] - lo[1] < 200.f) continue;  // (a landing with the mark is a floor of its own)
                     if (std::abs(lo[1] - at.y) > kLevel && std::abs(hi[1] - at.y) > kLevel) continue;
                     if (std::hypot(off(at.x, lo[0], hi[0]), off(at.z, lo[2], hi[2])) > reach) continue;
-                    if (std::hypot(off(left.x, lo[0], hi[0]), off(left.z, lo[2], hi[2])) < kSame && left.y > lo[1] - kSame && left.y < hi[1] + kSame)
+                    if (std::hypot(off(left.x, lo[0], hi[0]), off(left.z, lo[2], hi[2])) < kSame &&
+                        left.y > lo[1] - kSame && left.y < hi[1] + kSame)
                         continue;
                     return true;
                 }

@@ -14,14 +14,15 @@
 
 namespace rt::vr {
 namespace {
-constexpr int kPuzzle = 50, kVariety = 60, kMystery = 70, kNgSelection = 80, kNinjas = 85;  // how much of the whole each asks for
+constexpr int kPuzzle = 50, kVariety = 60, kMystery = 70, kNgSelection = 80,
+              kNinjas = 85;  // how much of the whole each asks for
 constexpr int kTold = 70;  // the disc's own pages, by its numbers
 struct Known {
     const Data* of = nullptr;
-    std::array<int, kTold> page{};           // a disc's page number -> ours
-    std::vector<int> told;                   // and back
+    std::array<int, kTold> page{};  // a disc's page number -> ours
+    std::vector<int> told;  // and back
     std::vector<std::vector<RowState>> rows;  // by our pages
-    std::vector<bool> done;                  // by our pages: every row cleared
+    std::vector<bool> done;  // by our pages: every row cleared
     int percent = 0;
     u32 records = ~0u;
     bool allOpen = false;
@@ -104,7 +105,8 @@ void count() {
         const int told = k.told[n];
         if (told == 7 || told == 61 || told == 62 || told == 4) continue;
         for (size_t i = 1; i < pages[n].rows.size(); i++)
-            if (pages[n].rows[i].act == 3 && k.rows[n][i] != RowState::Done) shut(int(n), i, k.rows[n][i - 1] == RowState::Done);
+            if (pages[n].rows[i].act == 3 && k.rows[n][i] != RowState::Done)
+                shut(int(n), i, k.rows[n][i - 1] == RowState::Done);
     }
     const auto& p = k.page;
     shut(p[0], 2, bare && any(19)), shut(p[0], 3, bare || any(19) || any(43));
@@ -112,16 +114,20 @@ void count() {
     for (int i = 0; i < 8; i++) {
         const size_t w = size_t(i);
         shut(p[11 + w], 1, done(19 + 2 * i));
-        shut(p[3], w, bare && done(19 + 2 * i)), shut(p[35 + w], 0, bare && done(19 + 2 * i)), shut(p[35 + w], 1, done(43 + 2 * i));
+        shut(p[3], w, bare && done(19 + 2 * i)), shut(p[35 + w], 0, bare && done(19 + 2 * i)),
+            shut(p[35 + w], 1, done(43 + 2 * i));
         const auto fight = [&](int page, size_t line, bool open) {
-            if (page >= 0 && line < k.rows[size_t(page)].size() && k.rows[size_t(page)][line] != RowState::Done) shut(page, line, open);
+            if (page >= 0 && line < k.rows[size_t(page)].size() && k.rows[size_t(page)][line] != RowState::Done)
+                shut(page, line, open);
         };
         if (!i) fight(p[61], 0, bare), fight(p[62], 0, bare);
         fight(p[61], w + 1, done(19 + 2 * i)), fight(p[62], w + 1, done(43 + 2 * i));
     }
     shut(p[4], 0, bare || any(19) || any(43)), shut(p[59], 0, bare || any(19)), shut(p[59], 1, bare || any(43));
-    shut(p[4], 1, every(43)), shut(p[4], 2, k.percent >= kMystery), shut(p[4], 3, k.percent >= kPuzzle), shut(p[4], 4, k.percent >= kVariety);
-    if (p[4] >= 0 && k.rows[size_t(p[4])].size() > 5 && k.rows[size_t(p[4])][5] != RowState::Done) shut(p[4], 5, bare && done(9) && every(19) && every(43));
+    shut(p[4], 1, every(43)), shut(p[4], 2, k.percent >= kMystery), shut(p[4], 3, k.percent >= kPuzzle),
+        shut(p[4], 4, k.percent >= kVariety);
+    if (p[4] >= 0 && k.rows[size_t(p[4])].size() > 5 && k.rows[size_t(p[4])][5] != RowState::Done)
+        shut(p[4], 5, bare && done(9) && every(19) && every(43));
     shut(p[4], 6, k.percent >= kNinjas), shut(p[4], 7, k.percent >= kNgSelection);
     // what leads to a page is marked cleared once all it leads to is
     for (size_t pass = 0; pass < 4; pass++)
@@ -130,7 +136,8 @@ void count() {
             bool full = !q.rows.empty(), some = false;
             for (size_t i = 0; i < q.rows.size(); i++) {
                 const Page::Row& r = q.rows[i];
-                if (r.act == 1 && size_t(r.to) < pages.size() && k.done[size_t(r.to)] && k.rows[n][i] == RowState::Open) k.rows[n][i] = RowState::Done;
+                if (r.act == 1 && size_t(r.to) < pages.size() && k.done[size_t(r.to)] && k.rows[n][i] == RowState::Open)
+                    k.rows[n][i] = RowState::Done;
                 if (r.act != 1 && r.act != 3) continue;
                 some = true, full = full && k.rows[n][i] == RowState::Done;
             }
@@ -158,22 +165,29 @@ int percentDone() {
 
 // The words of the selection screen's lines, as the disc has them (each is a key of the languages' table)
 std::string rowName(u32 page, u32 row) {
-    static constexpr const char* kFirst[] = {"SNEAKING MODE", "WEAPON MODE", "ADVANCED MODE", "SPECIAL MODE", "CHARACTER", "SAVE", "EXIT"};
-    static constexpr const char* kSpecial[] = {"1 MIN. BATTLE", "VS. 12 BATTLE", "MYSTERY", "PUZZLE", "VARIETY", "VR MISSION", "NINJA", "NG SELECTION"};
-    static constexpr const char* kWeapons[] = {"SOCOM", "C4", "FA-MAS", "GRENADE", "CLAYMORE", "NIKITA", "PSG1", "STINGER"};
+    static constexpr const char* kFirst[] = {"SNEAKING MODE", "WEAPON MODE", "ADVANCED MODE", "SPECIAL MODE",
+                                             "CHARACTER",     "SAVE",        "EXIT"};
+    static constexpr const char* kSpecial[] = {"1 MIN. BATTLE", "VS. 12 BATTLE", "MYSTERY", "PUZZLE",
+                                               "VARIETY",       "VR MISSION",    "NINJA",   "NG SELECTION"};
+    static constexpr const char* kWeapons[] = {"SOCOM",    "C4",     "FA-MAS", "GRENADE",
+                                               "CLAYMORE", "NIKITA", "PSG1",   "STINGER"};
     if (!data()) return "";
     count();
     if (page >= k.told.size()) return "";
     const int told = k.told[page];
-    const auto one = [&](const auto& list, u32 at) { return at < std::size(list) ? std::string(list[at]) : std::string(); };
+    const auto one = [&](const auto& list, u32 at) {
+        return at < std::size(list) ? std::string(list[at]) : std::string();
+    };
     if (told == 0) return one(kFirst, row);
     if (told == 1) return row ? "SOCOM" : "NO WEAPON";
     if (told == 2 || told == 3) return one(kWeapons, row);
     if (told == 4) return one(kSpecial, row);
     if (told == 59) return row ? "VS. ENEMY" : "VS. TARGET";
     if (told == 61 || told == 62) return row ? one(kWeapons, row - 1) : "NO WEAPON";
-    if (told == 5 || told == 6 || (told >= 11 && told <= 18) || (told >= 35 && told <= 42)) return row ? "TIME ATTACK" : "PRACTICE";
-    if (row < data()->pages[page].rows.size() && data()->pages[page].rows[row].act == 5) return one(kPlayerNames, u32(data()->pages[page].rows[row].to));
+    if (told == 5 || told == 6 || (told >= 11 && told <= 18) || (told >= 35 && told <= 42))
+        return row ? "TIME ATTACK" : "PRACTICE";
+    if (row < data()->pages[page].rows.size() && data()->pages[page].rows[row].act == 5)
+        return one(kPlayerNames, u32(data()->pages[page].rows[row].to));
     char b[16];
     snprintf(b, sizeof b, "LEVEL %02u", row + 1);
     return b;

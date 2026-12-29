@@ -57,9 +57,7 @@ sealed class Brushwork : IDisposable
 
     public void Fill(RectangleF r, Color c) { using (var b = new SolidBrush(C(c))) G.FillRectangle(b, r); }
     public void Box(RectangleF r, Color c, float w = 1)
-    {
-        using (var p = new Pen(C(c), w)) G.DrawRectangle(p, r.X, r.Y, r.Width, r.Height);
-    }
+    { using (var p = new Pen(C(c), w)) G.DrawRectangle(p, r.X, r.Y, r.Width, r.Height); }
     public void Dashed(RectangleF r, Color c, float offset)
     {
         using (var p = new Pen(C(c), 1.4f) { DashStyle = DashStyle.Dash, DashOffset = offset })
@@ -77,9 +75,7 @@ sealed class Brushwork : IDisposable
     }
     public void Poly(Color c, params PointF[] pts) { using (var b = new SolidBrush(C(c))) G.FillPolygon(b, pts); }
     public void Disc(float x, float y, float r, Color c)
-    {
-        using (var b = new SolidBrush(C(c))) G.FillEllipse(b, x - r, y - r, 2 * r, 2 * r);
-    }
+    { using (var b = new SolidBrush(C(c))) G.FillEllipse(b, x - r, y - r, 2 * r, 2 * r); }
     public void Ring(float x, float y, float r, Color c, float w = 1)
     {
         if (r <= 0) return;
@@ -92,9 +88,7 @@ sealed class Brushwork : IDisposable
             G.FillRectangle(b, r);
     }
     public float Width(string s, float size, bool bold = false, string face = "Segoe UI")
-    {
-        return G.MeasureString(s, F(size, bold, face), PointF.Empty, Plain).Width;
-    }
+    { return G.MeasureString(s, F(size, bold, face), PointF.Empty, Plain).Width; }
     public void Text(string s, float x, float y, float size, Color c, bool bold = false, string face = "Segoe UI")
     {
         if (string.IsNullOrEmpty(s)) return;
@@ -110,13 +104,9 @@ sealed class Brushwork : IDisposable
         Text(s, x + (w - tw) * align, y + (size - z) * .6f, z, c, bold);
     }
     public void Para(string s, RectangleF r, float size, Color c, bool bold = false)
-    {
-        using (var b = new SolidBrush(C(c))) G.DrawString(s, F(size, bold), b, r, Wrapped);
-    }
+    { using (var b = new SolidBrush(C(c))) G.DrawString(s, F(size, bold), b, r, Wrapped); }
     public float ParaHeight(string s, float w, float size, bool bold = false)
-    {
-        return G.MeasureString(s, F(size, bold), new SizeF(w, 2000), Wrapped).Height;
-    }
+    { return G.MeasureString(s, F(size, bold), new SizeF(w, 2000), Wrapped).Height; }
 
     // ---- the small pictures --------------------------------------------------------------------------------------
 

@@ -36,19 +36,21 @@ constexpr int kCheck = 32;
 
 // Where a caption's new words are given to the game: the last of the processor's exception vectors, which nothing reads
 // once the console's system has started (no PowerPC code runs there here)
-constexpr u32 kWordsAt = addr::kLastVector, kOwnAt = addr::kLastVector + 0x100, kOwnMax = 12, kPicture = 144;  // (a page: 255 letters at most)
+constexpr u32 kWordsAt = addr::kLastVector, kOwnAt = addr::kLastVector + 0x100, kOwnMax = 12,
+              kPicture = 144;  // (a page: 255 letters at most)
 
 struct Cue {
     What what = What::Voice;
-    u8 who = 0xFF;      // the pack's key
-    u8 status = 0;      // 0 the PlayStation's sound is here, 1 it has none, 2 not made yet
-    bool joined = false;  // the PlayStation's voice runs on into it from the character's cue before: both are one game's
-    u8 channels = 0;    // 1: the same for left and right
+    u8 who = 0xFF;  // the pack's key
+    u8 status = 0;  // 0 the PlayStation's sound is here, 1 it has none, 2 not made yet
+    bool joined =
+        false;  // the PlayStation's voice runs on into it from the character's cue before: both are one game's
+    u8 channels = 0;  // 1: the same for left and right
     u32 start = 0, length = 0;  // samples of the recording
-    u32 number = 0;     // the line's, in the scene (the log)
-    u64 at = 0;         // in scenes.bin
-    u32 bytes = 0;      // of each channel
-    u32 checkAt = 0;    // what the left channel holds there, before the cue
+    u32 number = 0;  // the line's, in the scene (the log)
+    u64 at = 0;  // in scenes.bin
+    u32 bytes = 0;  // of each channel
+    u32 checkAt = 0;  // what the left channel holds there, before the cue
     s16 check[kCheck] = {};
 };
 // A caption of the scene's, with the PlayStation's voice in it: when it comes and goes then, and the PlayStation's words
@@ -57,9 +59,9 @@ struct Cue {
 struct Caption {
     size_t cue = 0;
     u32 from = 0, to = 0;  // 1/300 s
-    u32 turn = 0;          // when its second page comes; 0: it has one
+    u32 turn = 0;  // when its second page comes; 0: it has one
     struct Words {
-        std::string text[2];     // in the game's letters; the second page, if it has one
+        std::string text[2];  // in the game's letters; the second page, if it has one
         std::vector<u8> own[2];  // the pictures of each page's letters 9001, 9002... (144 bytes each)
     };
     std::map<u32, Words> words;
@@ -67,7 +69,7 @@ struct Caption {
 struct Scene {
     std::string name;
     u32 crc = 0, samples = 0;
-    std::vector<Cue> cues;          // by start
+    std::vector<Cue> cues;  // by start
     std::multimap<u32, Caption> captions;  // by the caption's own start, 1/300 s (a language may join two lines in one)
 };
 struct Pack {
@@ -105,7 +107,8 @@ struct Pack {
                 c.start = le32(q + 4), c.length = le32(q + 8), c.at = le32(q + 12) | u64(le32(q + 16)) << 32;
                 c.bytes = le32(q + 20), c.checkAt = le32(q + 24), c.number = le32(q + 28);
                 for (int j = 0; j < kCheck; j++) c.check[j] = s16(q[32 + 2 * j] | q[33 + 2 * j] << 8);
-                if ((c.what == What::Voice && c.who >= nKeys) || c.status > 2 || (!c.status && (c.channels < 1 || c.channels > 2)) ||
+                if ((c.what == What::Voice && c.who >= nKeys) || c.status > 2 ||
+                    (!c.status && (c.channels < 1 || c.channels > 2)) ||
                     (!c.status && c.at + u64(c.bytes) * c.channels > sound) || (!c.status && c.bytes < 96))
                     r.bad = true;
                 if (!s.cues.empty() && c.start < s.cues.back().start) r.bad = true;
@@ -184,9 +187,7 @@ struct Decoder {
         frame = p + 96 - 8, end = p + bytes, h1 = h2 = 0, k = 14;
     }
     s32 next() {
-        if (k == 14) {
-            frame += 8, k = 0;
-        }
+        if (k == 14) { frame += 8, k = 0; }
         if (frame + 2 + k / 2 > end) return 0;
         const u8 head = frame[0], b = frame[1 + k / 2];
         int n = k & 1 ? b & 15 : b >> 4;
@@ -203,16 +204,17 @@ struct Decoder {
 // A cutscene in play
 struct Run {
     std::shared_ptr<const Pack> pack;
-    bool dub = false;           // the pack is a dub's: all of its lines, no switches
+    bool dub = false;  // the pack is a dub's: all of its lines, no switches
     u32 stream = 0;
-    u64 at = 0;                 // where its recording is on the disc (0: not read yet)
-    std::atomic<int> state{0};  // 0 its recording is not known yet, 1 the pack's (and its sound is here), -1 not one of them
+    u64 at = 0;  // where its recording is on the disc (0: not read yet)
+    std::atomic<int> state{
+        0};  // 0 its recording is not known yet, 1 the pack's (and its sound is here), -1 not one of them
     const Scene* scene = nullptr;
     std::vector<std::vector<u8>> sound;  // of each cue
-    std::vector<s8> how;                 // each cue, once it began: 1 the PlayStation's, -1 the game's own
-    std::vector<s8> want;                // each cue whose caption came first: which one that was (as in how)
-    std::vector<s8> same;                // each cue: what plays is the pack's recording (1), or not (-1)
-    int voices = 0;                      // how many stream voices are its own (two)
+    std::vector<s8> how;  // each cue, once it began: 1 the PlayStation's, -1 the game's own
+    std::vector<s8> want;  // each cue whose caption came first: which one that was (as in how)
+    std::vector<s8> same;  // each cue: what plays is the pack's recording (1), or not (-1)
+    int voices = 0;  // how many stream voices are its own (two)
 };
 
 std::mutex s_mutex;  // (the pack: the menu's thread reads its counts)
@@ -294,7 +296,7 @@ FILE* dumpFile(const Run& run, const char* which) {
 struct SceneTap {
     std::shared_ptr<Run> run;
     int side = 0;  // 0 left, 1 right
-    u64 n = 0;     // samples of the recording taken so far
+    u64 n = 0;  // samples of the recording taken so far
     size_t next = 0;
     struct On {
         size_t cue;
@@ -395,7 +397,8 @@ int sceneSoundCues(const std::string& key) {
     if (!s_pack) return 0;
     for (const Scene& s : s_pack->scenes)
         for (const Cue& c : s.cues)
-            n += !c.status && (key.empty() ? c.what == What::Effect : c.what == What::Voice && s_pack->keys[c.who] == key);
+            n += !c.status &&
+                 (key.empty() ? c.what == What::Effect : c.what == What::Voice && s_pack->keys[c.who] == key);
     return n;
 }
 
@@ -436,10 +439,11 @@ SceneTap* sceneSoundTap(u32 block, u32 at, u16 left, u16 right, u64 list) {
     if (!s_run || s_run->voices == 2 || s_run->state < 0) return nullptr;
     auto t = std::make_unique<SceneTap>();
     t->run = s_run;
-    t->side = left != right ? left < right : int(at >> 15 & 1);  // (each channel has 32,768 samples of ARAM, the left's first)
+    t->side = left != right ? left < right
+                            : int(at >> 15 & 1);  // (each channel has 32,768 samples of ARAM, the left's first)
     s_run->voices++;
-    logf("sound", "cutscene %08x: the %s stream starts (voice %08X at %X)", s_run->stream, t->side ? "right" : "left", block,
-         at);
+    logf("sound", "cutscene %08x: the %s stream starts (voice %08X at %X)", s_run->stream, t->side ? "right" : "left",
+         block, at);
     if (!t->side) t->raw[0] = dumpFile(*s_run, "game"), t->raw[1] = dumpFile(*s_run, "mixed");
     SceneTap* out = t.get();
     s_taps[block] = std::move(t);
@@ -465,8 +469,8 @@ s16 sceneSoundMix(SceneTap& t, s16 sample) {
                     run.same[t.check] = t.error * 25 <= t.energy + 25 * 64 * kCheck ? 1 : -1;
                     if (run.same[t.check] < 0)
                         logf("sound", "cutscene %s #%u: at %.3f s plays another recording (error %.0f, sound %.0f)",
-                             run.scene->name.c_str(), cues[t.check].number, n / kRate, std::sqrt(double(t.error) / kCheck),
-                             std::sqrt(double(t.energy) / kCheck));
+                             run.scene->name.c_str(), cues[t.check].number, n / kRate,
+                             std::sqrt(double(t.error) / kCheck), std::sqrt(double(t.energy) / kCheck));
                     t.check++, t.error = t.energy = 0;
                 }
             }
@@ -499,7 +503,7 @@ s16 sceneSoundMix(SceneTap& t, s16 sample) {
 // caption that is on or comes next, +40 where the list ends, +4C the scene's time; a caption: its start, its end, who
 // speaks, its size, its text (the numbers are little-endian until it is its turn)
 namespace {
-u32 s_own = 0;          // how many letters of its own the caption being drawn has
+u32 s_own = 0;  // how many letters of its own the caption being drawn has
 bool s_second = false;  // the second page of the one that is on is what shows
 
 std::string textAt(u32 at) {
@@ -570,9 +574,12 @@ u32 sceneCaptionText(u32 actor, u32 text) {
     if (!a.caption) return text;
     const Caption::Words& w = *a.words;
     s_second = a.caption->turn && !w.text[1].empty() && s32(rd32(actor + 0x4C)) >= s32(a.caption->turn);
-    logf("sound", "cutscene %s #%u: the caption of the PlayStation's voice, %.2f to %.2f s%s", s_run->scene->name.c_str(),
-         s_run->scene->cues[a.caption->cue].number, a.caption->from / 300.0, a.caption->to / 300.0,
-         s_second ? ", its second page" : w.text[0].empty() ? " (the same words)" : "");
+    logf("sound", "cutscene %s #%u: the caption of the PlayStation's voice, %.2f to %.2f s%s",
+         s_run->scene->name.c_str(), s_run->scene->cues[a.caption->cue].number, a.caption->from / 300.0,
+         a.caption->to / 300.0,
+         s_second            ? ", its second page"
+         : w.text[0].empty() ? " (the same words)"
+                             : "");
     if (w.text[0].empty()) return text;
     const std::string& t = w.text[s_second];
     const std::vector<u8>& own = w.own[s_second];
@@ -640,7 +647,8 @@ void sceneSoundLoadState(state::Reader& r) {
         }
     }
     Run* const run = s_run.get();
-    const bool good = run && run->state == 1 && how.size() == run->how.size() && want.size() == how.size() && same.size() == how.size();
+    const bool good = run && run->state == 1 && how.size() == run->how.size() && want.size() == how.size() &&
+                      same.size() == how.size();
     if (good) run->how = how, run->want = want, run->same = same;
     if (run) run->voices = voices;
     for (u32 left = r.get<u32>(); r.ok && left; left--) {

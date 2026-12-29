@@ -180,8 +180,8 @@ void seamDraw(const aurora::gfx::DrawContext& ctx, const wgpu::RenderPassEncoder
     Pipe& pp = pipes[layout.key];
     if (!pp.pipeline) {
         const wgpu::ShaderStage both = wgpu::ShaderStage::Vertex | wgpu::ShaderStage::Fragment;
-        const wgpu::BindGroupLayoutEntry entries[] = {
-            textureEntry(0, both, wgpu::TextureSampleType::UnfilterableFloat), uniformEntry(1, both, 16)};
+        const wgpu::BindGroupLayoutEntry entries[] = {textureEntry(0, both, wgpu::TextureSampleType::UnfilterableFloat),
+                                                      uniformEntry(1, both, 16)};
         static_cast<PassPipe&>(pp) = makePassPipe(
             ctx, {.label = "menu seams",
                   .shader = kSeamShader,

@@ -23,8 +23,8 @@ struct Pen {
 
     void label(float cx, float cy, float size, const char* text, ImU32 color) const {
         const float px = size * k;
-        drawText(dl, s_font, px, ImVec2(at(cx, cy).x - textWidth(s_font, px, text) * 0.5f, at(cx, cy).y - px * 0.5f), color,
-                 text);
+        drawText(dl, s_font, px, ImVec2(at(cx, cy).x - textWidth(s_font, px, text) * 0.5f, at(cx, cy).y - px * 0.5f),
+                 color, text);
     }
     void round(float cx, float cy, float r, bool down) const {
         if (down) dl->AddCircleFilled(at(cx, cy), r * k, kDown, 24);
@@ -124,8 +124,7 @@ void drawInputOverlay(float ui) {
     float w = kPadW, h = kPadH;
     if (!in.pad) {
         w = inset * 2.f - gap, h = capH + inset * 2.f;
-        for (const auto& key : in.keys)
-            w += std::max(capH, textWidth(s_font, text * k, key.c_str()) / k + 12.f) + gap;
+        for (const auto& key : in.keys) w += std::max(capH, textWidth(s_font, text * k, key.c_str()) / k + 12.f) + gap;
     }
     const ImVec2 a((screen.x - w * k) * 0.5f, s.inputOverlay == 1 ? margin : screen.y - margin - h * k);
     const ImVec2 b(a.x + w * k, a.y + h * k);

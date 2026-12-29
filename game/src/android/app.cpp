@@ -61,9 +61,8 @@ void leave() {
 int fetch(const http::Request& r, const std::function<bool(const char*, size_t, uint64_t)>& received) {
     int status = 0;
     inJava([&](JNIEnv* env, jobject, jclass type) {
-        const jmethodID method =
-            env->GetStaticMethodID(type, "fetch",
-                                   "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[B[Ljava/lang/String;IJ)I");
+        const jmethodID method = env->GetStaticMethodID(
+            type, "fetch", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[B[Ljava/lang/String;IJ)I");
         if (!method) return;
         jbyteArray post = nullptr;
         if (!r.post.empty()) {
@@ -77,8 +76,8 @@ int fetch(const http::Request& r, const std::function<bool(const char*, size_t, 
         Receiver receiver{received};
         status = env->CallStaticIntMethod(
             type, method, env->NewStringUTF(r.url.c_str()), env->NewStringUTF(r.userAgent.c_str()),
-            env->NewStringUTF(r.contentType.empty() ? "application/x-www-form-urlencoded" : r.contentType.c_str()), post,
-            headers, jint(r.timeoutSeconds), reinterpret_cast<jlong>(&receiver));
+            env->NewStringUTF(r.contentType.empty() ? "application/x-www-form-urlencoded" : r.contentType.c_str()),
+            post, headers, jint(r.timeoutSeconds), reinterpret_cast<jlong>(&receiver));
     });
     return status;
 }
@@ -87,7 +86,7 @@ int fetch(const http::Request& r, const std::function<bool(const char*, size_t, 
 bool decodeAudio(const std::string& path, std::vector<int16_t>& out, int& rate, int& channels) {
     out.clear();
     const int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
-    struct stat info {};
+    struct stat info{};
     if (fd < 0 || fstat(fd, &info) != 0) return false;
     const std::unique_ptr<AMediaExtractor, media_status_t (*)(AMediaExtractor*)> file(AMediaExtractor_new(),
                                                                                       AMediaExtractor_delete);
@@ -144,9 +143,9 @@ bool decodeAudio(const std::string& path, std::vector<int16_t>& out, int& rate, 
 }  // namespace rt::android
 
 // GameActivity.fetch: a piece of the answer; false ends the transfer
-extern "C" JNIEXPORT jboolean JNICALL Java_io_github_rickubik_mgstt_GameActivity_received(JNIEnv* env, jclass,
-                                                                                          jlong to, jbyteArray data,
-                                                                                          jint size, jlong total) {
+extern "C" JNIEXPORT jboolean JNICALL Java_io_github_rickubik_mgstt_GameActivity_received(JNIEnv* env, jclass, jlong to,
+                                                                                          jbyteArray data, jint size,
+                                                                                          jlong total) {
     const auto& receiver = *reinterpret_cast<const rt::android::Receiver*>(to);
     std::vector<char> bytes(size_t(size), 0);
     env->GetByteArrayRegion(data, 0, size, reinterpret_cast<jbyte*>(bytes.data()));

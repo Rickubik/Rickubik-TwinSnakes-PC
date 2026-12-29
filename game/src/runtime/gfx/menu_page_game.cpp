@@ -205,10 +205,11 @@ void reportStart() {
 }
 void reportRow() {
     if (!reportPossible()) return;
-    if (buttonRow(lang::t("Report a problem"), lang::t("CREATE REPORT"),
-                  lang::t("Keeps this moment of the game and opens a window that puts it in a .zip with the log, without "
-                          "folders or names, and fills in the GitHub form. Nothing is sent by itself. Here while "
-                          "the game is in beta."))) {
+    if (buttonRow(
+            lang::t("Report a problem"), lang::t("CREATE REPORT"),
+            lang::t("Keeps this moment of the game and opens a window that puts it in a .zip with the log, without "
+                    "folders or names, and fills in the GitHub form. Nothing is sent by itself. Here while "
+                    "the game is in beta."))) {
         reportStart();
     }
 }
@@ -272,9 +273,10 @@ void savesRows(settings::Settings& s) {
             s_resumeAsked = true;
         }
     }
-    if (toggleRow(lang::t("Save states"), s.saveStates,
-                  lang::t("Save and load the game as it is at any moment, in 8 slots: here, in the pause menu and with the "
-                          "hotkeys (CONTROLS). A state opens only in the version that made it, with the same mods on.")))
+    if (toggleRow(
+            lang::t("Save states"), s.saveStates,
+            lang::t("Save and load the game as it is at any moment, in 8 slots: here, in the pause menu and with the "
+                    "hotkeys (CONTROLS). A state opens only in the version that made it, with the same mods on.")))
         s_changed = true;
     if (s.saveStates && !s_launcher) {
         const bool sel = rowBegin(lang::t("State slot"),
@@ -284,17 +286,21 @@ void savesRows(settings::Settings& s) {
         char buf[256];
         snprintf(buf, sizeof buf, lang::t("SLOT %d   %s"), s.stateSlot, info.empty() ? lang::t("EMPTY") : info.c_str());
         const int cur = s.stateSlot - 1;
-        const int next = choiceStep(cur, state::kSlots, selector("slot", buf, cur > 0, cur < state::kSlots - 1, sel), sel);
+        const int next =
+            choiceStep(cur, state::kSlots, selector("slot", buf, cur > 0, cur < state::kSlots - 1, sel), sel);
         if (next != cur) {
             s.stateSlot = next + 1;
             s_changed = true;
         }
         const std::string saves = std::string(lang::t("Saves the game as it is right now into the slot.")) + "  " +
-                                  hotkeys::label(settings::HkSaveState, true) + "  /  " + hotkeys::label(settings::HkSaveState, false),
+                                  hotkeys::label(settings::HkSaveState, true) + "  /  " +
+                                  hotkeys::label(settings::HkSaveState, false),
                           loads = std::string(lang::t("Puts the game back the way it was saved in the slot.")) + "  " +
-                                  hotkeys::label(settings::HkLoadState, true) + "  /  " + hotkeys::label(settings::HkLoadState, false);
+                                  hotkeys::label(settings::HkLoadState, true) + "  /  " +
+                                  hotkeys::label(settings::HkLoadState, false);
         const bool taken = state::slotTaken(s.stateSlot);
-        if (taken ? confirmRow(lang::t("Save state now"), lang::t("SAVE"), lang::t("PRESS AGAIN: REPLACE"), s_confirmState, saves.c_str())
+        if (taken ? confirmRow(lang::t("Save state now"), lang::t("SAVE"), lang::t("PRESS AGAIN: REPLACE"),
+                               s_confirmState, saves.c_str())
                   : buttonRow(lang::t("Save state now"), lang::t("SAVE"), saves.c_str()))
             state::request(state::Op::Save, s.stateSlot);
         if (taken && buttonRow(lang::t("Load state now"), lang::t("LOAD"), loads.c_str())) {
@@ -330,7 +336,8 @@ void scenePageClose() {
 int sceneModeRow(const char* id, const char* text, const char* help, int mode, bool reduced, bool ps1, bool custom) {
     int ways[4], n = 0, cur = 0;
     for (int k = 0; k < 4; k++)
-        if (k == kSceneVanilla || k == mode || (k == kSceneReduced && reduced) || (k == kScenePs1 && ps1) || (k == kSceneCustom && custom))
+        if (k == kSceneVanilla || k == mode || (k == kSceneReduced && reduced) || (k == kScenePs1 && ps1) ||
+            (k == kSceneCustom && custom))
             cur = k == mode ? n : cur, ways[n++] = k;
     const bool sel = rowBegin(text, help);
     return ways[choiceStep(cur, n, selector(id, lang::t(kSceneModes[ways[cur]]), cur > 0, cur < n - 1, sel), sel)];
@@ -341,10 +348,12 @@ void sceneRows(settings::Settings& s) {
     if (!reduced && !ps1) return;  // (no pack of them here, and nothing to leave out)
     const int row = s_row;
     const std::string help =
-        std::string(lang::t("How the remake's cutscenes play. VANILLA: The Twin Snakes' own. REDUCED: without their most "
-                            "over-the-top seconds (the screen goes black while they pass). 1998: the scenes made again with the "
-                            "PlayStation game's direction. CUSTOM: each one as you choose below.")) +
-        (ps1 ? "" : lang::t(" The 1998 scenes are a pack of their own (scenes-1998 in the mods folder): it is not here."));
+        std::string(lang::t(
+            "How the remake's cutscenes play. VANILLA: The Twin Snakes' own. REDUCED: without their most "
+            "over-the-top seconds (the screen goes black while they pass). 1998: the scenes made again with the "
+            "PlayStation game's direction. CUSTOM: each one as you choose below.")) +
+        (ps1 ? ""
+             : lang::t(" The 1998 scenes are a pack of their own (scenes-1998 in the mods folder): it is not here."));
     const int mode = std::clamp(s.exaggeratedScenes, 0, int(kSceneCustom)),
               next = sceneModeRow("cutscenes", lang::t("Cutscenes"), help.c_str(), mode, reduced, ps1, true);
     if (next != mode) s.exaggeratedScenes = next, s_changed = true;
@@ -369,13 +378,18 @@ void pageScenes(settings::Settings& s) {
         same = same == -1 || same == s.sceneModes[i] ? s.sceneModes[i] : -2;
     }
     {  // all of them at once
-        const bool sel = rowBegin(lang::t("All the scenes"), lang::t("The same choice for every scene of the list at once (a scene without it stays as in the game)."));
+        const bool sel = rowBegin(
+            lang::t("All the scenes"),
+            lang::t("The same choice for every scene of the list at once (a scene without it stays as in the game)."));
         int ways[3] = {kSceneVanilla}, n = 1, cur = -1;
         if (reduced) ways[n++] = kSceneReduced;
         if (ps1) ways[n++] = kScenePs1;
         for (int k = 0; k < n; k++)
             if (ways[k] == same) cur = k;
-        const int step = choiceStep(std::max(cur, 0), n, selector("allscenes", cur < 0 ? lang::t("MIXED") : lang::t(kSceneModes[ways[cur]]), cur != 0, cur < n - 1, sel), sel);
+        const int step = choiceStep(std::max(cur, 0), n,
+                                    selector("allscenes", cur < 0 ? lang::t("MIXED") : lang::t(kSceneModes[ways[cur]]),
+                                             cur != 0, cur < n - 1, sel),
+                                    sel);
         if (step != std::max(cur, 0) || (cur < 0 && sel && (s_in.accept || s_in.dxFirst))) {
             for (int& mode : s.sceneModes) mode = ways[step];
             s_changed = true;
@@ -445,10 +459,11 @@ void gameplayRows(settings::Settings& s) {
     {
         const bool sel = rowBegin(
             lang::t("Codec"),
-            lang::t("CLASSIC CODEC: the game's own Codec screen, and the game waits for the call. LIVE CODEC: calls happen "
-                    "while you play, the caller's card at the side and the lines at the bottom in your language; they "
-                    "cannot be skipped, and the Codec you open yourself starts as the classic one. During a call L3 + R3 "
-                    "(F8 on the keyboard) switch between the two; CONTROLS > D-PAD has another button for it."));
+            lang::t(
+                "CLASSIC CODEC: the game's own Codec screen, and the game waits for the call. LIVE CODEC: calls happen "
+                "while you play, the caller's card at the side and the lines at the bottom in your language; they "
+                "cannot be skipped, and the Codec you open yourself starts as the classic one. During a call L3 + R3 "
+                "(F8 on the keyboard) switch between the two; CONTROLS > D-PAD has another button for it."));
         const int cur = s.codecHud ? 1 : 0;
         const char* text = cur ? lang::t("LIVE CODEC") : lang::t("CLASSIC CODEC");
         if (const int next = choiceStep(cur, 2, selector("codec", text, cur > 0, cur < 1, sel), sel); next != cur) {
@@ -761,10 +776,9 @@ void characterRow(settings::Settings& s) {
         lang::t("Who you play as. The others are the game's own people, taken from your disc, with Snake's moves, "
                 "equipment and saves; the cutscenes and the Codec keep Snake. From the next start of the game."));
     const int cur = std::clamp(s.character, 0, characters::kCount - 1);
-    const int next = choiceStep(cur, characters::kCount,
-                                selector("character", lang::t(characters::name(cur)), cur > 0,
-                                         cur < characters::kCount - 1, sel),
-                                sel);
+    const int next = choiceStep(
+        cur, characters::kCount,
+        selector("character", lang::t(characters::name(cur)), cur > 0, cur < characters::kCount - 1, sel), sel);
     if (next != cur) {
         s.character = next;
         s_changed = true;
@@ -783,7 +797,8 @@ void pageSecret(settings::Settings& s) {
         };
         static constexpr Link links[] = {
             {SecretPage::Account, "Account", "Manage the RetroAchievements account and sync."},
-            {SecretPage::Saves, "Dev saves", "Shows only read-only DEV saves in Load Game. Personal saves are hidden, never erased."},
+            {SecretPage::Saves, "Dev saves",
+             "Shows only read-only DEV saves in Load Game. Personal saves are hidden, never erased."},
             {SecretPage::CheatsPage, "Cheats", "Open game cheats."},
             {SecretPage::Tests, "Tests and performance", "Experimental features and diagnostics."},
         };

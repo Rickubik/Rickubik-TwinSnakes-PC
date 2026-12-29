@@ -333,12 +333,13 @@ void pageMods(settings::Settings& s) {
         s_changed = true;
     if (ourModState("vr-missions") >= 0) {
         heading(lang::t("VR MISSIONS"));
-        ourModRow("vr-missions", lang::t("VR Missions"),
-                  lang::t("The PlayStation game's 300 VR Missions, in the title menu, with Snake, Gray Fox, Ocelot and Psycho "
-                          "Mantis. Off: the title menu without them."));
+        ourModRow(
+            "vr-missions", lang::t("VR Missions"),
+            lang::t(
+                "The PlayStation game's 300 VR Missions, in the title menu, with Snake, Gray Fox, Ocelot and Psycho "
+                "Mantis. Off: the title menu without them."));
     }
     otherMods();
-
 }
 
 // a touch screen to play on: a phone or tablet, a Windows touch screen (MGSTT_TOUCH=1: any)

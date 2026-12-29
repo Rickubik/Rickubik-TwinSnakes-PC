@@ -53,7 +53,9 @@ struct ModFolder {
     size_t count() const {
         return files.size() + discFiles[0].size() + discFiles[1].size() + (dol.empty() ? 0 : 1) + (vr.empty() ? 0 : 1);
     }
-    bool programOnly() const { return !dol.empty() && count() == 1; }  // (its main.dol: in from the start of the game or not)
+    bool programOnly() const {
+        return !dol.empty() && count() == 1;
+    }  // (its main.dol: in from the start of the game or not)
 };
 
 struct Replaced {
@@ -80,13 +82,13 @@ struct Overlay {
     u64 imgSize = 0;
     bool built = false;
     u32 fstOff = 0;
-    std::vector<u8> fst;              // the FST as the game gets it
-    std::vector<Replaced> files;      // by voff
+    std::vector<u8> fst;  // the FST as the game gets it
+    std::vector<Replaced> files;  // by voff
     std::vector<Patch> patches;
     std::map<std::string, size_t> byPath;  // lower-case path -> files index
     std::shared_ptr<voicepack::Mount> voices;  // the PSX voices, a switch per character (voice_pack.h)
-    bool voicesTold = false;                   // their lines' places are the ones in the game's memory
-    u64 signature = 0;                         // (signatureNow, as it was built)
+    bool voicesTold = false;  // their lines' places are the ones in the game's memory
+    u64 signature = 0;  // (signatureNow, as it was built)
 };
 
 extern std::mutex s_mutex;
@@ -129,7 +131,8 @@ bool readReplaced(const Replaced& r, u64 at, u8* dst, u32 len);
 // go past the end of the disc; the game's table has no room for a line more, so while a mission's stage is the one asked
 // for they have the lines of a bank only the story there loads (vrStageAsked)
 struct Lent {
-    u32 entry = 0, name = 0, off = 0, size = 0, vrOff = 0, vrSize = 0;  // the line, its name's place; the disc's, theirs
+    u32 entry = 0, name = 0, off = 0, size = 0, vrOff = 0,
+        vrSize = 0;  // the line, its name's place; the disc's, theirs
 };
 extern std::vector<Lent> s_lent;
 void ptbrSavePrompt(const Replaced& r, u64 at, u8* d, u32 n);

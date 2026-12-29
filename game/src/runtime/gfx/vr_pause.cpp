@@ -16,7 +16,8 @@ namespace {
 struct Row {
     const char *en, *key;  // the key in the languages' table: the same words are said otherwise elsewhere
 };
-constexpr Row kRows[3] = {{"CONTINUE", "CONTINUE (VR MISSION)"}, {"RETRY", "RETRY (VR MISSION)"}, {"EXIT", "EXIT (VR MISSION)"}};
+constexpr Row kRows[3] = {
+    {"CONTINUE", "CONTINUE (VR MISSION)"}, {"RETRY", "RETRY (VR MISSION)"}, {"EXIT", "EXIT (VR MISSION)"}};
 float s_open = 0, s_bar = 0;
 u64 s_last = 0;
 }  // namespace
@@ -36,7 +37,8 @@ void vrPauseDraw() {
     s_bar += (float(look.row) - s_bar) * std::min(1.f, dt / 55);
     Canvas c = canvas();
     const ImVec2 all = ImGui::GetIO().DisplaySize;
-    c.dl->AddRectFilled(ImVec2(0, 0), all, IM_COL32(0, 0, 0, int(90 * s_open)));  // (the disc's takes a little of the light away)
+    c.dl->AddRectFilled(ImVec2(0, 0), all,
+                        IM_COL32(0, 0, 0, int(90 * s_open)));  // (the disc's takes a little of the light away)
     const float x0 = 640, x1 = 1280, y0 = 372, y1 = 708, words = ease(.4f, 1, s_open), step = 66, y = y0 + 122;
     c.all = std::min(1.f, .3f + s_open);
     panel(c, x0, y0, x1, y1, kGreen, ease(0, 1, s_open));

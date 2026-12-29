@@ -129,8 +129,9 @@ int main(int argc, char** argv) {
         if (card::info(g.data()).fileName == "two") check(card::removeConfirmedFile(ca, g, d), "a save deleted");
     put(cb, save("five", 500, 5));
     write(a, ca), write(b, cb);
-    check(send(a) == Result::Sent && start(b) == Result::Joined && has(read(b), "two") == -1 && has(read(b), "five") == 5,
-          "a deleted save stays deleted");
+    check(
+        send(a) == Result::Sent && start(b) == Result::Joined && has(read(b), "two") == -1 && has(read(b), "five") == 5,
+        "a deleted save stays deleted");
     start(a);
 
     // the folder's card only partly arrived
@@ -153,7 +154,8 @@ int main(int argc, char** argv) {
         put(cb, save(("b" + std::to_string(i)).c_str(), 1, 8, 20));
     }
     write(a, ca), write(b, cb);
-    check(start(a) == Result::Sent && start(b) == Result::Conflict && read(a) == ca && read(b) == cb && read(remote) == ca,
+    check(start(a) == Result::Sent && start(b) == Result::Conflict && read(a) == ca && read(b) == cb &&
+              read(remote) == ca,
           "cards that do not fit together: each side keeps its own");
     check(count(b.parent_path() / "backup") == 2, "with both in the backups");
 

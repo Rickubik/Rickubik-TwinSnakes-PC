@@ -6,7 +6,7 @@ namespace rt {
 namespace state {
 struct Writer;
 struct Reader;
-}
+}  // namespace state
 
 // hooks.txt, each frame of Snake's work (me): after the game's probe of the wall he is pushed into, before his state runs
 // (declared there in place)

@@ -12,7 +12,8 @@ namespace rt::vr {
 struct Box {
     float lo[3], hi[3];
     bool has(const float* p, float below = 0) const {
-        return p[0] >= lo[0] && p[0] <= hi[0] && p[2] >= lo[2] && p[2] <= hi[2] && p[1] >= lo[1] - below && p[1] <= hi[1];
+        return p[0] >= lo[0] && p[0] <= hi[0] && p[2] >= lo[2] && p[2] <= hi[2] && p[1] >= lo[1] - below &&
+               p[1] <= hi[1];
     }
 };
 // the room's camera: from the point it looks at to the eye, the box each of the two is kept in, and where Snake has to
@@ -81,7 +82,7 @@ constexpr u32 nameCode(const char* s) {
 struct Word {
     enum Kind : u8 { Num, Var, Proc, Arg, Op, Opt, Mark, Open, Close, Block, BlockEnd, Sum, SumEnd };
     Kind kind = Num;
-    s32 v = 0;    // Open: the command's name (its hash); Mark: the number of the target or barrier made there
+    s32 v = 0;  // Open: the command's name (its hash); Mark: the number of the target or barrier made there
     u32 end = 0;  // Open, Block, Sum: where it closes
 };
 struct Program {
@@ -107,21 +108,21 @@ struct Program {
 
 // what ends a mission and how
 enum Rule : u32 {
-    kKillAll = 1,     // the enemies are to be killed before the goal opens
-    kSeenEnds = 2,    // being seen ends it
-    kMines = 4,       // mines to pick up (Mission::mines)
-    kNoHurt = 8,      // a soldier hurt ends it
+    kKillAll = 1,  // the enemies are to be killed before the goal opens
+    kSeenEnds = 2,  // being seen ends it
+    kMines = 4,  // mines to pick up (Mission::mines)
+    kNoHurt = 8,  // a soldier hurt ends it
     kTargetsMay = 16  // the targets may be left
 };
 struct Mission {
     int stage = 0, variant = 0;  // 1-175; the variant: practice, time attack and so on
-    int level = 0, slot = -1;    // slot: its record
+    int level = 0, slot = -1;  // slot: its record
     std::string group;
     u32 limit = 0;  // in 1/60 s, 0 none
     u32 rules = 0;
     int mines = 0, next = 0;  // next: the stage after it, 0 the last
     int weapon = 0, ammo = 0;  // ammo: rounds (0: as many as he can hold)
-    int item = 0, life = 0;    // life: 256 the usual, 0 untouched
+    int item = 0, life = 0;  // life: 256 the usual, 0 untouched
     int guards = 0, dir = 0, music = 1;
     float goal[3] = {}, goalHalf[3] = {500, 1000, 500}, start[3] = {};
     std::vector<Camera> cams;
@@ -139,7 +140,9 @@ struct Mission {
 // A page of the selection screen: what each row does, and the page (and its row) this one came from
 struct Page {
     struct Row {
-        int act = 0, to = 0;  // act: 0 nothing, 1 the page `to`, 2 back to the title, 3 starts the stage `to`, 4 saves, 5 `to` plays
+        int act = 0,
+            to =
+                0;  // act: 0 nothing, 1 the page `to`, 2 back to the title, 3 starts the stage `to`, 4 saves, 5 `to` plays
     };
     std::vector<Row> rows;
     int up = 0, upRow = 0, variant = -1;
@@ -152,7 +155,7 @@ struct PackFile {
 };
 struct Data {
     std::string folder;
-    std::vector<Mission> missions;             // by stage, then variant
+    std::vector<Mission> missions;  // by stage, then variant
     std::vector<Page> pages;
     std::map<int, std::vector<PackFile>> files;  // the stage's (0: the title's)
     std::vector<std::pair<std::string, std::string>> songs;  // 1..: left, right

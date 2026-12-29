@@ -37,7 +37,8 @@ const std::vector<uint8_t>& devSavesCard() {
             const auto size = ZSTD_getFrameContentSize(kDevSaves, sizeof kDevSaves);
             if (size != ZSTD_CONTENTSIZE_ERROR && size != ZSTD_CONTENTSIZE_UNKNOWN && size <= kMost) {
                 image.resize(size_t(size));
-                if (ZSTD_decompress(image.data(), image.size(), kDevSaves, sizeof kDevSaves) != image.size()) image.clear();
+                if (ZSTD_decompress(image.data(), image.size(), kDevSaves, sizeof kDevSaves) != image.size())
+                    image.clear();
             }
         }
 #endif

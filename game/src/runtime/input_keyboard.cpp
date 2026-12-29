@@ -456,7 +456,8 @@ bool keyTaken(int code, int by) {
     }
     if (const auto set = aurora::pad::binding_set(0))
         for (const auto& bd : set->bindings)
-            if (const auto* k = bd.input.control.get_if<aurora::binding::PhysicalInput::Key>(); k && int(k->scancode) == code)
+            if (const auto* k = bd.input.control.get_if<aurora::binding::PhysicalInput::Key>();
+                k && int(k->scancode) == code)
                 return true;
     return false;
 }
@@ -492,7 +493,8 @@ void coverKeys(const PADStatus& p, bool muted) {
     static bool keyWas = false;
     bool key = false;
     for (const int code : bound(settings::KbmCover)) key |= code && !coverKeyTaken(code) && inputDown(code);
-    const bool pressed = ((s_clicks & coverPadBits()) && !(p.button & PAD_BUTTON_A)) || s_dpadNow.cover || (key && !keyWas);
+    const bool pressed =
+        ((s_clicks & coverPadBits()) && !(p.button & PAD_BUTTON_A)) || s_dpadNow.cover || (key && !keyWas);
     keyWas = key;
     if (pressed && !muted && gameOnScreen()) coverPress();
 }
@@ -511,7 +513,8 @@ void wheelLook(PADStatus* p, bool muted, bool resumed) {
         const bool play = set.weaponWheel && !muted && gameOnScreen() && wheel::wanted();
         u32 bits = 0;
         if (s_dpadNow.wheel) {
-            const int does[4] = {set.dpadUp == 2 || set.dpadUpShoulder == 2 ? 2 : 0, set.dpadDown, set.dpadLeft, set.dpadRight};
+            const int does[4] = {set.dpadUp == 2 || set.dpadUpShoulder == 2 ? 2 : 0, set.dpadDown, set.dpadLeft,
+                                 set.dpadRight};
             for (int i = 0; i < 4; i++)
                 if (does[i] == 2) bits |= phys & kPhysDpad[i];
         }
@@ -560,7 +563,10 @@ void wheelLook(PADStatus* p, bool muted, bool resumed) {
     } else {
         h.x = useLeft ? lx : rx, h.y = useLeft ? ly : ry;
     }
-    const auto weaponDown = [&] { return (phys & padMasks()[size_t(settings::PadWeapon)]) || inputDown(bound(KbmWeapon)[0]) || inputDown(bound(KbmWeapon)[1]); };
+    const auto weaponDown = [&] {
+        return (phys & padMasks()[size_t(settings::PadWeapon)]) || inputDown(bound(KbmWeapon)[0]) ||
+               inputDown(bound(KbmWeapon)[1]);
+    };
     if (p) {
         const bool weapon = weaponDown();
         if (open && weapon && !w.weapon) h.take = w.eats = true;
@@ -599,7 +605,8 @@ bool coverTaken(bool pad) {
 bool dpadTaken(int direction) { return (dpadBound() & kPhysDpad[direction & 3]) != 0; }
 
 void codecPress() {
-    if (s_pulse.frame < 0 && !vr::inPlay()) startPulse(PAD_BUTTON_START, PAD_BUTTON_A, "View: codec");  // (no codec in the VR Missions)
+    if (s_pulse.frame < 0 && !vr::inPlay())
+        startPulse(PAD_BUTTON_START, PAD_BUTTON_A, "View: codec");  // (no codec in the VR Missions)
 }
 
 void pausePress() {
@@ -702,11 +709,19 @@ const char* padInputName(int button) {
 }
 
 const char* padActionLabel(int action) {
-    static const char* const kLabels[settings::kPadActionCount] = {
-        "Weapon (hold to aim)",           "Punch", "Crawl", "Action", "First person view (hold)",
-        "Move with the weapon up (hold)", "Pause", "Codec", "Aim (hold)",
-        "Items (hold: window)",           "Weapons (hold: window)", "Cover (with the mod's cameras)",
-        "Weapon wheel (hold)"};
+    static const char* const kLabels[settings::kPadActionCount] = {"Weapon (hold to aim)",
+                                                                   "Punch",
+                                                                   "Crawl",
+                                                                   "Action",
+                                                                   "First person view (hold)",
+                                                                   "Move with the weapon up (hold)",
+                                                                   "Pause",
+                                                                   "Codec",
+                                                                   "Aim (hold)",
+                                                                   "Items (hold: window)",
+                                                                   "Weapons (hold: window)",
+                                                                   "Cover (with the mod's cameras)",
+                                                                   "Weapon wheel (hold)"};
     return action >= 0 && action < settings::kPadActionCount ? kLabels[action] : "";
 }
 
@@ -746,8 +761,11 @@ void heldInputs(HeldInputs& out) {
     std::vector<int> seen;
     for (int a = 0; a < settings::kKbmActionCount; a++)
         for (const int code : kbmInputs(a)) {
-            static constexpr std::pair<int, int> kMouse[] = {
-                {-1, SDL_BUTTON_LEFT}, {-2, SDL_BUTTON_RIGHT}, {-3, SDL_BUTTON_MIDDLE}, {-6, SDL_BUTTON_X1}, {-7, SDL_BUTTON_X2}};
+            static constexpr std::pair<int, int> kMouse[] = {{-1, SDL_BUTTON_LEFT},
+                                                             {-2, SDL_BUTTON_RIGHT},
+                                                             {-3, SDL_BUTTON_MIDDLE},
+                                                             {-6, SDL_BUTTON_X1},
+                                                             {-7, SDL_BUTTON_X2}};
             bool down = code > 0 && keys && keys[code];
             for (const auto& [id, button] : kMouse) down |= code == id && (mouse & SDL_BUTTON_MASK(button));
             if (!down || std::find(seen.begin(), seen.end(), code) != seen.end()) continue;

@@ -379,6 +379,7 @@ struct Color {
     BYTE A, R, G, B;
 };
 #define CXS(n) virtual HRESULT STDMETHODCALLTYPE s##n() = 0;
+// clang-format off: it moves one of these slots to another line at every run
 struct ISettings : IUnknown {  // ICoreWebView2Settings
     CXS(0)
     CXS(1) CXS(2) CXS(3) CXS(4) CXS(5) CXS(6) virtual HRESULT STDMETHODCALLTYPE put_IsStatusBarEnabled(BOOL) = 0;  // 7
@@ -423,6 +424,7 @@ struct IEnv : IUnknown {  // ICoreWebView2Environment
     CXS(1)
     virtual HRESULT STDMETHODCALLTYPE get_BrowserVersionString(LPWSTR*) = 0;  // 2
 };
+// clang-format on
 #undef CXS
 constexpr GUID kController2{0xC979903E, 0xD4CA, 0x4228, {0x92, 0xEB, 0x47, 0xEE, 0x3F, 0xA9, 0x6E, 0xAB}};
 constexpr GUID kOptions{0x2FDE08A8, 0x1E9A, 0x4766, {0x8C, 0x05, 0x95, 0xA9, 0xCE, 0xB9, 0xD1, 0xC5}};

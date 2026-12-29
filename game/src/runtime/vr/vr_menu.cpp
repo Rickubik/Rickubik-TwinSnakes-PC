@@ -17,8 +17,8 @@ namespace {
 constexpr u32 kBusy = 0x34, kClip = 0x3C, kPressed = 0x50, kRow = 0xDC;
 // clips the converter puts in the menu's layout
 constexpr u32 kSpecialToVr = 0x3FDE87, kNewToVr = 0xEC6C36, kVrToNew = 0x5652B0, kVrToSpecial = 0x5652B1,
-              kVrChosen = 0x5652B2, kVrBack = 0x5652B3, kVrToExit = 0x5652B4, kExitToNew = 0x5652B5, kNewToExit = 0x5652B6,
-              kExitToVr = 0x5652B7;
+              kVrChosen = 0x5652B2, kVrBack = 0x5652B3, kVrToExit = 0x5652B4, kExitToNew = 0x5652B5,
+              kNewToExit = 0x5652B6, kExitToVr = 0x5652B7;
 enum Row : int { kOwn, kVrRow, kExitRow };  // the game's own rows, or one of ours
 constexpr u32 kUp = 0x1000, kDown = 0x4000, kAccept = 0x100080, kBack = 0x20;
 
@@ -32,10 +32,12 @@ bool menuTurn(Guest& g, u32 a, u32 clip, u32 row, Row ours) {
 
 void titleTick(Guest& g, u32 a, u32 key) {
     if (now.menuState == kGone) return;
-    if (now.menuState > kOpening && now.menuState < kClosing && !layBusy(g, now.layBack)) layPlay(g, now.layBack, kScroll);
+    if (now.menuState > kOpening && now.menuState < kClosing && !layBusy(g, now.layBack))
+        layPlay(g, now.layBack, kScroll);
     if (now.menuState >= kSelLoaded) return selectTick(g, key);
     const bool ready = now.menuState == kLeaving ? !rd32(a + kBusy) && !rd32(a + kClip) : !layBusy(g, now.layUi);
-    if (!ready && !(now.menuState == kPress && (key & (kAccept | kBack)))) return;  // (the pulse does not hold the keys)
+    if (!ready && !(now.menuState == kPress && (key & (kAccept | kBack))))
+        return;  // (the pulse does not hold the keys)
     switch (now.menuState) {
     case kLeaving:
         now.layUi = layLoad(g, kLayUi, 4);
@@ -109,8 +111,10 @@ void titleShow() {
         case kOpening: t.state = kTitleComes; break;
         case kPress: t.state = kTitlePress; break;
         case kInWheel: t.state = kTitleWheel; break;
-        case kChosen: case kSelLoaded: t.state = kTitleChosen; break;
-        case kSelOpening: case kClosing: t.state = kTitleLeaves; break;
+        case kChosen:
+        case kSelLoaded: t.state = kTitleChosen; break;
+        case kSelOpening:
+        case kClosing: t.state = kTitleLeaves; break;
         default: break;
         }
     t.wheel = int(now.wheel), t.idle = now.frames - now.menuKey, t.at = SDL_GetTicks();
@@ -141,13 +145,16 @@ bool menuInput(Ctx& c, u32 a) {
                 mine = true;
             } else if (now.menuRow == kOwn) {
                 if (row == 4 && key == kDown) mine = menuTurn(g, a, kSpecialToVr, 4, kVrRow);
-                else if (row == 0 && key == kUp) mine = data()->exitRow ? menuTurn(g, a, kNewToExit, 4, kExitRow) : menuTurn(g, a, kNewToVr, 4, kVrRow);
+                else if (row == 0 && key == kUp)
+                    mine =
+                        data()->exitRow ? menuTurn(g, a, kNewToExit, 4, kExitRow) : menuTurn(g, a, kNewToVr, 4, kVrRow);
             } else if (now.menuRow == kExitRow) {
                 if (key == kDown) mine = menuTurn(g, a, kExitToNew, 0, kOwn);
                 else if (key == kUp) mine = menuTurn(g, a, kExitToVr, 4, kVrRow);
                 else if (key == 0x80) menuSound(g, 0xF9), gfx::menuRequestTitleExit(), mine = true;
                 else mine = key != kBack;
-            } else if (key == kDown) mine = data()->exitRow ? menuTurn(g, a, kVrToExit, 4, kExitRow) : menuTurn(g, a, kVrToNew, 0, kOwn);
+            } else if (key == kDown)
+                mine = data()->exitRow ? menuTurn(g, a, kVrToExit, 4, kExitRow) : menuTurn(g, a, kVrToNew, 0, kOwn);
             else if (key == kUp) mine = menuTurn(g, a, kVrToSpecial, 4, kOwn);
             else if (key == 0x80) {
                 wr32(a + kClip, kVrChosen);

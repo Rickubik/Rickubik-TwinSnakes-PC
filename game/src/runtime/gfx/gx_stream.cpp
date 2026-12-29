@@ -532,8 +532,10 @@ int codecRegionOf(float cx, float cy, float w, float h) {
 // takes the map's place, 120 wide: ALERT, EVASION and the like with the bar under them, in three pictures.
 bool hudPiece() {
     if (!(s_bp[0x28] & 0x40)) return false;
-    const u32 image = s_bp[texRegBase(s_bp[0x28] & 7) + 0x08], w = (image & 0x3FF) + 1, h = ((image >> 10) & 0x3FF) + 1, format = (image >> 20) & 0xF;
-    return (format == 8 && w == 320 && h == 42) || ((format == 8 || format == 9) && w == 120 && (h == 104 || h == 14 || h == 12));
+    const u32 image = s_bp[texRegBase(s_bp[0x28] & 7) + 0x08], w = (image & 0x3FF) + 1, h = ((image >> 10) & 0x3FF) + 1,
+              format = (image >> 20) & 0xF;
+    return (format == 8 && w == 320 && h == 42) ||
+           ((format == 8 || format == 9) && w == 120 && (h == 104 || h == 14 || h == 12));
 }
 bool codecLayerHidden() {
     return s_codecLayerFrame == s_frames && realtimeCodecHidden() && !gamesOwnDraw() && !hudPiece();
@@ -598,10 +600,11 @@ CodecCard codecCard(const CodecSpeaker& sp) {
     const float stripH = cardW * aspect * (fill ? 0.44f : 0.38f);
     // (the card slides in from its edge over 10 frames when it comes - the call's start, the other side speaking)
     const float slideT = std::min(1.f, float(s_frames - sp.switchedAt) / 10.f);
-    const float slide = sp.side < 0 && forceSide < 0
-                            ? 1.f  // (no one has spoken yet)
-                            : std::max(1.f - (1.f - (1.f - slideT) * (1.f - slideT) * (1.f - slideT)),  // (1 .. 0, eased)
-                                       sp.away * sp.away * (3.f - 2.f * sp.away));
+    const float slide =
+        sp.side < 0 && forceSide < 0
+            ? 1.f  // (no one has spoken yet)
+            : std::max(1.f - (1.f - (1.f - slideT) * (1.f - slideT) * (1.f - slideT)),  // (1 .. 0, eased)
+                       sp.away * sp.away * (3.f - 2.f * sp.away));
     const float out = cardW + 2.f * l.margin + 0.05f;  // (far enough to be off the frame)
     // the card centred over the
     // item box on its side (the weapon's on Snake's): measured at 16:9 with the HUD at the edges, the box is
@@ -641,8 +644,8 @@ CodecCard codecCard(const CodecSpeaker& sp) {
         digitsX = ax0;
         digitsY = b0 + (b1 - b0 - dY * (kDigits.y1 - kDigits.y0)) * 0.5f;
     }
-    return {fill, aspect, K, side, face, pic, s, pad, padY, cardW, stripH, boxCentre, left,
-            bottom, stripY0, stripY1, faceY0, top, m, d, dY, digitsX, digitsY, pt, pttX, pttY};
+    return {fill,   aspect,  K,       side,   face, pic, s, pad, padY,    cardW,   stripH, boxCentre, left,
+            bottom, stripY0, stripY1, faceY0, top,  m,   d, dY,  digitsX, digitsY, pt,     pttX,      pttY};
 }
 
 namespace {
@@ -764,8 +767,8 @@ bool codecLayerClip(const u8* p, u32 len) {
     }
     const auto& l = codecLayout();
     const CodecCard card = codecCard(sp);
-    const auto& [fill, aspect, K, side, face, pic, s, pad, padY, cardW, stripH, boxCentre, left, bottom,
-                 stripY0, stripY1, faceY0, top, m, d, dY, digitsX, digitsY, pt, pttX, pttY] = card;
+    const auto& [fill, aspect, K, side, face, pic, s, pad, padY, cardW, stripH, boxCentre, left, bottom, stripY0,
+                 stripY1, faceY0, top, m, d, dY, digitsX, digitsY, pt, pttX, pttY] = card;
     const auto X = [](float fx) { return 2.f * fx - 1.f; };  // frame fraction -> NDC (the whole frame)
     const auto Y = [](float fy) { return 1.f - 2.f * fy; };
     const auto inside = [&](const CodecRect& r, float t) {
@@ -857,8 +860,8 @@ bool codecCenterClip(const u8* p, u32 len) {
     const int mode = env && *env ? std::clamp(atoi(env), 0, 2) : std::clamp(settings::get().codecCenter, 0, 2);
     // (Show subtitles off: the words left out of the box, centered or not; its choices stay)
     const bool noWords = !settings::get().subtitlesVisible;
-    if ((!mode && !noWords) || s_codecNativeFrame != s_frames || realtimeCodecHudLayout() || gamesOwnDraw() || !projectionKnown() ||
-        s_xfProj[6] == 0 || samplesCodecSnapshot())
+    if ((!mode && !noWords) || s_codecNativeFrame != s_frames || realtimeCodecHudLayout() || gamesOwnDraw() ||
+        !projectionKnown() || s_xfProj[6] == 0 || samplesCodecSnapshot())
         return false;
     float x0 = 0.f, x1 = 0.f, y0 = 0.f, y1 = 0.f;
     // (x1 == x0: a vertical line - the frame's sides - moves with the panel too)
@@ -888,7 +891,8 @@ bool codecCenterClip(const u8* p, u32 len) {
         }
         if (!words && !frame) {
             if (s_frames > s_codecChoiceUntil)
-                logf("codec", "centered: a choice in the box (tex %ux%u fmt %u, y %.2f), the whole screen kept", tw, th, tf, cy);
+                logf("codec", "centered: a choice in the box (tex %ux%u fmt %u, y %.2f), the whole screen kept", tw, th,
+                     tf, cy);
             s_codecChoiceUntil = s_frames + 30;
         }
         if (s_frames <= s_codecChoiceUntil && (mode || !words)) return false;

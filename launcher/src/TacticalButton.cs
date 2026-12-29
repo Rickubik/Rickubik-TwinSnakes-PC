@@ -169,18 +169,9 @@ class TacticalButton : Button
         ForeColor = Color.White;
     }
     public static Action HoverSound;
-    protected override void OnMouseDown(MouseEventArgs e)
-    {
-        base.OnMouseDown(e);
-    }
-    protected override void OnMouseUp(MouseEventArgs e)
-    {
-        base.OnMouseUp(e);
-    }
-    protected override void OnClick(EventArgs e)
-    {
-        base.OnClick(e);
-    }
+    protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); }
+    protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); }
+    protected override void OnClick(EventArgs e) { base.OnClick(e); }
     protected override void OnMouseEnter(EventArgs e)
     {
         hover = true;

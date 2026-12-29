@@ -186,10 +186,11 @@ u32 s_hudSec5 = 0;
 struct HudMove {
     u32 pal, here, len;
 };
-const HudMove kHudNtsc[] = {{0x9EF0, 0x9F30, 96},  {0x9870, 0x98B0, 16},   {0x26140, 0x17A40, 16}, {0x9C64, 0x9CA4, 12},
-                            {0x9C70, 0x9CB0, 12},  {0x260F8, 0x179F8, 12}, {0x26104, 0x17A04, 12}, {0x26148, 0x17A48, 12},
-                            {0x1DBCC, 0x105DC, 64}, {0x28FF0, 0x28148, 0x70}, {0x1D6B4, 0x230CC, 0x34},
-                            {0x1D9F4, 0x2340C, 0x28}, {0x1DA7C, 0x23494, 0x24}};
+const HudMove kHudNtsc[] = {{0x9EF0, 0x9F30, 96},     {0x9870, 0x98B0, 16},     {0x26140, 0x17A40, 16},
+                            {0x9C64, 0x9CA4, 12},     {0x9C70, 0x9CB0, 12},     {0x260F8, 0x179F8, 12},
+                            {0x26104, 0x17A04, 12},   {0x26148, 0x17A48, 12},   {0x1DBCC, 0x105DC, 64},
+                            {0x28FF0, 0x28148, 0x70}, {0x1D6B4, 0x230CC, 0x34}, {0x1D9F4, 0x2340C, 0x28},
+                            {0x1DA7C, 0x23494, 0x24}};
 u32 s_hudDelta = 0;
 bool s_hudNtsc = false;
 u32 hudAt(u32 o) {
@@ -273,7 +274,8 @@ void hudWordsApply(const std::string& lang) {
     std::vector<std::pair<u32, u32>> pools;  // (the pools whose text is what it should be)
     for (const HudPool& h : kHudPools) {
         std::string t;
-        for (u32 i = 0; i < 64 && rd8(s_hudSec5 + hudAt(h.from) + i); i++) t += char(rd8(s_hudSec5 + hudAt(h.from) + i));
+        for (u32 i = 0; i < 64 && rd8(s_hudSec5 + hudAt(h.from) + i); i++)
+            t += char(rd8(s_hudSec5 + hudAt(h.from) + i));
         if (t == h.was) pools.push_back({h.from, h.to});
     }
     if (pools.size() < 2) return;
@@ -552,7 +554,8 @@ void hle_OptionsUpdate(Ctx& c) {
     const u32 valueBefore = subRow ? rd32(obj + 0x114) : 0;
 #endif
     orig(c);
-    if (static const bool trace = envFlag("MGSTT_OPT_TRACE"); trace && ok) {  // (the Options object's words that change)
+    if (static const bool trace = envFlag("MGSTT_OPT_TRACE");
+        trace && ok) {  // (the Options object's words that change)
         static u32 last[0x60] = {};
         for (u32 i = 0; i < 0x60; i++) {
             const u32 v = rd32(obj + i * 4);
@@ -602,12 +605,14 @@ void hle_OptionsUpdate(Ctx& c) {
             logf("options", "SUBTITLES row left out: the cursor %u -> %u", lastRow, to);
         } else if (preSkip) {
             logf("options", "SUBTITLES row stepped over: the cursor %u -> %u", rowPre, row);
-            static const bool chain = !rt::envGet("MGSTT_OPT_ANIM_CHAIN") || atoi(rt::envGet("MGSTT_OPT_ANIM_CHAIN")) != 0;
+            static const bool chain =
+                !rt::envGet("MGSTT_OPT_ANIM_CHAIN") || atoi(rt::envGet("MGSTT_OPT_ANIM_CHAIN")) != 0;
             const u32 t = chain ? optAnimTable() : 0, way = rowPre == 3 ? 4 : 0;
             if (t && row != rowPre && rd32(obj + 0x44) == rd32(t + 4 * 8 + way)) {
                 // the game's "leave 4" first (the new row lit at once, as a plain move), "leave 3 / 5" after (tested
                 // A/B: that order lit ALTERNAR in ~0.3 s; the other ~1 s). MGSTT_OPT_ANIM_CHAIN=1: "leave 3 / 5" first
-                const bool newFirst = !(rt::envGet("MGSTT_OPT_ANIM_CHAIN") && atoi(rt::envGet("MGSTT_OPT_ANIM_CHAIN")) == 1);
+                const bool newFirst =
+                    !(rt::envGet("MGSTT_OPT_ANIM_CHAIN") && atoi(rt::envGet("MGSTT_OPT_ANIM_CHAIN")) == 1);
                 s_optAnimObj = obj;
                 if (newFirst) {
                     s_optAnimNext = rd32(t + rowPre * 8 + way);
@@ -1089,7 +1094,7 @@ void hle_GclReadWord(Ctx& c) {
 namespace {
 // (the mission log's texts per language) MGSTT_MSG_PROBE="<lo>-<hi>" (hex table ids):
 // MGSTT_MSG_PROBE_AT ms after start, every text of each table, whole, to MGSTT_MSG_PROBE_FILE (id, index, hex per line)
-void msgTests(Ctx& c, void (* orig)(Ctx &), s32 index, u32 table) {
+void msgTests(Ctx& c, void (*orig)(Ctx&), s32 index, u32 table) {
     if (static const char* pr = rt::envGet("MGSTT_MSG_PROBE"); pr && *pr) {
         static bool done = false;
         static const u32 at = rt::envGet("MGSTT_MSG_PROBE_AT") ? u32(atoi(rt::envGet("MGSTT_MSG_PROBE_AT"))) : 60000u;
@@ -1142,7 +1147,8 @@ void msgTests(Ctx& c, void (* orig)(Ctx &), s32 index, u32 table) {
         }
     }
     orig(c);
-    if (static const bool log = envFlag("MGSTT_MSG_LOG"); log && isMem1(c.r[3])) {  // (every text the game asks for, once)
+    if (static const bool log = envFlag("MGSTT_MSG_LOG");
+        log && isMem1(c.r[3])) {  // (every text the game asks for, once)
         static std::set<u64> s_logged;
         if (s_logged.insert((u64(table) << 32) | u32(index)).second && s_logged.size() < 4000) {
             std::string t;
@@ -1173,7 +1179,8 @@ void hle_MsgGet(Ctx& c) {
         // back on in PAL too: the crash was ten a page's block freed as the list was left for the stage (see
         // tenTeardown); the remap only changed the heap's layout so the freed block got reused (5/5 crashed freeing,
         // 4/4 clean keeping it)
-        static const bool mlOff = rt::envGet("MGSTT_MISSION_LOG_LANG") && atoi(rt::envGet("MGSTT_MISSION_LOG_LANG")) == 0;
+        static const bool mlOff =
+            rt::envGet("MGSTT_MISSION_LOG_LANG") && atoi(rt::envGet("MGSTT_MISSION_LOG_LANG")) == 0;
         const std::string ml = settings::languageNow();
         int blk = ml == "en"                      ? 0
                   : ml == "fr"                    ? 1

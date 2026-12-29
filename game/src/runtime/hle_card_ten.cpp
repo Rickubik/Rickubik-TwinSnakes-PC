@@ -400,7 +400,8 @@ void tenRecordPositions(u32 L, CardTen& t) {
                 }
             }
         // the other regions' modules keep their scene table elsewhere: the records themselves, looked for in MEM1
-        static const int skipBits = rt::envGet("MGSTT_CARD_TEN_SKIP") ? atoi(rt::envGet("MGSTT_CARD_TEN_SKIP")) : 0;  // (diagnosis)
+        static const int skipBits =
+            rt::envGet("MGSTT_CARD_TEN_SKIP") ? atoi(rt::envGet("MGSTT_CARD_TEN_SKIP")) : 0;  // (diagnosis)
         if (skipBits & 8) SDL_Delay(20);
         // Only all eight, and only as the scene keeps them: one record after another at one stride,
         // each position at rest (x 0, y 20 per row). A USA card of 26 saves matched a record that was not one, and the
@@ -487,7 +488,8 @@ bool tenSetup(const Ctx& c, u32 a, u32 L, u32 D, int count) {
     // check refused the copy when row 8 pointed into another row. A second try takes row 8's
     // own nodes only, each its own run (adjacent ones joined) - nothing of anyone else's in the copy.
     u32 badP = 0, badW = 0;
-    if (auto done = tenBuildRows(L, t, nodes, hdr, base7, parent, prev7, low, end, heap, nh, n, rootFirst, badP, badW)) return *done;
+    if (auto done = tenBuildRows(L, t, nodes, hdr, base7, parent, prev7, low, end, heap, nh, n, rootFirst, badP, badW))
+        return *done;
     if (badP) return tenFail("row 8 points at another row", badP, badW);
     for (int w = 0; w < 9; w++)
         if (t.set[7][w] && !tenInside(t.set[7][w])) return tenFail("a row 8 part outside the run", u32(w), t.set[7][w]);

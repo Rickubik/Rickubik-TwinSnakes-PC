@@ -331,7 +331,8 @@ bool askDelete(const Ctx& c, u32 a, CardListState& s, u32 L, u32 D, bool canDele
         if (nativeSelectedFile(D, s_deleteSnapshot, cur, err)) {
             s_deleteRow = cur;
             s_deletePrompt = 1;
-            logf("card", "%s UI: row %d, confirmation default NO", s_duplicateMode.load() ? "duplicate" : "delete", cur);
+            logf("card", "%s UI: row %d, confirmation default NO", s_duplicateMode.load() ? "duplicate" : "delete",
+                 cur);
         } else {
             s_deletePrompt = 3;
             logf("card", "delete UI: selection refused: %s", err.c_str());
@@ -349,7 +350,7 @@ bool askDelete(const Ctx& c, u32 a, CardListState& s, u32 L, u32 D, bool canDele
             if (nativeSelectedFile(D, selected, cur, err) && cur == s_deleteRow.load() &&
                 selected == s_deleteSnapshot &&
                 (s_duplicateMode.load() ? cardDuplicateConfirmed(s_deleteSnapshot, err)
-                                    : cardDeleteConfirmed(s_deleteSnapshot, err))) {
+                                        : cardDeleteConfirmed(s_deleteSnapshot, err))) {
                 logf("card", "%s UI: row %d committed, rescan", s_duplicateMode.load() ? "duplicate" : "delete", cur);
                 resetDeletePrompt();
                 if (s_ten.live && s_ten.actor == a) tenTeardown(c, L, "confirmed delete rescan");
@@ -400,7 +401,8 @@ void devRows(CardListState& s, u32 L, u32 D, bool ten) {
 // the list included. MGSTT_CARD_ROWS_FOLLOW=0: off.
 void rowsOpacity(u32 a, u32 L, u32 D, u32 st, bool ten) {
     {
-        static const bool follow = !rt::envGet("MGSTT_CARD_ROWS_FOLLOW") || atoi(rt::envGet("MGSTT_CARD_ROWS_FOLLOW")) != 0;
+        static const bool follow =
+            !rt::envGet("MGSTT_CARD_ROWS_FOLLOW") || atoi(rt::envGet("MGSTT_CARD_ROWS_FOLLOW")) != 0;
         if (follow && ten && s_ten.live && s_ten.actor == a && st == 5 && !s_ten.backAt && s_ten.textCount[7]) {
             const int sel = s8(rd8(D + 0x400A)) - int(rd32(L + 0x0C));
             const float t7 = sel == 7 ? 110.f : 64.f;
@@ -498,7 +500,8 @@ void cardListBefore(const Ctx& c) {
     // an empty card: the
     // game's "No file" message is state 12, past the 10 the scene was kept for - the snakes went and it stood on black.
     // MGSTT_CARD_NOFILE_SCENE=0: as before.
-    static const bool noFileScene = !rt::envGet("MGSTT_CARD_NOFILE_SCENE") || atoi(rt::envGet("MGSTT_CARD_NOFILE_SCENE")) != 0;
+    static const bool noFileScene =
+        !rt::envGet("MGSTT_CARD_NOFILE_SCENE") || atoi(rt::envGet("MGSTT_CARD_NOFILE_SCENE")) != 0;
     s_titleLoadActor.store(mode == 0 && (rd32(a + 0x8C) <= 10 || (noFileScene && rd32(a + 0x8C) == 12)));
     s_gameSaveActor.store(mode == 1 || mode == 2);
     u32 st = rd32(a + 0x8C);
@@ -549,7 +552,8 @@ void cardListBefore(const Ctx& c) {
     }
     // the "No file" message answered (A or B) went back to the MEMORY CARD A box, an empty frame the LOAD never
     // shows (it goes straight to the list): back to the title menu instead, as the list's B. MGSTT_CARD_NOFILE_BACK=0: the box.
-    static const bool noFileBack = !rt::envGet("MGSTT_CARD_NOFILE_BACK") || atoi(rt::envGet("MGSTT_CARD_NOFILE_BACK")) != 0;
+    static const bool noFileBack =
+        !rt::envGet("MGSTT_CARD_NOFILE_BACK") || atoi(rt::envGet("MGSTT_CARD_NOFILE_BACK")) != 0;
     if (mode == 0 && st == 12) s.noFile = true;
     if (noFileBack && mode == 0 && s.noFile && s.entered && (st == 1 || st == 2)) {
         s.noFile = false;
@@ -582,7 +586,8 @@ void cardListBefore(const Ctx& c) {
     // stage loaded. The prompts before (Load file? / Read Mission Log?) are as they were.
     // MGSTT_CARD_LOAD_HIDE=0: as before.
     {
-        static const bool loadHide = !rt::envGet("MGSTT_CARD_LOAD_HIDE") || atoi(rt::envGet("MGSTT_CARD_LOAD_HIDE")) != 0;
+        static const bool loadHide =
+            !rt::envGet("MGSTT_CARD_LOAD_HIDE") || atoi(rt::envGet("MGSTT_CARD_LOAD_HIDE")) != 0;
         if (loadHide && s_saveLoading.load() && rd32(a + 0x34) == 0 && st >= 19) {
             for (u32 i = 0; i < 11; i++) tenVisible(rd32(L + 0x8C + 0x24 * i), false);
             tenVisible(rd32(L + 0x5C), false);
@@ -600,9 +605,9 @@ void cardListBefore(const Ctx& c) {
     s.seen = true;
     traceRows(s, D);
     // Exclusive deletion UI, with default NO and exact selected GCI snapshot.
-    const bool canDelete = cardDeleteEnabled() && mode == 0 && !devSavesOn() && !s.devCount &&
-                           !rd32(a + 0x38) && !rd8(D + 0x400B) && s8(rd8(D + 0x4008)) > 0 && s8(rd8(D)) == 0 &&
-                           s_ten.live && !s_ten.redrawPending && !s_cardHeld.load() && s_cardReveal.load() == 0;
+    const bool canDelete = cardDeleteEnabled() && mode == 0 && !devSavesOn() && !s.devCount && !rd32(a + 0x38) &&
+                           !rd8(D + 0x400B) && s8(rd8(D + 0x4008)) > 0 && s8(rd8(D)) == 0 && s_ten.live &&
+                           !s_ten.redrawPending && !s_cardHeld.load() && s_cardReveal.load() == 0;
     s_deleteReady = canDelete;
     const int action = s_deleteReq.exchange(0);
     int phase = s_deletePrompt.load();
@@ -647,12 +652,15 @@ void cardDeleteRequest(int action) {
 // A built-in menu mod uses the existing persisted modsOff list, so the PC
 // Settings snapshot/rollback/restart contract also covers this option.
 constexpr const char* kNextGenSaveMod = "mgstt-nextgen-save-menu";
-bool modListed(const std::string& list, const std::string& name) { return ("|" + list + "|").find("|" + name + "|") != std::string::npos; }
+bool modListed(const std::string& list, const std::string& name) {
+    return ("|" + list + "|").find("|" + name + "|") != std::string::npos;
+}
 void modListSet(std::string& list, const std::string& name, bool in) {
     std::string out;
     for (size_t i = 0; i <= list.size();) {
         const size_t end = std::min(list.find('|', i), list.size());
-        if (const std::string one = list.substr(i, end - i); !one.empty() && one != name) out += (out.empty() ? "" : "|") + one;
+        if (const std::string one = list.substr(i, end - i); !one.empty() && one != name)
+            out += (out.empty() ? "" : "|") + one;
         i = end + 1;
     }
     if (in) out += (out.empty() ? "" : "|") + name;
@@ -737,7 +745,8 @@ void saveMenuSnakesSet(std::string& list, bool on) {
     list = std::move(out);
 }
 bool cardGlassProbe() {
-    static const bool on = envFlag("MGSTT_SAVE_MENU_GLASS") && (envFlag("MGSTT_BACKGROUND") || envFlag("MGSTT_SAVE_MENU"));
+    static const bool on =
+        envFlag("MGSTT_SAVE_MENU_GLASS") && (envFlag("MGSTT_BACKGROUND") || envFlag("MGSTT_SAVE_MENU"));
     return on && saveMenuSnakes();
 }
 // Regression: closing the translucent LOAD menu produced a black transition before the title returned. The
@@ -749,7 +758,8 @@ bool cardGlassReturning() {
     // a save confirmed in the glass LOAD: the title stops
     // its own scene there; it is kept drawn, at full, through the mission log and the load, until the stage is left.
     // MGSTT_CARD_DIARY_SNAKES=0: the diary over black as before.
-    static const bool diary = !rt::envGet("MGSTT_CARD_DIARY_SNAKES") || atoi(rt::envGet("MGSTT_CARD_DIARY_SNAKES")) != 0;
+    static const bool diary =
+        !rt::envGet("MGSTT_CARD_DIARY_SNAKES") || atoi(rt::envGet("MGSTT_CARD_DIARY_SNAKES")) != 0;
     if (on && diary && cardGlassProbe() && gameInTitle() && saveLoadingPhase()) return true;
     const u64 since = s_glassReturnSince.load();
     if (!on || !since) return false;
@@ -958,14 +968,14 @@ void hle_CardUpdate(Ctx& c) {
         const u32 L = a + 0x128, D = rd32(L);
         if (D == a + 0x340 && !rd32(a + 0x38) && !rd8(D + 0x400B) && s8(rd8(D + 0x4008)) > 0) {
             const bool ready = tenUpdate(cardEntryContext, a, L, D, in, 0);
-            if (ready && s_ten.posAll && envFlag("MGSTT_SAVE_MENU_ENTRY_SLIDE") && cardGlassProbe() && rd32(a + 0x34) == 0) {
+            if (ready && s_ten.posAll && envFlag("MGSTT_SAVE_MENU_ENTRY_SLIDE") && cardGlassProbe() &&
+                rd32(a + 0x34) == 0) {
                 s_ten.animMs = SDL_GetTicks();
                 s_ten.animDir = 1;
                 tenAnim();
                 logf("card", "native entry: staggered ten-row slide, VI=%u", viRetraceCount());
             }
-            logf("card", "card generation: first state-5 update, ten-row layout %s",
-                 ready ? "prepared" : "pending");
+            logf("card", "card generation: first state-5 update, ten-row layout %s", ready ? "prepared" : "pending");
         }
     }
     // Diagnostic opt-in: only expose the native background during preparation
@@ -974,7 +984,8 @@ void hle_CardUpdate(Ctx& c) {
     // on by default, without the glass
     // probe: the title's LOAD list keeps presenting its background while the ten rows are set up (PAL: 51 held
     // pictures -> 25). MGSTT_SAVE_MENU_ROW_REVEAL=0: the whole picture held as before.
-    static const bool softReveal = !rt::envGet("MGSTT_SAVE_MENU_ROW_REVEAL") || atoi(rt::envGet("MGSTT_SAVE_MENU_ROW_REVEAL")) != 0;
+    static const bool softReveal =
+        !rt::envGet("MGSTT_SAVE_MENU_ROW_REVEAL") || atoi(rt::envGet("MGSTT_SAVE_MENU_ROW_REVEAL")) != 0;
     if (softReveal && rd32(a + 0x34) == 0 && s_cardHeld.load()) {
         s_cardSoftReveal = false;
         const u32 L = a + 0x128, D = rd32(L);
@@ -996,15 +1007,16 @@ void hle_CardUpdate(Ctx& c) {
                 static unsigned n = 0;
                 if (n++ < 24)
                     logf("card",
-                         "selective reveal: 8 validated native rows hidden, background presented; state %u VI %u",
-                         out, viRetraceCount());
+                         "selective reveal: 8 validated native rows hidden, background presented; state %u VI %u", out,
+                         viRetraceCount());
             }
         }
     }
     // Regression: with ten rows, the down arrow overlapped row 08 and the up arrow appeared on page 1. The game's
     // own update may show the 7-a-page arrows again in this call - hidden before the picture now, not at the next
     // update; with ten a page they never show (as from the first picture). MGSTT_CARD_ARROWS_AFTER=0: off.
-    static const bool arrowsAfter = !rt::envGet("MGSTT_CARD_ARROWS_AFTER") || atoi(rt::envGet("MGSTT_CARD_ARROWS_AFTER")) != 0;
+    static const bool arrowsAfter =
+        !rt::envGet("MGSTT_CARD_ARROWS_AFTER") || atoi(rt::envGet("MGSTT_CARD_ARROWS_AFTER")) != 0;
     if (arrowsAfter && s_ten.live && s_ten.actor == a) {
         tenVisible(s_ten.arrows[0], false);
         tenVisible(s_ten.arrows[1], false);
@@ -1017,7 +1029,8 @@ void hle_CardUpdate(Ctx& c) {
     // any of the shown slots' rows is hidden, 08-09 stay hidden too and the DEV marks wait; they come with the rest.
     // MGSTT_CARD_ROWS_TOGETHER=0: off.
     {
-        static const bool together = !rt::envGet("MGSTT_CARD_ROWS_TOGETHER") || atoi(rt::envGet("MGSTT_CARD_ROWS_TOGETHER")) != 0;
+        static const bool together =
+            !rt::envGet("MGSTT_CARD_ROWS_TOGETHER") || atoi(rt::envGet("MGSTT_CARD_ROWS_TOGETHER")) != 0;
         bool partial = false;
         if (together && cardGlassProbe() && s_ten.live && s_ten.actor == a && out == 5 && s_ten.visibleSlots > 8) {
             for (u32 i = 0; i < 8 && !partial; i++) {

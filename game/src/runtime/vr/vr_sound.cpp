@@ -44,7 +44,8 @@ std::mutex s_mutex;
 void soundsFrom(const std::string& folder) {
     std::lock_guard lock(s_mutex);
     s_sounds.clear(), s_voices.clear();
-    std::ifstream in(std::filesystem::path(std::u8string(folder.begin(), folder.end())) / "shared" / "sounds.bin", std::ios::binary);
+    std::ifstream in(std::filesystem::path(std::u8string(folder.begin(), folder.end())) / "shared" / "sounds.bin",
+                     std::ios::binary);
     std::vector<u8> d((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     contentChanged(folder + "/shared/sounds.bin", d);
     if (d.size() < 16 || memcmp(d.data(), "MGSTTVRS", 8) != 0 || le32(&d[8]) != 1) return;
@@ -56,7 +57,8 @@ void soundsFrom(const std::string& folder) {
         if (!count || !le32(p + 4) || at + 2 * count > d.size()) continue;
         Sound s;
         s.rate = le32(p + 4), s.samples.resize(size_t(count));
-        for (size_t k = 0; k < size_t(count); k++) s.samples[k] = s16(d[size_t(at) + 2 * k] | d[size_t(at) + 2 * k + 1] << 8);
+        for (size_t k = 0; k < size_t(count); k++)
+            s.samples[k] = s16(d[size_t(at) + 2 * k] | d[size_t(at) + 2 * k + 1] << 8);
         s_sounds.emplace(le32(p), std::move(s));
     }
     logf("vr", "%zu sounds of the PlayStation's own", s_sounds.size());
@@ -71,8 +73,10 @@ bool sound(u32 set, u32 number, const float* at, float volume, bool again) {
         const float far = std::hypot(at[0] - p[0], at[2] - p[2]);
         const float v = volume * std::clamp(1 - (far - kNear) / (kFar - kNear), 0.f, 1.f);
         // to the side it comes from, as the picture is seen
-        const float look[2] = {now.camAt[0] - now.camEye[0], now.camAt[2] - now.camEye[2]}, l = std::hypot(look[0], look[1]);
-        const float side = l > 1 ? std::clamp(((at[0] - p[0]) * -look[1] + (at[2] - p[2]) * look[0]) / l / 12000, -0.7f, 0.7f) : 0;
+        const float look[2] = {now.camAt[0] - now.camEye[0], now.camAt[2] - now.camEye[2]},
+                    l = std::hypot(look[0], look[1]);
+        const float side =
+            l > 1 ? std::clamp(((at[0] - p[0]) * -look[1] + (at[2] - p[2]) * look[0]) / l / 12000, -0.7f, 0.7f) : 0;
         left = v * std::min(1.f, 1 - side), right = v * std::min(1.f, 1 + side);
         if (v <= 0) return true;
     }
@@ -87,7 +91,10 @@ bool sound(u32 set, u32 number, const float* at, float volume, bool again) {
 // some before) the numbers are other sounds: what is in theirs is theirs, and what is not there is not heard
 bool stageSound(u32 number, const float* at, float volume) {
     const int n = now.stage;
-    const u32 own = n == 128 || n == 129 ? kGiantSounds : n == 145 ? kLastSounds : n >= 155 && n <= 157 ? kNinjaRooms : 0;
+    const u32 own = n == 128 || n == 129   ? kGiantSounds
+                    : n == 145             ? kLastSounds
+                    : n >= 155 && n <= 157 ? kNinjaRooms
+                                           : 0;
     if (own && sound(own, number, at, volume)) return true;
     return (!own || number < 197) && sound(kRoomSounds, number, at, volume);
 }
@@ -111,7 +118,8 @@ bool soundBlock(u32 frames, u32 rate, std::vector<float>& out) {
                 v.at = 0;
             }
             const size_t k = size_t(v.at);
-            const float f = float(v.at - double(k)), x = (float(s[k]) + (float(s[std::min(k + 1, s.size() - 1)]) - float(s[k])) * f) * e * e;
+            const float f = float(v.at - double(k)),
+                        x = (float(s[k]) + (float(s[std::min(k + 1, s.size() - 1)]) - float(s[k])) * f) * e * e;
             out[2 * i] += x * v.left, out[2 * i + 1] += x * v.right;
         }
     }

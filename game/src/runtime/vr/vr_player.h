@@ -8,17 +8,19 @@
 namespace rt::vr {
 
 constexpr u32 kPeopleAt = kVrArena + 0x28000u;  // the player's things: an object of the game's each (48 bytes)
-constexpr u32 kPropObj = kPeopleAt;             // what he has in his hand
-constexpr u32 kRightHand = 6, kLeftHand = 10;   // Snake's bones, as everyone's
-constexpr u32 kUpperBody = 0x1FFE;              // (from the belt up, as the game's own: its second layer of motions)
+constexpr u32 kPropObj = kPeopleAt;  // what he has in his hand
+constexpr u32 kRightHand = 6, kLeftHand = 10;  // Snake's bones, as everyone's
+constexpr u32 kUpperBody = 0x1FFE;  // (from the belt up, as the game's own: its second layer of motions)
 
 // `snake()` is his body, 1D0 into his actor (the game's functions take the actor)
-constexpr u32 kTurnNow = 0x62, kTurnTo = 0x6A;                 // (from the actor) the way he faces, the way he turns to
-constexpr u32 kActName = 0xA40, kStateFn = 0xA44;              // what he does: a name, and the function
-constexpr u32 kHitBox = 0x4E0, kHurt = kSnakeHurt;             // (from the body) where he is hit; what has hit him
-constexpr u32 kPad = 0xACC, kHeld = 4, kPressed = 8;           // (from the actor) -> the pad's words he goes by
-constexpr u32 kWay = 0x400, kMay = 0xA68;                      // the stick's way in the world (-1: let go); what is held back from him (two words)
-constexpr u32 kPadShoot = 0x80, kPadPunch = 0x20, kPadCrouch = 0x40, kPadLook = 8;  // A, B, X, Z: the PlayStation's square, circle, cross and R1
+constexpr u32 kTurnNow = 0x62, kTurnTo = 0x6A;  // (from the actor) the way he faces, the way he turns to
+constexpr u32 kActName = 0xA40, kStateFn = 0xA44;  // what he does: a name, and the function
+constexpr u32 kHitBox = 0x4E0, kHurt = kSnakeHurt;  // (from the body) where he is hit; what has hit him
+constexpr u32 kPad = 0xACC, kHeld = 4, kPressed = 8;  // (from the actor) -> the pad's words he goes by
+constexpr u32 kWay = 0x400,
+              kMay = 0xA68;  // the stick's way in the world (-1: let go); what is held back from him (two words)
+constexpr u32 kPadShoot = 0x80, kPadPunch = 0x20, kPadCrouch = 0x40,
+              kPadLook = 8;  // A, B, X, Z: the PlayStation's square, circle, cross and R1
 constexpr u32 kPunching = 0x6940B3;
 // what moves him and keeps him on the floor (40 into the actor): +10 his step (the game takes 96 a frame off its height
 // while he is in the air), +34 his middle's height over the floor as the motion has it, +3C the height his feet are at,
@@ -36,7 +38,8 @@ inline void place(const float* at, u32 to) {
 inline void onBone(u32 bone, const float* from, float* to) {
     const u32 m = rd32(snake()) + 444 + 324 * bone;
     for (u32 k = 0; k < 3; k++)
-        to[k] = rdf(m + 4 * k) * from[0] + rdf(m + 16 + 4 * k) * from[1] + rdf(m + 32 + 4 * k) * from[2] + rdf(m + 48 + 4 * k);
+        to[k] = rdf(m + 4 * k) * from[0] + rdf(m + 16 + 4 * k) * from[1] + rdf(m + 32 + 4 * k) * from[2] +
+                rdf(m + 48 + 4 * k);
 }
 
 // his motions' layers: 0 all of him, 1 what his upper body does over it
@@ -87,19 +90,20 @@ inline void turnTo(int way, int most) {
 enum Act : s32 { kFree, kGuard, kCut, kRunCut, kFlip, kKick, kJump, kField, kFloat, kLowWalk };
 void actBegin(Guest& g, s32 act);
 void actEnds(Guest* g);  // null: the game has him do something else already
-bool standsFree();       // he is free to begin something
+bool standsFree();  // he is free to begin something
 bool ninjaMission(const Mission* q);
 
 // --- vr_powers.cpp: Ocelot's revolver, Mantis's mind, the Ninja's cannon
-void powersStart();                    // his stage has come in
-bool powersGo();                       // nothing of the game's in his hand, and nothing else asked of him by the mission
-void powersFrame(Guest& g);            // a frame in play
-void powersState(Guest& g, s32 frame); // his state among the game's: kFloat, kLowWalk
-bool powersControl(u32 control);       // his body is about to be moved: true, by this
+void powersStart();  // his stage has come in
+bool powersGo();  // nothing of the game's in his hand, and nothing else asked of him by the mission
+void powersFrame(Guest& g);  // a frame in play
+void powersState(Guest& g, s32 frame);  // his state among the game's: kFloat, kLowWalk
+bool powersControl(u32 control);  // his body is about to be moved: true, by this
 void powersText();
-void powersCannon(Guest& g);           // the Ninja's
-void shotFrom(Guest& g, const float* from, const float* to, u32 size, u32 life, u32 weapon);  // the game's bullet, as his
+void powersCannon(Guest& g);  // the Ninja's
+void shotFrom(Guest& g, const float* from, const float* to, u32 size, u32 life,
+              u32 weapon);  // the game's bullet, as his
 bool enemyNear(float reach);
-bool handShown();                      // what he has in his hand is to be seen
+bool handShown();  // what he has in his hand is to be seen
 
 }  // namespace rt::vr

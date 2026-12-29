@@ -34,12 +34,9 @@ inline void cpuMissingV3(wchar_t (&missing)[128]) {
         bool ok;
         const wchar_t* name;
     } needs[] = {
-        {(leaf1Ecx & (1u << 28)) && osAvx, L"AVX"},
-        {(leaf7Ebx & (1u << 5)) && osAvx, L"AVX2"},
-        {(leaf1Ecx & (1u << 12)) != 0, L"FMA"},
-        {(leaf7Ebx & (1u << 3)) && (leaf7Ebx & (1u << 8)), L"BMI1/BMI2"},
-        {(leaf1Ecx & (1u << 22)) != 0, L"MOVBE"},
-        {(extended1Ecx & (1u << 5)) != 0, L"LZCNT"},
+        {(leaf1Ecx & (1u << 28)) && osAvx, L"AVX"}, {(leaf7Ebx & (1u << 5)) && osAvx, L"AVX2"},
+        {(leaf1Ecx & (1u << 12)) != 0, L"FMA"},     {(leaf7Ebx & (1u << 3)) && (leaf7Ebx & (1u << 8)), L"BMI1/BMI2"},
+        {(leaf1Ecx & (1u << 22)) != 0, L"MOVBE"},   {(extended1Ecx & (1u << 5)) != 0, L"LZCNT"},
         {(leaf1Ecx & (1u << 29)) != 0, L"F16C"},
     };
     for (const auto& n : needs)

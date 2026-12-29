@@ -71,7 +71,7 @@ void mgs_rtcodec_pcm_pause(MgsRtCodecPcm*, int paused);
  * covering cursor, at most requested frames. Hold/missing data leaves cursor
  * unchanged. Returns frames consumed, never advances over absent data. */
 size_t mgs_rtcodec_pcm_read(MgsRtCodecPcm*, const int16_t* block, uint64_t block_first, size_t block_frames,
-                                int16_t* output, size_t requested_frames);
+                            int16_t* output, size_t requested_frames);
 typedef struct MgsRtCodecRect {
     float x, y, w, h;
 } MgsRtCodecRect;

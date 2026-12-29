@@ -46,8 +46,8 @@ struct Words {
 struct Effect {
     u32 at = 0, from = 0, to = 0;  // (at: the scene, as Scene::at)
     u8 kind = 0, mode = 0;         // 0 no colour; 1 a tint, mode as ScenePicture's; 2 a trail, the same
-    u8 a[3] = {}, b[3] = {};       // the tint's colour as the stretch starts and as it ends; the trail: a[0] it sways
-    u32 since = 0;                 // when the PlayStation's own effect started (a trail waits a little)
+    u8 a[3] = {}, b[3] = {};  // the tint's colour as the stretch starts and as it ends; the trail: a[0] it sways
+    u32 since = 0;  // when the PlayStation's own effect started (a trail waits a little)
 };
 std::vector<Effect> s_effects;  // by scene
 std::vector<Words> s_captions;  // by place
@@ -105,7 +105,8 @@ bool loadEffects(const fs::path& from) {
     if (state != TableState::Good || d.size() != 20 + u64(le32(&d[12])) * 24) return false;
     for (size_t i = 16; i + 24 < d.size(); i += 24) {
         const u8* p = &d[i];
-        Effect e{le32(p), le32(p + 4), le32(p + 8), p[12], p[13], {p[14], p[15], p[16]}, {p[17], p[18], p[19]}, le32(p + 20)};
+        Effect e{le32(p), le32(p + 4),           le32(p + 8),           p[12],
+                 p[13],   {p[14], p[15], p[16]}, {p[17], p[18], p[19]}, le32(p + 20)};
         if (e.kind > 2 || e.mode > 3 || e.to <= e.from) return s_effects.clear(), false;
         s_effects.push_back(e);
     }
@@ -159,7 +160,8 @@ std::string sceneRemakeMount(int disc, u32 sectors, const std::function<bool(u64
     std::vector<u8> there(kChecked);
     for (const Scene& s : s_scenes) {
         if (u64(s.sector) * kSector + kChecked > u64(sectors) * kSector) continue;
-        if (!read(u64(s.sector) * kSector, there.data(), kChecked) || crcOf(there.data(), kChecked) != s.check) continue;
+        if (!read(u64(s.sector) * kSector, there.data(), kChecked) || crcOf(there.data(), kChecked) != s.check)
+            continue;
         const u32 to = sectors + s.at;
         if (to + s.sectors > 0x1000000u) continue;  // (a stream's id has 24 bits for its place)
         swaps.push_back({6u << 24 | s.sector, 6u << 24 | to, s.at, s.name});
@@ -223,7 +225,8 @@ u32 labDemoSwap(u32 stream) {
     static const std::pair<u32, u32> swap = [] {
         const char* v = envGet("MGSTT_LAB_DEMO_SWAP");
         const char* p = v ? strchr(v, ':') : nullptr;
-        return p ? std::pair<u32, u32>(u32(strtoul(v, nullptr, 16)), u32(strtoul(p + 1, nullptr, 16))) : std::pair<u32, u32>(0, 0);
+        return p ? std::pair<u32, u32>(u32(strtoul(v, nullptr, 16)), u32(strtoul(p + 1, nullptr, 16)))
+                 : std::pair<u32, u32>(0, 0);
     }();
     return swap.second && stream == swap.first ? swap.second : stream;
 }
@@ -232,10 +235,12 @@ bool sceneHas(int scene, int mode) {
     if (mode == kSceneVanilla) return true;
     const SceneChoice& c = kSceneList[scene];
     if (mode == kSceneReduced)
-        return std::any_of(std::begin(c.pieces), std::end(c.pieces), [](const auto& p) { return p.name && cutTrimHas(p.name); });
+        return std::any_of(std::begin(c.pieces), std::end(c.pieces),
+                           [](const auto& p) { return p.name && cutTrimHas(p.name); });
     std::lock_guard lock(s_mutex);
     return std::any_of(s_scenes.begin(), s_scenes.end(), [&](const Scene& s) {
-        return std::any_of(std::begin(c.pieces), std::end(c.pieces), [&](const auto& p) { return p.name && s.name == p.name; });
+        return std::any_of(std::begin(c.pieces), std::end(c.pieces),
+                           [&](const auto& p) { return p.name && s.name == p.name; });
     });
 }
 
@@ -251,7 +256,8 @@ int sceneModeOfStream(u32 stream, const char** piece) {
     if ((stream >> 24) == 6)
         for (int i = 0; i < kSceneChoices; i++)
             for (const auto& p : kSceneList[i].pieces)
-                if (p.name && kSceneList[i].disc == disc && ((stream & 0xFFFFFF) == p.american || (stream & 0xFFFFFF) == p.european)) {
+                if (p.name && kSceneList[i].disc == disc &&
+                    ((stream & 0xFFFFFF) == p.american || (stream & 0xFFFFFF) == p.european)) {
                     if (piece) *piece = p.name;
                     return sceneModeOf(i);
                 }

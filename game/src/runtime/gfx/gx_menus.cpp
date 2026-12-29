@@ -334,8 +334,8 @@ void exitDraw(const aurora::gfx::DrawContext& ctx, const wgpu::RenderPassEncoder
         const wgpu::BindGroupLayoutEntry entries[] = {
             textureEntry(0, wgpu::ShaderStage::Fragment, wgpu::TextureSampleType::Float), samplerEntry(1),
             uniformEntry(2, wgpu::ShaderStage::Vertex | wgpu::ShaderStage::Fragment, 48)};
-        pp = makePassPipe(
-            ctx, {.label = "title exit", .shader = kExitShader, .entries = entries, .blend = &kBlendOver});
+        pp =
+            makePassPipe(ctx, {.label = "title exit", .shader = kExitShader, .entries = entries, .blend = &kBlendOver});
     }
     // a uniform buffer of its own per draw: two pictures in one Aurora frame keep their own alpha
     const float u[12] = {ep.quad[0], ep.quad[1], ep.quad[2], ep.quad[3], ep.uv[0], ep.uv[1],

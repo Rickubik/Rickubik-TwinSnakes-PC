@@ -21,7 +21,8 @@ bool mixModOn(const std::string& name) {
 }
 // (the dubs and the translations follow the language; the VR Missions are there whatever the preset)
 bool presetMod(const std::string& name) {
-    return !isVoiceMod(name) && !(name.size() > 5 && name.compare(0, 5, "lang-") == 0) && !sameName(name, "vr-missions");
+    return !isVoiceMod(name) && !(name.size() > 5 && name.compare(0, 5, "lang-") == 0) &&
+           !sameName(name, "vr-missions");
 }
 
 // A preset sets the settings listed here and no other. The player's stay: the language of the text, the controls, the
@@ -35,7 +36,8 @@ void eachOwned(F f) {
     f(&S::fogStrength), f(&S::crawlShade), f(&S::enemySight), f(&S::subtitles), f(&S::fps), f(&S::fastDisc);
     f(&S::gameFov), f(&S::cameraFov), f(&S::sceneFov), f(&S::pliskinFace), f(&S::skin1998), f(&S::codecFaces);
     f(&S::posture), f(&S::dpad), f(&S::weaponWheel);
-    f(&S::codecHud), f(&S::devSaves), f(&S::skipLogos), f(&S::exaggeratedScenes), f(&S::voiceLanguage), f(&S::ps1Effects);
+    f(&S::codecHud), f(&S::devSaves), f(&S::skipLogos), f(&S::exaggeratedScenes), f(&S::voiceLanguage),
+        f(&S::ps1Effects);
 }
 // Every preset leaves these off, and none switches one on. Switched on by hand over NEXT GEN or PSX HD they do not make it
 // CUSTOM; over the original game's they do.
@@ -44,7 +46,8 @@ void eachCheat(F f) {
     using S = settings::Settings;
     f(&S::invincible), f(&S::passTorture), f(&S::infiniteAmmo), f(&S::infiniteO2), f(&S::infiniteGrip), f(&S::noReload);
     f(&S::stealthSuit), f(&S::bandana), f(&S::maxGrip), f(&S::radarAlert), f(&S::rankLowTime), f(&S::rankNoSaves);
-    f(&S::rankNoContinues), f(&S::rank999Kills), f(&S::rankNoRations), f(&S::palKey), f(&S::cheatItems), f(&S::cheatWeapons);
+    f(&S::rankNoContinues), f(&S::rank999Kills), f(&S::rankNoRations), f(&S::palKey), f(&S::cheatItems),
+        f(&S::cheatWeapons);
 }
 
 const char* const kPresetNames[6] = {"CUSTOM", "ORIGINAL GAMECUBE", "NEXT GEN", "MIX", "PSX HD", "VANILLA HD"};
@@ -102,7 +105,8 @@ settings::Settings presetOf(settings::Settings s, int p) {
     s.gameFov = s.cameraFov = next ? 110 : 100;
     s.sceneFov = 100;
     s.ps1Effects = remade;
-    if (s.voiceLanguage != "es") s.voiceLanguage = remade ? "en-psx" : "en";  // (the Spanish dub is the player's language)
+    if (s.voiceLanguage != "es")
+        s.voiceLanguage = remade ? "en-psx" : "en";  // (the Spanish dub is the player's language)
     if (!next) {
         s.centerCutscenes = s.devSaves = s.skipLogos = false;
         s.codecCenter = s.enemySight = 0;
@@ -123,7 +127,9 @@ settings::Settings presetOf(settings::Settings s, int p) {
     return s;
 }
 // the mods of the mods folder a preset switches; those it leaves alone are not asked about
-bool presetLeaves(const std::string& name, int p) { return !presetMod(name) || ((p == 2 || p == 4) && isBetaMod(name)); }
+bool presetLeaves(const std::string& name, int p) {
+    return !presetMod(name) || ((p == 2 || p == 4) && isBetaMod(name));
+}
 bool presetModOn(const std::string& name, int p) {
     return p == 3 ? mixModOn(name) : p == 2 || (p == 4 && !sameName(name, "camera"));
 }
@@ -141,15 +147,18 @@ bool presetMatches(const settings::Settings& s, int p) {
 
 // what is not read anew at each picture: the textures, the texture mods, the colour, a dub's files
 void settingsTaken(settings::Settings& s, const settings::Settings& was) {
-    if (const bool dub = s.voiceLanguage == "es"; dub != (was.voiceLanguage == "es")) filemods::setOn("voice-es", dub), filemods::refresh();
+    if (const bool dub = s.voiceLanguage == "es"; dub != (was.voiceLanguage == "es"))
+        filemods::setOn("voice-es", dub), filemods::refresh();
     if (s.customTextures != was.customTextures) mods::setTexturesEnabled(s.customTextures);
-    if (s.skin1998 != was.skin1998 || s.pliskinFace != was.pliskinFace || s.codecFaces != was.codecFaces) mods::reloadTexMods();
+    if (s.skin1998 != was.skin1998 || s.pliskinFace != was.pliskinFace || s.codecFaces != was.codecFaces)
+        mods::reloadTexMods();
     AuroraSetColorCorrection(float(s.crtGamma) / 100.f);
     s_changed = s_display = true;
     // (lab) MGSTT_PRESET_DUMP=<folder>: the settings after each change of preset, one file each
     static const char* dump = rt::envGet("MGSTT_PRESET_DUMP");
     static int n = 0;
-    if (dump) settings::saveTo(std::string(dump) + "/" + std::to_string(n++) + "-" + std::to_string(s.preset) + ".ini", s);
+    if (dump)
+        settings::saveTo(std::string(dump) + "/" + std::to_string(n++) + "-" + std::to_string(s.preset) + ".ini", s);
 }
 // the mods of the folder and the save menus, as asked; the list of those off is the settings' own (filemods::setOn)
 template <class F>
@@ -166,8 +175,9 @@ void applyPreset(settings::Settings& s, int p, bool early) {
     const settings::Settings was = s, none;
     s = presetOf(s, p);
     if (p != 3) eachCheat([&](auto m) { s.*m = none.*m; });
-    modsTo(s, [&](const std::string& name) { return presetLeaves(name, p) ? -1 : int(presetModOn(name, p)); }, p == 2,
-           p == 1 || p == 4 || p == 5 || saveMenuSnakesOwn());
+    modsTo(
+        s, [&](const std::string& name) { return presetLeaves(name, p) ? -1 : int(presetModOn(name, p)); }, p == 2,
+        p == 1 || p == 4 || p == 5 || saveMenuSnakesOwn());
     s.preset = p;
     if (early) return;
     settingsTaken(s, was);
@@ -202,7 +212,9 @@ void customKeep(const settings::Settings& s) {
     s_custom.has = true;
     s_custom.s = s;
     settings::Settings own = s;  // (no account or folder in a second file)
-    for (std::string* t : {&own.raUser, &own.raToken, &own.discPath, &own.disc2Path, &own.saveSyncFolder, &own.texturesFolder}) t->clear();
+    for (std::string* t :
+         {&own.raUser, &own.raToken, &own.discPath, &own.disc2Path, &own.saveSyncFolder, &own.texturesFolder})
+        t->clear();
     settings::saveTo(customPath(), own);
 }
 bool customBack(settings::Settings& s, bool early = false) {
@@ -215,7 +227,9 @@ bool customBack(settings::Settings& s, bool early = false) {
     };
     eachOwned([&](auto m) { s.*m = own.*m; });
     eachCheat([&](auto m) { s.*m = own.*m; });
-    modsTo(s, [&](const std::string& name) { return presetMod(name) ? int(on(name)) : -1; }, on("mgstt-nextgen-save-menu"), on("mgstt-save-menu-snakes"));
+    modsTo(
+        s, [&](const std::string& name) { return presetMod(name) ? int(on(name)) : -1; }, on("mgstt-nextgen-save-menu"),
+        on("mgstt-save-menu-snakes"));
     s.preset = 0;
     if (!early) settingsTaken(s, was);
     logf("menu", "preset: custom (the player's settings back)");

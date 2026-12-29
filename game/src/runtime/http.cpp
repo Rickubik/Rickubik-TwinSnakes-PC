@@ -86,7 +86,7 @@ struct Curl {
             return;
         }
         const auto get = [&](auto& f, const char* name) {
-            f = reinterpret_cast<std::remove_reference_t<decltype(f)>>(dlsym(lib, name));
+            f = reinterpret_cast<std::remove_reference_t<decltype(f)> >(dlsym(lib, name));
             return f != nullptr;
         };
         ready = get(init, "curl_easy_init") && get(setopt, "curl_easy_setopt") && get(perform, "curl_easy_perform") &&
@@ -138,13 +138,14 @@ Response fetch(const Request& r) {
         Sink& sink;
     } transfer{curl, easy.get(), sink};
     set(CURLOPT_WRITEDATA, &transfer);
-    set(CURLOPT_WRITEFUNCTION, +[](char* data, size_t one, size_t count, void* to) -> size_t {
-        auto& t = *static_cast<Transfer*>(to);
-        curl_off_t total = -1;
-        t.curl.getinfo(t.easy, CURLINFO_CONTENT_LENGTH_DOWNLOAD_T, &total);
-        t.sink.total = total > 0 ? u64(total) : 0;
-        return t.sink.write(data, one * count) ? one * count : 0;
-    });
+    set(
+        CURLOPT_WRITEFUNCTION, +[](char* data, size_t one, size_t count, void* to) -> size_t {
+            auto& t = *static_cast<Transfer*>(to);
+            curl_off_t total = -1;
+            t.curl.getinfo(t.easy, CURLINFO_CONTENT_LENGTH_DOWNLOAD_T, &total);
+            t.sink.total = total > 0 ? u64(total) : 0;
+            return t.sink.write(data, one * count) ? one * count : 0;
+        });
     const CURLcode result = curl.perform(easy.get());
     long code = 0;
     curl.getinfo(easy.get(), CURLINFO_RESPONSE_CODE, &code);

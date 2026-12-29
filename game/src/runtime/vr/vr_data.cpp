@@ -85,7 +85,8 @@ bool procRead(Line& l, Program& p, u32 name) {
         else if (w[0] == '%') add(Word::Arg, atoi(w.c_str() + 1));
         else if (w[0] == '#') add(Word::Mark, atoi(w.c_str() + 1));
         else if (w.compare(0, 2, "op") == 0) {
-            static const char* const ops[] = {"neg", "!", "~", "+", "-", "*", "/", "%", "==", "!=", "<", "<=", ">", ">=", "|", "&", "^", "||", "&&", "="};
+            static const char* const ops[] = {"neg", "!",  "~", "+",  "-", "*", "/", "%",  "==", "!=",
+                                              "<",   "<=", ">", ">=", "|", "&", "^", "||", "&&", "="};
             int k = -1;
             for (int i = 0; i < int(std::size(ops)); i++)
                 if (w.compare(2, std::string::npos, ops[i]) == 0) k = i;
@@ -200,7 +201,8 @@ bool load(const std::string& folder, std::string& error) {
         } else if (k == "target") {
             Target t;
             l.reals(t.at, 3), l.reals(t.half, 3);
-            t.draw = l.real(), t.speed = l.num(), t.turn = l.num(), t.model = l.num(), t.hides = l.num() != 0, t.bomb = l.num();
+            t.draw = l.real(), t.speed = l.num(), t.turn = l.num(), t.model = l.num(), t.hides = l.num() != 0,
+            t.bomb = l.num();
             m->targets.push_back(t);
         } else if (k == "targetpoint") {
             if (m->targets.empty()) return wrong("a point without its target");
@@ -243,7 +245,8 @@ bool load(const std::string& folder, std::string& error) {
             p.kind = Piece::Kind(at - std::begin(kKinds)), p.name = l.hex();
             for (int i = 0; i < 10 && l.more(); i++) l.reals(p.n + i, 1);
             m->pieces.push_back(p);
-        } else if (k == "prog") m->prog.main = l.hex(), m->prog.begin = l.hex();  // prog <its set-up> <what the briefing's end runs>
+        } else if (k == "prog")
+            m->prog.main = l.hex(), m->prog.begin = l.hex();  // prog <its set-up> <what the briefing's end runs>
         else if (k == "shift") l.reals(m->prog.shift, 3);
         else if (k == "proc") {
             if (const u32 name = l.hex(); !procRead(l, m->prog, name)) return wrong("a program that does not close");

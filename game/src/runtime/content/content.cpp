@@ -75,7 +75,9 @@ const std::vector<Choice>& choices() {
     static const std::string cam = std::string("patch-cam-") + region(), pt = std::string("patch-pt-") + region();
     static const std::vector<Choice> list = {
         {"textures", {"hd"}, false},
-        {"mods", {"rc1-base", "rc1-ps1", "rc1-roupas", "rc1-videos", "vr24-scenes-1998", "vr24-vr-missions", cam, pt}, true},
+        {"mods",
+         {"rc1-base", "rc1-ps1", "rc1-roupas", "rc1-videos", "vr24-scenes-1998", "vr24-vr-missions", cam, pt},
+         true},
         {"audio", {"vr24-soundtrack", "vr24-ps1-voices", "vr24-voice-es"}, false},
         {"faces", {"codec-hd"}, false},
         {"art", {"arte"}, false}};
@@ -191,7 +193,8 @@ bool readList(std::string& why) {
         pack.name = p["name"].text;
         pack.codec = p["codec"].text.empty() ? "zstd" : p["codec"].text;
         pack.unpacked = p["unpacked"].size();
-        for (const Json& part : p["parts"].list) pack.parts.push_back({part["file"].text, part["sha256"].text, part["bytes"].size()});
+        for (const Json& part : p["parts"].list)
+            pack.parts.push_back({part["file"].text, part["sha256"].text, part["bytes"].size()});
         for (const Json& f : p["files"].list) pack.files[f["path"].text] = {f["bytes"].size(), f["sha256"].text};
         packs[pack.name] = std::move(pack);
     }
@@ -199,8 +202,8 @@ bool readList(std::string& why) {
     for (const Json& e : list["patches"].list)
         for (const Json& from : e["from"].list)
             if (from["region"].text == region())
-                patches.push_back({e["path"].text, e["sha256"].text, from["base"].text, from["patch"].text, e["bytes"].size(),
-                                   int(from["disc"].number)});
+                patches.push_back({e["path"].text, e["sha256"].text, from["base"].text, from["patch"].text,
+                                   e["bytes"].size(), int(from["disc"].number)});
     std::lock_guard lock(s_mutex);
     s_packs = std::move(packs);
     s_patches = std::move(patches);
@@ -361,20 +364,21 @@ bool makeFromDiscs(const fs::path& patchFolder, std::vector<std::string>& placed
         {
             std::ofstream out(partial, std::ios::binary | std::ios::trunc);
             disc::Image& image = *images[n];
-            ok = applyPatch([&](uint64_t offset, void* into, size_t bytes) {
-                if (!dol) return image.read(at + offset, into, uint32_t(bytes));
-                if (offset > program.size() || bytes > program.size() - offset) return false;
-                return memcpy(into, program.data() + offset, bytes), true;
-            },
-                            size, patch, fs::file_size(patchFile, ec),
-                            [&](const uint8_t* data, size_t bytes) {
-                                sha.add(data, bytes);
-                                out.write(reinterpret_cast<const char*>(data), std::streamsize(bytes));
-                                written += bytes;
-                                add(int64_t(bytes));
-                                return !s_stop && bool(out);
-                            },
-                            why);
+            ok = applyPatch(
+                [&](uint64_t offset, void* into, size_t bytes) {
+                    if (!dol) return image.read(at + offset, into, uint32_t(bytes));
+                    if (offset > program.size() || bytes > program.size() - offset) return false;
+                    return memcpy(into, program.data() + offset, bytes), true;
+                },
+                size, patch, fs::file_size(patchFile, ec),
+                [&](const uint8_t* data, size_t bytes) {
+                    sha.add(data, bytes);
+                    out.write(reinterpret_cast<const char*>(data), std::streamsize(bytes));
+                    written += bytes;
+                    add(int64_t(bytes));
+                    return !s_stop && bool(out);
+                },
+                why);
         }
         fclose(patch);
         if (!ok || written != p.bytes || sha.hex() != p.sha || !placeFile(partial, to)) {
@@ -588,7 +592,8 @@ void cancel() { s_stop = true; }
 
 void remove(const std::string& id) {
     if (s_busy) return;
-    std::unordered_set<std::string> others;  // (the packs were dealt out anew in 2.1.13: an old record may list a file of these)
+    std::unordered_set<std::string>
+        others;  // (the packs were dealt out anew in 2.1.13: an old record may list a file of these)
     for (const auto& c : choices())
         if (c.id != id)
             for (auto& file : placedBefore(c.id)) others.insert(std::move(file));

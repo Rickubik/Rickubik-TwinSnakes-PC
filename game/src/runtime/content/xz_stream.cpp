@@ -133,7 +133,11 @@ private:
         if (m_inBlock) return chunk() || end();
         if (!m_inStream) {
             uint8_t head[12];
-            if (!raw(head, sizeof head) || memcmp(head, "\xFD" "7zXZ\0", 6)) return end();
+            if (!raw(head, sizeof head) || memcmp(head,
+                                                  "\xFD"
+                                                  "7zXZ\0",
+                                                  6))
+                return end();
             static constexpr uint8_t sizes[16] = {0, 4, 4, 4, 8, 8, 8, 16, 16, 16, 32, 32, 32, 64, 64, 64};
             m_checkBytes = sizes[head[7] & 15];
             m_inStream = true;

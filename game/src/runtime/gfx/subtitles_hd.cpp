@@ -92,8 +92,9 @@ std::vector<float> enlargeFloats(const std::vector<float>& src, u32 w, u32 h, u3
         for (u32 y = 0; y < h; y++) {
             const float* r = &src[size_t(y) * w * channels];
             for (u32 c = 0; c < channels; c++)
-                rows[(size_t(y) * W + x) * channels + c] = cubic(r[four[0] * channels + c], r[four[1] * channels + c],
-                                                                 r[four[2] * channels + c], r[four[3] * channels + c], t);
+                rows[(size_t(y) * W + x) * channels + c] =
+                    cubic(r[four[0] * channels + c], r[four[1] * channels + c], r[four[2] * channels + c],
+                          r[four[3] * channels + c], t);
         }
     }
     const size_t line = size_t(W) * channels;
@@ -548,7 +549,8 @@ std::vector<u8> textCoverage(const char* utf8, int em, int w, int h, int x, int 
     eachLetter(utf8, scale, [&](int c, float pen) {
         const float at = float(x) + pen, whole = std::floor(at);
         int gw = 0, gh = 0, gx = 0, gy = 0;
-        u8* glyph = stbtt_GetCodepointBitmapSubpixel(&cardFont().info, scale, scale, at - whole, 0.f, c, &gw, &gh, &gx, &gy);
+        u8* glyph =
+            stbtt_GetCodepointBitmapSubpixel(&cardFont().info, scale, scale, at - whole, 0.f, c, &gw, &gh, &gx, &gy);
         for (int j = 0; j < gh; j++)
             for (int i = 0; i < gw; i++) {
                 const int px = int(whole) + gx + i, py = baseline + gy + j;
@@ -913,8 +915,8 @@ bool subtitlesSubmit(const u8* data, float x, float y, float w, float h, u8 fade
         using namespace pal_caption;
         static std::array<u32, MGS_CAPTION_W * MGS_CAPTION_H> bitmap;
         auto& layout = s_caption.layout;
-        s_caption.valid = mgs_caption_native_layout(native.data(), kCaptionWidth, kCaptionHeight, scale, x, y, w,
-                                                         h, bitmap.data(), bitmap.size(), &layout) != 0;
+        s_caption.valid = mgs_caption_native_layout(native.data(), kCaptionWidth, kCaptionHeight, scale, x, y, w, h,
+                                                    bitmap.data(), bitmap.size(), &layout) != 0;
         if (s_caption.valid && layout.words) {
             // A transparent texel on each edge preserves the same filtering at the ink boundary.
             const u32 width = layout.width + 2, height = layout.height + 2;

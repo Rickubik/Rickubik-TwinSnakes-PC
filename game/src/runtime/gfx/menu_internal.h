@@ -320,7 +320,8 @@ int ourModState(const char* folder);  // (below)
 std::filesystem::path u8path(const std::string& s);
 bool sameName(const std::string& a, const char* b);
 void applyPreset(settings::Settings& s, int p, bool early = false);
-void presetOnce(settings::Settings& s, int p, bool early);  // the launcher's choice (-1: CUSTOM, the player's own again)
+void presetOnce(settings::Settings& s, int p,
+                bool early);  // the launcher's choice (-1: CUSTOM, the player's own again)
 void presetRow(settings::Settings& s);
 void presetMigrate(settings::Settings& s);  // once at startup, after the file mods are known
 void hdTexturesChanged(settings::Settings& s);
@@ -350,7 +351,7 @@ bool caseWebOpen();
 bool caseWebActive();
 void caseWebFrame();
 float caseWebThemeGain(float dt);  // (case_web.cpp, used by menu.cpp caseMusicFrame)
-float caseWebVeil(float* spin);     // (case_web.cpp, the veil under the page while it comes and goes)
+float caseWebVeil(float* spin);  // (case_web.cpp, the veil under the page while it comes and goes)
 }  // namespace rt::gfx::menu_impl
 
 namespace rt::gfx::menu_impl::caseview {
@@ -549,7 +550,7 @@ void alertPlay();
 void alertPreload();
 bool psxSePlay(int which);
 void menuNavSounds(bool confirm = true);
-void theaterPage(float t);     // (menu_theater.cpp) the DEMO THEATER's cards, the game held behind them
+void theaterPage(float t);  // (menu_theater.cpp) the DEMO THEATER's cards, the game held behind them
 void theaterOverlay(float t);  // what goes over one of its parts
 void secretOpen();
 float capTop(float px);

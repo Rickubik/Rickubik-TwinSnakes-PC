@@ -115,8 +115,14 @@ const std::vector<MgsOutline>& mgsOutlines(unsigned g) {
         const size_t n = c.size();
         if (n < 4) continue;
         const auto dir = [&](size_t i) { return P{c[(i + 1) % n][0] - c[i % n][0], c[(i + 1) % n][1] - c[i % n][1]}; };
-        const auto len = [&](size_t i) { const P d = dir(i); return std::abs(d[0]) + std::abs(d[1]); };
-        const auto turn = [&](size_t i) { const P a = dir(i + n - 1), b = dir(i); return a[0] * b[1] - a[1] * b[0] > 0; };
+        const auto len = [&](size_t i) {
+            const P d = dir(i);
+            return std::abs(d[0]) + std::abs(d[1]);
+        };
+        const auto turn = [&](size_t i) {
+            const P a = dir(i + n - 1), b = dir(i);
+            return a[0] * b[1] - a[1] * b[0] > 0;
+        };
         std::vector<char> step(n), stair(n);
         for (size_t i = 0; i < n; i++) step[i] = turn(i) != turn((i + 1) % n) && len(i) <= 3;
         for (size_t i = 0; i < n; i++) stair[i] = step[i] && (step[(i + 1) % n] || step[(i + n - 1) % n]);
@@ -148,7 +154,8 @@ void mgsSpans(const MgsGlyph& g, float y, std::vector<float>& at) {
             for (size_t i = 0; i < o.size(); i++) {
                 std::array<float, 2> a = o[i], b = o[(i + 1) % o.size()];
                 if (g.flip)
-                    for (auto* p : {&a, &b}) *p = {float(mgs_pc_font_width[g1]) - (*p)[0], float(s_mgsCapTop + s_mgsBase) - (*p)[1]};
+                    for (auto* p : {&a, &b})
+                        *p = {float(mgs_pc_font_width[g1]) - (*p)[0], float(s_mgsCapTop + s_mgsBase) - (*p)[1]};
                 if ((a[1] <= y) != (b[1] <= y)) at.push_back(move + a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]));
             }
     };
@@ -267,13 +274,15 @@ void mgsGlyphsFill() {
                     if (g.mark)
                         for (int x = 0; x < g.w; x++) {
                             float mark = 0.f;
-                            for (int sx = 0; sx < 4; sx++) mark += mgsMarkAt(g, (float(x) + (float(sx) + 0.5f) * 0.25f) / g.k - 1.f, cy);
+                            for (int sx = 0; sx < 4; sx++)
+                                mark += mgsMarkAt(g, (float(x) + (float(sx) + 0.5f) * 0.25f) / g.k - 1.f, cy);
                             line[size_t(x)] = std::max(line[size_t(x)], mark / 4.f);
                         }
                     for (int x = 0; x < g.w; x++) cover[size_t(x)] += std::min(1.f, line[size_t(x)]) / 4.f;
                 }
                 for (int x = 0; x < g.w; x++)
-                    pixels[(r->Y + y) * tw + r->X + x] = static_cast<unsigned char>(std::clamp(cover[size_t(x)], 0.f, 1.f) * 255.f + 0.5f);
+                    pixels[(r->Y + y) * tw + r->X + x] =
+                        static_cast<unsigned char>(std::clamp(cover[size_t(x)], 0.f, 1.f) * 255.f + 0.5f);
             }
         ImFontGlyph* glyph = const_cast<ImFontGlyph*>(g.font->FindGlyphNoFallback(g.cp));
         if (!glyph || glyph->U0 != float(r->X) * io.Fonts->TexUvScale.x) continue;  // (not ours)

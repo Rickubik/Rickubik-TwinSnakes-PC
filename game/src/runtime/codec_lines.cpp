@@ -25,8 +25,8 @@ void codecSpeakerForget() { s_speaker = -1; }
 // reader, actor = the codec's
 u32 codecLineDue(u32 on, u32 readerVar, u32 actor) {
     static u32 reader = 0, at = 0;  // as of the last look: the reader, the caption it stood at
-    static bool wasOn = false;      // and whether that one was on already
-    static int due = 0;             // came on, and the actor has not been told
+    static bool wasOn = false;  // and whether that one was on already
+    static int due = 0;  // came on, and the actor has not been told
     // the reader: +3C the caption that is on or comes next (0: none left), +40 the list's end, +50 the list;
     // a caption: its start, its end, who speaks, its size
     const u32 r = rd32(readerVar);

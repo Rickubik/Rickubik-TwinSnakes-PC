@@ -20,7 +20,8 @@ static partial class Program
         if (args.Length == 3 && args[0] == "--launch-test") return LaunchTest(args);
         if (args.Length == 3 && args[0] == "--apply-update") return ApplyUpdate(args);
         if (args.Length == 2 && args[0] == "--update-now") return UpdateNow(args);
-        if ((args.Length == 2 || args.Length == 3) && (args[0] == "--content-check" || args[0] == "--content-update")) return Content(args);
+        if ((args.Length == 2 || args.Length == 3) && (args[0] == "--content-check" || args[0] == "--content-update"))
+            return Content(args);
         if (args.Length == 3 && args[0] == "--pack-art") return PackArt(args);
         if (args.Length == 2 && args[0] == "--disc-sha") return DiscSha(args);
         if (args.Length >= 3 && args[0] == "--game-report") return ReportOfGame(args);
@@ -28,21 +29,17 @@ static partial class Program
         if (args.Length >= 2 && args[0] == "--report") return ReportOfInstaller(args);
         if (args.Length == 2 && args[0] == "--disc-content") return DiscContent(args);
         if (args.Length == 2 && args[0] == "--check-disc") return CheckDisc(args);
-        if ((args.Length == 4 || args.Length == 5 && args[4] == "--upgrade") && args[0] == "--install-local") return InstallLocal(args);
+        if ((args.Length == 4 || args.Length == 5 && args[4] == "--upgrade") && args[0] == "--install-local")
+            return InstallLocal(args);
         if (args.Length == 3 && args[0] == "--import-voices") return ImportVoices(args);
         if (args.Length >= 4 && args[0] == "--snapshot") return Snapshot(args);
         return null;
     }
 
     // the game silent, small, in the background and without its closing question, as the tests start it
-    static Dictionary<string, string> SilentGame() => new Dictionary<string, string>
-    {
-        ["SDL_AUDIO_DRIVER"] = "dummy",
-        ["MGSTT_NO_AUDIO"] = "1",
-        ["MGSTT_BACKGROUND"] = "1",
-        ["MGSTT_WINDOW"] = "960x540",
-        ["MGSTT_NO_EXIT_CONFIRM"] = "1",
-        ["MGSTT_DEV"] = "1",
+    static Dictionary<string, string> SilentGame() => new Dictionary<string, string> {
+        ["SDL_AUDIO_DRIVER"] = "dummy", ["MGSTT_NO_AUDIO"] = "1",        ["MGSTT_BACKGROUND"] = "1",
+        ["MGSTT_WINDOW"] = "960x540",   ["MGSTT_NO_EXIT_CONFIRM"] = "1", ["MGSTT_DEV"] = "1",
     };
 
     // --selftest: the parts that need no installation
@@ -138,10 +135,12 @@ static partial class Program
         if (args[0] == "--content-check")
         {
             var plan = ContentUpdater.Check(args[1], at, args.Length == 3, null, pr, CancellationToken.None);
-            Console.Out.WriteLine(plan == null ? "nothing to bring"
-                                               : string.Format("download {0} files {1} old {2} packs {3} left out {4} art {5}{6}", plan.Download,
-                                                               plan.Put.Count, plan.Old.Count, string.Join(",", plan.Fetch.packs.Select(p => p.name)),
-                                                               plan.LeftOut.Count, plan.Optional ? 1 : 0, plan.AskOptional ? " asked" : ""));
+            Console.Out.WriteLine(
+                plan == null ? "nothing to bring"
+                             : string.Format("download {0} files {1} old {2} packs {3} left out {4} art {5}{6}",
+                                             plan.Download, plan.Put.Count, plan.Old.Count,
+                                             string.Join(",", plan.Fetch.packs.Select(p => p.name)), plan.LeftOut.Count,
+                                             plan.Optional ? 1 : 0, plan.AskOptional ? " asked" : ""));
             return plan == null ? 0 : 4;
         }
         bool? art = args.Length == 3 ? args[2] == "1" : (bool?)null;
@@ -156,7 +155,8 @@ static partial class Program
             return 5;
         }
         foreach (string line in pr.Times) Console.Out.WriteLine(line);
-        Console.Out.WriteLine("ok " + t.Result.Put.Count + " placed, " + t.Result.Old.Count + " gone, kept in " + (t.Result.Kept ?? "-"));
+        Console.Out.WriteLine("ok " + t.Result.Put.Count + " placed, " + t.Result.Old.Count + " gone, kept in " +
+                              (t.Result.Kept ?? "-"));
         return 0;
     }
 
@@ -182,8 +182,8 @@ static partial class Program
             tot += k;
         }
         sh.TransformFinalBlock(hb, 0, 0);
-        Console.Out.WriteLine(BitConverter.ToString(sh.Hash).Replace("-", "").ToLowerInvariant() + " " + tot +
-                              " " + sw.ElapsedMilliseconds + "ms");
+        Console.Out.WriteLine(BitConverter.ToString(sh.Hash).Replace("-", "").ToLowerInvariant() + " " + tot + " " +
+                              sw.ElapsedMilliseconds + "ms");
         return 0;
     }
 
@@ -201,9 +201,8 @@ static partial class Program
         var made = GameReport.Build(
             args[1], at,
             new GameReport.Choice { Session = all.Sessions.FirstOrDefault(), Cards = args[2] == "1",
-                                    State = args.Length < 4
-                                                ? null
-                                                : all.States.First(x => x.Slot == int.Parse(args[3])) });
+                                    State =
+                                        args.Length < 4 ? null : all.States.First(x => x.Slot == int.Parse(args[3])) });
         Console.Out.WriteLine(string.Join("\n", made.Files) + "\n" + made.Url + "\n" + made.Summary);
         return 0;
     }
@@ -292,8 +291,8 @@ static partial class Program
     static int Snapshot(string[] args)
     {
         // (tests) uninstall: the uninstaller's window for the installation given after the seconds
-        using var f = args[2] == "uninstall" && args.Length >= 5 ? new MainForm(true, args[4])
-                                                                 : new MainForm(args[2] == "setup");
+        using var f =
+            args[2] == "uninstall" && args.Length >= 5 ? new MainForm(true, args[4]) : new MainForm(args[2] == "setup");
         f.Snapshot(args[1], double.Parse(args[3], System.Globalization.CultureInfo.InvariantCulture),
                    args.Skip(4).ToArray());
         return 0;

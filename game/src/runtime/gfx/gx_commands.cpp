@@ -24,8 +24,8 @@ static void pictureCounted() {
 }
 
 namespace {
-bool patchCardGlass(const u8*& p, u32 len, std::vector<unsigned char>& cardGlassPatched, bool glassOn,
-                    bool glassTrace, bool glassAlpha, bool glassCover, bool glassPanel) {
+bool patchCardGlass(const u8*& p, u32 len, std::vector<unsigned char>& cardGlassPatched, bool glassOn, bool glassTrace,
+                    bool glassAlpha, bool glassCover, bool glassPanel) {
     if (glassOn && len >= 3 && be16(p + 1) == 4 && s_xfProj[6] != 0 &&
         ((s_bp[0x40] == 0x0F && s_bp[0x41] == 0x4AD && s_vcdLo == 0x2200) ||
          (s_bp[0x40] == 0x1F && s_bp[0x41] == 0x11D && s_vcdLo == 0x200)) &&
@@ -54,8 +54,8 @@ bool patchCardGlass(const u8*& p, u32 len, std::vector<unsigned char>& cardGlass
                 logf(
                     "card",
                     "solid trace: %ux%u fmt=%u tex=%d z=%06X blend=%06X verts=%u vcd=%05X vat=%08X rgba=%d col=%08X alpha=%u bounds %.3f %.3f %.3f %.3f",
-                    w, h, fmt, !!(order & 0x40), s_bp[0x40] & 0xFFFFFF, s_bp[0x41] & 0xFFFFFF, count, lo, A, rgba,
-                    vcol, va, x0, x1, y0, y1);
+                    w, h, fmt, !!(order & 0x40), s_bp[0x40] & 0xFFFFFF, s_bp[0x41] & 0xFFFFFF, count, lo, A, rgba, vcol,
+                    va, x0, x1, y0, y1);
             }
             // Experimental alpha patch only for the exact load-menu solid quad,
             // using explicit geometry and direct RGBA8, never title strips or text.
@@ -64,8 +64,8 @@ bool patchCardGlass(const u8*& p, u32 len, std::vector<unsigned char>& cardGlass
             const bool full = extent && x0 < -.95f && x1 > .95f && y0 < -.90f && y1 > .90f;
             // PAL trace: a second full-screen 8x8 uncolored draw overwrites the title scene.
             // Restrict the omission to the exact original state and extent, during title LOAD only.
-            if (glassCover && full && count == 4 && w == 8 && h == 8 && fmt == 6 && lo == 0x200 &&
-                A == 0xD8F76607 && s_bp[0x40] == 0x1F && s_bp[0x41] == 0x11D) {
+            if (glassCover && full && count == 4 && w == 8 && h == 8 && fmt == 6 && lo == 0x200 && A == 0xD8F76607 &&
+                s_bp[0x40] == 0x1F && s_bp[0x41] == 0x11D) {
                 static unsigned skipped = 0;
                 if ([] {
                         static const bool t = envFlag("MGSTT_CARD_GLASS_TRACE");
@@ -108,22 +108,19 @@ bool patchCardGlass(const u8*& p, u32 len, std::vector<unsigned char>& cardGlass
                             d[3] = u8(ny);
                         }
                         float bx0, bx1, by0, by1;
-                        narrowed =
-                            ok && drawExtent(cardGlassPatched.data(), len, bx0, bx1, &by0, &by1, true) &&
-                            std::abs(bx0 + .619f) < .015f && std::abs(bx1 - .865f) < .015f &&
-                            std::abs(by0 + (envFlag("MGSTT_CARD_OLD_GLASS_EXTENT") ? .452f : .606f)) < .015f &&
-                            std::abs(by1 - (envFlag("MGSTT_CARD_OLD_GLASS_EXTENT") ? .607f : .806f)) < .015f;
+                        narrowed = ok && drawExtent(cardGlassPatched.data(), len, bx0, bx1, &by0, &by1, true) &&
+                                   std::abs(bx0 + .619f) < .015f && std::abs(bx1 - .865f) < .015f &&
+                                   std::abs(by0 + (envFlag("MGSTT_CARD_OLD_GLASS_EXTENT") ? .452f : .606f)) < .015f &&
+                                   std::abs(by1 - (envFlag("MGSTT_CARD_OLD_GLASS_EXTENT") ? .607f : .806f)) < .015f;
                         if (!narrowed) cardGlassPatched.assign(p, p + len);
                     }
                 }
                 for (u32 i = 0; i < count; i++) {
                     u8& alpha = cardGlassPatched[3 + i * vs + off + 3];
                     static const bool transitionProbe = envFlag("MGSTT_SAVE_MENU_CONTINUOUS");
-                    const bool ready =
-                        cardGlassShown() || (saveLoadingPhase() > 0 && cardTitleLoadActive());
-                    alpha = (panel || narrowed) && (!transitionProbe || ready)
-                                ? u8((u32(alpha) * 179u + 127u) / 255u)
-                                : 0;
+                    const bool ready = cardGlassShown() || (saveLoadingPhase() > 0 && cardTitleLoadActive());
+                    alpha =
+                        (panel || narrowed) && (!transitionProbe || ready) ? u8((u32(alpha) * 179u + 127u) / 255u) : 0;
                 }
                 if (narrowed) {
                     static unsigned n = 0;
@@ -193,8 +190,8 @@ void patchTitleGrid(const u8*& p, u32 len, std::vector<unsigned char>& titleGrid
         const float* m = &s_xfMtx[(s_cpMtxA & 0x3F) * 4];
         float x0 = 0, x1 = 0, y0 = 0, y1 = 0;
         if ((im & 0xFFFFFF) == (511u | (447u << 10) | (6u << 20)) && ((A >> 1) & 7) == 3 && vs >= off + 4 &&
-            std::abs(m[4]) < 1e-5f && std::abs(m[6]) < 1e-5f && drawExtent(p, len, x0, x1, &y0, &y1) &&
-            x0 < -.98f && x1 > .98f && y0 > -.975f && y0 < -.94f && y1 > .98f) {
+            std::abs(m[4]) < 1e-5f && std::abs(m[6]) < 1e-5f && drawExtent(p, len, x0, x1, &y0, &y1) && x0 < -.98f &&
+            x1 > .98f && y0 > -.975f && y0 < -.94f && y1 > .98f) {
             const float frac = float(1u << ((A >> 4) & 0x1F));
             const float sy = asFloat(s_xfProj[2]) * m[5] / frac;
             const float oy = asFloat(s_xfProj[2]) * m[7] + asFloat(s_xfProj[3]);
@@ -243,8 +240,8 @@ void onDraw(const u8* p, u32 len, u8 op) {
         const u64 key = (u64(im & 0xFFFFFF) << 32) | ((u64(s_bp[0x41] & 0xFFFFFF) << 1)) | (order & 0x40 ? 1 : 0);
         if (seen.size() < 150 && seen.insert(key).second)
             logf("card", "glass draw: tex=%ux%u fmt=%u textured=%d depth=%06X blend=%06X len=%u verts=%u",
-                 (im & 0x3FF) + 1, ((im >> 10) & 0x3FF) + 1, (im >> 20) & 15, !!(order & 0x40),
-                 s_bp[0x40] & 0xFFFFFF, s_bp[0x41] & 0xFFFFFF, len, be16(p + 1));
+                 (im & 0x3FF) + 1, ((im >> 10) & 0x3FF) + 1, (im >> 20) & 15, !!(order & 0x40), s_bp[0x40] & 0xFFFFFF,
+                 s_bp[0x41] & 0xFFFFFF, len, be16(p + 1));
     }
     // (see gameSaveGlassOn) the save list in play: its window in the codec's green glass, FOXHOUND under it
     std::vector<u8> gameSavePatched;
@@ -344,8 +341,8 @@ void holdPicture(u32 dest, bool& completes, bool& hiddenPicture, bool& splitCard
         // stage draws the old colour for more than one picture (below the burst's 0.1 s); not a fix yet.
         static const bool greyHoldOn =
             rt::envGet("MGSTT_STAGE_GREY_HOLD") && atoi(rt::envGet("MGSTT_STAGE_GREY_HOLD")) != 0;
-        const bool stageEnd = !cardHold && !hiddenPicture && s_hiddenRun > 0 && s_hiddenRun < 120 &&
-                              !s_greyHeld && s_hiddenRunInPlay && s_frameDraws - s_drawsAtLastCopy < 100;
+        const bool stageEnd = !cardHold && !hiddenPicture && s_hiddenRun > 0 && s_hiddenRun < 120 && !s_greyHeld &&
+                              s_hiddenRunInPlay && s_frameDraws - s_drawsAtLastCopy < 100;
         const bool greyFirst = greyHoldOn && stageEnd;
         // (diagnosis) MGSTT_GX_DUMP_STAGE=1: the 8 pictures from that one on, every GX command (build/gx_frame_<n>.txt)
         if (static const bool dumpStage = envFlag("MGSTT_GX_DUMP_STAGE");
@@ -359,8 +356,7 @@ void holdPicture(u32 dest, bool& completes, bool& hiddenPicture, bool& splitCard
             if (s_hiddenRun == 0) s_hiddenRunInPlay = false;
             s_hiddenRun++;
             static const bool packetSplit = envFlag("MGSTT_SAVE_MENU_PACKET_SPLIT");
-            splitCardPacket =
-                packetSplit && s_xfb && gameInTitle() && (s_hiddenRun % 4 == 0 || s_frameDraws >= 2000);
+            splitCardPacket = packetSplit && s_xfb && gameInTitle() && (s_hiddenRun % 4 == 0 || s_frameDraws >= 2000);
             completes = false;
         } else if (hiddenPicture) {
             if (s_hiddenRun == 0) s_hiddenRunInPlay = gameInPlay();
@@ -376,13 +372,12 @@ void holdPicture(u32 dest, bool& completes, bool& hiddenPicture, bool& splitCard
             // its own, not presented, the EFB kept (the save list's split, below). MGSTT_HIDDEN_SPLIT=0: off.
             static const bool hiddenSplit =
                 !(rt::envGet("MGSTT_HIDDEN_SPLIT") && rt::envGet("MGSTT_HIDDEN_SPLIT")[0] == '0');
-            splitCardPacket =
-                hiddenSplit && s_xfb && (s_hiddenRun % 2 == 0 || s_frameDraws >= 2000);
+            splitCardPacket = hiddenSplit && s_xfb && (s_hiddenRun % 2 == 0 || s_frameDraws >= 2000);
             if (splitCardPacket) {
                 static unsigned told = 0;
                 if (told++ < 6)
-                    logf("gfx", "hidden pictures: %u draws sent unpresented after %u of them",
-                         s_frameDraws, s_hiddenRun);
+                    logf("gfx", "hidden pictures: %u draws sent unpresented after %u of them", s_frameDraws,
+                         s_hiddenRun);
             }
             completes = false;
         } else if (greyFirst) {
@@ -417,19 +412,18 @@ void logCopy(u32 v, bool disp, u32 dest, u32 stride, u32 h, u32& line, u32& line
             "gfx",
             "texture copy src %u,%u %ux%u -> %08X fmt %u, clear %d colour %02X%02X%02X (%u draws in the frame, %u since "
             "the last display copy)",
-            s_bp[0x49] & 0x3FF, (s_bp[0x49] >> 10) & 0x3FF, (s_bp[0x4A] & 0x3FF) + 1,
-            ((s_bp[0x4A] >> 10) & 0x3FF) + 1, dest, (v >> 4) & 0xF, int(clears), s_bp[0x4F] & 0xFF,
-            (s_bp[0x50] >> 8) & 0xFF, s_bp[0x50] & 0xFF, s_frameDraws, s_frameDraws - s_drawsAtLastCopy);
+            s_bp[0x49] & 0x3FF, (s_bp[0x49] >> 10) & 0x3FF, (s_bp[0x4A] & 0x3FF) + 1, ((s_bp[0x4A] >> 10) & 0x3FF) + 1,
+            dest, (v >> 4) & 0xF, int(clears), s_bp[0x4F] & 0xFF, (s_bp[0x50] >> 8) & 0xFF, s_bp[0x50] & 0xFF,
+            s_frameDraws, s_frameDraws - s_drawsAtLastCopy);
     if (disp && s_copyLog)
-        logf(
-            "gfx",
-            "display copy src %u,%u %ux%u stride %u -> %08X: %s line %u of %u (%u draws in the frame, %u since the "
-            "last copy; %s%s%s; clear %d colour %02X%02X%02X, the last %06X; front %08X, hidden run %u)",
-            s_bp[0x49] & 0x3FF, (s_bp[0x49] >> 10) & 0x3FF, (s_bp[0x4A] & 0x3FF) + 1, h, stride, dest,
-            shown ? "XFB" : "not in XFB", line, lines, s_frameDraws, s_frameDraws - s_drawsAtLastCopy,
-            completes ? "completes" : "open", hiddenPicture ? " hidden" : "", repeated ? " repeat" : "",
-            int(clears), s_bp[0x4F] & 0xFF, (s_bp[0x50] >> 8) & 0xFF, s_bp[0x50] & 0xFF,
-            s_lastCopyClear & 0xFFFFFF, viFrontBuffer(), s_hiddenRun);
+        logf("gfx",
+             "display copy src %u,%u %ux%u stride %u -> %08X: %s line %u of %u (%u draws in the frame, %u since the "
+             "last copy; %s%s%s; clear %d colour %02X%02X%02X, the last %06X; front %08X, hidden run %u)",
+             s_bp[0x49] & 0x3FF, (s_bp[0x49] >> 10) & 0x3FF, (s_bp[0x4A] & 0x3FF) + 1, h, stride, dest,
+             shown ? "XFB" : "not in XFB", line, lines, s_frameDraws, s_frameDraws - s_drawsAtLastCopy,
+             completes ? "completes" : "open", hiddenPicture ? " hidden" : "", repeated ? " repeat" : "", int(clears),
+             s_bp[0x4F] & 0xFF, (s_bp[0x50] >> 8) & 0xFF, s_bp[0x50] & 0xFF, s_lastCopyClear & 0xFFFFFF,
+             viFrontBuffer(), s_hiddenRun);
 }
 
 // the pictures around a stage load: how many draws,
@@ -445,8 +439,8 @@ void logThinPicture(u32 dest, u32& line, bool clears, bool completes) {
             logf(
                 "gfx",
                 "thin picture: %u draws, copy clear %02X%02X%02X%02X (rgba), clears %d, VI lines %u, dest %08X line %u",
-                s_frameDraws, s_bp[0x4F] & 0xFF, (s_bp[0x50] >> 8) & 0xFF, s_bp[0x50] & 0xFF,
-                (s_bp[0x4F] >> 8) & 0xFF, int(clears), viXfbLines(), dest, line);
+                s_frameDraws, s_bp[0x4F] & 0xFF, (s_bp[0x50] >> 8) & 0xFF, s_bp[0x50] & 0xFF, (s_bp[0x4F] >> 8) & 0xFF,
+                int(clears), viXfbLines(), dest, line);
         }
     }
 }
@@ -508,8 +502,7 @@ void onCopy(const u8* p, u32 len, u32 v) {
     else if (!disp) pictureBeforeGrab((s_bp[0x4A] & 0x3FF) + 1, h);
     if (repeated) {
         if (s_recopies++ == 0 || s_copyLog)
-            logf("gfx", "display copy to %08X of the picture just shown (nothing drawn since): not shown again",
-                 dest);
+            logf("gfx", "display copy to %08X of the picture just shown (nothing drawn since): not shown again", dest);
     }
     // Reaching the bottom completes the frame. So does a second copy to the top (a
     // frame that never reached the bottom was a whole picture after all), which bounds

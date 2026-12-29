@@ -24,7 +24,9 @@ Now now;
 namespace {
 
 bool s_on = false, s_there[2] = {true, true};  // (s_there: by disc)
-u32 s_schedulerIx = ~0u, s_menuIx = ~0u, s_textIx = ~0u, s_soldierIx = ~0u, s_eventsIx = ~0u, s_placeIx = ~0u, s_sensesIx = ~0u, s_padTurnIx = ~0u, s_blastIx = ~0u, s_motionIx = ~0u, s_makeIx = ~0u, s_controlIx = ~0u, s_pushIx = ~0u, s_keepIx = ~0u, s_keptIx = ~0u, s_walkIx = ~0u, s_putIx = ~0u, s_cameraIx = ~0u, s_snakeIx = ~0u;
+u32 s_schedulerIx = ~0u, s_menuIx = ~0u, s_textIx = ~0u, s_soldierIx = ~0u, s_eventsIx = ~0u, s_placeIx = ~0u,
+    s_sensesIx = ~0u, s_padTurnIx = ~0u, s_blastIx = ~0u, s_motionIx = ~0u, s_makeIx = ~0u, s_controlIx = ~0u,
+    s_pushIx = ~0u, s_keepIx = ~0u, s_keptIx = ~0u, s_walkIx = ~0u, s_putIx = ~0u, s_cameraIx = ~0u, s_snakeIx = ~0u;
 u32 s_cameraFn = 0, s_snakeFn = 0;
 std::atomic<int> s_pauseLook{0};  // 0 none, 1 + the row chosen
 std::mutex s_endMutex;
@@ -39,7 +41,7 @@ u32 s_curtainFrames = 0;
 constexpr u32 kLayBrief = 0x5652C6, kClipBrief = 0x565380;  // + 2 * variant open, + 1 close, + 0x10 + variant unseen
 constexpr u32 kRunLimit = 54000;  // VR MISSION: its ten stages in a row in 15 minutes
 constexpr int kUsualLife = 100;
-constexpr u32 kHoldBit = 0x10;    // of the game's pause mask: the actors in play answer to it
+constexpr u32 kHoldBit = 0x10;  // of the game's pause mask: the actors in play answer to it
 
 u32 functionIndex(u32 addr) {
     for (u32 i = 0; i < g_funcCount; i++)
@@ -236,7 +238,9 @@ void loadout() {
     ws16(r + kLifeFull, std::max(kUsualLife, life));
     lifeIs(life);
     now.guardsMost = 0;
-    ws16(r + kWeaponNow, now.player != kSnakeHimself && q->weapon == 3 ? 0 : q->weapon);  // (the SOCOM stays put away: he has his own ways)
+    ws16(r + kWeaponNow, now.player != kSnakeHimself && q->weapon == 3
+                             ? 0
+                             : q->weapon);  // (the SOCOM stays put away: he has his own ways)
     if (rs16(item + 2 * u32(std::max(0, rs16(r + kItemNow)))) < 1) ws16(r + kItemNow, 0);
 }
 
@@ -253,7 +257,9 @@ void briefing(Guest& g) {
         if (now.after <= 20) return;
         now.briefOurs = gfx::vrBriefHas(q->stage, int(v));
         if (now.briefOurs) now.layout = -1, now.briefStep = 3, sound(kRoomSounds, kWindowOpens);
-        else now.layout = layLoad(g, kLayBrief, 4), now.briefStep = 1;  // (content of another time: the window it came with)
+        else
+            now.layout = layLoad(g, kLayBrief, 4),
+            now.briefStep = 1;  // (content of another time: the window it came with)
         return;
     }
     if (now.briefOurs ? now.after < 34 : layBusy(g, now.layout)) return;
@@ -313,7 +319,10 @@ void ending(Guest& g) {
             menuSound(g, 0xF8);
         } else if (key & 0x100080u) {
             menuSound(g, 0xF9);
-            logf("vr", "stage %d.%d: %s, from the ending", now.stage, now.variant, now.endRow == 1 ? "again" : now.endRow ? "left" : "the next one");
+            logf("vr", "stage %d.%d: %s, from the ending", now.stage, now.variant,
+                 now.endRow == 1 ? "again"
+                 : now.endRow    ? "left"
+                                 : "the next one");
             now.endShown = false;
             sound(kRoomSounds, kWindowCloses);
             curtain(true);
@@ -328,7 +337,7 @@ void ending(Guest& g) {
     case 6:
         if (now.after < 44) break;
         if (rd32(A.stageRequest) || g.call(A.stageBusy)) break;  // asked again until it is taken
-        if (now.endRow == 1) wr32(A.stageRequest, 0x40);         // the stage again
+        if (now.endRow == 1) wr32(A.stageRequest, 0x40);  // the stage again
         else if (now.endRow == 2) loadTitle(g), now.endStep = 7;
         else {
             if (isRun(now.stage)) now.runOn = true, now.runTime += now.lastTime;
@@ -345,7 +354,11 @@ void endingShow() {
     if (e.on) {
         e.won = now.phase == Phase::Clear, e.next = e.won && q->next;
         e.score = q->programmed() && now.script.goal.match;
-        e.why = now.why == Why::Seen ? 0 : now.why == Why::Fell ? 1 : now.why == Why::Hurt ? 2 : now.why == Why::Time ? 3 : 4;
+        e.why = now.why == Why::Seen   ? 0
+                : now.why == Why::Fell ? 1
+                : now.why == Why::Hurt ? 2
+                : now.why == Why::Time ? 3
+                                       : 4;
         e.row = int(now.endRow);
         const u32 b = best(recordSlot(q, q->slot, now.player));
         e.now = e.score ? u32(now.script.goal.count) : now.lastTime;
@@ -354,7 +367,8 @@ void endingShow() {
     }
     std::lock_guard lk(s_endMutex);
     s_endLook = e;
-    s_briefLook = {q && now.briefOurs && now.phase == Phase::Brief && now.briefStep == 3, now.stage, q ? q->variant : 0};
+    s_briefLook = {q && now.briefOurs && now.phase == Phase::Brief && now.briefStep == 3, now.stage,
+                   q ? q->variant : 0};
 }
 
 // --- the curtain -------------------------------------------------------------------------------
@@ -403,13 +417,15 @@ void pauseFrame(Guest& g) {
     hold(true);
 }
 void leaving(Guest& g) {
-    if (++now.after < 22 || now.endStep || rd32(A.stageRequest) || g.call(A.stageBusy)) return;  // asked again until it is taken
+    if (++now.after < 22 || now.endStep || rd32(A.stageRequest) || g.call(A.stageBusy))
+        return;  // asked again until it is taken
     if (now.pauseRow == 1) wr32(A.stageRequest, 0x40);  // the stage again
     else loadTitle(g), now.endStep = 1;
 }
 
 void start(Guest& g, int stage) {
-    if (const int k = roomHere(); k >= 0) now.variant = now.slotVariant[k], now.player = now.slotPlayer[k];  // (both may hold it)
+    if (const int k = roomHere(); k >= 0)
+        now.variant = now.slotVariant[k], now.player = now.slotPlayer[k];  // (both may hold it)
     now.stage = stage;
     now.timer = now.after = now.briefStep = now.endStep = 0;
     now.endShown = false;
@@ -457,14 +473,16 @@ void run(Guest& g) {
     }
     now.timer++;
     if ((q->rules & kSeenEnds) && (alertPhase() == 1 || now.seenByBeam)) return fail(Why::Seen);
-    if (at && (p[1] < std::min(-2500.f, q->goal[1] - 1000) || pitFell(p))) return fail(Why::Fell);  // (a goal may be on a lower floor)
+    if (at && (p[1] < std::min(-2500.f, q->goal[1] - 1000) || pitFell(p)))
+        return fail(Why::Fell);  // (a goal may be on a lower floor)
     if (q->rules & kNoHurt) {  // one of the soldiers he was to leave alone
         const int n = guardsUp();
         now.guardsMost = std::max(now.guardsMost, n);
         if (n < now.guardsMost) return fail(Why::Hurt);
     }
     if (at && inGoal(p) && goalReady()) return clear();
-    if ((q->limit && now.timer >= q->limit) || (isRun(now.stage) && now.runTime + now.timer >= kRunLimit)) fail(Why::Time);
+    if ((q->limit && now.timer >= q->limit) || (isRun(now.stage) && now.runTime + now.timer >= kRunLimit))
+        fail(Why::Time);
     (void)g;
 }
 
@@ -611,7 +629,8 @@ constexpr u32 kSnakeModel = 4, kModelFlags = 0x28, kNotDrawn = 0x1000, kPieces =
 constexpr int kPiecesOfHis = 23;
 // What he wears besides (pouches, holster) are things of their own, each kept with the bone it hangs on, him and its
 // matrices: they were made right after him
-constexpr u32 kWornNear = 0x9000, kWornMatrices = 0x380, kWornPieces = 0x27C, kWornMark = 0xC022;  // (one piece each; the mark: its flags' own)
+constexpr u32 kWornNear = 0x9000, kWornMatrices = 0x380, kWornPieces = 0x27C,
+              kWornMark = 0xC022;  // (one piece each; the mark: its flags' own)
 bool s_bodyAway = false;
 std::vector<u32> s_worn;
 void wornFind() {
@@ -620,8 +639,12 @@ void wornFind() {
     const u32 him = snake();
     for (u32 at = him; at < him + kWornNear && inRam(at + 12); at += 4) {
         const u32 bone = rd32(at - 4), its = rd32(at + 8);
-        if (rd32(at) != him || rd32(at + 4) || bone < him || bone > him + kWornNear || !inRam(its) || rd32(at + 12) != its + 0xC0) continue;
-        if (const u32 worn = its - kWornMatrices; (rd32(worn + kWornPieces) & kWornMark) == kWornMark && s_worn.size() < 16) s_worn.push_back(worn);
+        if (rd32(at) != him || rd32(at + 4) || bone < him || bone > him + kWornNear || !inRam(its) ||
+            rd32(at + 12) != its + 0xC0)
+            continue;
+        if (const u32 worn = its - kWornMatrices;
+            (rd32(worn + kWornPieces) & kWornMark) == kWornMark && s_worn.size() < 16)
+            s_worn.push_back(worn);
     }
     if (lab() && s_worn.size() != had) logf("vr", "lab: %zu things on him", s_worn.size());
 }
@@ -652,9 +675,14 @@ void fail(Why why) {
     now.lastTime = now.timer;
     now.after = 0;
     if (why == Why::Time) sound(kRoomSounds, kTimeOver);
-    if (why == Why::Fell && mission()->prog.words.empty()) sound(kRoomSounds, kPitFall, nullptr, .6f);  // (a stage with its own program plays it itself)
+    if (why == Why::Fell && mission()->prog.words.empty())
+        sound(kRoomSounds, kPitFall, nullptr, .6f);  // (a stage with its own program plays it itself)
     logf("vr", "stage %d.%d: failed (%s) at %s", now.stage, now.variant,
-         why == Why::Seen ? "seen" : why == Why::Fell ? "fell" : why == Why::Hurt ? "a soldier hurt" : why == Why::Time ? "time" : "its rule",
+         why == Why::Seen   ? "seen"
+         : why == Why::Fell ? "fell"
+         : why == Why::Hurt ? "a soldier hurt"
+         : why == Why::Time ? "time"
+                            : "its rule",
          clock(now.timer).c_str());
 }
 
@@ -665,10 +693,12 @@ void clear() {
     now.lastTime = now.timer;
     now.after = 0;
     s_bestWas = best(recordSlot(q, q->slot, now.player));
-    recordClear(recordSlot(q, q->slot, now.player), q->programmed() && now.script.goal.match ? kCounted - u32(now.script.goal.count) : now.timer);
+    recordClear(recordSlot(q, q->slot, now.player),
+                q->programmed() && now.script.goal.match ? kCounted - u32(now.script.goal.count) : now.timer);
     const bool whole = now.stage == 105 && now.runAll;
     if (whole) recordClear(recordSlot(q, kRunSlot, now.player), now.runTime + now.timer);
-    vraw::missionWon({recordSlot(q, q->slot, now.player), now.timer, q->programmed() && now.script.goal.match ? u32(now.script.goal.count) : 0,
+    vraw::missionWon({recordSlot(q, q->slot, now.player), now.timer,
+                      q->programmed() && now.script.goal.match ? u32(now.script.goal.count) : 0,
                       whole ? recordSlot(q, kRunSlot, now.player) : -1, now.runTime + now.timer});
     logf("vr", "stage %d.%d: cleared in %s", now.stage, now.variant, clock(now.timer).c_str());
 }
@@ -680,7 +710,8 @@ void loadMission(Guest& g, int stage, int variant) {
     now.variant = variant;
     const int who = now.slotPlayer[k] = playerFor(data()->find(stage, variant));
     const Mission* q = data()->find(stage, variant);
-    now.withFriend = q && std::any_of(q->prog.men.begin(), q->prog.men.end(), [](const auto& m) { return m.kind == kFriend; });
+    now.withFriend =
+        q && std::any_of(q->prog.men.begin(), q->prog.men.end(), [](const auto& m) { return m.kind == kFriend; });
     stageHolds(k + 1, stage);
     outfitWanted(who);
     logf("vr", "stage %d.%d asked for, as %s", stage, variant, kStageNames[k]);
@@ -745,7 +776,8 @@ void init(const std::string& folder) {
     s_on = true;
     s_folderNew = true;
     soundsFrom(folder);
-    logf("vr", "VR Missions: %zu missions in %d stages, %zu menu pages", data()->missions.size(), data()->stages(), data()->pages.size());
+    logf("vr", "VR Missions: %zu missions in %d stages, %zu menu pages", data()->missions.size(), data()->stages(),
+         data()->pages.size());
     flagsApply();
 }
 
@@ -768,7 +800,9 @@ void flagsApply() {
     s_walkIx = functionIndex(A.soldierWalks);
     s_keepIx = functionIndex(A.soldierKeep);
     s_keptIx = functionIndex(A.soldierKept);
-    const u32 all[] = {s_putIx, s_walkIx, s_schedulerIx, s_menuIx, s_textIx, s_soldierIx, s_eventsIx, s_placeIx, s_sensesIx, s_padTurnIx, s_blastIx, s_motionIx, s_makeIx, s_controlIx, s_pushIx, s_keepIx, s_keptIx};
+    const u32 all[] = {s_putIx,    s_walkIx,    s_schedulerIx, s_menuIx,    s_textIx,  s_soldierIx,
+                       s_eventsIx, s_placeIx,   s_sensesIx,    s_padTurnIx, s_blastIx, s_motionIx,
+                       s_makeIx,   s_controlIx, s_pushIx,      s_keepIx,    s_keptIx};
     for (u32 i : all) {
         if (i == ~0u) {
             logf("vr", "VR Missions: not in this edition's code: off");
@@ -856,15 +890,18 @@ bool entry(Ctx& c, u32 addr, u32 index) {
         playerPad();
         if (now.heard) {  // (it has to be there before the soldiers' turn in the frame)
             Guest g(c);
-            g.call(A.noise, {u32(now.heard), g.floats({now.heardAt[0], now.heardAt[1], now.heardAt[2], 1}), rd32(A.mapNow)});
+            g.call(A.noise,
+                   {u32(now.heard), g.floats({now.heardAt[0], now.heardAt[1], now.heardAt[2], 1}), rd32(A.mapNow)});
             now.heard = 0;
         }
     }
     if (index == s_cameraIx) cameraLook(c);
     if (index == s_motionIx) playerMotion(c);
     if (index == s_makeIx) playerModel(c), friendModel(c);
-    if (index == s_controlIx && (now.air + now.act + now.airOut || now.player == kMantis) && now.phase != Phase::Idle) playerControl(c, c.r[3]);
-    if (index == s_controlIx && now.phase != Phase::Idle && manStill(c.r[3])) wrf(c.r[3] + 0x10, 0), wrf(c.r[3] + 0x18, 0);
+    if (index == s_controlIx && (now.air + now.act + now.airOut || now.player == kMantis) && now.phase != Phase::Idle)
+        playerControl(c, c.r[3]);
+    if (index == s_controlIx && now.phase != Phase::Idle && manStill(c.r[3]))
+        wrf(c.r[3] + 0x10, 0), wrf(c.r[3] + 0x18, 0);
     if (index == s_blastIx) targetsBlast(c.r[3], c.r[5], c.r[9]);
     (void)addr;
     return false;
@@ -893,7 +930,8 @@ void loadState(state::Reader& r) {
     showEnd();
     if (snake()) wornFind();
     s_bodyAway = now.phase == Phase::Brief || now.phase == Phase::Clear;  // (the moment may be one without him)
-    vraw::stateLoaded(now.phase == Phase::Run, now.phase == Phase::Brief, now.phase == Phase::Brief && now.runAll && now.stage == 96);
+    vraw::stateLoaded(now.phase == Phase::Run, now.phase == Phase::Brief,
+                      now.phase == Phase::Brief && now.runAll && now.stage == 96);
     for (int k = 0; k < 2; k++)
         if (s_on && now.slot[k]) stageHolds(k + 1, now.slot[k]), outfitWanted(now.slotPlayer[k]);
 }

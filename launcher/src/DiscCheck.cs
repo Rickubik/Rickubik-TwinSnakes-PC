@@ -31,8 +31,9 @@ static class DiscCheck
     };
     static string Disc(string key) => key.Split(':')[0];
     // whether a content is this edition's disc, in any version known
-    public static bool IsContent(string region, int disc, string content) =>
-        Known.Any(kv => kv.Value == content && Disc(kv.Key) == region + disc);
+    public static bool IsContent(string region, int disc,
+                                 string content) => Known.Any(kv => kv.Value == content &&
+                                                                    Disc(kv.Key) == region + disc);
     // the edition whose disc has this content (null: none we know)
     public static string RegionOf(string content)
     {

@@ -252,7 +252,8 @@ std::string Emitter::cacheRegisters(const std::string& body, const std::string& 
         if (writeBack) {
             handed_ += size_t(regs.count()), full_ += size_t(changed.count());
             // (every local is right then: what is left out has to match the Ctx already)
-            return (regCheck_ == RegCheck::Changed ? list(changed.without(regs), same) : std::string{}) + list(regs, store);
+            return (regCheck_ == RegCheck::Changed ? list(changed.without(regs), same) : std::string{}) +
+                   list(regs, store);
         }
         handed_ += size_t(regs.count()), full_ += size_t(all.count());
         if (regCheck_ == RegCheck::Changed) return list(all, load);
@@ -1097,8 +1098,8 @@ bool Emitter::write(const std::string& outDir, int files) {
         }
     }
     if (full_)
-        printf("  registers handed over at calls and returns: %zu of %zu (%.1f%%), %d functions not followed\n", handed_,
-               full_, 100.0 * double(handed_) / double(full_), unplanned_);
+        printf("  registers handed over at calls and returns: %zu of %zu (%.1f%%), %d functions not followed\n",
+               handed_, full_, 100.0 * double(handed_) / double(full_), unplanned_);
     for (; file < files; file++)  // keep the file set stable for the build system
         if (!writeFile(outDir + fmt("/code_%03d.cpp", file), "// empty\n")) return false;
 

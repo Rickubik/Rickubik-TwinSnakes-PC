@@ -28,7 +28,8 @@ int main() {
         auto i = here();
         want(n.update(i), 0, "walking about");
         for (const uint32_t s : {0x10u, 0x20u, 0x40u, 0x20000040u, 0x200u, 0x400u, 0x800u, 0x6000000u, 0x6000001u, 1u})
-            i.status = s, want(n.update(i), 0, "crouched, lying in the open, at a wall, hit, down, fighting, aiming, his own eyes");
+            i.status = s,
+            want(n.update(i), 0, "crouched, lying in the open, at a wall, hit, down, fighting, aiming, his own eyes");
         i.status = 0, i.touches = 1, i.room = -1e6f;
         want(n.update(i), 0, "under the sky");
         i.touches = 0, i.floor = 0x0003BFD1;
@@ -79,7 +80,8 @@ int main() {
         i.landing = false;
         i.x = 1200.f;
         want(n.update(i), 0, "beside the stairs, not on them");
-        for (const uint32_t f : {0x000037C0u, 0x100037C1u, 0x00003FC1u, 0x00003FC3u}) i.floor = f, want(n.update(i), 0, "slopes and ramps");
+        for (const uint32_t f : {0x000037C0u, 0x100037C1u, 0x00003FC1u, 0x00003FC3u})
+            i.floor = f, want(n.update(i), 0, "slopes and ramps");
     }
     {  // scenes and the game's hand on him, one in the other
         W n;
@@ -106,9 +108,12 @@ int main() {
     {  // the map of an area: a cell with a flight from z 0 to 2000 (up 2000), a landing, the next one from 3000, and a third far off
         std::vector<uint8_t> mem(0x4000, 0);
         const uint32_t base = 0x80001000u;
-        const auto put32 = [&](uint32_t a, uint32_t v) { for (int k = 0; k < 4; k++) mem[a - base + k] = uint8_t(v >> (24 - 8 * k)); };
+        const auto put32 = [&](uint32_t a, uint32_t v) {
+            for (int k = 0; k < 4; k++) mem[a - base + k] = uint8_t(v >> (24 - 8 * k));
+        };
         const auto put16 = [&](uint32_t a, int v) { mem[a - base] = uint8_t(v >> 8), mem[a - base + 1] = uint8_t(v); };
-        const uint32_t list = base, top = base + 0x10, group = base + 0x20, room = base + 0x100, cell = base + 0x200, floor = base + 0x300, corner = base + 0x800;
+        const uint32_t list = base, top = base + 0x10, group = base + 0x20, room = base + 0x100, cell = base + 0x200,
+                       floor = base + 0x300, corner = base + 0x800;
         put32(list, top), put32(top, group), put32(group, 0x00010001u), put32(group + 0x3C, room);
         put16(room + 0x50, 1), put32(room + 0x54, cell);
         put32(cell, 10000u), put32(cell + 4, uint32_t(-20000)), put32(cell + 8, 5000u);
@@ -116,10 +121,12 @@ int main() {
         int made = 0;
         const auto flight = [&](int x0, int x1, int y0, int y1, int z0, int z1, uint32_t attributes) {
             const uint32_t f = floor + 32u * made, v = corner + 64u * made;
-            put16(f, x0), put16(f + 2, y0), put16(f + 4, z0), put16(f + 6, 4), put16(f + 8, x1), put16(f + 10, y1), put16(f + 12, z1), put16(f + 14, 4);
+            put16(f, x0), put16(f + 2, y0), put16(f + 4, z0), put16(f + 6, 4), put16(f + 8, x1), put16(f + 10, y1),
+                put16(f + 12, z1), put16(f + 14, 4);
             put32(f + 0x10, v), put32(f + 0x14, attributes);
             const int c[4][3] = {{x0, y0, z0}, {x1, y0, z0}, {x1, y1, z1}, {x0, y1, z1}};
-            for (int k = 0; k < 4; k++) put16(v + 8u * k, c[k][0]), put16(v + 8u * k + 2, c[k][1]), put16(v + 8u * k + 4, c[k][2]);
+            for (int k = 0; k < 4; k++)
+                put16(v + 8u * k, c[k][0]), put16(v + 8u * k + 2, c[k][1]), put16(v + 8u * k + 4, c[k][2]);
             made++;
         };
         flight(0, 1500, 0, 2000, 0, 2000, 0x30008001u), flight(0, 1500, 0, 2000, 250, 2250, 0x3003BFD1u);
@@ -129,9 +136,11 @@ int main() {
             return memcpy(to, mem.data() + (a - base), n), true;
         };
         const auto near = [&](float x, float y, float z, rt::Spot left, uint32_t rooms = 0x40000000u) {
-            return uint32_t(rt::otherFlightNear(peek, list, rooms, {10000.f + x, 5000.f + y, -20000.f + z}, left, W::kReach));
+            return uint32_t(
+                rt::otherFlightNear(peek, list, rooms, {10000.f + x, 5000.f + y, -20000.f + z}, left, W::kReach));
         };
-        const rt::Spot first{10700.f, 6990.f, -18010.f}, second{10700.f, 7010.f, -16990.f}, end{10700.f, 8990.f, -15010.f}, foot{10700.f, 5010.f, -19990.f};
+        const rt::Spot first{10700.f, 6990.f, -18010.f}, second{10700.f, 7010.f, -16990.f},
+            end{10700.f, 8990.f, -15010.f}, foot{10700.f, 5010.f, -19990.f};
         want(near(700, 2000, 2300, first), 1, "the landing, up the first flight: another goes on");
         want(near(700, 2000, 2700, second), 1, "the landing, down the second: the first goes on");
         want(near(700, 4000, 5400, end), 0, "the top: none");

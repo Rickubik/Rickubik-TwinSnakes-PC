@@ -18,11 +18,14 @@ void rumbleChoose(bool on);
 }  // namespace rt::hle
 namespace rt::vr {
 namespace {
-constexpr u32 kUp = 0x1000, kRight = 0x2000, kDown = 0x4000, kLeft = 0x8000, kAccept = 0x100080, kBack = 0x20, kOther = 0x10;
+constexpr u32 kUp = 0x1000, kRight = 0x2000, kDown = 0x4000, kLeft = 0x8000, kAccept = 0x100080, kBack = 0x20,
+              kOther = 0x10;
 
 // --- the backdrops ----------------------------------------------------------------------------
-constexpr int kKinds = int(gfx::Backdrop::Count) - 1, kAlternate = kKinds + 1;  // the setting: 0 the disc's own, 1.. each, then all in turn
-constexpr const char* kBackNames[kAlternate + 1] = {"ORIGINAL", "CIRCUITS", "MATRIX", "DIGITAL BLUE", "HEXAGONS", "RADAR", "HELIX", "IN TURN"};
+constexpr int kKinds = int(gfx::Backdrop::Count) - 1,
+              kAlternate = kKinds + 1;  // the setting: 0 the disc's own, 1.. each, then all in turn
+constexpr const char* kBackNames[kAlternate + 1] = {"ORIGINAL", "CIRCUITS", "MATRIX", "DIGITAL BLUE",
+                                                    "HEXAGONS", "RADAR",    "HELIX",  "IN TURN"};
 constexpr u64 kMixMs = 2600;
 u64 turnMs() {  // (MGSTT_VR_TURN_MS: test runs)
     static const u64 ms = lab() && rt::envGet("MGSTT_VR_TURN_MS") ? u64(atoi(rt::envGet("MGSTT_VR_TURN_MS"))) : 40000;
@@ -54,11 +57,23 @@ void backdrop(bool menu) {
 
 // --- the port's own pages ---------------------------------------------------------------------
 enum Own : u32 { kOptions = 1000, kExtra, kMusic, kRecords };
-enum Option { kVolume, kSongs, kEffects, kVibration, kBackground, kOrder, kControls, kScreen, kOptionsExit, kOptionRows };
-constexpr const char* kOptionNames[kOptionRows] = {"VOLUME", "MUSIC", "EFFECTS", "VIBRATION", "BACKGROUND",
-                                                   "MISSIONS", "CONTROLS", "SCREEN", "EXIT"};
+enum Option {
+    kVolume,
+    kSongs,
+    kEffects,
+    kVibration,
+    kBackground,
+    kOrder,
+    kControls,
+    kScreen,
+    kOptionsExit,
+    kOptionRows
+};
+constexpr const char* kOptionNames[kOptionRows] = {"VOLUME",   "MUSIC",    "EFFECTS", "VIBRATION", "BACKGROUND",
+                                                   "MISSIONS", "CONTROLS", "SCREEN",  "EXIT"};
 constexpr const char* kExtraNames[] = {"MUSIC", "RECORDS", "EXIT"};
-constexpr const char* kSongNames[] = {"SNEAKING", "BRIEFING", "DEFEAT", "VICTORY", "ADVANCED", "ALERT", "WEAPONS", "SELECTION"};
+constexpr const char* kSongNames[] = {"SNEAKING", "BRIEFING", "DEFEAT",  "VICTORY",
+                                      "ADVANCED", "ALERT",    "WEAPONS", "SELECTION"};
 // the records' page: the modes, and what each one holds
 constexpr u32 kModes = 4;
 
@@ -115,7 +130,8 @@ void optionTurn(Guest& g, u32 row, int by) {
         if (to == *v) return;
         *v = to;
     } else if (row == kVibration) hle::rumbleChoose(!hle::rumbleChosen());
-    else if (row == kBackground) s.vrBackground = (std::clamp(s.vrBackground, 0, kAlternate) + by + kAlternate + 1) % (kAlternate + 1);
+    else if (row == kBackground)
+        s.vrBackground = (std::clamp(s.vrBackground, 0, kAlternate) + by + kAlternate + 1) % (kAlternate + 1);
     else if (row == kOrder) s.vrAllOpen = !s.vrAllOpen;
     else return;
     settings::save();
@@ -124,7 +140,8 @@ void optionTurn(Guest& g, u32 row, int by) {
 void ownChosen(Guest& g) {
     const u32 row = now.pageRow;
     if (now.page == kOptions) {
-        if (row == kControls || row == kScreen) menuSound(g, 0xF9), gfx::menuOpenSettings(row == kControls ? "CONTROLS" : "DISPLAY");
+        if (row == kControls || row == kScreen)
+            menuSound(g, 0xF9), gfx::menuOpenSettings(row == kControls ? "CONTROLS" : "DISPLAY");
         else if (row == kOptionsExit) menuSound(g, 0xF7), leave(g);
         else if (!volumeOf(row)) optionTurn(g, row, 1);
     } else if (now.page == kExtra) {
@@ -200,7 +217,9 @@ void aims(const Mission& m, std::vector<std::string>& to) {
     if (m.rules & kNoHurt) to.push_back("DO NOT HARM THE SOLDIERS");
 }
 const char* weaponName(int id) {
-    static constexpr std::pair<int, const char*> kNames[] = {{3, "SOCOM"}, {18, "FA-MAS"}, {17, "GRENADE"}, {6, "NIKITA"}, {7, "STINGER"}, {8, "CLAYMORE"}, {9, "C4"}, {10, "STUN GRENADE"}, {11, "CHAFF GRENADE"}, {4, "PSG1"}};
+    static constexpr std::pair<int, const char*> kNames[] = {
+        {3, "SOCOM"},    {18, "FA-MAS"}, {17, "GRENADE"},      {6, "NIKITA"},         {7, "STINGER"},
+        {8, "CLAYMORE"}, {9, "C4"},      {10, "STUN GRENADE"}, {11, "CHAFF GRENADE"}, {4, "PSG1"}};
     for (const auto& [k, n] : kNames)
         if (k == id) return n;
     return "NO WEAPON";
@@ -222,7 +241,8 @@ void ownLook(SelectLook& s) {
             else if (i == kBackground) r.value = kBackNames[std::clamp(set.vrBackground, 0, kAlternate)];
             else if (i == kOrder) r.value = set.vrAllOpen ? "ALL OPEN" : "ONE BY ONE";
         } else if (now.page == kExtra) r.name = kExtraNames[i];
-        else if (now.page == kMusic) r.name = kSongNames[i], r.state = now.jukebox == i + 1 ? RowState::Done : RowState::Open;
+        else if (now.page == kMusic)
+            r.name = kSongNames[i], r.state = now.jukebox == i + 1 ? RowState::Done : RowState::Open;
         else {
             r.name = rowName(0, i);
             countUnder(u32(data()->pages[0].rows[i].to), r.won, r.all);
@@ -339,11 +359,13 @@ void selectShow() {
         if (own(now.page)) ownLook(s);
         else if (now.page < data()->pages.size()) discLook(s);
     } else if (stageHere() && now.phase != Phase::Leave) backdrop(false);
-    if (static u32 told = ~0u, toldRow = ~0u; lab() && s.on && (told != s.turns || toldRow != s.row)) {  // (for the test runs)
+    if (static u32 told = ~0u, toldRow = ~0u;
+        lab() && s.on && (told != s.turns || toldRow != s.row)) {  // (for the test runs)
         told = s.turns, toldRow = s.row;
         std::string states;
         for (const auto& r : s.rows) states += char('0' + int(r.state));
-        logf("vr", "lab: selection page %u row %u states %s percent %d needs %d", s.page, s.row, states.c_str(), s.percent, s.needs);
+        logf("vr", "lab: selection page %u row %u states %s percent %d needs %d", s.page, s.row, states.c_str(),
+             s.percent, s.needs);
     }
     s.at = SDL_GetTicks();
     std::lock_guard lk(s_lookMutex);

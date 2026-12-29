@@ -192,14 +192,17 @@ using addr::kResidentInit, addr::kResidentTop, addr::kStrandTick;
 // The bandana's tails are actors of their own, tied to the player's body (+F8 whose, +158 shown): not for the others
 static const u32 kSnakeActor = gameSym("SnakeActorPtr");
 static void strandTick(u32 actor) {
-    if ((filemods::characterOn() || vr::otherPlayer()) && kSnakeActor && isMem1(actor) && rd32(actor + 0xF8) == rd32(kSnakeActor)) wr32(actor + 0x158, 0);
+    if ((filemods::characterOn() || vr::otherPlayer()) && kSnakeActor && isMem1(actor) &&
+        rd32(actor + 0xF8) == rd32(kSnakeActor))
+        wr32(actor + 0x158, 0);
 }
 static void residentRoom() {
     if (!filemods::characterOn()) return;
     const u32 top = rd32(kResidentTop);
     if (top < 0x80000000u || top > 0x80000000u + kMem1Size) return;
     wr32(kResidentTop, 0x80000000u + kMem1Mapped);
-    logf("mods", "character: what stays between areas goes down from %08X (the game's own: %08X)", rd32(kResidentTop), top);
+    logf("mods", "character: what stays between areas goes down from %08X (the game's own: %08X)", rd32(kResidentTop),
+         top);
 }
 // the title's camera reset, its two callers and the native setup (identified on the European disc only)
 static const u32 kCameraReset = gameSym("TitleCameraReset"), kCameraResetLR = gameSym("TitleCameraResetLR");
@@ -342,8 +345,7 @@ bool fnEntry(Ctx& c, u32 addr, u32 index) {
                 const GuestFn setup = lookupFn(kCameraSetup);
                 if (setup) {
                     setup(c);
-                    logf("card", "camera initialized to native main-menu view for LOAD actor, VI=%u",
-                         viRetraceCount());
+                    logf("card", "camera initialized to native main-menu view for LOAD actor, VI=%u", viRetraceCount());
                     return true;
                 }
             }
@@ -504,7 +506,7 @@ u32 mfspr(Ctx& c, u32 spr) {
     case 269: return u32((tbNow() + s_tbOffset) >> 32);
     case 287: return 0x00083214;  // PVR: Gekko
     case 920: return s_spr[920] & ~0x0F000000u;  // HID2: DMA queue length 0
-    case 921: return s_spr[921] & ~1u;           // WPAR: buffer empty
+    case 921: return s_spr[921] & ~1u;  // WPAR: buffer empty
     default: return s_spr[spr & 1023];
     }
 }
@@ -521,7 +523,7 @@ void mtspr(Ctx& c, u32 spr, u32 v) {
     case 274:
     case 275: c.sprg[spr - 272] = v; return;
     case 284: s_tbOffset = (s_tbOffset & ~0xFFFFFFFFull) + v - u32(tbNow()); return;  // TBL write (approximate)
-    case 285: return;                                                                // TBU write
+    case 285: return;  // TBU write
     case 25:
         s_spr[25] = v;
         vmSetSdr1(v);

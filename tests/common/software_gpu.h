@@ -130,8 +130,8 @@ struct SoftwareGpu {
         wgpu::TextureDescriptor d{};
         d.size = {w, h, 1};
         d.format = format;
-        d.usage = wgpu::TextureUsage::TextureBinding | wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::CopyDst |
-                  wgpu::TextureUsage::CopySrc;
+        d.usage = wgpu::TextureUsage::TextureBinding | wgpu::TextureUsage::RenderAttachment |
+                  wgpu::TextureUsage::CopyDst | wgpu::TextureUsage::CopySrc;
         return device.CreateTexture(&d);
     }
     wgpu::Texture upload(const Picture& in) const {

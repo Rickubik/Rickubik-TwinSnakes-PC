@@ -26,8 +26,8 @@ static class DiscContentTest
             Is("disc 1 as Japan's " + c, !DiscCheck.IsContent("JAP", 1, c));
         }
         foreach (string c in new[] { ko2v11, ko2v12 })
-            Is("disc 2 " + c, DiscCheck.IsContent("KO", 2, c) && !DiscCheck.IsContent("KO", 1, c) &&
-                                  DiscCheck.RegionOf(c) == "KO");
+            Is("disc 2 " + c,
+               DiscCheck.IsContent("KO", 2, c) && !DiscCheck.IsContent("KO", 1, c) && DiscCheck.RegionOf(c) == "KO");
         Is("Japan", DiscCheck.IsContent("JAP", 1, jap1) && !DiscCheck.IsContent("KO", 1, jap1) &&
                         DiscCheck.RegionOf(jap1) == "JAP");
         string other = new string('0', 64);

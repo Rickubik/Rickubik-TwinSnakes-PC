@@ -240,11 +240,16 @@ static void nativeCameraTick(bool loaded) {
     static const struct {
         u32 bit;
         const char* name;
-    } kNames[] = {{CameraNative::kPassage, "duct"}, {CameraNative::kStairs, "stairs"}, {CameraNative::kScene, "scene"}, {CameraNative::kTaken, "taken"}};
+    } kNames[] = {{CameraNative::kPassage, "duct"},
+                  {CameraNative::kStairs, "stairs"},
+                  {CameraNative::kScene, "scene"},
+                  {CameraNative::kTaken, "taken"}};
     for (const auto& n : kNames)
         if ((why ^ was) & n.bit)
             logf("camera", "%s camera: %s (the player's: %s), vi=%u", n.name,
-                 why & n.bit ? "the game's own camera" : why ? "over, but not all" : "over, the player's camera back",
+                 why & n.bit ? "the game's own camera"
+                 : why       ? "over, but not all"
+                             : "over, the player's camera back",
                  cameraPickName(cameraPicked()), viRetraceCount());
 }
 // every retrace, before the controllers are read (hw.cpp): the stick is turned for the camera that has the picture from then on
@@ -265,8 +270,8 @@ void cameraRetrace() {
         // scene. The area's own may do that in a wide room (5 m in the blast furnace), and the one of a fight looks halfway to
         // the enemy (16 m to the tank): the player's camera would come and go for no reason he can see. What is a scene the game
         // says itself (above), so for the area's own camera the limit is 25 m, and for one below the scenes' levels 100.
-        constexpr u32 kFarLimit = addr::kCameraModFar, kSixMetres = 0x4C095440u /* 6000 squared */, kWide = 0x4E1502F9u /* 25000 squared */,
-                      kFight = 0x501502F9u /* 100000 squared */;
+        constexpr u32 kFarLimit = addr::kCameraModFar, kSixMetres = 0x4C095440u /* 6000 squared */,
+                      kWide = 0x4E1502F9u /* 25000 squared */, kFight = 0x501502F9u /* 100000 squared */;
         const int level = cameraLevelNow();
         const u32 now = rd32(kFarLimit), want = level >= 6 ? kWide : level >= 2 ? kFight : kSixMetres;
         if ((now == kSixMetres || now == kWide || now == kFight) && now != want) wr32(kFarLimit, want);
@@ -279,9 +284,7 @@ void cameraRetrace() {
     cameraStyleTick();
 }
 
-bool input::ductCameraHeld() {
-    return s_nativeWhy.load() != 0;
-}  // (declared with the camera mod's, runtime.h)
+bool input::ductCameraHeld() { return s_nativeWhy.load() != 0; }  // (declared with the camera mod's, runtime.h)
 
 // the game's cadence divisor (0 = 60 a second, 2 = 30) and its game time in every region: PAL
 // 0x805995E4/D8 (module bss + 0x4F464/58); USA, Japan and Korea 0x8059BA68/5C (their WAIT_LEASE reads it at
@@ -415,14 +418,16 @@ namespace {
 // one plays (cut60RouteActive). =2: lifted for the whole cutscene, without the stream test (the first test: the
 // intro's titles ran twice as fast). =3: only the MGSTT_CUT60_LOG lines.
 void cut60Lift() {
-    if (static const int cut60Lift = rt::envGet("MGSTT_CUT60_LIFT") ? atoi(rt::envGet("MGSTT_CUT60_LIFT")) : 1; cut60Lift) {
+    if (static const int cut60Lift = rt::envGet("MGSTT_CUT60_LIFT") ? atoi(rt::envGet("MGSTT_CUT60_LIFT")) : 1;
+        cut60Lift) {
         static bool lifted = false;
         static u32 lastClock = 0, still = 0;
         const u32 owner = peekGuest32(kStreamPlayer);
         // MGSTT_CLOCK_MEMDUMP=<clock>[,<clock>...]: MEM1 (24 MB) -> build/memclk_<clock>.bin the
         // first tick the stream player's 300 Hz clock reaches each one - the same moments of a cutscene at 30 and at 60,
         // to find what counts pictures instead of time (a counter of ticks moves twice as far at 60 between two clocks)
-        if (static const char* md = rt::envGet("MGSTT_CLOCK_MEMDUMP"); md && *md && isMem1(owner) && isMem1(owner + 0x2610)) {
+        if (static const char* md = rt::envGet("MGSTT_CLOCK_MEMDUMP");
+            md && *md && isMem1(owner) && isMem1(owner + 0x2610)) {
             static std::vector<u32> marks = [] {
                 std::vector<u32> v;
                 for (const char* s = rt::envGet("MGSTT_CLOCK_MEMDUMP"); *s;) {
@@ -457,7 +462,8 @@ void cut60Lift() {
             playing = node && s32(clock) > 0 && still < 4;
         }
         // MGSTT_CUT60_LOG=1: the player's clock and the shown packet's time (owner +0x25E8 -> -8) twice a second
-        if (static const bool cutLog = envFlag("MGSTT_CUT60_LOG"); cutLog && isMem1(owner) && viRetraceCount() % 30 == 0) {
+        if (static const bool cutLog = envFlag("MGSTT_CUT60_LOG");
+            cutLog && isMem1(owner) && viRetraceCount() % 30 == 0) {
             const u32 head = peekGuest32(owner + 0x25E8u);
             logf("cut60", "clock %u pts %d divisor %u node %08X state %u", peekGuest32(owner + 0x25D8u),
                  isMem1(head) ? s32(peekGuest32(head - 8)) : -1, peekGuest32(kDivisor), peekGuest32(owner + 0x25ECu),
@@ -475,7 +481,8 @@ void cut60Lift() {
         // MGSTT_PREINTRO_LIFT=1: lifted as before.
         // the cause found - the demo's timers (cut60HoldStop): the pre-intro lifted like every cutscene.
         // MGSTT_PREINTRO_LIFT=0: at 30.
-        static const bool preIntroLift = !rt::envGet("MGSTT_PREINTRO_LIFT") || atoi(rt::envGet("MGSTT_PREINTRO_LIFT")) != 0;
+        static const bool preIntroLift =
+            !rt::envGet("MGSTT_PREINTRO_LIFT") || atoi(rt::envGet("MGSTT_PREINTRO_LIFT")) != 0;
         // lifted again up to the sonar: a shot a
         // second, are the same picture for picture at 30 and at 60 until the cut to the green sonar view (stream clock
         // ~56550, 300 a second: 188 s in); from there at 60 its 2D overlays (the scope frame, the scan lines) and the
@@ -484,14 +491,15 @@ void cut60Lift() {
         // later shots still break (back to 30 at 56300; at 45000, 187 s - the swim end dark
         // all the same): something of the script counts the lifted pictures. So by default not lifted at all (0: the
         // whole pre-intro at 30, right); MGSTT_PREINTRO_LIFT=1: all of it at 60 (broken).
-        static const u32 preIntroUntil = rt::envGet("MGSTT_PREINTRO60_UNTIL") ? u32(atoi(rt::envGet("MGSTT_PREINTRO60_UNTIL"))) : 0u;
+        static const u32 preIntroUntil =
+            rt::envGet("MGSTT_PREINTRO60_UNTIL") ? u32(atoi(rt::envGet("MGSTT_PREINTRO60_UNTIL"))) : 0u;
         const bool preIntro = !preIntroLift && currentStage() == "demo50a" &&
                               !(isMem1(owner) && peekGuest32(owner + 0x25D8u) < preIntroUntil);
         // At the scene library's x2 and x4 the disc's 30 a second already are 60 and 120 on the screen: not lifted (half the
         // work, so the speed holds; and 4 retraces without the sound's clock are nothing at 240 a second - `playing` came and
         // went 600 times in a part).
-        const bool want = s_inScene && !overlayLease && !preIntro && settings::get().fps != 30 && cinematicPace() == 1 &&
-                          (cut60Lift == 2 || (cut60Lift == 1 && playing));  // (=3: the log)
+        const bool want = s_inScene && !overlayLease && !preIntro && settings::get().fps != 30 &&
+                          cinematicPace() == 1 && (cut60Lift == 2 || (cut60Lift == 1 && playing));  // (=3: the log)
         const u32 div = peekGuest32(kDivisor);
         if (want && div == 2) {
             if (!lifted)
@@ -503,7 +511,7 @@ void cut60Lift() {
             if (div == 0) wr32(kDivisor, 2);
             logf("cadence",
                  "cutscene divisor back to 2 (%s; %llu calls held, %llu decoded; %llu timer steps given back)",
-                 overlayLease            ? "the CG60 overlay's lease"
+                 overlayLease          ? "the CG60 overlay's lease"
                  : cinematicPace() > 1 ? "x2 or x4"
                                        : "the stream player stopped",
                  (unsigned long long)s_cut60Holds, (unsigned long long)s_cut60Passes, (unsigned long long)s_cut60Stops);
@@ -546,7 +554,8 @@ void hudAtTheEdges() {
         // +0x12A as the item's number + 1 (0: none; Snake's actor tests 9, the camouflage's slot 8).
         // MGSTT_SCENE_STEALTH_OFF=0: left on.
         {
-            static const bool keep = rt::envGet("MGSTT_SCENE_STEALTH_OFF") && atoi(rt::envGet("MGSTT_SCENE_STEALTH_OFF")) == 0;
+            static const bool keep =
+                rt::envGet("MGSTT_SCENE_STEALTH_OFF") && atoi(rt::envGet("MGSTT_SCENE_STEALTH_OFF")) == 0;
             constexpr u32 kItemInHand = 0x12A;
             constexpr u16 kStealthInHand = 9;
             if (!keep && (s_inScene || !strncmp(cur.c_str(), "demo", 4))) {
@@ -573,7 +582,8 @@ void hudAtTheEdges() {
         // (the briefing's PLAY bars with holes) on the briefing stage the test pattern's
         // columns stretch with the wide screen, as the frame does. MGSTT_BRIEF_COLUMNS=0: as before
         {
-            static const bool columnsOff = rt::envGet("MGSTT_BRIEF_COLUMNS") && atoi(rt::envGet("MGSTT_BRIEF_COLUMNS")) == 0;
+            static const bool columnsOff =
+                rt::envGet("MGSTT_BRIEF_COLUMNS") && atoi(rt::envGet("MGSTT_BRIEF_COLUMNS")) == 0;
             static bool last = false;
             const bool on = !columnsOff && cur == "area99a";
             if (on != last) ::AuroraSetStretchColumns(last = on);
@@ -602,9 +612,9 @@ void hudAtTheEdges() {
         }
         stagearea::setCurrent(cur);  // the debug overlay's stage line
         presence::update(s_inPlay || vr::inPlay() ? presence::Scene::Playing
-                         : s_inScene ? presence::Scene::Cutscene
-                         : s_inTitle ? presence::Scene::Title
-                                     : presence::Scene::Starting,
+                         : s_inScene              ? presence::Scene::Cutscene
+                         : s_inTitle              ? presence::Scene::Title
+                                                  : presence::Scene::Starting,
                          cur, s_inPlay && codecOpen());
     }
 }
@@ -740,8 +750,8 @@ void hle_MakeProjection(Ctx& c) {
         static const bool fovLog = rt::envGet("MGSTT_FOV_LOG") && *rt::envGet("MGSTT_FOV_LOG") == '1';
         static int fovLines = 0;
         if (fovLog && c.f[1] != 0.0 && fovLines++ < 200)
-            logf("wide", "MakeProjection from %08X, stage %s%s: zoom %.4f scale %.4f, %.4f offset %.4f, %.4f",
-                 c.lr, currentStage().c_str(), scene ? " (cutscene)" : "", c.f[1], c.f[2], c.f[3], c.f[4], c.f[5]);
+            logf("wide", "MakeProjection from %08X, stage %s%s: zoom %.4f scale %.4f, %.4f offset %.4f, %.4f", c.lr,
+                 currentStage().c_str(), scene ? " (cutscene)" : "", c.f[1], c.f[2], c.f[3], c.f[4], c.f[5]);
         // (only the screen's views: centered, no offset - the ones with offsets of 2048 project textures, lights)
         if (fov != 100 && c.f[2] > 0.0 && c.f[3] > 0.0 && c.f[4] == 0.0 && c.f[5] == 0.0 && !input::cameraModOn()) {
             const double k = 100.0 / double(std::clamp(fov, 80, 130));

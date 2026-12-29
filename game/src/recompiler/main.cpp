@@ -19,7 +19,9 @@
 
 int main(int argc, char** argv) {
     if (argc < 4) {
-        fprintf(stderr, "usage: mgsrecomp <main.dol> <config dir> <out dir> [--files N] [--no-regcache] [--regcheck changed|needed]\n");
+        fprintf(
+            stderr,
+            "usage: mgsrecomp <main.dol> <config dir> <out dir> [--files N] [--no-regcache] [--regcheck changed|needed]\n");
         return 2;
     }
     int files = 48;

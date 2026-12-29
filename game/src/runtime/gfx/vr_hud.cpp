@@ -28,9 +28,13 @@ void vrHudDraw() {
             while (i + n < l.text.size() && (u8(l.text[i + n]) & 0xC0) == 0x80) n++;
             const std::string one = l.text.substr(i, n);
             const bool digit = one[0] >= '0' && one[0] <= '9';
-            const float w = one == " " ? cell * .62f : digit ? cell : c.width(one, kSize), at = digit ? x + (cell - c.width(one, kSize)) / 2 : x;
+            const float w = one == " " ? cell * .62f
+                            : digit    ? cell
+                                       : c.width(one, kSize),
+                        at = digit ? x + (cell - c.width(one, kSize)) / 2 : x;
             for (const auto& [dx, dy] : {std::pair{-1.5f, 0.f}, {1.5f, 0.f}, {0.f, -1.5f}, {0.f, 1.5f}})
-                c.dl->AddText(c.font, kSize * c.k, {c.o.x + (at + dx) * c.k, c.o.y + (y + dy) * c.k - kSize * c.k / 2}, IM_COL32(0, 0, 0, 120), one.c_str());
+                c.dl->AddText(c.font, kSize * c.k, {c.o.x + (at + dx) * c.k, c.o.y + (y + dy) * c.k - kSize * c.k / 2},
+                              IM_COL32(0, 0, 0, 120), one.c_str());
             c.text(one, at, y, kSize, colour, 1, -1);
             x += w;
             i += n;

@@ -59,13 +59,15 @@ sealed class XzStream : ForwardStream
     // (a block is held whole, open and closed: fewer of them side by side where there is less)
     public static Stream Open(Stream from, string tools)
     {
-        if (!Environment.Is64BitProcess || Environment.GetEnvironmentVariable("MGSTT_INSTALL_XZDEC") == "1") return null;
+        if (!Environment.Is64BitProcess || Environment.GetEnvironmentVariable("MGSTT_INSTALL_XZDEC") == "1")
+            return null;
         var x = new XzStream(from);
         try
         {
             if (LoadLibraryW(Path.Combine(tools, Library)) == IntPtr.Zero) return null;
             ulong memory = lzma_physmem();
-            var how = new Options { flags = Concatenated, threads = (uint)Math.Max(1, Math.Min(8, Environment.ProcessorCount)),
+            var how = new Options { flags = Concatenated,
+                                    threads = (uint)Math.Max(1, Math.Min(8, Environment.ProcessorCount)),
                                     limitThreading = Math.Max(256UL << 20, Math.Min(memory / 4, 2560UL << 20)),
                                     limitStop = ulong.MaxValue };
             x.state = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(State)));
@@ -73,7 +75,8 @@ sealed class XzStream : ForwardStream
             x.held = GCHandle.Alloc(x.input, GCHandleType.Pinned);
             if (lzma_stream_decoder_mt(x.state, ref how) == Ok) return x;
         }
-        catch (Exception e) when (e is DllNotFoundException || e is EntryPointNotFoundException || e is BadImageFormatException)
+        catch (Exception e)
+            when (e is DllNotFoundException || e is EntryPointNotFoundException || e is BadImageFormatException)
         {
             Err.Ignore(e);
         }
@@ -103,8 +106,10 @@ sealed class XzStream : ForwardStream
                 int r = lzma_code(state, ended ? Finish : Run);
                 s = (State)Marshal.PtrToStructure(state, typeof(State));
                 int got = count - (int)s.availOut;
-                if (r == End) over = true;
-                else if (r != Ok) throw new InvalidDataException("xz: " + r);
+                if (r == End)
+                    over = true;
+                else if (r != Ok)
+                    throw new InvalidDataException("xz: " + r);
                 if (got > 0 || over) return got;
             }
         }

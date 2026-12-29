@@ -455,8 +455,7 @@ bool cardDuplicateConfirmed(const std::vector<u8>& expected, std::string& error)
 }
 bool cardDeleteConfirmed(const std::vector<u8>& expected, std::string& error) {
     auto& m = s_card[0];
-    if (!m.present || m.detached || m.pos || s_devFiles || devSavesOn() || !gameInTitle() ||
-        m.path.empty()) {
+    if (!m.present || m.detached || m.pos || s_devFiles || devSavesOn() || !gameInTitle() || m.path.empty()) {
         error = "card is not ready for deletion";
         return false;
     }

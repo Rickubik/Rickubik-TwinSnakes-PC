@@ -38,12 +38,12 @@ struct Speaker {
 };
 
 // --- the pack and the player's choice ---
-void found(const std::string& folder);    // the pack's folder ("" none): its tables are read and checked, once a folder
-bool installed();                         // there, and good
-std::vector<Speaker> speakers();          // in the pack's order, only those with a voice in it
-enum class Mode { List, All, None };      // the settings' list, everybody (ENGLISH (PSX)), nobody (the Spanish dub)
+void found(const std::string& folder);  // the pack's folder ("" none): its tables are read and checked, once a folder
+bool installed();  // there, and good
+std::vector<Speaker> speakers();  // in the pack's order, only those with a voice in it
+enum class Mode { List, All, None };  // the settings' list, everybody (ENGLISH (PSX)), nobody (the Spanish dub)
 void want(Mode mode, const std::string& list);  // (any thread, every frame: cheap)
-unsigned wanted();                        // a bit per key of the pack
+unsigned wanted();  // a bit per key of the pack
 
 // the settings' list ("naomi|ninja"): one key in it, and the list with it switched
 bool listed(const std::string& list, const std::string& key);
@@ -56,14 +56,14 @@ void setStatus(Status s);
 // --- the drive's side (file_mods.cpp) ---
 // The disc as the game would have it without the pack
 struct Disc {
-    std::vector<u8>* fst = nullptr;                       // its file table (changed by the mount)
-    std::function<u32(const char* path)> entry;           // a file's entry there, 0 if the disc does not have it
+    std::vector<u8>* fst = nullptr;  // its file table (changed by the mount)
+    std::function<u32(const char* path)> entry;  // a file's entry there, 0 if the disc does not have it
     std::function<bool(u32 entry, u64 at, u8* to, u32 n)> read;  // from the disc's file, or from the mod's in its place
     std::function<void(std::vector<u8>& codec)> prepare;  // (file_mods.cpp's own corrections of a mod's codec.dat)
-    std::function<int()> language;                        // the text's: 1 en, 2 fr, 3 de, 4 it, 5 es / pt-br, 7 ja / ko
-    u32 voxAt = 0, voxRoom = 0;                           // the disc's own place of vox.dat, and its length there
-    u64 tail = 0;                                         // the first place free after the mods' files
-    std::vector<std::pair<u64, u64>> free;                // other places nothing uses (start, end)
+    std::function<int()> language;  // the text's: 1 en, 2 fr, 3 de, 4 it, 5 es / pt-br, 7 ja / ko
+    u32 voxAt = 0, voxRoom = 0;  // the disc's own place of vox.dat, and its length there
+    u64 tail = 0;  // the first place free after the mods' files
+    std::vector<std::pair<u64, u64>> free;  // other places nothing uses (start, end)
 };
 
 struct Pack;
@@ -127,14 +127,14 @@ private:
     u64 m_codecAt = 0;
     u32 m_voxAt = 0, m_voxSize = 0, m_voxEnd = 0;
     std::vector<u8> m_original, m_codec;  // codec.dat, and as the game gets it
-    u32 m_mask = 0;                       // what m_codec was made for
+    u32 m_mask = 0;  // what m_codec was made for
     int m_language = -1;
-    u32 m_codecNext = 0;                  // where the last read of codec.dat ended, and when
+    u32 m_codecNext = 0;  // where the last read of codec.dat ended, and when
     u64 m_codecMs = 0;
     std::vector<u8> m_version, m_playing;  // per call: in m_codec, and in the script last read
-    std::vector<u32> m_place;              // per call: its place's sector in vox.dat (0: the one it has)
-    std::vector<Extent> m_extents;         // by place
-    std::vector<Inside> m_inside;          // by place
+    std::vector<u32> m_place;  // per call: its place's sector in vox.dat (0: the one it has)
+    std::vector<Extent> m_extents;  // by place
+    std::vector<Inside> m_inside;  // by place
     std::vector<LineFile> m_files;
     u32 m_lineMask = 0;
 };

@@ -15,9 +15,7 @@ sealed partial class ReportWizard
                           Hair = Color.FromArgb(46, 68, 72);
 
     void Press(float x, float y, float w, float h, string id, Action a)
-    {
-        zones.Add(new Zone { R = new RectangleF(x, y, w, h), Id = id, Do = a });
-    }
+    { zones.Add(new Zone { R = new RectangleF(x, y, w, h), Id = id, Do = a }); }
     float Warm(string id) => warm.TryGetValue(id, out float w) ? w : 0;
 
     protected override void OnPaintBackground(PaintEventArgs e) {}

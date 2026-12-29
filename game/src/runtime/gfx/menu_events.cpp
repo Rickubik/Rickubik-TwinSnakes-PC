@@ -16,19 +16,17 @@ void menuImGuiInit(const void*) {
                                                 "C:\\Windows\\Fonts\\malgun.ttf"};
 #else
     if (const char* base = SDL_GetBasePath()) fonts.push_back(std::string(base) + "font.ttf");
-    for (const char* f : {"/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed.ttf",
-                          "/usr/share/fonts/TTF/DejaVuSansCondensed.ttf",
-                          "/usr/share/fonts/dejavu-sans-fonts/DejaVuSansCondensed.ttf",
-                          "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf",
-                          "/usr/share/fonts/noto/NotoSans-Regular.ttf",
-                          "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
-                          "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-                          "/system/fonts/RobotoCondensed-Regular.ttf", "/system/fonts/Roboto-Regular.ttf"})  // (Android)
+    for (const char* f :
+         {"/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed.ttf", "/usr/share/fonts/TTF/DejaVuSansCondensed.ttf",
+          "/usr/share/fonts/dejavu-sans-fonts/DejaVuSansCondensed.ttf",
+          "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf",
+          "/usr/share/fonts/noto/NotoSans-Regular.ttf", "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+          "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+          "/system/fonts/RobotoCondensed-Regular.ttf", "/system/fonts/Roboto-Regular.ttf"})  // (Android)
         fonts.push_back(f);
-    static constexpr const char* kCjkFonts[] = {"/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-                                                "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
-                                                "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc",
-                                                "/system/fonts/NotoSansCJK-Regular.ttc"};
+    static constexpr const char* kCjkFonts[] = {
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc", "/system/fonts/NotoSansCJK-Regular.ttc"};
 #endif
     for (const std::string& path : fonts) {
         FILE* f = fopen(path.c_str(), "rb");

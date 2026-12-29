@@ -109,7 +109,8 @@ struct State {
     V3 smoothEye, smoothTarget;
     float way = 1.f, sideWay = 1.f, upWay = 1.f;  // (keepInRoom) how much of the way to the eye, the side, up is clear
     float over = 0.f;  // (keepInRoom) how far over his head the camera went for want of room
-    float aside = 0.f, turned = 0.f, lower = 0.f;  // (keepInPicture) units to his side; radians it looks to his side, and lower
+    float aside = 0.f, turned = 0.f,
+          lower = 0.f;  // (keepInPicture) units to his side; radians it looks to his side, and lower
     u64 lastMs = 0;
     bool aiming = false;
     u32 caller = 0;  // the game's call (its return address): each of its look-ats keeps its own state
@@ -221,7 +222,8 @@ void keepInPicture(Ctx& c, State& st, V3 chest, float share, float low, V3& pivo
     if (want != 0.f && settings::get().cameraCollision)
         if (const u32 ctl = snakeControl()) {  // (not through a wall: there it stays, and looks towards him)
             const V3 there = eye + right * want, way = there - chest;
-            if (wallBetween(c, rd32(ctl + 0xA4), chest, there + way * (160.f / std::max(len(way), 1.f)))) want = 0.f, turn = turnToHim(off, far, beside);
+            if (wallBetween(c, rd32(ctl + 0xA4), chest, there + way * (160.f / std::max(len(way), 1.f))))
+                want = 0.f, turn = turnToHim(off, far, beside);
         }
     st.aside += (want - st.aside) * k;
     eye = eye + right * st.aside, pivot = pivot + right * st.aside;
@@ -231,7 +233,8 @@ void keepInPicture(Ctx& c, State& st, V3 chest, float share, float low, V3& pivo
         pivot.x = eye.x + dx * ahead + right.x * aside, pivot.z = eye.z + dz * ahead + right.z * aside;
     }
     const float rise = eye.y - pivot.y;
-    const float under = belowMiddle(eye.y - chest.y, std::hypot(chest.x - eye.x, chest.z - eye.z), rise, flat) - std::max(low, 0.274f);
+    const float under =
+        belowMiddle(eye.y - chest.y, std::hypot(chest.x - eye.x, chest.z - eye.z), rise, flat) - std::max(low, 0.274f);
     st.lower += (std::max(under, 0.f) - st.lower) * k;
     pivot.y = eye.y - lookLower(rise, flat, st.lower);
 }
@@ -277,8 +280,8 @@ void modLook(Ctx& c) {
     static const u64 born = now;
     const bool aimForced = aimTest >= 0.f && float(now - born) / 1000.f >= aimTest;
     const int style = styleNow(set);
-    const bool aiming = style != 3 && ((set.cameraAim && ((s_weaponHeld.load() && weaponInHand()) || aimForced)) ||
-                                       s_famasAim.load());
+    const bool aiming =
+        style != 3 && ((set.cameraAim && ((s_weaponHeld.load() && weaponInHand()) || aimForced)) || s_famasAim.load());
     if (aiming != st.aiming) {
         st.aiming = aiming;
         static int lines = 0;
@@ -361,7 +364,8 @@ void modLook(Ctx& c) {
         keepInRoom(c, st, target + V3{0.f, std::max(liftUnits, 600.f), 0.f}, st.outTarget, st.outEye, dt, cut);
         const V3 chest = target + V3{0.f, 200.f, 0.f};
         keepInPicture(c, st, chest, std::abs(sideUnits) / std::max(dist, 1.f),
-                      belowMiddle(e3.y - chest.y, std::hypot(e3.x - chest.x, e3.z - chest.z), e3.y - pivot.y, std::hypot(e3.x - pivot.x, e3.z - pivot.z)),
+                      belowMiddle(e3.y - chest.y, std::hypot(e3.x - chest.x, e3.z - chest.z), e3.y - pivot.y,
+                                  std::hypot(e3.x - pivot.x, e3.z - pivot.z)),
                       st.outTarget, st.outEye, dt, cut);
         if (log) wallNs += SDL_GetTicksNS() - t0, wallRuns++;
     }
@@ -379,7 +383,8 @@ void modLook(Ctx& c) {
             style, int(aiming), target.x, target.y, target.z, eye.x, eye.y, eye.z, st.outTarget.x, st.outTarget.y,
             st.outTarget.z, st.outEye.x, st.outEye.y, st.outEye.z, sh.dist, sh.side, sh.fp, speed, rdf(kPitchSin),
             rdf(kPitchCos), st.way, st.sideWay, st.over, snakeControl() ? int(rd16s(snakeControl() + 0x22)) : -1,
-            std::atan2(rdf(kYawX), rdf(kYawZ)), wallRuns ? double(wallNs) / 1000. / double(wallRuns) : 0., st.aside, st.turned);
+            std::atan2(rdf(kYawX), rdf(kYawZ)), wallRuns ? double(wallNs) / 1000. / double(wallRuns) : 0., st.aside,
+            st.turned);
         wallNs = wallRuns = 0;
     }
 }
@@ -551,13 +556,16 @@ int cameraBeside(int camera, int step) {
 }
 const char* cameraPickName(int camera) {
     if (camera == kCameraGame) return "ORIGINAL";
-    return camera == kCameraShoulder || settings::get().cameraStyle == kShoulderStyle ? "OVER THE SHOULDER" : "FREE (MOD)";
+    return camera == kCameraShoulder || settings::get().cameraStyle == kShoulderStyle ? "OVER THE SHOULDER"
+                                                                                      : "FREE (MOD)";
 }
 void cameraPick(int camera, const char* why) {
     s_fpLock = false;  // (the camera asked for is seen at once)
     if (s_picked.exchange(camera) == camera) return;
     logf("camera", "%s: %s (style %d)", why,
-         camera == kCameraGame ? "the game's camera" : camera == kCameraMod ? "the mod's camera" : "over the shoulder",
+         camera == kCameraGame  ? "the game's camera"
+         : camera == kCameraMod ? "the mod's camera"
+                                : "over the shoulder",
          styleNow(settings::get()));
 }
 
@@ -606,19 +614,22 @@ void cameraKeepWay(signed char& stickX, signed char& stickY, bool lists) {
     const auto wrap = [](int a) { return ((a + 2048) & 4095) - 2048; };
     const float x = bare(stickX), y = bare(stickY), push = std::hypot(x, y);
     // (his own eyes, not the crawl view: the stick looks about there)
-    if (!input::cameraModOn() || !back || !status || !inHand() || !push || lists || codecOpen() || (rd32(status) & 3) == 1) {
+    if (!input::cameraModOn() || !back || !status || !inHand() || !push || lists || codecOpen() ||
+        (rd32(status) & 3) == 1) {
         on = known = false, turn = 0;
         return;
     }
     // (0x80004D8C, 0x80004D94: the mod's mode word, and not driving this picture by its own reasons. It leaves the picture to the
     // game's for others too that it does not tell, as when that one looks at a place far from him: the corners of the towers.
     // 0x80004DA8: it has the game's camera, whose way back on the ground is at 0x80004DA0)
-    const bool mods = !rd32(kCore + 0x16C) && !rd32(kCore + 0x174) && rd32(kCore + 0x188) && !(rd32(status) & 3) && viRetraceCount() - drewAt <= 6;
+    const bool mods = !rd32(kCore + 0x16C) && !rd32(kCore + 0x174) && rd32(kCore + 0x188) && !(rd32(status) & 3) &&
+                      viRetraceCount() - drewAt <= 6;
     const float modX = rdf(kYawX), modZ = rdf(kYawZ), gameX = rdf(kCore + 0x180), gameZ = rdf(kCore + 0x184);
     const int game = s32(rd32(back)), way = int(std::lround(std::atan2(-x, y) * kTurns));
     const int now = (mods ? int(std::lround(std::atan2(modX, modZ) * kTurns)) : game) + 2048;
     if (push > 15.f) {
-        const bool cut = !mods && s_standIn.load() && std::abs(wrap(now - last)) > 120;  // (10 degrees from one retrace to the next)
+        const bool cut =
+            !mods && s_standIn.load() && std::abs(wrap(now - last)) > 120;  // (10 degrees from one retrace to the next)
         if (known && (mods != wasMods || cut)) turn = wrap(last + (on ? turn : 0) - now), from = way, on = true;
         wasMods = mods, last = now, known = true;
         if (on && std::abs(wrap(way - from)) > 512) on = false;
@@ -630,8 +641,10 @@ void cameraKeepWay(signed char& stickX, signed char& stickY, bool lists) {
     const float a = std::atan2(-x, y) + float(wrap((on ? turn : 0) + (mods ? now - 2048 - game : 0))) / kTurns;
     float outX = dressed(-std::sin(a) * push), outY = dressed(std::cos(a) * push);
     if (mods) {  // (its turn, undone before it is done; and it keeps the longer axis as long as it finds it)
-        const float c = gameX * modX + gameZ * modZ, s = gameZ * modX - gameX * modZ, longest = std::max(std::fabs(outX), std::fabs(outY));
-        const float inX = c * outX + s * outY, inY = c * outY - s * outX, k = longest / std::max(1.f, std::max(std::fabs(inX), std::fabs(inY)));
+        const float c = gameX * modX + gameZ * modZ, s = gameZ * modX - gameX * modZ,
+                    longest = std::max(std::fabs(outX), std::fabs(outY));
+        const float inX = c * outX + s * outY, inY = c * outY - s * outX,
+                    k = longest / std::max(1.f, std::max(std::fabs(inX), std::fabs(inY)));
         outX = inX * k, outY = inY * k;
     }
     stickX = (signed char)std::clamp(int(std::lround(outX)), -127, 127);

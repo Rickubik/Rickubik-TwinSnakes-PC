@@ -74,7 +74,7 @@ struct Mpg123 {
     Mpg123() {
         void* lib = dlopen("libmpg123.so.0", RTLD_NOW | RTLD_LOCAL);
         const auto get = [&](auto& f, const char* name) {
-            f = reinterpret_cast<std::remove_reference_t<decltype(f)>>(dlsym(lib, name));
+            f = reinterpret_cast<std::remove_reference_t<decltype(f)> >(dlsym(lib, name));
             return f != nullptr;
         };
         ready = lib && get(init, "mpg123_init") && get(create, "mpg123_new") && get(open, "mpg123_open") &&

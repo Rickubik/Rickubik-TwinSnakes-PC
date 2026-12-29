@@ -22,7 +22,9 @@ stagepack::Reader stageReader(const Overlay& o, disc::Image& img, const u8* entr
     const u64 start = be32(entry + 4), size = be32(entry + 8);
     const auto by = o.byPath.find("stage.dat");
     if (by == o.byPath.end())
-        return [&img, start, size](u64 at, void* to, size_t n) { return at <= size && n <= size - at && img.read(start + at, to, u32(n)); };
+        return [&img, start, size](u64 at, void* to, size_t n) {
+            return at <= size && n <= size - at && img.read(start + at, to, u32(n));
+        };
     return [mod = o.files[by->second], size](u64 at, void* to, size_t n) {
         return at <= size && n <= size - at && readReplaced(mod, at, static_cast<u8*>(to), u32(n));
     };
@@ -51,11 +53,18 @@ void putCharacter(Overlay& o, disc::Image& img, u8* entry, u64 at, int who) {
             voff += (2048 - (voff - start) % 2048) % 2048;  // whole sectors from stage.dat's start
             const u64 n = p.bytes.size();
             if (voff + n > roomEnd || voff + n - start > 0x7FFFFFFFull) {
-                logf("mods", "character %s: no room past the disc: Snake stays in %s", characters::name(who), p.stage.c_str());
+                logf("mods", "character %s: no room past the disc: Snake stays in %s", characters::name(who),
+                     p.stage.c_str());
                 continue;
             }
             sector = u32((voff - start) / 2048);
-            o.files.push_back({voff, n, {}, "stage.dat:" + p.stage, -1, 0, 0,
+            o.files.push_back({voff,
+                               n,
+                               {},
+                               "stage.dat:" + p.stage,
+                               -1,
+                               0,
+                               0,
                                std::make_shared<const std::vector<u8>>(std::move(p.bytes))});
             put32(entry + 8, u32(std::max<u64>(be32(entry + 8), voff + n - start)));
             voff += (n + kAlign - 1) / kAlign * kAlign;
@@ -156,7 +165,8 @@ void mountVrBank(Overlay& o, disc::Image& img, const std::map<std::string, u32>&
         } else if (kept[k] && other != entries.end() && kept[k]->size() <= kVrBankRoom / 4 * (k ? 1 : 3)) {
             const u8* e = &o.fst[other->second * 12];
             o.files.push_back({at, kept[k]->size(), {}, path, -1, 0, 0, kept[k]});
-            s_lent.push_back({other->second, be32(e) & 0xFFFFFF, be32(e + 4), be32(e + 8), u32(at), u32(kept[k]->size())});
+            s_lent.push_back(
+                {other->second, be32(e) & 0xFFFFFF, be32(e + 4), be32(e + 8), u32(at), u32(kept[k]->size())});
             at += kVrBankRoom / 4 * 3;
         }
     }
@@ -202,7 +212,8 @@ void mountScenes(Overlay& o, disc::Image& img, int number, u8* entry) {
     u64 at = kVirtualBase;
     for (const Replaced& r : o.files) at = std::max(at, (r.voff + r.size + kAlign - 1) / kAlign * kAlign);
     if (at + demo.size + more > 0xFFFFFFFFull) {
-        logf("mods", "disc %d: no room past the disc for the cutscenes with the PlayStation game's direction", number + 1);
+        logf("mods", "disc %d: no room past the disc for the cutscenes with the PlayStation game's direction",
+             number + 1);
         sceneRemakeMount(number, 0, get);
         return;
     }
@@ -245,7 +256,9 @@ void mountVoices(Overlay& o, disc::Image& img, int number, const std::map<std::s
             s.off = s.file.origOff, size = s.file.origSize;
             if (!strcmp(path, "shared/codec.dat")) {
                 const Replaced file = s.file;
-                disc.prepare = [file](std::vector<u8>& codec) { ptbrSavePrompt(file, 0, codec.data(), u32(codec.size())); };
+                disc.prepare = [file](std::vector<u8>& codec) {
+                    ptbrSavePrompt(file, 0, codec.data(), u32(codec.size()));
+                };
             }
         }
         if (!strcmp(path, "shared/vox.dat")) disc.voxAt = u32(s.off), disc.voxRoom = size;
@@ -268,7 +281,8 @@ void mountVoices(Overlay& o, disc::Image& img, int number, const std::map<std::s
         return byte ? int(peekGuest32(byte & ~3u) >> (8 * (3 - (byte & 3))) & 0xFF) : 0;
     };
     disc.tail = tail;
-    for (size_t i = 0; i < o.files.size(); i++) {  // (vox.dat's place as a mod's file; a file another took the place of)
+    for (size_t i = 0; i < o.files.size();
+         i++) {  // (vox.dat's place as a mod's file; a file another took the place of)
         const Replaced& r = o.files[i];
         const auto now = o.byPath.find(lower(r.path));
         if (!r.made && now != o.byPath.end() && (now->second != i || now->first == "shared/vox.dat"))
@@ -277,7 +291,9 @@ void mountVoices(Overlay& o, disc::Image& img, int number, const std::map<std::s
     Status why = Status::OtherFiles;
     o.voices = voicepack::Mount::make(std::move(disc), why);
     voicepack::setStatus(why);
-    if (!o.voices) logf("mods", "disc %d: the PSX voices are left out (%s)", number + 1, why == Status::NoRoom ? "no room for them past the disc" : "another codec.dat or vox.dat");
+    if (!o.voices)
+        logf("mods", "disc %d: the PSX voices are left out (%s)", number + 1,
+             why == Status::NoRoom ? "no room for them past the disc" : "another codec.dat or vox.dat");
 }
 
 }  // namespace
@@ -295,7 +311,8 @@ void followVoices(Overlay& o, bool inMemory) {
     for (const auto& f : o.voices->lineFiles()) {
         const u32 e = fst + f.entry * 12, off = peekGuest32(e + 4);
         const auto& p = f.places;
-        if (std::none_of(p.begin(), p.end(), [&](const auto& x) { return x.first == off; })) continue;  // (another disc's)
+        if (std::none_of(p.begin(), p.end(), [&](const auto& x) { return x.first == off; }))
+            continue;  // (another disc's)
         if (off == p[f.now].first) continue;
         wr32(e + 4, p[f.now].first);
         wr32(e + 8, p[f.now].second);
@@ -308,7 +325,8 @@ void followVoices(Overlay& o, bool inMemory) {
 u64 signatureNow() {
     std::string all = std::to_string(settings::get().character);
     for (const auto& m : s_mods)
-        if (m.on && !m.programOnly()) all += "|" + m.name + "/" + std::to_string(m.count()) + "/" + std::to_string(m.bytes);
+        if (m.on && !m.programOnly())
+            all += "|" + m.name + "/" + std::to_string(m.count()) + "/" + std::to_string(m.bytes);
     if (voicepack::installed()) all += "|" + std::string(voicepack::kFolder);
     if (sceneRemakeInstalled()) all += "|" + std::string(kSceneRemakeFolder);
     u64 h = 0xcbf29ce484222325ull;  // (FNV-1a)
@@ -371,7 +389,8 @@ bool leftOut(const ModFolder& m, const std::string& rel, fs::path& file, const M
     if (rel.size() >= 13 && rel.compare(rel.size() - 13, 13, "vox.ninja.dat") == 0)
         return true;  // (the pair's other half)
     if (rel == "demo.dat" && langDemo && m.scenes) {
-        logf("mods", "%s: its demo.dat is left out: its lines are heard over the cutscenes of the disc or of the translation",
+        logf("mods",
+             "%s: its demo.dat is left out: its lines are heard over the cutscenes of the disc or of the translation",
              m.name.c_str());
         return true;
     }
@@ -542,7 +561,9 @@ void build(Overlay& o, disc::Image& img, int number) {
         size_t k = 0;
         for (auto& [path, i] : o.byPath) {
             const u64 place = places[k++];
-            i = size_t(std::find_if(o.files.begin(), o.files.end(), [&](const Replaced& r) { return r.voff == place; }) - o.files.begin());
+            i = size_t(
+                std::find_if(o.files.begin(), o.files.end(), [&](const Replaced& r) { return r.voff == place; }) -
+                o.files.begin());
         }
     }
     std::string per;

@@ -347,7 +347,8 @@ void timedOpenAndClose() {
 }
 
 void openWhereAsked() {
-    if (s_wantSettings.exchange(false) && !s_open && !s_launcher) {  // from the game's Options screen, or the VR Missions'
+    if (s_wantSettings.exchange(false) && !s_open &&
+        !s_launcher) {  // from the game's Options screen, or the VR Missions'
         setOpen(true);
         s_pause = false;
         s_fromPause = false;
@@ -501,8 +502,9 @@ void drawCardListHints(settings::Settings& s, const ImGuiIO& io, float ui, ImDra
         // from the right edge of the frame back
         float x = picX + kCardHintX1 * W;
         const auto command = [&](bool duplicate) {
-            const std::string text = std::string(pad ? (ps ? "" : (duplicate ? "Y" : "X")) : (duplicate ? "INS" : "DEL")) +
-                                     " = " + lang::t(duplicate ? "DUPLICATE SAVE" : "DELETE SAVE");
+            const std::string text =
+                std::string(pad ? (ps ? "" : (duplicate ? "Y" : "X")) : (duplicate ? "INS" : "DEL")) + " = " +
+                lang::t(duplicate ? "DUPLICATE SAVE" : "DELETE SAVE");
             const float r = px * 0.34f, mark = pad && ps ? 2.f * r + 3.f * ui : 0.f;
             x -= textWidth(s_font, px, text.c_str(), track) + mark;
             if (mark > 0.f) {  // (the square, the triangle)
@@ -743,8 +745,7 @@ void toastTest(std::vector<ra::Popup>& list) {
         e = nullptr;
         ra::Popup p;
         p.title = lang::t("ACHIEVEMENT UNLOCKED");
-        p.text =
-            "Instru\303\247\303\265es\nAssista ao briefing da miss\303\243o antes de partir para Shadow Moses.";
+        p.text = "Instru\303\247\303\265es\nAssista ao briefing da miss\303\243o antes de partir para Shadow Moses.";
         p.badgeUrl = "mgstt:badge/18";
         p.unlock = true;
         p.kind = 1;
@@ -793,8 +794,8 @@ void drawToastGlass(float ui, ImDrawList* fg, bool left, float a, ImU32 accent, 
                     const ImVec2& pb, float r) {
     for (int k = 3; k >= 1; k--)
         fg->AddRectFilled(ImVec2(pa.x - k * 3.f * ui, pa.y - k * 2.f * ui + 4.f * ui),
-                          ImVec2(pb.x + k * 3.f * ui, pb.y + k * 3.f * ui + 4.f * ui),
-                          IM_COL32(0, 0, 0, int(26 * a)), r + k * 3.f * ui);
+                          ImVec2(pb.x + k * 3.f * ui, pb.y + k * 3.f * ui + 4.f * ui), IM_COL32(0, 0, 0, int(26 * a)),
+                          r + k * 3.f * ui);
     fg->AddRectFilled(pa, pb, alpha(IM_COL32(7, 11, 15, 255), int(236 * a)), r);
     {
         const ImU32 g0 = alpha(accent, int(46 * a)), g1 = alpha(accent, 0);
@@ -810,8 +811,7 @@ void drawToastGlass(float ui, ImDrawList* fg, bool left, float a, ImU32 accent, 
     fg->AddRect(pa, pb, alpha(accent, int(150 * a)), r, 0, 1.6f * ui);
     fg->AddRect(ImVec2(pa.x + 2.f * ui, pa.y + 2.f * ui), ImVec2(pb.x - 2.f * ui, pb.y - 2.f * ui),
                 alpha(IM_COL32_WHITE, int(18 * a)), r - 2.f * ui, 0, 1.f);
-    const float edgeX =
-        left ? pb.x - 4.f * ui : pa.x;  // (the accent's bar on the inner side, as the counter's)
+    const float edgeX = left ? pb.x - 4.f * ui : pa.x;  // (the accent's bar on the inner side, as the counter's)
     fg->AddRectFilled(ImVec2(edgeX, pa.y + r), ImVec2(edgeX + 4.f * ui, pb.y - r), alpha(accent, int(235 * a)));
 }
 
@@ -823,25 +823,22 @@ void drawToastBadge(float ui, ImDrawList* fg, auto& easeOutBack, auto& easeOut, 
     if (burst > 0.f && burst < 1.f) {
         fg->AddCircle(bc, badge * (0.55f + 0.9f * burst), alpha(accent, int(200 * (1.f - burst) * a)), 40,
                       2.5f * ui * (1.f - burst) + 1.f);
-        fg->AddCircle(bc, badge * (0.45f + 0.6f * burst), alpha(accent2, int(120 * (1.f - burst) * a)), 40,
-                      1.5f * ui);
+        fg->AddCircle(bc, badge * (0.45f + 0.6f * burst), alpha(accent2, int(120 * (1.f - burst) * a)), 40, 1.5f * ui);
     }
     const float pulse = 0.5f + 0.5f * std::sin(age * 5.f);
     for (int k = 3; k >= 1; k--)
         fg->AddRect(ImVec2(bc.x - half - k * 2.f * ui, bc.y - half - k * 2.f * ui),
                     ImVec2(bc.x + half + k * 2.f * ui, bc.y + half + k * 2.f * ui),
-                    alpha(accent, int((22 + 18 * pulse) * a / float(k))), 6.f * ui + k * 2.f * ui, 0,
-                    2.f * ui);
+                    alpha(accent, int((22 + 18 * pulse) * a / float(k))), 6.f * ui + k * 2.f * ui, 0, 2.f * ui);
     fg->AddRectFilled(ImVec2(bc.x - half, bc.y - half), ImVec2(bc.x + half, bc.y + half),
                       alpha(IM_COL32(4, 6, 8, 255), int(255 * a)), 6.f * ui);
     if (tex && half > 1.f)
-        fg->AddImageRounded(ImTextureID(uintptr_t(tex)),
-                            ImVec2(bc.x - half + 2.f * ui, bc.y - half + 2.f * ui),
-                            ImVec2(bc.x + half - 2.f * ui, bc.y + half - 2.f * ui), ImVec2(0, 0),
-                            ImVec2(1, 1), alpha(IM_COL32_WHITE, int(255 * a)), 5.f * ui);
+        fg->AddImageRounded(ImTextureID(uintptr_t(tex)), ImVec2(bc.x - half + 2.f * ui, bc.y - half + 2.f * ui),
+                            ImVec2(bc.x + half - 2.f * ui, bc.y + half - 2.f * ui), ImVec2(0, 0), ImVec2(1, 1),
+                            alpha(IM_COL32_WHITE, int(255 * a)), 5.f * ui);
     if (half > 1.f)
-        fg->AddRect(ImVec2(bc.x - half, bc.y - half), ImVec2(bc.x + half, bc.y + half),
-                    alpha(accent2, int(220 * a)), 6.f * ui, 0, 2.f * ui);
+        fg->AddRect(ImVec2(bc.x - half, bc.y - half), ImVec2(bc.x + half, bc.y + half), alpha(accent2, int(220 * a)),
+                    6.f * ui, 0, 2.f * ui);
     if (it->unlock && age > 0.08f && age < 1.4f) {  // MGS's alert: the red "!" jumps up over the badge
         const float k = (age - 0.08f) / 1.32f, rise = easeOutBack(std::min(1.f, k * 4.f));
         const float fade = k < 0.75f ? 1.f : 1.f - (k - 0.75f) / 0.25f;
@@ -849,12 +846,10 @@ void drawToastBadge(float ui, ImDrawList* fg, auto& easeOutBack, auto& easeOut, 
         const ImU32 red = alpha(IM_COL32(235, 30, 30, 255), int(255 * fade * a));
         const ImU32 rim = alpha(IM_COL32(255, 235, 235, 255), int(255 * fade * a));
         const ImVec2 q[4] = {ImVec2(ex - 4.5f * ui, ey - eh), ImVec2(ex + 4.5f * ui, ey - eh),
-                             ImVec2(ex + 2.5f * ui, ey - 10.f * ui),
-                             ImVec2(ex - 2.5f * ui, ey - 10.f * ui)};
+                             ImVec2(ex + 2.5f * ui, ey - 10.f * ui), ImVec2(ex - 2.5f * ui, ey - 10.f * ui)};
         fg->AddQuadFilled(q[0], q[1], q[2], q[3], rim);
         fg->AddQuadFilled(ImVec2(q[0].x + 1.5f * ui, q[0].y + 1.5f * ui),
-                          ImVec2(q[1].x - 1.5f * ui, q[1].y + 1.5f * ui),
-                          ImVec2(q[2].x - 1.f * ui, q[2].y - 1.f * ui),
+                          ImVec2(q[1].x - 1.5f * ui, q[1].y + 1.5f * ui), ImVec2(q[2].x - 1.f * ui, q[2].y - 1.f * ui),
                           ImVec2(q[3].x + 1.f * ui, q[3].y - 1.f * ui), red);
         fg->AddCircleFilled(ImVec2(ex, ey - 3.5f * ui), 4.f * ui, rim);
         fg->AddCircleFilled(ImVec2(ex, ey - 3.5f * ui), 2.6f * ui, red);
@@ -864,26 +859,24 @@ void drawToastBadge(float ui, ImDrawList* fg, auto& easeOutBack, auto& easeOut, 
         for (int i = 0; i < 10; i++) {
             const float ang = float(i) * 0.6283f + 0.3f, d = badge * (0.55f + 0.75f * easeOut(k));
             const ImVec2 sp(bc.x + std::cos(ang) * d, bc.y + std::sin(ang) * d * 0.8f);
-            fg->AddCircleFilled(sp, (2.2f - 1.6f * k) * ui,
-                                alpha(i % 2 ? accent : accent2, int(230 * (1.f - k) * a)));
+            fg->AddCircleFilled(sp, (2.2f - 1.6f * k) * ui, alpha(i % 2 ? accent : accent2, int(230 * (1.f - k) * a)));
         }
     }
 }
 
-void drawToastPoints(float ui, ImDrawList* fg, bool left, auto& it, float a, ImU32 accent, float pad,
-                     const ImVec2& pa, const ImVec2& pb) {
+void drawToastPoints(float ui, ImDrawList* fg, bool left, auto& it, float a, ImU32 accent, float pad, const ImVec2& pa,
+                     const ImVec2& pb) {
     char pts[16];
     snprintf(pts, sizeof pts, "+%u", it->points);
-    const float cpx = 18.f * ui, cw = textWidth(s_font, cpx, pts, 1.f * ui) + 18.f * ui,
-                ch = cpx + 10.f * ui;
+    const float cpx = 18.f * ui, cw = textWidth(s_font, cpx, pts, 1.f * ui) + 18.f * ui, ch = cpx + 10.f * ui;
     const float cx1 = (left ? pb.x - 10.f * ui : pb.x - 8.f * ui) - 4.f * ui, cy0 = pa.y + pad - 2.f * ui;
     const ImVec2 ca(cx1 - cw, cy0), cb(cx1, cy0 + ch);
     fg->AddRectFilled(ca, cb, alpha(accent, int(235 * a)), ch * 0.5f);
     fg->AddRectFilledMultiColor(ImVec2(ca.x + 2.f, ca.y + 1.f), ImVec2(cb.x - 2.f, ca.y + ch * 0.5f),
                                 alpha(IM_COL32_WHITE, int(60 * a)), alpha(IM_COL32_WHITE, int(60 * a)),
                                 IM_COL32(255, 255, 255, 0), IM_COL32(255, 255, 255, 0));
-    drawText(fg, s_font, cpx, ImVec2(ca.x + 9.f * ui, ca.y + 5.f * ui),
-             alpha(IM_COL32(4, 26, 12, 255), int(255 * a)), pts, 1.f * ui);
+    drawText(fg, s_font, cpx, ImVec2(ca.x + 9.f * ui, ca.y + 5.f * ui), alpha(IM_COL32(4, 26, 12, 255), int(255 * a)),
+             pts, 1.f * ui);
 }
 
 void drawAchievementToast(settings::Settings& s, u64 now, const ImGuiIO& io, float ui, ImDrawList* fg) {
@@ -956,8 +949,8 @@ void drawAchievementToast(settings::Settings& s, u64 now, const ImGuiIO& io, flo
         {  // (a long line was cut with "...") the lines wrapped at words to the box, 4 at most
             wrapToastLines(ui, lines, npx, dpx, pad, textX, chipW, W, nameLines);
         }
-        const float textH = tpx + 8.f * ui + float(nameLines) * (npx + 6.f * ui) +
-                            float(lines.size() - nameLines) * (dpx + 4.f * ui);
+        const float textH =
+            tpx + 8.f * ui + float(nameLines) * (npx + 6.f * ui) + float(lines.size() - nameLines) * (dpx + 4.f * ui);
         const float H = std::max(badge, textH) + pad * 2.f + 4.f * ui;
         // in from its edge with a little overshoot; out the same way
         const float inK = easeOutBack(age / kIn), off = (1.f - inK) + easeOut(outK) * 1.1f;
@@ -990,8 +983,8 @@ void drawAchievementToast(settings::Settings& s, u64 now, const ImGuiIO& io, flo
             return t + "...";
         };
         float ty = pa.y + pad + std::max(0.f, (H - pad * 2.f - textH) * 0.5f);
-        drawText(fg, s_font, tpx, ImVec2(tx, ty), alpha(accent, int(255 * a)),
-                 fit(it->title, tpx, 2.5f * ui).c_str(), 2.5f * ui);
+        drawText(fg, s_font, tpx, ImVec2(tx, ty), alpha(accent, int(255 * a)), fit(it->title, tpx, 2.5f * ui).c_str(),
+                 2.5f * ui);
         ty += tpx + 8.f * ui;
         for (size_t i = 0; i < lines.size(); i++) {
             const bool name = i < nameLines;
@@ -1002,9 +995,7 @@ void drawAchievementToast(settings::Settings& s, u64 now, const ImGuiIO& io, flo
             ty += px + (name ? 6.f : 4.f) * ui;
         }
         // the points' chip
-        if (chipW > 0.f) {
-            drawToastPoints(ui, fg, left, it, a, accent, pad, pa, pb);
-        }
+        if (chipW > 0.f) { drawToastPoints(ui, fg, left, it, a, accent, pad, pa, pb); }
         // the time left
         const float left01 = 1.f - std::clamp(age / float(kShow), 0.f, 1.f);
         fg->AddRectFilled(ImVec2(pa.x + r, pb.y - 3.f * ui),
@@ -1060,8 +1051,7 @@ void drawAchievementsClassic(u64 now, const ImGuiIO& io, float ui, ImDrawList* f
                          ImVec2(pa.x + padIn + badge, pa.y + padIn + badge), ImVec2(0, 0), ImVec2(1, 1),
                          alpha(IM_COL32_WHITE, int(255 * a)));
         float ty = pa.y + padIn;
-        drawText(fg, s_font, tpx, ImVec2(pa.x + textX, ty), alpha(kAmber, int(255 * a)), it->title.c_str(),
-                 2.f * ui);
+        drawText(fg, s_font, tpx, ImVec2(pa.x + textX, ty), alpha(kAmber, int(255 * a)), it->title.c_str(), 2.f * ui);
         ty += tpx + 6.f * ui;
         for (size_t i = 0; i < lines.size(); i++) {
             drawText(fg, s_font, px, ImVec2(pa.x + textX, ty), alpha(i == 0 ? kGold : kText, int(255 * a)),
@@ -1152,14 +1142,14 @@ void menuDraw() {
     }
     intro4kDraw();  // (the 4K intro,
     psxTitleDraw();  //  the PSX title screen,
-    vrTitleDraw();   //  the VR Missions' own in HD,
+    vrTitleDraw();  //  the VR Missions' own in HD,
     vrSelectDraw();  //  their selection screen,
-    vrPauseDraw();   //  their pause,
-    vrHudDraw();     //  the words over a mission,
-    vrBriefDraw();   //  its orders,
-    vrEndDraw();     //  their ending and the curtain between their screens,
-    detectDraw();    //  the guards' notice,
-    wheelDraw();     //  the weapon wheel,
+    vrPauseDraw();  //  their pause,
+    vrHudDraw();  //  the words over a mission,
+    vrBriefDraw();  //  its orders,
+    vrEndDraw();  //  their ending and the curtain between their screens,
+    detectDraw();  //  the guards' notice,
+    wheelDraw();  //  the weapon wheel,
     psxGameOverDraw();  //  the PSX Game Over, under this port's windows)
     screenTransitionDraw();  // (the codec's and the map's opening)
     if (static const char* caseAt = rt::envGet("MGSTT_CASE_AT"); caseAt) {  // (test: the case viewer at that time)
@@ -1214,13 +1204,9 @@ void menuDraw() {
     // Corner: settings ra_toast_pos (0 across from the FPS counter). The chosen sound plays as an unlock comes in.
     // MGSTT_RA_POPUP_CLASSIC=1: the box.
     static const bool raClassic = envFlag("MGSTT_RA_POPUP_CLASSIC");
-    if (!raClassic) {
-        drawAchievementToast(s, now, io, ui, fg);
-    }
+    if (!raClassic) { drawAchievementToast(s, now, io, ui, fg); }
     // RetroAchievements pop-ups: top right, stacked, 5 s each (only the first few at a time)
-    if (raClassic) {
-        drawAchievementsClassic(now, io, ui, fg);
-    }
+    if (raClassic) { drawAchievementsClassic(now, io, ui, fg); }
     menuNavScript();
     theaterOverlay(t);
     theaterPage(t);

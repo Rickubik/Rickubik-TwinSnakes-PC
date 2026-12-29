@@ -17,7 +17,7 @@ partial class LauncherVisual
     string contentShown = "";
 
     static string SizeText(long bytes) => bytes >= 100000000 ? string.Format("{0:0.0} GB", bytes / 1e9)
-                                                         : string.Format("{0:0.0} MB", Math.Max(.1, bytes / 1e6));
+                                                             : string.Format("{0:0.0} MB", Math.Max(.1, bytes / 1e6));
     static int Percent(Progress p) => (int)(p.StageFraction * 100);
 
     void OnWindow(Action what)
@@ -75,11 +75,14 @@ partial class LauncherVisual
             if (asked) message = Lang.S("NENHUMA ATUALIZAÇÃO NOVA");
             return;
         }
-        contentNote = () => p.Download > 0
-                                ? Lang.F("Há {0} para baixar. Seus saves, ajustes e mods ficam como estão, e dá para jogar enquanto baixa.",
-                                         SizeText(p.Download))
-                                : Lang.S("CONTEÚDO NOVO");
-        message = p.Download > 0 ? Lang.F("CONTEÚDO NOVO: {0} PARA BAIXAR", SizeText(p.Download)) : Lang.S("CONTEÚDO NOVO");
+        contentNote = () =>
+            p.Download > 0
+                ? Lang.F(
+                      "Há {0} para baixar. Seus saves, ajustes e mods ficam como estão, e dá para jogar enquanto baixa.",
+                      SizeText(p.Download))
+                : Lang.S("CONTEÚDO NOVO");
+        message =
+            p.Download > 0 ? Lang.F("CONTEÚDO NOVO: {0} PARA BAIXAR", SizeText(p.Download)) : Lang.S("CONTEÚDO NOVO");
         UiSound.Play(UiSound.Kind.Alert);
     }
     string ContentButton()
@@ -108,11 +111,13 @@ partial class LauncherVisual
             if (!ContentUpdater.Swapping) contentStop.Cancel();
             return;
         }
-        if (pendingContent == null || updating || checking || importingVoices || preview || installation == null) return;
+        if (pendingContent == null || updating || checking || importingVoices || preview || installation == null)
+            return;
         if (pendingContent.AskOptional && contentArt == null)
         {
-            var answer = MessageBox.Show(this, Lang.S("Baixar também as capas, a caixa 3D e os rostos em HD do Codec? São opcionais."),
-                                         "MGSTT 2.1", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+            var answer = MessageBox.Show(
+                this, Lang.S("Baixar também as capas, a caixa 3D e os rostos em HD do Codec? São opcionais."),
+                "MGSTT 2.1", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
             if (answer == DialogResult.Cancel) return;
             contentArt = answer == DialogResult.Yes;
         }
@@ -126,32 +131,39 @@ partial class LauncherVisual
         message = Lang.S("ATUALIZANDO…");
         RefreshSection();
         Task.Run(() => ContentUpdater.Apply(Core.Root, inst, art, run, stop.Token))
-            .ContinueWith(t => OnWindow(() =>
-                                        {
-                                            syncing = updating = false;
-                                            contentRun = null;
-                                            voices = null;  // (the Spanish lines may be in another file now)
-                                            saveStamp++;
-                                            var failed = t.Exception?.GetBaseException();
-                                            if (failed == null && !t.IsCanceled)
-                                            {
-                                                string kept = t.Result.Kept;
-                                                pendingContent = null;
-                                                contentNote = kept == null ? (Func<string>)null
-                                                                           : () => Lang.F("Conteúdo atualizado. Os arquivos que você tinha mudado estão guardados em {0}.", kept);
-                                                message = Lang.S("CONTEÚDO ATUALIZADO");
-                                                UiSound.Play(UiSound.Kind.Choose);
-                                            }
-                                            else
-                                            {
-                                                bool stopped = t.IsCanceled || failed is OperationCanceledException;
-                                                contentNote = () => stopped ? Lang.S("Parado. O que já foi baixado fica guardado e continua daqui.")
-                                                                            : Core.Friendly(failed);
-                                                message = contentNote();
-                                                if (!stopped) UiSound.Play(UiSound.Kind.Alert);
-                                                StartContentCheck(false, true);  // (what is left to download now)
-                                            }
-                                            RefreshSection();
-                                        }));
+            .ContinueWith(
+                t => OnWindow(
+                    () =>
+                    {
+                        syncing = updating = false;
+                        contentRun = null;
+                        voices = null;  // (the Spanish lines may be in another file now)
+                        saveStamp++;
+                        var failed = t.Exception?.GetBaseException();
+                        if (failed == null && !t.IsCanceled)
+                        {
+                            string kept = t.Result.Kept;
+                            pendingContent = null;
+                            contentNote =
+                                kept == null
+                                    ? (Func<string>)null
+                                    : () => Lang.F(
+                                          "Conteúdo atualizado. Os arquivos que você tinha mudado estão guardados em {0}.",
+                                          kept);
+                            message = Lang.S("CONTEÚDO ATUALIZADO");
+                            UiSound.Play(UiSound.Kind.Choose);
+                        }
+                        else
+                        {
+                            bool stopped = t.IsCanceled || failed is OperationCanceledException;
+                            contentNote = () =>
+                                stopped ? Lang.S("Parado. O que já foi baixado fica guardado e continua daqui.")
+                                        : Core.Friendly(failed);
+                            message = contentNote();
+                            if (!stopped) UiSound.Play(UiSound.Kind.Alert);
+                            StartContentCheck(false, true);  // (what is left to download now)
+                        }
+                        RefreshSection();
+                    }));
     }
 }

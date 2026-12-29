@@ -30,7 +30,8 @@ struct Uniforms {
 };
 
 struct Gpu : SoftwareGpu {
-    Picture run(const Picture& in, uint32_t w, uint32_t h, const char* entry, float sharpness = 1.f, float correction = 0.f) {
+    Picture run(const Picture& in, uint32_t w, uint32_t h, const char* entry, float sharpness = 1.f,
+                float correction = 0.f) {
         const auto source = upload(in), target = texture(w, h);
         const Uniforms u{0, float(w), float(h), correction, sharpness, {}};
         const wgpu::SamplerDescriptor sd{.magFilter = wgpu::FilterMode::Linear, .minFilter = wgpu::FilterMode::Linear};

@@ -8,12 +8,12 @@ static class GameCube
                                        Color.FromArgb(159, 92, 235) };
 
     // still: a checkered pattern
-    public static void Draw(Graphics g, float x, float y) =>
-        Faces(g, x, y, 1, .04f, (f, i, j) => 205 + (i + j) % 2 * 50);
+    public static void Draw(Graphics g, float x, float y) => Faces(g, x, y, 1, .04f,
+                                                                   (f, i, j) => 205 + (i + j) % 2 * 50);
     // with a light sweep travelling over the stickers
-    public static void Draw(Graphics g, float x, float y, float s, double t) =>
-        Faces(g, x, y, s, .06f, (f, i, j) => (int)(185 + 60 * Math.Max(0, Math.Sin(t * 1.6 - (f * 3 + i + j) * 0.55)) +
-                                                   (i + j) % 2 * 10));
+    public static void Draw(Graphics g, float x, float y, float s, double t) => Faces(
+        g, x, y, s, .06f,
+        (f, i, j) => (int)(185 + 60 * Math.Max(0, Math.Sin(t * 1.6 - (f * 3 + i + j) * 0.55)) + (i + j) % 2 * 10));
 
     static void Faces(Graphics g, float x, float y, float s, float gap, Func<int, int, int, int> alpha)
     {

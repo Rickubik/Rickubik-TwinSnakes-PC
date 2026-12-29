@@ -18,7 +18,8 @@ namespace rt::gfx::vrui {
 struct Rgb {
     int r, g, b;
 };
-inline constexpr Rgb kLine{90, 200, 150}, kGreen{150, 255, 190}, kGold{255, 210, 90}, kWhite{225, 240, 233}, kGrey{130, 165, 150}, kRed{255, 84, 70};
+inline constexpr Rgb kLine{90, 200, 150}, kGreen{150, 255, 190}, kGold{255, 210, 90}, kWhite{225, 240, 233},
+    kGrey{130, 165, 150}, kRed{255, 84, 70};
 
 struct Canvas {
     ImDrawList* dl;
@@ -26,19 +27,26 @@ struct Canvas {
     ImVec2 o;
     float k, all;
     ImVec2 at(float x, float y) const { return {o.x + x * k, o.y + y * k}; }
-    ImU32 colour(Rgb c, float a) const { return IM_COL32(c.r, c.g, c.b, int(std::clamp(a * all, 0.f, 1.f) * 255 + .5f)); }
-    float width(const std::string& s, float size) const { return font->CalcTextSizeA(size * k, 1e6f, 0, s.c_str()).x / k; }
+    ImU32 colour(Rgb c, float a) const {
+        return IM_COL32(c.r, c.g, c.b, int(std::clamp(a * all, 0.f, 1.f) * 255 + .5f));
+    }
+    float width(const std::string& s, float size) const {
+        return font->CalcTextSizeA(size * k, 1e6f, 0, s.c_str()).x / k;
+    }
     // side: -1 from x on, 0 around it, 1 up to it; y the middle
     void text(const std::string& s, float x, float y, float size, Rgb c, float a, int side = 0) const {
         const ImVec2 t = font->CalcTextSizeA(size * k, 1e6f, 0, s.c_str());
         const ImVec2 p{o.x + x * k - (side < 0 ? 0 : side ? t.x : t.x / 2), o.y + y * k - t.y / 2};
-        dl->AddText(font, size * k, ImVec2(p.x + 2 * k, p.y + 2 * k), IM_COL32(0, 0, 0, int(std::clamp(a * all, 0.f, 1.f) * 150)), s.c_str());
+        dl->AddText(font, size * k, ImVec2(p.x + 2 * k, p.y + 2 * k),
+                    IM_COL32(0, 0, 0, int(std::clamp(a * all, 0.f, 1.f) * 150)), s.c_str());
         dl->AddText(font, size * k, p, colour(c, a), s.c_str());
     }
     void line(float x0, float y0, float x1, float y1, Rgb c, float a, float w = 1.5f) const {
         dl->AddLine(at(x0, y0), at(x1, y1), colour(c, a), std::max(1.f, w * k));
     }
-    void box(float x0, float y0, float x1, float y1, Rgb c, float a) const { dl->AddRectFilled(at(x0, y0), at(x1, y1), colour(c, a)); }
+    void box(float x0, float y0, float x1, float y1, Rgb c, float a) const {
+        dl->AddRectFilled(at(x0, y0), at(x1, y1), colour(c, a));
+    }
     // from one strength to another, left to right
     void fade(float x0, float y0, float x1, float y1, Rgb c, float a, float b) const {
         const ImU32 l = colour(c, a), r = colour(c, b);

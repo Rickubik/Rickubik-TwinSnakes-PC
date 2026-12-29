@@ -228,7 +228,8 @@ void audioSpansBuild(const Overlay& o, disc::Image& img, int number) {
     }
     if (fst.size() < 12 || u64(be32(&fst[8])) * 12 > fst.size()) return;
     if (o.voices)  // (vox.dat's length there reaches past its own end, to the calls' places)
-        for (const auto& v : o.voices->spans()) spans.push_back({v.off, v.end, 2, v.codec ? 2 : 0, v.codec ? "vox.dat" : ""});
+        for (const auto& v : o.voices->spans())
+            spans.push_back({v.off, v.end, 2, v.codec ? 2 : 0, v.codec ? "vox.dat" : ""});
     const auto voices = [&](const std::string& lowerPath) { return o.voices && lowerPath == "shared/vox.dat"; };
     eachFile(fst, [&](u32, const std::string& path, u32 at, u32 size) {
         const std::string lp = lower(path);

@@ -617,10 +617,12 @@ sealed partial class MainForm : Form
                 }) if (d.ShowDialog(this) == DialogResult.OK) TakeDisc(d.FileName);
                 break;
             case "pickdest":
-                using (var d = new FolderBrowserDialog {
-                    Description = Lang.S("Onde instalar (uma pasta MGSTT-2.1 nova é criada dentro)")
-                }) if (d.ShowDialog(this) == DialogResult.OK)
-                    dest = Core.InstalledAt(d.SelectedPath) != null ? d.SelectedPath : Path.Combine(d.SelectedPath, "MGSTT-2.1");
+                using (var d =
+                           new FolderBrowserDialog {
+                               Description = Lang.S("Onde instalar (uma pasta MGSTT-2.1 nova é criada dentro)")
+                           }) if (d.ShowDialog(this) == DialogResult.OK) dest =
+                    Core.InstalledAt(d.SelectedPath) != null ? d.SelectedPath
+                                                             : Path.Combine(d.SelectedPath, "MGSTT-2.1");
                 break;
             case "shortcut":
                 shortcut = !shortcut;

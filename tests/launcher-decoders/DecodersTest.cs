@@ -18,18 +18,20 @@ static class DecodersTest
     }
 
     static string Sha(byte[] b)
-    {
-        using (var h = SHA256.Create()) return string.Concat(h.ComputeHash(b).Select(x => x.ToString("x2")));
-    }
+    { using (var h = SHA256.Create()) return string.Concat(h.ComputeHash(b).Select(x => x.ToString("x2"))); }
 
     static byte[] Decode(string codec, byte[] src, byte[] props, int length)
     {
         switch (codec)
         {
-        case "zstd": return Zstd.Decode(src, length);
-        case "bzip2": return Bzip2.Decode(src, length);
-        case "lzma": return Lzma.DecodeLzma(src, props, length);
-        default: return Lzma.DecodeLzma2(src, length);
+        case "zstd":
+            return Zstd.Decode(src, length);
+        case "bzip2":
+            return Bzip2.Decode(src, length);
+        case "lzma":
+            return Lzma.DecodeLzma(src, props, length);
+        default:
+            return Lzma.DecodeLzma2(src, length);
         }
     }
 
@@ -55,13 +57,16 @@ static class DecodersTest
             {
                 Is(Sha(Zstd.DecodeAll(src, length)) == v[3], what + ": all of it, the length not told");
                 int want = Math.Min(length, 100);
-                Is(Zstd.DecodeStart(src, want).Take(want).SequenceEqual(Zstd.Decode(src, length).Take(want)), what + ": its start");
+                Is(Zstd.DecodeStart(src, want).Take(want).SequenceEqual(Zstd.Decode(src, length).Take(want)),
+                   what + ": its start");
             }
             for (int i = 0; i < 24; i++)
             {
                 var d = (byte[])src.Clone();
-                if (i % 3 == 0) Array.Resize(ref d, rnd.Next(d.Length));
-                else d[rnd.Next(d.Length)] ^= (byte)(1 << rnd.Next(8));
+                if (i % 3 == 0)
+                    Array.Resize(ref d, rnd.Next(d.Length));
+                else
+                    d[rnd.Next(d.Length)] ^= (byte)(1 << rnd.Next(8));
                 var clock = Stopwatch.StartNew();
                 int n;
                 try

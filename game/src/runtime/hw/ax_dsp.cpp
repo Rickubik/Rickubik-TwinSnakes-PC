@@ -501,19 +501,17 @@ struct Rest {
 std::vector<Rest> s_rests;
 struct Play {
     const EffectSound* s = nullptr;
-    u64 at = 0;         // 16.16
-    u32 rate = 0;       // the voice's as it started, that sound's own pitch: a voice bent from there is bent here as much
-    u32 cur = 0;        // where the voice reads
+    u64 at = 0;  // 16.16
+    u32 rate = 0;  // the voice's as it started, that sound's own pitch: a voice bent from there is bent here as much
+    u32 cur = 0;  // where the voice reads
     bool over = false;  // the game's sample is
-    u64 list = 0;       // the last one the voice ran in
-    Rest level;         // and how loud, where
+    u64 list = 0;  // the last one the voice ran in
+    Rest level;  // and how loud, where
     u16 coefs[16] = {};  // the game's sample
 };
 std::map<u32, Play> s_play;  // by voice block
 
-u32 rate(const Voice& v) {
-    return v.w[PB_SRC_TYPE] == 2 ? 0x10000 : u32(v.w[PB_RATIO_HI]) << 16 | v.w[PB_RATIO_LO];
-}
+u32 rate(const Voice& v) { return v.w[PB_SRC_TYPE] == 2 ? 0x10000 : u32(v.w[PB_RATIO_HI]) << 16 | v.w[PB_RATIO_LO]; }
 u64 step(const Play& p, const Voice& v) { return p.rate ? (u64(rate(v)) << 16) / p.rate : 0x10000; }
 s32 sample(const EffectSound& s, u64 at) {
     const size_t i = size_t(at >> 16);
@@ -568,7 +566,7 @@ void mix() {
         if ((p.at >> 16) < p.s->samples.size() && s_rests.size() < 32) s_rests.push_back(p.level);
         return true;
     });
-    s32* const dst[9] = {s_main[L],  s_main[R],  s_main[S],  s_auxA[L], s_auxA[R],
+    s32* const dst[9] = {s_main[L], s_main[R], s_main[S], s_auxA[L], s_auxA[R],
                          s_auxA[S], s_auxB[L], s_auxB[R], s_auxB[S]};
     for (Rest& r : s_rests) {
         const float front = float(r.bus[0]) + float(r.bus[1]), rear = float(r.bus[6]) + float(r.bus[7]);
@@ -613,7 +611,7 @@ void processVoice(u32 pbAddr) {
     s32 peak = 0;
     bool muted = false;  // a menu sound the PSX one plays in place of (psxse)
     psxfx::Play* fx = nullptr;  // an effect with the PlayStation's sound in it
-    bool goesOn = false;        // (its sample is over, that sound is not)
+    bool goesOn = false;  // (its sample is over, that sound is not)
 
     BusMix bus[9] = {
         {PB_VL, PB_DL, PB_DPOP_L, s_main[L]},    {PB_VR, PB_DR, PB_DPOP_R, s_main[R]},
@@ -863,8 +861,8 @@ void output(u32& addr, auto& arg32) {
                 auto dbv = [](double x) {
                     return x > 0 ? 10.0 * std::log10(x / (50.0 * kN) / (32768.0 * 32768.0)) : -120.0;
                 };
-                logf("ax", "surround: Lt %.1f Rt %.1f rearL %.1f rearR %.1f FL %.1f FR %.1f dB", dbv(e[0]),
-                     dbv(e[1]), dbv(e[2]), dbv(e[3]), dbv(e[4]), dbv(e[5]));
+                logf("ax", "surround: Lt %.1f Rt %.1f rearL %.1f rearR %.1f FL %.1f FR %.1f dB", dbv(e[0]), dbv(e[1]),
+                     dbv(e[2]), dbv(e[3]), dbv(e[4]), dbv(e[5]));
                 frames = 0;
                 std::memset(e, 0, sizeof e);
             }

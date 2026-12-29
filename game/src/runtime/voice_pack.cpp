@@ -51,7 +51,7 @@ struct Call : Cast {
         u32 size(int set) const { return headLen[set] + tailLen; }
     };
     u32 bank = 0, room = 0;  // its number; the room its versions need (0: all fit where the bank is)
-    u32 at = 0, size = 0;    // the game's own, in vox.dat
+    u32 at = 0, size = 0;  // the game's own, in vox.dat
     std::vector<Version> all;
 };
 struct Line : Cast {
@@ -61,14 +61,14 @@ struct Line : Cast {
         u64 captions[3];  // the disc's, the Korean patch's, the Brazilian translation's
     };
     std::string name;
-    int files = 0;               // one, or a left and a right one
+    int files = 0;  // one, or a left and a right one
     u32 captionsAt = 0, captionsSize = 0;  // in vox.dat (0: none)
     std::vector<Version> all;
 };
 struct Text {
     u16 table, number, call, versions;  // shown while the call is in one of these versions
-    u32 at;                             // in the pool
-    u16 length, gives;                  // the texts of other languages that give up their room, from `first` on
+    u32 at;  // in the pool
+    u16 length, gives;  // the texts of other languages that give up their room, from `first` on
     u32 first;
 };
 struct Base {  // a codec.dat and the vox.dat that goes with it
@@ -221,7 +221,9 @@ struct Pack {
         if (r.bad || calls.empty() || bases.empty()) return error = "voices.idx does not make sense", false;
         for (size_t k = 0; k < keys.size(); k++) {
             Speaker s{keys[k]};
-            const auto in = [&](const Cast& c) { return std::find(c.speakers.begin(), c.speakers.end(), u8(k)) != c.speakers.end(); };
+            const auto in = [&](const Cast& c) {
+                return std::find(c.speakers.begin(), c.speakers.end(), u8(k)) != c.speakers.end();
+            };
             for (const Call& c : calls) s.calls += in(c);
             for (const Line& l : lines) s.lines += in(l);
             speakers.push_back(s);
@@ -306,7 +308,10 @@ void want(Mode mode, const std::string& list) {
     std::string names;
     for (size_t k = 0; s_pack && k < s_pack->keys.size(); k++)
         if (m >> k & 1) names += (names.empty() ? "" : ", ") + s_pack->keys[k];
-    logf("voices", "PSX voices switched on: %s", m && m == every ? "everybody" : names.empty() ? "nobody" : names.c_str());
+    logf("voices", "PSX voices switched on: %s",
+         m && m == every ? "everybody"
+         : names.empty() ? "nobody"
+                         : names.c_str());
 }
 unsigned wanted() { return s_wanted.load(); }
 
@@ -379,8 +384,8 @@ std::shared_ptr<Mount> Mount::make(Disc disc, Status& why) {
         }
     }
     if (m->m_base < 0) {
-        logf("voices", "codec.dat (%u bytes, %08X) and vox.dat (%u, %08X) are not ones the PSX voices are made for", codecSize,
-             crc, m->m_voxSize, voxCrc);
+        logf("voices", "codec.dat (%u bytes, %08X) and vox.dat (%u, %08X) are not ones the PSX voices are made for",
+             codecSize, crc, m->m_voxSize, voxCrc);
         return nullptr;
     }
     const Base& b = p.bases[size_t(m->m_base)];
@@ -456,14 +461,15 @@ std::shared_ptr<Mount> Mount::make(Disc disc, Status& why) {
     m->m_playing.assign(p.calls.size(), 0);
     m->follow();
     m->writeTable(fst);
-    logf("voices", "PSX voices on this disc (%s): %.1f MB of places past its end%s", b.name.c_str(), double(bytes) / 1e6,
-         missing ? (", " + std::to_string(missing) + " lines not on it").c_str() : "");
+    logf("voices", "PSX voices on this disc (%s): %.1f MB of places past its end%s", b.name.c_str(),
+         double(bytes) / 1e6, missing ? (", " + std::to_string(missing) + " lines not on it").c_str() : "");
     why = Status::InUse;
     return m;
 }
 
 const Mount::Extent* Mount::extentAt(u64 off) const {
-    auto it = std::upper_bound(m_extents.begin(), m_extents.end(), off, [](u64 a, const Extent& e) { return a < e.at; });
+    auto it =
+        std::upper_bound(m_extents.begin(), m_extents.end(), off, [](u64 a, const Extent& e) { return a < e.at; });
     if (it == m_extents.begin()) return nullptr;
     --it;
     return off < it->at + it->size ? &*it : nullptr;
@@ -473,7 +479,8 @@ u64 Mount::next(u64 off) const {
     u64 best = ~0ull;
     for (const u64 at : {m_codecAt, u64(m_voxAt)})
         if (at > off) best = std::min(best, at);
-    const auto it = std::upper_bound(m_extents.begin(), m_extents.end(), off, [](u64 a, const Extent& e) { return a < e.at; });
+    const auto it =
+        std::upper_bound(m_extents.begin(), m_extents.end(), off, [](u64 a, const Extent& e) { return a < e.at; });
     return it == m_extents.end() ? best : std::min(best, it->at);
 }
 
@@ -523,7 +530,8 @@ void Mount::scriptRead(u32 at, u32 len) {
     if ((mask != m_mask || language != m_language) && !goesOn) compose(mask, language);
     m_codecNext = at + len;
     m_codecMs = now;
-    auto n = std::lower_bound(b.names.begin(), b.names.end(), at, [](const Base::Name& x, u32 a) { return x.at + 3 < a; });
+    auto n =
+        std::lower_bound(b.names.begin(), b.names.end(), at, [](const Base::Name& x, u32 a) { return x.at + 3 < a; });
     for (; n != b.names.end() && n->at < at + len; ++n) m_playing[n->call] = m_version[n->call];
 }
 
@@ -573,7 +581,9 @@ void Mount::compose(u32 mask, int language) {
                 pointer[k] = le32(&m_original[t.pointers + k * 4]) & 0xFFFFFF;
                 order[k] = k;
                 const u64 at = u64(t.texts) + pointer[k];
-                const void* z = at < m_original.size() ? memchr(&m_original[size_t(at)], 0, m_original.size() - size_t(at)) : nullptr;
+                const void* z = at < m_original.size()
+                                    ? memchr(&m_original[size_t(at)], 0, m_original.size() - size_t(at))
+                                    : nullptr;
                 if (!z) {
                     good = false;
                     break;
@@ -583,7 +593,8 @@ void Mount::compose(u32 mask, int language) {
                 first = std::min(first, pointer[k]);
                 last = std::max(last, pointer[k] + u32(own[k].size()));
             }
-            std::sort(order.begin(), order.end(), [&](u32 x, u32 y) { return pointer[x] != pointer[y] ? pointer[x] < pointer[y] : x < y; });
+            std::sort(order.begin(), order.end(),
+                      [&](u32 x, u32 y) { return pointer[x] != pointer[y] ? pointer[x] < pointer[y] : x < y; });
             bool done = false;
             for (int pass = 0; pass < 2 && good && !done; pass++) {
                 std::unordered_map<Piece, u32> at;
@@ -610,8 +621,8 @@ void Mount::compose(u32 mask, int language) {
             else left++;  // (never, for the files the pack is made for: the pack's maker tries every combination)
         }
     }
-    logf("voices", "codec: %zu of %zu calls with PSX voices, %zu captions (%s) in %llu ms%s%s", calls, p.calls.size(), texts,
-         language >= 0 ? b.languages[size_t(language)].code.c_str() : "-", (unsigned long long)(nowMs() - began),
+    logf("voices", "codec: %zu of %zu calls with PSX voices, %zu captions (%s) in %llu ms%s%s", calls, p.calls.size(),
+         texts, language >= 0 ? b.languages[size_t(language)].code.c_str() : "-", (unsigned long long)(nowMs() - began),
          tight ? (", " + std::to_string(tight) + " scripts with other languages' room").c_str() : "",
          left ? (", " + std::to_string(left) + " SCRIPTS WITHOUT ROOM: the disc's captions stay in them").c_str() : "");
 }
@@ -640,15 +651,16 @@ bool Mount::callBytes(u32 call, u8 version, u32 at, u8* to, u32 len) {
 // vox.dat's own room, as read at `at`: the captions of the lines in play, and the calls whose versions fit there
 bool Mount::insideVox(u32 at, u8* to, u32 len) {
     bool ok = true;
-    auto it = std::lower_bound(m_inside.begin(), m_inside.end(), at, [](const Inside& x, u32 a) { return x.at + x.size <= a; });
+    auto it = std::lower_bound(m_inside.begin(), m_inside.end(), at,
+                               [](const Inside& x, u32 a) { return x.at + x.size <= a; });
     for (; it != m_inside.end() && it->at < at + len; ++it) {
         const u32 lo = std::max(it->at, at), hi = std::min(it->at + it->size, at + len);
         if (lo >= hi) continue;
         if (it->line) {
             const Line& l = m_pack->lines[it->what];
             if (const u8 v = l.version(m_lineMask))
-                ok &= m_pack->sound(l.all[v].captions[m_pack->bases[size_t(m_base)].captions] + (lo - it->at), to + (lo - at),
-                                    hi - lo);
+                ok &= m_pack->sound(l.all[v].captions[m_pack->bases[size_t(m_base)].captions] + (lo - it->at),
+                                    to + (lo - at), hi - lo);
         } else if (const u8 v = m_playing[it->what]) {
             ok &= callBytes(it->what, v, lo - it->at, to + (lo - at), hi - lo);
         }
@@ -697,7 +709,8 @@ std::vector<Mount::Span> Mount::spans() const {
         if (!e.line && out.back().codec && out.back().end == e.at) out.back().end += e.size;  // (calls side by side)
         else out.push_back({e.at, e.at + e.size, !e.line});
     }
-    for (const LineFile& f : m_files) out.push_back({f.places[0].first, u64(f.places[0].first) + f.places[0].second, false});
+    for (const LineFile& f : m_files)
+        out.push_back({f.places[0].first, u64(f.places[0].first) + f.places[0].second, false});
     return out;
 }
 

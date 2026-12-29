@@ -20,7 +20,7 @@ void scene_scale(float& x, float& y) noexcept;  // command_processor.cpp
 namespace rt::gfx {
 namespace {
 struct Vertex {
-    float at[4];      // the world's until it is sent, then the picture's
+    float at[4];  // the world's until it is sent, then the picture's
     float uv[2], kind, hard;
     float colour[4];  // (already times its strength; the last: how much it covers)
 };
@@ -61,7 +61,8 @@ std::array<Extra, size_t(PaintOwner::Count)> s_extra;
 Extra* s_openExtra = nullptr;
 
 Vertex vertex(const float at[3], const PaintColour& c, float u, float v, Kind kind, float hard = 0) {
-    return {{at[0], at[1], at[2], 1}, {u, v}, float(kind), hard, {c.r * c.a, c.g * c.a, c.b * c.a, c.a * (1 - c.light)}};
+    return {
+        {at[0], at[1], at[2], 1}, {u, v}, float(kind), hard, {c.r * c.a, c.g * c.a, c.b * c.a, c.a * (1 - c.light)}};
 }
 }  // namespace
 
@@ -73,25 +74,31 @@ bool paintView(float eye[3], float ahead[3]) {
 }
 void paintBegin(PaintOwner who) {
     s_open = &s_sheets[size_t(who)], s_openExtra = &s_extra[size_t(who)];
-    s_open->next.clear(), s_openExtra->nextPoints.clear(), s_openExtra->nextBands.clear(), s_openExtra->nextFlares.clear();
+    s_open->next.clear(), s_openExtra->nextPoints.clear(), s_openExtra->nextBands.clear(),
+        s_openExtra->nextFlares.clear();
 }
 void paintEnd(PaintOwner who) {
     if (s_open != &s_sheets[size_t(who)]) return;
-    s_open->now.swap(s_open->next), s_openExtra->points.swap(s_openExtra->nextPoints), s_openExtra->bands.swap(s_openExtra->nextBands), s_openExtra->flares.swap(s_openExtra->nextFlares);
+    s_open->now.swap(s_open->next), s_openExtra->points.swap(s_openExtra->nextPoints),
+        s_openExtra->bands.swap(s_openExtra->nextBands), s_openExtra->flares.swap(s_openExtra->nextFlares);
     s_open->at = gx_impl::s_frames;
     s_open = nullptr, s_openExtra = nullptr;
 }
 void paintPoint(const float at[3], float radius, const PaintColour& c, float hard) {
-    if (s_openExtra) s_openExtra->nextPoints.push_back({{at[0], at[1], at[2]}, radius, 0, vertex(at, c, 0, 0, kPoint, hard)});
+    if (s_openExtra)
+        s_openExtra->nextPoints.push_back({{at[0], at[1], at[2]}, radius, 0, vertex(at, c, 0, 0, kPoint, hard)});
 }
 void paintFlare(const float at[3], const float drift[2], float strong) {
     if (s_openExtra) s_openExtra->nextFlares.push_back({{at[0], at[1], at[2]}, {drift[0], drift[1]}, strong});
 }
 void paintStar(const float at[3], float radius, const PaintColour& c, float turn) {
-    if (s_openExtra) s_openExtra->nextPoints.push_back({{at[0], at[1], at[2]}, radius, turn, vertex(at, c, 0, 0, kStar)});
+    if (s_openExtra)
+        s_openExtra->nextPoints.push_back({{at[0], at[1], at[2]}, radius, turn, vertex(at, c, 0, 0, kStar)});
 }
 void paintLine(const float a[3], const float b[3], float width, const PaintColour& ca, const PaintColour& cb) {
-    if (s_openExtra) s_openExtra->nextBands.push_back({{a[0], a[1], a[2]}, {b[0], b[1], b[2]}, width, vertex(a, ca, 0, 0, kBand), vertex(b, cb, 0, 0, kBand)});
+    if (s_openExtra)
+        s_openExtra->nextBands.push_back(
+            {{a[0], a[1], a[2]}, {b[0], b[1], b[2]}, width, vertex(a, ca, 0, 0, kBand), vertex(b, cb, 0, 0, kBand)});
 }
 void paintLine(const float a[3], const float b[3], float width, const PaintColour& c, float ends) {
     PaintColour e = c;
@@ -105,7 +112,8 @@ void paintRing(const float at[3], float radius, float width, const PaintColour& 
     // two directions across `up`
     const float n = std::sqrt(up[0] * up[0] + up[1] * up[1] + up[2] * up[2]);
     if (n < 1e-6f || radius <= 0) return;
-    const float w[3] = {up[0] / n, up[1] / n, up[2] / n}, t[3] = {std::fabs(w[1]) < .9f ? 0.f : 1.f, std::fabs(w[1]) < .9f ? 1.f : 0.f, 0.f};
+    const float w[3] = {up[0] / n, up[1] / n, up[2] / n},
+                t[3] = {std::fabs(w[1]) < .9f ? 0.f : 1.f, std::fabs(w[1]) < .9f ? 1.f : 0.f, 0.f};
     float x[3] = {t[1] * w[2] - t[2] * w[1], t[2] * w[0] - t[0] * w[2], t[0] * w[1] - t[1] * w[0]};
     const float m = std::sqrt(x[0] * x[0] + x[1] * x[1] + x[2] * x[2]);
     for (float& f : x) f /= m;
@@ -119,10 +127,14 @@ void paintRing(const float at[3], float radius, float width, const PaintColour& 
         std::copy(p, p + 3, last);
     }
 }
-void paintBackdrop(Backdrop what, Backdrop to, float mix, float strength, bool covers) { s_behind = {what, to, mix, strength, covers, gx_impl::s_frames}; }
-void paintFlat(const float a[3], const float b[3], const float c[3], const PaintColour& ca, const PaintColour& cb, const PaintColour& cc) {
+void paintBackdrop(Backdrop what, Backdrop to, float mix, float strength, bool covers) {
+    s_behind = {what, to, mix, strength, covers, gx_impl::s_frames};
+}
+void paintFlat(const float a[3], const float b[3], const float c[3], const PaintColour& ca, const PaintColour& cb,
+               const PaintColour& cc) {
     if (!s_open) return;
-    s_open->next.push_back(vertex(a, ca, 0, 0, kFlat)), s_open->next.push_back(vertex(b, cb, 0, 0, kFlat)), s_open->next.push_back(vertex(c, cc, 0, 0, kFlat));
+    s_open->next.push_back(vertex(a, ca, 0, 0, kFlat)), s_open->next.push_back(vertex(b, cb, 0, 0, kFlat)),
+        s_open->next.push_back(vertex(c, cc, 0, 0, kFlat));
 }
 
 namespace gx_impl {
@@ -395,7 +407,8 @@ fn fs_main(i: VOut) -> @location(0) vec4<f32> {
 }
 )");
 
-void draw(const aurora::gfx::DrawContext& ctx, const wgpu::RenderPassEncoder& pass, const void* payload, size_t size, void*) {
+void draw(const aurora::gfx::DrawContext& ctx, const wgpu::RenderPassEncoder& pass, const void* payload, size_t size,
+          void*) {
     if (size != sizeof(Payload)) return;
     Payload p;
     memcpy(&p, payload, sizeof p);
@@ -436,23 +449,34 @@ void draw(const aurora::gfx::DrawContext& ctx, const wgpu::RenderPassEncoder& pa
 }
 
 bool fresh(size_t i) { return s_sheets[i].at != ~0ull && s_frames - s_sheets[i].at <= 6; }
-bool behind() { return s_behind.at != ~0ull && s_frames - s_behind.at <= 6 && s_behind.strength > 0 && (s_behind.what != Backdrop::None || s_behind.mix > 0); }
+bool behind() {
+    return s_behind.at != ~0ull && s_frames - s_behind.at <= 6 && s_behind.strength > 0 &&
+           (s_behind.what != Backdrop::None || s_behind.mix > 0);
+}
 bool anything() {
     if (behind() && !s_behind.covers) return true;
     for (size_t i = 0; i < s_sheets.size(); i++)
-        if (fresh(i) && (!s_sheets[i].now.empty() || !s_extra[i].points.empty() || !s_extra[i].bands.empty() || !s_extra[i].flares.empty())) return true;
+        if (fresh(i) && (!s_sheets[i].now.empty() || !s_extra[i].points.empty() || !s_extra[i].bands.empty() ||
+                         !s_extra[i].flares.empty()))
+            return true;
     return false;
 }
 
 // its two triangles; `z` where in depth, `sx`, `sy` what the shader multiplies by
 void backdropInto(std::vector<Vertex>& out, float z, float sx, float sy, float left, float up, float wide) {
-    const float t = float(double(SDL_GetTicks() % 3600000) / 1000), px = 2.f / float(std::max(240u, aurora::gfx::get_render_target_size().y));
+    const float t = float(double(SDL_GetTicks() % 3600000) / 1000),
+                px = 2.f / float(std::max(240u, aurora::gfx::get_render_target_size().y));
     for (int k = 0; k < 2; k++) {
         const Backdrop what = k ? s_behind.to : s_behind.what;
         const float a = k ? s_behind.mix : 1;
         if (a <= 0 || (k && s_behind.to == s_behind.what)) continue;
         constexpr float kCorners[6][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, -1}, {1, 1}, {-1, 1}};
-        for (const auto& c : kCorners) out.push_back({{c[0] / sx, c[1] / sy, z, 1}, {c[0] * wide + left, -c[1] + up}, float(kBackdrop), a, {float(int(what)), t, px, s_behind.strength}});
+        for (const auto& c : kCorners)
+            out.push_back({{c[0] / sx, c[1] / sy, z, 1},
+                           {c[0] * wide + left, -c[1] + up},
+                           float(kBackdrop),
+                           a,
+                           {float(int(what)), t, px, s_behind.strength}});
     }
 }
 // over all of the game's picture, at its end
@@ -469,7 +493,8 @@ void pushCover() {
     p.verts = aurora::gfx::push_verts(reinterpret_cast<const uint8_t*>(out.data()), out.size() * sizeof(Vertex), 4);
     if (!p.verts.size) return;
     p.count = u32(out.size()), p.reversedZ = aurora::gfx::uses_reversed_z(), p.whole = 1, p.scale[0] = p.scale[1] = 1;
-    if (s_type == aurora::gfx::InvalidDrawType) s_type = aurora::gfx::register_draw_type({.label = "world paint", .draw = draw});
+    if (s_type == aurora::gfx::InvalidDrawType)
+        s_type = aurora::gfx::register_draw_type({.label = "world paint", .draw = draw});
     aurora::gfx::push_custom_draw(s_type, &p, sizeof p);
 }
 
@@ -498,19 +523,23 @@ void push() {
     fifo::drain();  // (its worker first: a draw of the game's must not be joined to these vertices)
     float scale[2];
     aurora::gx::fifo::scene_scale(scale[0], scale[1]);  // (as the world's own draws were, for the window's shape)
-    if (behind() && !s_behind.covers && scale[0] > 0 && scale[1] > 0) {  // where nothing stands: behind everything, and it turns with the view
+    if (behind() && !s_behind.covers && scale[0] > 0 &&
+        scale[1] > 0) {  // where nothing stands: behind everything, and it turns with the view
         const float ahead[3] = {-v[2], -v[6], -v[10]}, k = std::fabs(s_proj[2]) * scale[1];
         const float yaw = std::atan2(ahead[0], ahead[2]), pitch = std::asin(std::clamp(ahead[1], -1.f, 1.f));
-        backdropInto(out, reversed ? 0.f : 1.f, scale[0], scale[1], -yaw * k, -.55f * std::tanh(.6f * pitch * k), std::fabs(s_proj[2] / s_proj[0]) * scale[1] / scale[0]);
+        backdropInto(out, reversed ? 0.f : 1.f, scale[0], scale[1], -yaw * k, -.55f * std::tanh(.6f * pitch * k),
+                     std::fabs(s_proj[2] / s_proj[0]) * scale[1] / scale[0]);
     }
     const auto put = [&](Vertex q) {
         const float x = q.at[0], y = q.at[1], z = q.at[2];
-        const float xv = v[0] * x + v[4] * y + v[8] * z + v[12], yv = v[1] * x + v[5] * y + v[9] * z + v[13], zv = v[2] * x + v[6] * y + v[10] * z + v[14];
+        const float xv = v[0] * x + v[4] * y + v[8] * z + v[12], yv = v[1] * x + v[5] * y + v[9] * z + v[13],
+                    zv = v[2] * x + v[6] * y + v[10] * z + v[14];
         const float w = -zv, zg = s_proj[4] * zv + s_proj[5];
-        q.at[0] = s_proj[0] * xv + s_proj[1] * zv, q.at[1] = s_proj[2] * yv + s_proj[3] * zv, q.at[2] = reversed ? -zg : zg + w, q.at[3] = w;
+        q.at[0] = s_proj[0] * xv + s_proj[1] * zv, q.at[1] = s_proj[2] * yv + s_proj[3] * zv,
+        q.at[2] = reversed ? -zg : zg + w, q.at[3] = w;
         out.push_back(q);
     };
-    const auto quad = [&](const Vertex (&q)[4]) {
+    const auto quad = [&](const Vertex(&q)[4]) {
         for (const int i : {0, 1, 2, 0, 2, 3}) put(q[i]);
     };
     for (size_t s = 0; s < s_sheets.size(); s++) {
@@ -535,7 +564,8 @@ void push() {
             constexpr float kCorners[4][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
             const float cs = std::cos(p.turn), sn = std::sin(p.turn);
             for (int k = 0; k < 4; k++) {
-                const float x = kCorners[k][0], y = kCorners[k][1], rx = (x * cs - y * sn) * p.radius, ry = (x * sn + y * cs) * p.radius;
+                const float x = kCorners[k][0], y = kCorners[k][1], rx = (x * cs - y * sn) * p.radius,
+                            ry = (x * sn + y * cs) * p.radius;
                 q[k].uv[0] = x, q[k].uv[1] = y;
                 for (int i = 0; i < 3; i++) q[k].at[i] += right[i] * rx + upward[i] * ry;
             }
@@ -543,19 +573,27 @@ void push() {
         }
         for (const Flare& f : s_extra[s].flares) {
             // the eight hexagons of the disc's lens: how large (of 320), and where on the way from the light through the middle
-            constexpr float kGlass[8][2] = {{8, 8}, {34, 11}, {6, 20}, {25, 33}, {12, 37}, {70, 50}, {11, -7}, {50, -9}};
+            constexpr float kGlass[8][2] = {{8, 8},   {34, 11}, {6, 20},  {25, 33},
+                                            {12, 37}, {70, 50}, {11, -7}, {50, -9}};
             const float x = f.at[0], y = f.at[1], z = f.at[2];
-            const float xv = v[0] * x + v[4] * y + v[8] * z + v[12], yv = v[1] * x + v[5] * y + v[9] * z + v[13], w = -(v[2] * x + v[6] * y + v[10] * z + v[14]);
+            const float xv = v[0] * x + v[4] * y + v[8] * z + v[12], yv = v[1] * x + v[5] * y + v[9] * z + v[13],
+                        w = -(v[2] * x + v[6] * y + v[10] * z + v[14]);
             if (w < 200) continue;
             const float px = (s_proj[0] * xv - s_proj[1] * w) / w, py = (s_proj[2] * yv - s_proj[3] * w) / w;
             if (std::fabs(px) > 1.6f || std::fabs(py) > 1.3f) continue;
             for (int k = 0; k < 8; k++) {
-                const float way = kGlass[k][1] / 25, cx = px + (f.drift[0] - px) * way, cy = py + (f.drift[1] - py) * way;
-                const float ry = kGlass[k][0] / 224, rx = ry * std::fabs(s_proj[0] / s_proj[2]), a = (k & 1 ? .11f : .15f) * f.strong;
+                const float way = kGlass[k][1] / 25, cx = px + (f.drift[0] - px) * way,
+                            cy = py + (f.drift[1] - py) * way;
+                const float ry = kGlass[k][0] / 224, rx = ry * std::fabs(s_proj[0] / s_proj[2]),
+                            a = (k & 1 ? .11f : .15f) * f.strong;
                 Vertex q[4];
                 constexpr float kCorners[4][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
                 for (int i = 0; i < 4; i++)
-                    q[i] = {{cx + kCorners[i][0] * rx, cy + kCorners[i][1] * ry, reversed ? 1.f : 0.f, 1}, {kCorners[i][0], kCorners[i][1]}, float(kHexagon), 0, {a, a * .93f, a * .82f, 0}};
+                    q[i] = {{cx + kCorners[i][0] * rx, cy + kCorners[i][1] * ry, reversed ? 1.f : 0.f, 1},
+                            {kCorners[i][0], kCorners[i][1]},
+                            float(kHexagon),
+                            0,
+                            {a, a * .93f, a * .82f, 0}};
                 for (const int i : {0, 1, 2, 0, 2, 3}) out.push_back(q[i]);
             }
         }
@@ -567,9 +605,11 @@ void push() {
     p.count = u32(out.size()), p.reversedZ = reversed;
     memcpy(p.vp, s_vp, sizeof p.vp);
     p.scale[0] = scale[0], p.scale[1] = scale[1];
-    if (s_type == aurora::gfx::InvalidDrawType) s_type = aurora::gfx::register_draw_type({.label = "world paint", .draw = draw});
+    if (s_type == aurora::gfx::InvalidDrawType)
+        s_type = aurora::gfx::register_draw_type({.label = "world paint", .draw = draw});
     static u32 said = 0;
-    if (aurora::gfx::push_custom_draw(s_type, &p, sizeof p) && said++ < 2) logf("gfx", "world paint: %zu triangles after %u of the world's draws", out.size() / 3, s_world);
+    if (aurora::gfx::push_custom_draw(s_type, &p, sizeof p) && said++ < 2)
+        logf("gfx", "world paint: %zu triangles after %u of the world's draws", out.size() / 3, s_world);
 }
 }  // namespace
 
@@ -588,7 +628,9 @@ void paintBeforeDraw() {
     // good part of it is gone since the picture before (a shot's kick, a blast that ends), by its number among them - it
     // was put in at the very end then, over the HUD and a scope's black, for one picture
     const u32 before = s_worldBefore[s_pass & 3], last = s_flatsBefore[s_pass & 3];
-    if (s_world >= 4 && (s_world + std::max(4u, before / 50) >= before || (last && s_flats == last && s_world >= before / 3))) push();
+    if (s_world >= 4 &&
+        (s_world + std::max(4u, before / 50) >= before || (last && s_flats == last && s_world >= before / 3)))
+        push();
 }
 void paintAtCopy() {
     if (!s_done && s_world >= 4 && anything()) push();

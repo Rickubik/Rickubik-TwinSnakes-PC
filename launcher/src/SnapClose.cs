@@ -128,7 +128,8 @@ static class SnapClose
     static Grains Scatter(int w, int h)
     {
         int cw = (w + Cell - 1) / Cell, ch = (h + Cell - 1) / Cell, n = cw * ch;
-        var g = new Grains { Columns = cw, Start = new float[n], Vx = new float[n], Vy = new float[n], Life = new float[n] };
+        var g = new Grains { Columns = cw, Start = new float[n], Vx = new float[n], Vy = new float[n],
+                             Life = new float[n] };
         var rnd = new Random(1998);
         for (int j = 0; j < ch; j++)
             for (int i = 0; i < cw; i++)

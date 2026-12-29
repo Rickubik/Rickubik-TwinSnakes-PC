@@ -172,7 +172,8 @@ sealed class VorbisScene
                 for (int b = len - 1; b >= 0; b--)
                 {
                     int s = (int)(Code[i] >> b & 1);
-                    if (b == 0) tree[n][s] = ~i - 1;
+                    if (b == 0)
+                        tree[n][s] = ~i - 1;
                     else
                     {
                         if (tree[n][s] == -1)
@@ -259,7 +260,7 @@ sealed class VorbisScene
             Dim = new int[classes];
             Sub = new int[classes];
             Master = new int[classes];
-            Books = new int[classes][];
+            Books = new int [classes][];
             for (int c = 0; c < classes; c++)
             {
                 Dim[c] = (int)r.Read(3) + 1;
@@ -327,7 +328,8 @@ sealed class VorbisScene
                         err -= adx;
                         y += sy;
                     }
-                    else y += b;
+                    else
+                        y += b;
                 }
                 o[x] = Db[Math.Max(0, Math.Min(255, y))];
             }
@@ -355,7 +357,7 @@ sealed class VorbisScene
                 int low = (int)r.Read(3);
                 cascade[i] = low | (r.Bit() != 0 ? (int)r.Read(5) << 3 : 0);
             }
-            Books = new int[Classes][];
+            Books = new int [Classes][];
             for (int i = 0; i < Classes; i++)
             {
                 Books[i] = new int[8];
@@ -636,7 +638,7 @@ sealed class VorbisScene
         r.Read(Ilog((uint)(modeLong.Length - 1)));
         if (modeLong[mode[i]]) r.Read(2);
         var map = mappings[modeMap[mode[i]]];
-        var curve = new float[Channels][];
+        var curve = new float [Channels][];
         for (int c = 0; c < Channels; c++)
         {
             var f = floors[map.FloorOf[map.Mux[c]]];
@@ -664,15 +666,17 @@ sealed class VorbisScene
                 y[p] = pred;
                 if (v == 0) continue;
                 on[f.Low[p]] = on[f.High[p]] = on[p] = true;
-                if (v >= room * 2) y[p] = up > pred ? v : pred - v + up - 1;
-                else y[p] = (v & 1) != 0 ? pred - (v + 1) / 2 : pred + v / 2;
+                if (v >= room * 2)
+                    y[p] = up > pred ? v : pred - v + up - 1;
+                else
+                    y[p] = (v & 1) != 0 ? pred - (v + 1) / 2 : pred + v / 2;
             }
             curve[c] = f.Curve(y, on, n2);
         }
         var used = curve.Select(x => x != null).ToArray();
         for (int s = 0; s < map.Mag.Length; s++)
             if (used[map.Mag[s]] || used[map.Ang[s]]) used[map.Mag[s]] = used[map.Ang[s]] = true;
-        var spec = new float[Channels][];
+        var spec = new float [Channels][];
         for (int c = 0; c < Channels; c++) spec[c] = new float[n2];
         for (int s = 0; s < map.ResidueOf.Length; s++)
         {
@@ -706,7 +710,7 @@ sealed class VorbisScene
         bool two = res.Type == 2;
         if (two && !ch.Any(c => used[c])) return;
         int vectors = two ? 1 : ch.Length, len = two ? n2 * ch.Length : n2;
-        var v = new float[vectors][];
+        var v = new float [vectors][];
         for (int i = 0; i < vectors; i++) v[i] = new float[len];
         int parts = Math.Max(0, Math.Min(res.End, len) - Math.Min(res.Begin, len)) / res.Size;
         var cb = books[res.ClassBook];
@@ -745,7 +749,7 @@ sealed class VorbisScene
     // the sound from sample `from` to `to` (-1..1 per channel; exact inside, packets before `from` read as needed)
     public float[][] Decode(long from, long to)
     {
-        var o = new double[Channels][];
+        var o = new double [Channels][];
         for (int c = 0; c < Channels; c++) o[c] = new double[to - from];
         for (int i = 0; i < packets.Count; i++)
         {
@@ -804,8 +808,10 @@ sealed class VorbisScene
                 y[p] = pred;
                 continue;
             }
-            if (d > 0) val[p] = d < room ? d * 2 : d + room;
-            else val[p] = -d <= room ? -d * 2 - 1 : -d + room - 1;
+            if (d > 0)
+                val[p] = d < room ? d * 2 : d + room;
+            else
+                val[p] = -d <= room ? -d * 2 - 1 : -d + room - 1;
             if (d > 0 && d >= room && up <= pred || d < 0 && -d > room && up > pred) throw Bad("floor value");
             on[f.Low[p]] = on[f.High[p]] = on[p] = true;
         }
@@ -822,8 +828,9 @@ sealed class VorbisScene
                 for (int s = 0; s < 1 << sub; s++)
                 {
                     int b = f.Books[k][s], v = val[at + j];
-                    int bitsNow = b < 0 ? (v == 0 ? 0 : int.MaxValue)
-                                        : v < books[b].Entries && books[b].Len[v] > 0 ? books[b].Len[v] : int.MaxValue;
+                    int bitsNow = b < 0                                         ? (v == 0 ? 0 : int.MaxValue)
+                                  : v < books[b].Entries && books[b].Len[v] > 0 ? books[b].Len[v]
+                                                                                : int.MaxValue;
                     if (bitsNow >= cost) continue;
                     // (the combination with the ones before must have a codeword in the class's book)
                     if (sub > 0 && j == pick.Length - 1 && books[f.Master[k]].Len[cval | s << j * sub] == 0) continue;
@@ -851,7 +858,7 @@ sealed class VorbisScene
         int parts = Math.Max(0, Math.Min(res.End, len) - Math.Min(res.Begin, len)) / res.Size;
         var cb = books[res.ClassBook];
         var cls = new int[vectors, parts + cb.Dim];
-        var entries = new int[vectors, parts][][];
+        var entries = new int [vectors, parts][][];
         var tmp = new float[res.Size];
         for (int j = 0; j < vectors; j++)
         {
@@ -862,14 +869,15 @@ sealed class VorbisScene
                 for (int c = 0; c < ch.Length; c++)
                     for (int k = 0; k < n2; k++) v[k * ch.Length + c] = vec[ch[c]][k];
             }
-            else if (!used[ch[j]]) continue;
+            else if (!used[ch[j]])
+                continue;
             for (int p = 0; p < parts; p++)
             {
                 float best = float.MaxValue;
                 for (int c = 0; c < res.Classes; c++)
                 {
                     Array.Copy(v, res.Begin + p * res.Size, tmp, 0, res.Size);
-                    var got = new int[8][];
+                    var got = new int [8][];
                     int bits = 0;
                     for (int s = 0; s < 8; s++)
                     {
@@ -926,7 +934,7 @@ sealed class VorbisScene
             w.Bit(nextLong[i]);
         }
         var map = mappings[modeMap[mode[i]]];
-        var vec = new float[Channels][];
+        var vec = new float [Channels][];
         var used = new bool[Channels];
         for (int c = 0; c < Channels; c++)
         {
@@ -948,7 +956,8 @@ sealed class VorbisScene
             for (int k = 0; k < n2; k++)
             {
                 float l = vec[m][k], r = vec[a][k];
-                if (Math.Abs(l) > Math.Abs(r)) vec[a][k] = l > 0 ? l - r : r - l;
+                if (Math.Abs(l) > Math.Abs(r))
+                    vec[a][k] = l > 0 ? l - r : r - l;
                 else
                 {
                     vec[m][k] = r;
@@ -972,21 +981,23 @@ sealed class VorbisScene
         for (int i = 0; i < packets.Count; i++)
             if (size[i] > 0 && ranges.Any(x => centre[i] + size[i] / 2 > x[0] && centre[i] - size[i] / 2 < x[1]))
                 touched.Add(i);
-        var specs = new float[touched.Count][][];
-        System.Threading.Tasks.Parallel.For(0, touched.Count, q =>
-        {
-            int i = touched[q], n = size[i];
-            var w = Window(i);
-            long s0 = centre[i] - n / 2 - origin;
-            specs[q] = new float[Channels][];
-            for (int c = 0; c < Channels; c++)
-            {
-                var x = new double[n];
-                for (int s = 0; s < n; s++)
-                    if (s0 + s >= 0 && s0 + s < pcm[c].Length) x[s] = pcm[c][s0 + s] * w[s];
-                specs[q][c] = Transform(n).Forward(x);
-            }
-        });
+        var specs = new float [touched.Count][][];
+        System.Threading.Tasks.Parallel.For(0, touched.Count,
+                                            q =>
+                                            {
+                                                int i = touched[q], n = size[i];
+                                                var w = Window(i);
+                                                long s0 = centre[i] - n / 2 - origin;
+                                                specs[q] = new float [Channels][];
+                                                for (int c = 0; c < Channels; c++)
+                                                {
+                                                    var x = new double[n];
+                                                    for (int s = 0; s < n; s++)
+                                                        if (s0 + s >= 0 && s0 + s < pcm[c].Length)
+                                                            x[s] = pcm[c][s0 + s] * w[s];
+                                                    specs[q][c] = Transform(n).Forward(x);
+                                                }
+                                            });
         byte[] best = null;
         double low = -30, high = 24;
         const int Tries = 8;
@@ -1004,7 +1015,8 @@ sealed class VorbisScene
                 best = o;
                 high = offset;
             }
-            else low = offset;
+            else
+                low = offset;
             progress?.Invoke((t + 1.0) / Tries);
         }
         if (best == null) throw Bad("no room");
@@ -1063,12 +1075,15 @@ sealed class VorbisScene
         }
         return o.ToArray();
     }
-    static readonly uint[] CrcTable = Enumerable.Range(0, 256).Select(i =>
-    {
-        uint r = (uint)i << 24;
-        for (int k = 0; k < 8; k++) r = (r & 0x80000000u) != 0 ? r << 1 ^ 0x04C11DB7u : r << 1;
-        return r;
-    }).ToArray();
+    static readonly uint[] CrcTable = Enumerable.Range(0, 256)
+                                          .Select(i =>
+                                                  {
+                                                      uint r = (uint)i << 24;
+                                                      for (int k = 0; k < 8; k++)
+                                                          r = (r & 0x80000000u) != 0 ? r << 1 ^ 0x04C11DB7u : r << 1;
+                                                      return r;
+                                                  })
+                                          .ToArray();
     static uint Crc(byte[] d, uint r)
     {
         foreach (byte b in d) r = r << 8 ^ CrcTable[r >> 24 ^ b];

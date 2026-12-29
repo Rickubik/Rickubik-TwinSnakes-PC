@@ -66,8 +66,8 @@ enum KbmId : int {
     kKbmActionCount
 };
 inline constexpr const char* kKbmActionKeys[kKbmActionCount] = {
-    "up",     "down",      "left",         "right",       "walk",        "crawl", "punch",
-    "action", "weapon",    "first_person", "items",       "weapons",     "pause", "codec",
+    "up",     "down",      "left",         "right",       "walk",         "crawl", "punch",
+    "action", "weapon",    "first_person", "items",       "weapons",      "pause", "codec",
     "lower",  "corner_up", "corner_down",  "corner_left", "corner_right", "cover", "wheel"};
 // The controller's actions in the MGS2 layout (input.cpp mgs2Layout): each plays the player's
 // own buttons (settings pad_<name>: SDL's gamepad button names, two with a comma; "" = the layout's,
@@ -90,10 +90,9 @@ enum PadId : int {
     PadWheel,
     kPadActionCount
 };
-inline constexpr const char* kPadActionKeys[kPadActionCount] = {"weapon",       "punch",    "crawl", "action",
-                                                                "first_person", "aim_move", "pause", "codec",
-                                                                "aim",          "items",    "weapons", "cover",
-                                                                "wheel"};
+inline constexpr const char* kPadActionKeys[kPadActionCount] = {"weapon",   "punch", "crawl", "action", "first_person",
+                                                                "aim_move", "pause", "codec", "aim",    "items",
+                                                                "weapons",  "cover", "wheel"};
 // what a direction of the D-pad does in play (DpadKeys::Does)
 inline constexpr const char* kDpadDoes[] = {"none", "items", "weapons", "codec", "camera", "shoulder", "cover", "map"};
 inline constexpr int kDpadDoesCount = 8;
@@ -296,7 +295,8 @@ struct Settings {
     bool devSaves = false;  // exclusive read-only DEV fixtures in title Load Game
     bool autosave = false;  // (roadmap 10) a save state on entering each area, quiet, into slots 9-11
     bool saveStates = false;  // save states on (GAME > SAVES AND STATES, or their hotkey pressed twice)
-    bool menuFlashes = true;  // the menus' quick flashes (EXIT's red pulse, the one as the VR Missions open); off: steady light
+    bool menuFlashes =
+        true;  // the menus' quick flashes (EXIT's red pulse, the one as the VR Missions open); off: steady light
     bool debugMode = false;  // the debug overlay (the secret menu): frame times, the stage, the renderer
     int backend = 0;  // the graphics API: 0 automatic, 1 Direct3D 12, 2 Vulkan (next start)
     bool skipLogos = false;  // boot straight to the title screen (past the logos and the intro)
@@ -462,8 +462,8 @@ bool save();  // after a change in the menu (no-op for automated runs); false: t
 bool saveTo(const std::string& path);  // into another file (the installer: the installed copy's)
 bool saveTo(const std::string& path, const Settings& s);
 bool readFrom(const std::string& path, Settings& s);  // a settings file over s; the settings in use are not touched
-const std::string& filePath();                        // settings.ini's own ("": an automated run without one)
-bool handheld();                                      // a Steam Deck or a phone
+const std::string& filePath();  // settings.ini's own ("": an automated run without one)
+bool handheld();  // a Steam Deck or a phone
 inline bool fullscreenNow() { return get().fullscreen || get().fullscreenSession; }
 std::string summary();  // every setting on one line (the session log)
 

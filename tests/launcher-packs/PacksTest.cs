@@ -23,7 +23,8 @@ class PacksTest
 
     static int Main(string[] args)
     {
-        Environment.SetEnvironmentVariable("MGSTT_TEST_FLIP", "arte");  // (the pack named so comes out with a bit wrong, once)
+        Environment.SetEnvironmentVariable("MGSTT_TEST_FLIP",
+                                           "arte");  // (the pack named so comes out with a bit wrong, once)
         string dest = Path.Combine(args[0], "MGSTT"), dl = dest + ".baixando";
         Directory.CreateDirectory(args[0]);
         var data = new byte[12000000];
@@ -56,7 +57,8 @@ class PacksTest
                 s.Reset = reset;
                 s.Cut = 1200000;
                 var pr = new Progress();
-                Is(File.ReadAllBytes(DataPacks.Fetch(s.Url, part, dl, pr, none)).SequenceEqual(data), "whole after ten cuts");
+                Is(File.ReadAllBytes(DataPacks.Fetch(s.Url, part, dl, pr, none)).SequenceEqual(data),
+                   "whole after ten cuts");
                 Is(s.From.Count == 10 && s.From.Last() == 10800000 && s.Sent == data.Length, "no byte asked for twice");
                 Is(pr.Done == data.Length, "the bar counts each byte once: " + pr.Done);
             }
@@ -65,12 +67,14 @@ class PacksTest
             // a second install finds it there and asks for nothing
             s.From.Clear();
             var again = new Progress();
-            Is(DataPacks.Fetch(s.Url, part, dl, again, none) == whole && s.From.Count == 0 && again.Done == data.Length, "used again");
+            Is(DataPacks.Fetch(s.Url, part, dl, again, none) == whole && s.From.Count == 0 && again.Done == data.Length,
+               "used again");
 
             // one that a power cut left there as long as it should be and empty: downloaded again
             File.WriteAllBytes(whole, new byte[data.Length]);
             s.Cut = 0;
-            Is(File.ReadAllBytes(DataPacks.Fetch(s.Url, part, dl, new Progress(), none)).SequenceEqual(data), "kept, but spoiled");
+            Is(File.ReadAllBytes(DataPacks.Fetch(s.Url, part, dl, new Progress(), none)).SequenceEqual(data),
+               "kept, but spoiled");
 
             // no resume on the other side: from the start, and whole
             File.Delete(whole);
@@ -87,8 +91,10 @@ class PacksTest
             s.Spoil = 1;
             s.From.Clear();
             var other = new Progress();
-            Is(File.ReadAllBytes(DataPacks.Fetch(s.Url, part, dl, other, none)).SequenceEqual(data), "different, then right");
-            Is(s.From.SequenceEqual(new long[] { 0, 0 }) && other.Done == data.Length, "different: once more from the start");
+            Is(File.ReadAllBytes(DataPacks.Fetch(s.Url, part, dl, other, none)).SequenceEqual(data),
+               "different, then right");
+            Is(s.From.SequenceEqual(new long[] { 0, 0 }) && other.Done == data.Length,
+               "different: once more from the start");
 
             // the network gone for good: told as what it is, and what had come stays for the next install
             File.Delete(whole);
@@ -116,20 +122,33 @@ class PacksTest
 
             // the room asked for the next time leaves out what is on the disk already
             var m = new DataManifest { patches = new List<PatchEntry>(),
-                                       packs = new List<Pack> { new Pack { name = "hd", parts = new List<PackPart> { part } } } };
+                                       packs = new List<Pack> { new Pack { name = "hd",
+                                                                           parts = new List<PackPart> { part } } } };
             Is(DataPacks.Downloaded(s.Url, m, "USA", dest) == new FileInfo(half).Length, "the room: a part half here");
             s.Dead = false;
             s.Cut = 0;
             s.From.Clear();
-            Is(File.ReadAllBytes(DataPacks.Fetch(s.Url, part, dl, new Progress(), none)).SequenceEqual(data) && s.From[0] >= 3000000,
+            Is(File.ReadAllBytes(DataPacks.Fetch(s.Url, part, dl, new Progress(), none)).SequenceEqual(data) &&
+                   s.From[0] >= 3000000,
                "the next install goes on from it");
-            Is(DataPacks.Downloaded(s.Url, m, "USA", dest) == data.Length && DataPacks.Downloaded(args[0], m, "USA", dest) == 0 &&
+            Is(DataPacks.Downloaded(s.Url, m, "USA", dest) == data.Length &&
+                   DataPacks.Downloaded(args[0], m, "USA", dest) == 0 &&
                    DataPacks.Downloaded(s.Url, m, "USA", dest + "2") == 0,
                "the room: a whole part, packs next to the installer, another destination");
         }
 
-        // a pack that comes out wrong once is opened again; one that is wrong is told as it is
-        string packs = Path.Combine(args[0], "packs"), stage = Path.Combine(args[0], "MGSTT2.stage-1");
+        Opened(args[0], data, dl);
+        Console.WriteLine(
+            "PASS: " + checks +
+            " checks: cuts, resets, no resume, different part, spoiled part, no network, next install, wrong once, missing parts, the release's own manifest, local packs");
+        return 0;
+    }
+
+    // a pack that comes out wrong once is opened again; one that is wrong is told as it is
+    static void Opened(string work, byte[] data, string dl)
+    {
+        var none = CancellationToken.None;
+        string packs = Path.Combine(work, "packs"), stage = Path.Combine(work, "MGSTT2.stage-1");
         Directory.CreateDirectory(packs);
         Directory.CreateDirectory(stage);
         var inside = data.Take(3000000).ToArray();
@@ -137,11 +156,13 @@ class PacksTest
         File.WriteAllBytes(Path.Combine(packs, "arte.000.rkz"), raw);
         var file = new PackFile { path = "Config/a.bin", bytes = inside.Length, sha256 = Hash.Of(inside) };
         var pack = new Pack { name = "arte", codec = "none", unpacked = raw.Length, files = new List<PackFile> { file },
-                              parts = new List<PackPart> { new PackPart { file = "arte.000.rkz", bytes = raw.Length, sha256 = Hash.Of(raw) } } };
+                              parts = new List<PackPart> { new PackPart { file = "arte.000.rkz", bytes = raw.Length,
+                                                                          sha256 = Hash.Of(raw) } } };
         var one = new DataManifest { patches = new List<PatchEntry>(), packs = new List<Pack> { pack } };
         string placed = Path.Combine(stage, Core.StorePath("Data\\Config\\a.bin"));
         var bar = new Progress();
-        Is(DataPacks.Install(packs, one, "USA", stage, bar, none).Count == 1 && File.ReadAllBytes(placed).SequenceEqual(inside),
+        Is(DataPacks.Install(packs, one, "USA", stage, bar, none).Count == 1 &&
+               File.ReadAllBytes(placed).SequenceEqual(inside),
            "wrong once: opened again, and whole");
         Is(bar.Times.Count(t => t.Contains("made again")) == 1, "wrong once: it is in the record");
         Is(bar.Done == raw.Length + inside.Length, "wrong once: the bar counts each byte once: " + bar.Done);
@@ -158,24 +179,25 @@ class PacksTest
         Is(told != null && told.StartsWith("205 ") && told.Contains("Config/a.bin"), "wrong for good: " + told);
         file.sha256 = Hash.Of(inside);
         Joined(packs, stage, pack, inside);
-        Release(args[0], packs, raw, pack, one, dl);
-        Console.WriteLine("PASS: " + checks +
-                          " checks: cuts, resets, no resume, different part, spoiled part, no network, next install, wrong once, missing parts, the release's own manifest, local packs");
-        return 0;
+        Release(work, packs, raw, pack, one, dl);
     }
 
     // a file made from the start of one that is there and an end from a pack: whole, or told as it is
     static void Joined(string packs, string stage, Pack pack, byte[] inside)
     {
         byte[] end = Encoding.ASCII.GetBytes("the end of it"), whole = inside.Take(1000).Concat(end).ToArray();
-        var raw = Encoding.UTF8.GetBytes("RKPK1\n{\"p\":\"Config/b.tail\",\"n\":" + end.Length + "}\n").Concat(end).ToArray();
+        var raw =
+            Encoding.UTF8.GetBytes("RKPK1\n{\"p\":\"Config/b.tail\",\"n\":" + end.Length + "}\n").Concat(end).ToArray();
         File.WriteAllBytes(Path.Combine(packs, "fim.000.rkz"), raw);
         var tail = new Pack { name = "fim", codec = "none", unpacked = raw.Length,
-                              files = new List<PackFile> { new PackFile { path = "Config/b.tail", bytes = end.Length, sha256 = Hash.Of(end) } },
-                              parts = new List<PackPart> { new PackPart { file = "fim.000.rkz", bytes = raw.Length, sha256 = Hash.Of(raw) } } };
-        var join = new JoinEntry { path = "Config/b.bin", prefix = "Config/a.bin", prefix_bytes = 1000, tail = "Config/b.tail",
-                                   bytes = whole.Length, sha256 = Hash.Of(whole) };
-        var m = new DataManifest { patches = new List<PatchEntry>(), packs = new List<Pack> { pack, tail }, joins = new List<JoinEntry> { join } };
+                              files = new List<PackFile> { new PackFile { path = "Config/b.tail", bytes = end.Length,
+                                                                          sha256 = Hash.Of(end) } },
+                              parts = new List<PackPart> { new PackPart { file = "fim.000.rkz", bytes = raw.Length,
+                                                                          sha256 = Hash.Of(raw) } } };
+        var join = new JoinEntry { path = "Config/b.bin",  prefix = "Config/a.bin", prefix_bytes = 1000,
+                                   tail = "Config/b.tail", bytes = whole.Length,    sha256 = Hash.Of(whole) };
+        var m = new DataManifest { patches = new List<PatchEntry>(), packs = new List<Pack> { pack, tail },
+                                   joins = new List<JoinEntry> { join } };
         DataPacks.Install(packs, m, "USA", stage, new Progress(), CancellationToken.None);
         Is(File.ReadAllBytes(Path.Combine(stage, Core.StorePath("Data\\Config\\b.bin"))).SequenceEqual(whole) &&
                !File.Exists(Path.Combine(stage, Core.StorePath("Data\\Config\\b.tail"))),
@@ -212,12 +234,15 @@ class PacksTest
             using (var s = new LocalServer { Data = raw, Refuse = 404 })
             {
                 why = Why(() => DataPacks.Fetch(s.Url, lost, dl, new Progress(), none));
-                Is(why.StartsWith("E208") && why.Contains("vr.003.rkz") && why.Contains("404") && s.From.Count == 2, "not on the server: " + why);
+                Is(why.StartsWith("E208") && why.Contains("vr.003.rkz") && why.Contains("404") && s.From.Count == 2,
+                   "not on the server: " + why);
                 Is(Why(() => DataPacks.Load(s.Url)).StartsWith("E208"), "no manifest on the server");
                 // a part the player already has is not downloaded
                 File.WriteAllBytes(Path.Combine(beside, "arte.000.rkz"), raw);
                 s.From.Clear();
-                Is(DataPacks.Fetch(s.Url, pack.parts[0], dl, new Progress(), none) == Path.Combine(beside, "arte.000.rkz") && s.From.Count == 0,
+                Is(DataPacks.Fetch(s.Url, pack.parts[0], dl, new Progress(), none) ==
+                           Path.Combine(beside, "arte.000.rkz") &&
+                       s.From.Count == 0,
                    "a part next to the installer is not downloaded");
                 File.Delete(Path.Combine(beside, "arte.000.rkz"));
             }
@@ -225,23 +250,28 @@ class PacksTest
             // an entry this installer does not know is not left out in silence
             string plain = Path.Combine(beside, "dados.json");
             File.WriteAllText(plain, "{\"version\":\"1\",\"packs\":[],\"patches\":[]}");
-            Is(DataPacks.Source() == beside.TrimEnd('\\') && DataPacks.Load(beside).packs.Count == 0, "an older bundle's manifest");
+            Is(DataPacks.Source() == beside.TrimEnd('\\') && DataPacks.Load(beside).packs.Count == 0,
+               "an older bundle's manifest");
             File.WriteAllText(plain, "{\"version\":\"1\",\"packs\":[],\"patches\":[],\"fixes\":[]}");
             Is(Why(() => DataPacks.Load(beside)).StartsWith("E209"), "an unknown entry is refused");
 
             // the release's own manifest: its name, its SHA-256, and no other
-            string mine = "{\"version\":\"2\",\"packs\":[],\"patches\":[]}", pin = Path.Combine(payload, "dados-manifesto.txt");
+            string mine = "{\"version\":\"2\",\"packs\":[],\"patches\":[]}",
+                   pin = Path.Combine(payload, "dados-manifesto.txt");
             File.WriteAllText(pin, "dados-teste.json\r\n" + Hash.Of(Encoding.UTF8.GetBytes(mine)) + "\r\n");
-            Is(Why(() => DataPacks.Source()).StartsWith("E208"), "never an install without its data: the other dados.json is not taken");
+            Is(Why(() => DataPacks.Source()).StartsWith("E208"),
+               "never an install without its data: the other dados.json is not taken");
             File.WriteAllText(Path.Combine(beside, "dados-teste.json"), mine);
-            Is(DataPacks.Source() == beside.TrimEnd('\\') && DataPacks.Load(beside).version == "2", "the release's own manifest");
+            Is(DataPacks.Source() == beside.TrimEnd('\\') && DataPacks.Load(beside).version == "2",
+               "the release's own manifest");
             File.WriteAllText(Path.Combine(beside, "dados-teste.json"), mine + " ");
             Is(Why(() => DataPacks.Load(beside)).StartsWith("E209"), "a changed manifest is refused");
             File.Delete(Path.Combine(beside, "dados-teste.json"));
             using (var s = new LocalServer { Data = Encoding.UTF8.GetBytes(mine) })
             {
                 File.WriteAllText(Path.Combine(Core.Root, "dados-url.txt"), s.Url + "/");
-                Is(DataPacks.Source() == s.Url && DataPacks.Load(s.Url).version == "2", "another address, the same manifest");
+                Is(DataPacks.Source() == s.Url && DataPacks.Load(s.Url).version == "2",
+                   "another address, the same manifest");
                 s.Data = Encoding.UTF8.GetBytes(mine.Replace("2", "3"));
                 Is(Why(() => DataPacks.Load(s.Url)).StartsWith("E209"), "another address, another manifest: refused");
                 File.Delete(Path.Combine(Core.Root, "dados-url.txt"));
@@ -255,31 +285,42 @@ class PacksTest
 
             // a pack that is not ours to give away: in only when the player has it, whole
             var own = new Pack { name = "vozes", label = "PS1 voices", local = true, files = new List<PackFile>(),
-                                 parts = new List<PackPart> { new PackPart { file = "vozes.000.rkz", bytes = raw.Length, sha256 = Hash.Of(raw) }, lost } };
+                                 parts = new List<PackPart> { new PackPart { file = "vozes.000.rkz", bytes = raw.Length,
+                                                                             sha256 = Hash.Of(raw) },
+                                                              lost } };
             var two = new DataManifest { patches = new List<PatchEntry>(), packs = new List<Pack> { pack, own } };
-            Is(DataPacks.For(two, "USA").Single() == pack && DataPacks.Without(two, "USA").Single() == "PS1 voices", "a local pack left out, and said");
+            Is(DataPacks.For(two, "USA").Single() == pack && DataPacks.Without(two, "USA").Single() == "PS1 voices",
+               "a local pack left out, and said");
             File.WriteAllBytes(Path.Combine(beside, "vozes.000.rkz"), raw);
-            Is(DataPacks.For(two, "USA").Count() == 2 && DataPacks.Without(two, "USA").Count == 0, "a local pack that is here");
+            Is(DataPacks.For(two, "USA").Count() == 2 && DataPacks.Without(two, "USA").Count == 0,
+               "a local pack that is here");
             using (var s = new LocalServer { Data = raw })
             {
                 string stage = Path.Combine(work, "MGSTT3.stage-1");
                 Directory.CreateDirectory(stage);
                 pack.files[0].sha256 = Hash.Of(raw.Skip(raw.Length - 3000000).ToArray());
                 why = Why(() => DataPacks.Install(s.Url, two, "USA", stage, new Progress(), none));
-                Is(why.StartsWith("E208") && why.Contains("vr.003.rkz"), "a local pack here in part: never asked of the server: " + why);
-                var other = Encoding.UTF8.GetBytes("RKPK1\n{\"p\":\"Config/b.bin\",\"n\":3000000}\n").Concat(raw.Skip(raw.Length - 3000000)).ToArray();
+                Is(why.StartsWith("E208") && why.Contains("vr.003.rkz"),
+                   "a local pack here in part: never asked of the server: " + why);
+                var other = Encoding.UTF8.GetBytes("RKPK1\n{\"p\":\"Config/b.bin\",\"n\":3000000}\n")
+                                .Concat(raw.Skip(raw.Length - 3000000))
+                                .ToArray();
                 File.WriteAllBytes(Path.Combine(beside, "vozes.000.rkz"), other);
-                own.parts = new List<PackPart> { new PackPart { file = "vozes.000.rkz", bytes = other.Length, sha256 = Hash.Of(other) } };
+                own.parts = new List<PackPart> { new PackPart { file = "vozes.000.rkz", bytes = other.Length,
+                                                                sha256 = Hash.Of(other) } };
                 own.codec = "none";
-                own.files = new List<PackFile> { new PackFile { path = "Config/b.bin", bytes = 3000000, sha256 = pack.files[0].sha256 } };
-                Is(DataPacks.Install(s.Url, two, "USA", stage, new Progress(), none).Count == 2, "one downloaded, one from the player");
+                own.files = new List<PackFile> { new PackFile { path = "Config/b.bin", bytes = 3000000,
+                                                                sha256 = pack.files[0].sha256 } };
+                Is(DataPacks.Install(s.Url, two, "USA", stage, new Progress(), none).Count == 2,
+                   "one downloaded, one from the player");
             }
 
             // each of them said in the player's language
             foreach (string code in Lang.Codes)
             {
                 Lang.Code = code;
-                foreach (string x in new[] { DataPacks.NoPart, DataPacks.NotThere, DataPacks.OtherData, Core.OldNewer, Core.OldOther, Core.OldOpen, Core.Busy })
+                foreach (string x in new[] { DataPacks.NoPart, DataPacks.NotThere, DataPacks.OtherData, Core.OldNewer,
+                                             Core.OldOther, Core.OldOpen, Core.Busy })
                     Is(code == "pt-br" || Lang.S(x) != x, code + ": " + x);
             }
             Lang.Code = "pt-br";

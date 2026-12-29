@@ -17,17 +17,20 @@ namespace rt::vr {
 namespace {
 
 constexpr u32 kFlags = 0x02000211;  // the surveillance camera's (02004211), without its turned box
-constexpr u32 kPropPos = 336, kPropTurn = 368, kPropYaw = 370, kPropObjects = 400, kPropObject = 32, kPropObjectSize = 44;
-constexpr int kGoalProp = 99, kBeamProps = 50, kMoreProps = 100, kSetProps = 200, kPitProps = 300;  // (the targets' from 50 on go after the goal's)
+constexpr u32 kPropPos = 336, kPropTurn = 368, kPropYaw = 370, kPropObjects = 400, kPropObject = 32,
+              kPropObjectSize = 44;
+constexpr int kGoalProp = 99, kBeamProps = 50, kMoreProps = 100, kSetProps = 200,
+              kPitProps = 300;  // (the targets' from 50 on go after the goal's)
 constexpr float kHidden = 30100.f;
 // A blast touches a target whose middle is within its reach (C4: 750), and a glass pane's middle is 1000 above the floor
 // the charge lies on. So a pane has more targets: two slabs of its lower half, one before each face, each in four (a
 // blast that near reaches no corner of a box 2000 wide).
 constexpr int kPaneModel = 6, kPaneModelTurned = 9, kPaneCells = 4;
 constexpr float kPaneSlab = 60;
-constexpr u32 kWallsKept = kVrArena + 0x40000u, kMostWalls = 4096;  // the walls below as the stage has them: how many, 16 bytes each
-constexpr int kBarWalls = 160, kPitFloors = 200;                    // a program's barriers among them, and the trap doors' floors
-constexpr s32 kPitOpen = 80;                                        // how long one stays open
+constexpr u32 kWallsKept = kVrArena + 0x40000u,
+              kMostWalls = 4096;  // the walls below as the stage has them: how many, 16 bytes each
+constexpr int kBarWalls = 160, kPitFloors = 200;  // a program's barriers among them, and the trap doors' floors
+constexpr s32 kPitOpen = 80;  // how long one stays open
 constexpr u32 kFists = 0x00800000u, kBlasts = 1u << 6 | 1u << 7 | 1u << 9 | 1u << 17;  // (Nikita, Stinger, C4, grenade)
 constexpr float kBlast = 2000;
 constexpr int kFistModel = 10;
@@ -79,7 +82,8 @@ void wallsFind() {
     const u32 base = q - rd32(q + 8), n = std::min(rd32(q + 12), kMostWalls);
     logf("vr", "stage %d: %u walls of its targets, in the map at %08X", now.stage, n, base);
     for (u32 k = 0; k < n; k++)
-        for (u32 j = 0; j < 16; j += 4) wr32(kWallsKept + 16 + 16 * k + j, rd32(base + (rd32(q + 16 + 4 * k) & 0xFFFFFFu) + j));
+        for (u32 j = 0; j < 16; j += 4)
+            wr32(kWallsKept + 16 + 16 * k + j, rd32(base + (rd32(q + 16 + 4 * k) & 0xFFFFFFu) + j));
     wr32(kWallsKept, n);
 }
 void walls(int i, bool in) {
@@ -97,7 +101,8 @@ void walls(int i, bool in) {
 // the script's props find their work
 void propsFind(Guest& g) {
     eachActor([&](u32 a) {
-        if (rd32(a + 4) != A.propAct || rdf(a + kPropPos + 4) != -30000.f || rdf(a + kPropPos + 8) == 2000.f) return;  // (those: vr_things.cpp)
+        if (rd32(a + 4) != A.propAct || rdf(a + kPropPos + 4) != -30000.f || rdf(a + kPropPos + 8) == 2000.f)
+            return;  // (those: vr_things.cpp)
         int i = int(std::lround(rdf(a + kPropPos) / 100));
         if (i >= kPitProps) {
             if (i - kPitProps < 2 * kMaxPits) now.pitProp[(i - kPitProps) / 2][i & 1] = a;
@@ -158,7 +163,8 @@ void beamPaint(const float* from, float to, float y, bool smoke, int which) {
     const auto strength = [&](int i) {
         if (!smoke) return .95f;
         const float x = float(i) / kParts * 9 + float(which) * 3.7f, t = float(now.frames) / 60;
-        const float s = std::sin(x * 1.3f + t * 1.1f) + std::sin(x * 2.9f - t * 1.9f + 1.4f) * .7f + std::sin(x * 6.1f + t * 3.1f) * .35f;
+        const float s = std::sin(x * 1.3f + t * 1.1f) + std::sin(x * 2.9f - t * 1.9f + 1.4f) * .7f +
+                        std::sin(x * 6.1f + t * 3.1f) * .35f;
         return std::clamp(.52f + .27f * s, .10f, 1.f);
     };
     const auto lit = [](gfx::PaintColour c, float a) {
@@ -166,7 +172,8 @@ void beamPaint(const float* from, float to, float y, bool smoke, int which) {
         return c;
     };
     for (int i = 0; i < kParts; i++) {
-        const float a[3] = {from[0] + (to - from[0]) * float(i) / kParts, y, from[2]}, b[3] = {from[0] + (to - from[0]) * float(i + 1) / kParts, y, from[2]};
+        const float a[3] = {from[0] + (to - from[0]) * float(i) / kParts, y, from[2]},
+                    b[3] = {from[0] + (to - from[0]) * float(i + 1) / kParts, y, from[2]};
         const float sa = strength(i), sb = strength(i + 1);
         gfx::paintLine(a, b, 95, lit(kGlow, .55f * sa), lit(kGlow, .55f * sb));
         gfx::paintLine(a, b, 15, lit(kCore, sa), lit(kCore, sb));
@@ -198,7 +205,8 @@ void beamsFrame(Guest& g, bool running) {
         }
         if (seen) beamPaint(b.at, b.x1, y, item == 17, n);
         n++;
-        const float top = b.at[1] + (p[1] - b.at[1]) * 1.65f;  // his middle is what is known: his head as high again, less something
+        const float top =
+            b.at[1] + (p[1] - b.at[1]) * 1.65f;  // his middle is what is known: his head as high again, less something
         if (running && p[1] > b.at[1] && p[1] < b.at[1] + 4000 && y < top && p[0] > b.at[0] && p[0] < b.x1 &&
             std::fabs(p[2] - b.at[2]) < 150)
             now.seenByBeam = true;
@@ -247,7 +255,8 @@ void pitsFrame(Guest& g, bool running) {
         s32& n = now.pit[i];
         const s32 opens = 2 * (b.ticks + 1);
         if (running) {
-            const bool on = at && p[0] > b.at.lo[0] + 100 && p[0] < b.at.hi[0] - 100 && p[2] > b.at.lo[2] + 100 && p[2] < b.at.hi[2] - 100 && p[1] > b.at.lo[1] && p[1] < b.at.hi[1];
+            const bool on = at && p[0] > b.at.lo[0] + 100 && p[0] < b.at.hi[0] - 100 && p[2] > b.at.lo[2] + 100 &&
+                            p[2] < b.at.hi[2] - 100 && p[1] > b.at.lo[1] && p[1] < b.at.hi[1];
             if (n || on) n++;
             if (n == opens) walls(kPitFloors + int(i), false);
             if (n >= opens + kPitOpen) n = 0, walls(kPitFloors + int(i), true);
@@ -262,7 +271,8 @@ void pitsFrame(Guest& g, bool running) {
         for (int k = 0; k < 2; k++) {
             const u32 a = now.pitProp[i][k];
             if (!a || !inRam(a) || rd32(a + 4) != A.propAct) continue;
-            const float to[3] = {k && !b.turned ? b.at.hi[0] : b.at.lo[0], b.floor(), b.turned && !k ? b.at.hi[2] : b.at.lo[2]};
+            const float to[3] = {k && !b.turned ? b.at.hi[0] : b.at.lo[0], b.floor(),
+                                 b.turned && !k ? b.at.hi[2] : b.at.lo[2]};
             const s32 roll = s32(std::lround(k ? turn : -turn));
             if (rdf(a + kPropPos + 4) == to[1] && rs16(a + kPropTurn + 4) == roll) continue;
             ws16(a + kPropTurn + 4, u32(roll));
@@ -289,7 +299,8 @@ void propPut(Guest& g, u32 a, const float* at, int yaw) {
     for (u32 i = 0; i < 3; i++) wrf(a + kPropPos + 4 * i, at[i]);
     ws16(a + kPropYaw, yaw);
     g.call(A.mtxSet, {a + kPropPos, a + kPropTurn});
-    for (u32 k = 0; k < rd32(a + kPropObjects) && k < 6; k++) g.call(A.objPut, {rd32(a + kPropObject + kPropObjectSize * k)});
+    for (u32 k = 0; k < rd32(a + kPropObjects) && k < 6; k++)
+        g.call(A.objPut, {rd32(a + kPropObject + kPropObjectSize * k)});
 }
 
 void targetBorn(Guest& g, u32 t, int number, const float* at, const float* half) {
@@ -318,7 +329,9 @@ void hostTouched(Ctx& c) {
         else if (how && !(how & kBlasts)) hurt = 256;  // (an explosion: targetsBlast)
         if (hurt && t.up && t.shown && !t.cool && now.phase == Phase::Run) t.life -= hurt, t.cool = 3;
     }
-    if (i >= u32(kGlassNumber) && i < u32(kGlassNumber + kMaxGlass) && how && !(how & (kFists | kBlasts)) && now.phase == Phase::Run) glassTouched(int(i) - kGlassNumber, false);
+    if (i >= u32(kGlassNumber) && i < u32(kGlassNumber + kMaxGlass) && how && !(how & (kFists | kBlasts)) &&
+        now.phase == Phase::Run)
+        glassTouched(int(i) - kGlassNumber, false);
     wr32(me + 0x90, 0);
     wr32(me + 0x94, 0);
 }
@@ -350,7 +363,9 @@ bool pitFell(const float* p) {
     return false;
 }
 
-void glassBorn(Guest& g, int i, const float* at, const float* half) { targetBorn(g, paneAt(kPanesMost + i), kGlassNumber + i, at, half); }
+void glassBorn(Guest& g, int i, const float* at, const float* half) {
+    targetBorn(g, paneAt(kPanesMost + i), kGlassNumber + i, at, half);
+}
 void glassFree(Guest& g, int i) { g.call(A.tgtFree, {paneAt(kPanesMost + i)}); }
 
 void targetsEnd(Guest& g) {

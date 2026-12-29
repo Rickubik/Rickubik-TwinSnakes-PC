@@ -132,10 +132,7 @@ partial class LauncherVisual : Form
         }
         base.WndProc(ref m);
     }
-    void Sys(int cmd)
-    {
-        SendMessage(Handle, WM_SYSCOMMAND, (IntPtr)cmd, IntPtr.Zero);
-    }
+    void Sys(int cmd) { SendMessage(Handle, WM_SYSCOMMAND, (IntPtr)cmd, IntPtr.Zero); }
     void ToggleMax() { Sys(WindowState == FormWindowState.Maximized ? SC_RESTORE : SC_MAXIMIZE); }
     protected override void OnLocationChanged(EventArgs e)
     {
@@ -192,7 +189,7 @@ partial class LauncherVisual : Form
             int w = values[5], vs = values[6], sh = values[7];  // (no preset sets the window, V-Sync or the shaders)
             if (p != 0 || ownValues != null)
                 values = p == 0   ? new[] { 0, ownValues[1], ownValues[2], ownValues[3], ownValues[4],
-                                            w, vs, sh, ownValues[8], ownValues[9] }
+                                            w, vs,           sh,           ownValues[8], ownValues[9] }
                          : p == 1 ? new[] { 1, 1, 0, 0, 0, w, vs, sh, 0, 0 }
                          : p == 3 ? new[] { 3, 4, 3, 4, 1, w, vs, sh, 1, 0 }
                          : p == 4 ? new[] { 4, 4, 2, 4, 1, w, vs, sh, 1, 1 }
@@ -216,18 +213,23 @@ partial class LauncherVisual : Form
     {
         int preset = IniInt(d, "preset", 0), msaa = IniInt(d, "msaa", 4), aspect = IniInt(d, "aspect", 1);
         return new[] { preset == 1 || preset == 2 ? preset
-                       : preset == 4 ? 3
-                       : preset == 5 ? 4
-                                     : 0,  // (preset 4 = PSX HD, option 3; 5 = VANILLA HD, option 4)
+                       : preset == 4              ? 3
+                       : preset == 5              ? 4
+                                                  : 0,  // (preset 4 = PSX HD, option 3; 5 = VANILLA HD, option 4)
                        Math.Max(0, Math.Min(4, IniInt(d, "resolution", 4))),
-                       msaa >= 8 ? 3 : msaa >= 4 ? 2 : msaa >= 2 ? 1 : 0,
+                       msaa >= 8   ? 3
+                       : msaa >= 4 ? 2
+                       : msaa >= 2 ? 1
+                                   : 0,
                        Math.Max(0, Array.IndexOf(new[] { 1, 2, 4, 8, 16 }, IniInt(d, "anisotropy", 16))),
                        IniInt(d, "fps", 60) == 30 ? 0 : 1,
                        IniInt(d, "fullscreen", 0) != 0 ? 5 : 0,
                        IniInt(d, "vsync", 1) != 0 ? 1 : 0,
                        IniInt(d, "precompile_shaders", 1) != 0 ? 1 : 0,
                        IniInt(d, "custom_textures", 1) != 0 && IniInt(d, "prefetch_textures", 1) != 0 ? 1 : 0,
-                       aspect == 0 ? 0 : aspect == 5 ? 2 : 1 };
+                       aspect == 0   ? 0
+                       : aspect == 5 ? 2
+                                     : 1 };
     }
     void LoadGraphics()
     {
@@ -799,9 +801,10 @@ partial class LauncherVisual : Form
             return;
         }
         Lang.SetIni(profDir, "report_notice", "1");
-        notice = new ReportNotice(new Rectangle((int)(ox + 716 * k), (int)(oy + 62 * k), (int)(ReportNotice.W * k),
-                                                (int)(ReportNotice.H * k)),
-                                  k, reduceMotion, () => BeginInvoke(new Action(() => AskReport(ReportWizard.From.Tour))));
+        notice =
+            new ReportNotice(new Rectangle((int)(ox + 716 * k), (int)(oy + 62 * k), (int)(ReportNotice.W * k),
+                                           (int)(ReportNotice.H * k)),
+                             k, reduceMotion, () => BeginInvoke(new Action(() => AskReport(ReportWizard.From.Tour))));
         notice.Disposed += (s, e) => notice = null;
         Controls.Add(notice);
         notice.BringToFront();
