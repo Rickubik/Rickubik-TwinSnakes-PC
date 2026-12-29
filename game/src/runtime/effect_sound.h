@@ -21,6 +21,7 @@ struct EffectSound {
 // the pack's folder ("" none) and its characters, as voice_pack.cpp finds them; how many effects the PlayStation has
 void effectSoundFound(const std::string& folder, const std::vector<std::string>& characters);
 int effectSoundCount();
+int effectSoundMisplaced();  // the guards' cries of an old pack that are other characters': not taken
 
 // an effect that starts at `second` of the game's sound, by its sample's coefficients: the PlayStation's to be heard in
 // its place, or null - the game's own

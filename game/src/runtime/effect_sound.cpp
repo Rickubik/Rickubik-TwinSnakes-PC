@@ -30,9 +30,19 @@ struct Effect {
     EffectSound sound;
     u32 heard[2] = {};  // times played: the game's own, the PlayStation's
 };
+// The PlayStation keeps a cry's number per stage, and the packs up to 2.1.14 took three of the guards' from stages without
+// guards: Sniper Wolf's shout for "take this", Ocelot's voice for "huh?", Meryl hurt for "hmm" (issue 17). Known by the
+// recording's length: such a one is not taken, and the guard keeps the game's own cry until the pack is a newer one
+struct Misplaced {
+    u16 first, last, theirs;
+    u32 samples;
+};
+constexpr Misplaced kMisplaced[] = {{296, 299, 0x83, 6922}, {320, 331, 0x88, 28933}, {324, 327, 0x86, 13655}};
+
 struct Pack {
     std::vector<std::string> keys;
     std::map<Coefs, Effect> effects;
+    int misplaced = 0;
 
     // effects.bin, little-endian: "MGSTTEFX", version, effects, sounds; each sound {at, samples}, each effect
     // {coefficients, number, the PlayStation's, who (FF nobody), status, sound, 0}; the samples
@@ -57,8 +67,13 @@ struct Pack {
                 if (s >= sounds) return error = "effects.bin is damaged", false;
                 const u64 at = le32(&d[20 + s * 8]), len = le32(&d[24 + s * 8]);
                 if (!len || at < head || at + len * 2 > d.size()) return error = "effects.bin is incomplete", false;
-                e.sound.samples.resize(size_t(len));
-                for (size_t k = 0; k < size_t(len); k++) e.sound.samples[k] = s16(le16(&d[size_t(at) + 2 * k]));
+                for (const Misplaced& m : kMisplaced)
+                    if (e.number >= m.first && e.number <= m.last && e.theirs == m.theirs && len == m.samples)
+                        e.status = 2;
+                if (e.status) misplaced++;
+                e.sound.samples.resize(e.status ? 0 : size_t(len));
+                for (size_t k = 0; k < e.sound.samples.size(); k++)
+                    e.sound.samples[k] = s16(le16(&d[size_t(at) + 2 * k]));
             }
             effects.emplace(c, std::move(e));
         }
@@ -104,6 +119,11 @@ void effectSoundFound(const std::string& folder, const std::vector<std::string>&
         "sound",
         "PSX effects: %d samples of the game's banks have the PlayStation's sound, %d have none there, %d not made yet",
         count[0], count[1], count[2]);
+    if (p->misplaced)
+        logf("sound",
+             "PSX effects: %d of the guards' cries in this pack are other characters' (a pack from before 2.1.15): the "
+             "guards keep the game's own there",
+             p->misplaced);
     s_pack = std::move(p);
 }
 
@@ -113,6 +133,11 @@ int effectSoundCount() {
     if (s_pack)
         for (const auto& [c, e] : s_pack->effects) n += !e.status && e.who < 0;
     return n;
+}
+
+int effectSoundMisplaced() {
+    std::lock_guard lock(s_mutex);
+    return s_pack ? s_pack->misplaced : 0;
 }
 
 const EffectSound* effectSoundStart(const u16* coefs, double second) {

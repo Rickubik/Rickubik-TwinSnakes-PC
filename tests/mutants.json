@@ -957,5 +957,19 @@
   "why": "crawling: the camera inside his head",
   "from": "camera -= kReach * ahead;",
   "to": "camera -= 0.f * ahead;"
+ },
+ {
+  "test": "effect-sound",
+  "file": "game/src/runtime/effect_sound.cpp",
+  "why": "an old pack's cries are taken as they are (2.1.14 and before)",
+  "from": "e.theirs == m.theirs && len == m.samples) e.status = 2;",
+  "to": "e.theirs == m.theirs && len == m.samples) e.status = 0;"
+ },
+ {
+  "test": "effect-sound",
+  "file": "game/src/runtime/effect_sound.cpp",
+  "why": "the refused cries by the number alone, a new pack's too",
+  "from": "e.theirs == m.theirs && len == m.samples) e.status = 2;",
+  "to": "e.theirs == m.theirs) e.status = 2;"
  }
 ]

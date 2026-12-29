@@ -41,6 +41,7 @@ CPP = {
         "card_image", "pack_table", "stage_pack", "content/json", "content/pack_streams", "content/vcdiff", "content/xz_stream")], [], ["z", "zstd"]),
     "damaged-states": (3800, ["tests/damaged/states_test.cpp", "tests/damaged/new.cpp", RUNTIME + "/state_file.cpp"], [], ["zstd"]),
     "dpad-keys": (39, ["tests/dpad-keys/dpad_keys_test.cpp"], [], []),
+    "effect-sound": (900, ["tests/effect-sound/effect_sound_test.cpp"] + [RUNTIME + "/%s.cpp" % s for s in ("effect_sound", "pack_table")], [], []),
     "guest-math": (700000, ["tests/guest-math/guest_math_test.cpp"], [], []),
     "handheld": (23, ["tests/handheld/handheld_test.cpp"], [], []),
     "posture-button": (70, ["tests/posture-button/posture_button_test.cpp"], [], []),
