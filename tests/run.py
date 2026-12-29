@@ -17,6 +17,7 @@ import os
 import platform
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -36,6 +37,7 @@ CPP = {
     "damaged-discs": (10000, ["tests/damaged/discs_test.cpp", "tests/damaged/new.cpp", "game/src/common/disc_image.cpp"], [], ["z", "zstd"]),
     "damaged-files": (9000, ["tests/damaged/files_test.cpp", "tests/damaged/new.cpp"] + [RUNTIME + "/%s.cpp" % s for s in (
         "card_image", "pack_table", "stage_pack", "content/json", "content/pack_streams", "content/vcdiff", "content/xz_stream")], [], ["z", "zstd"]),
+    "damaged-states": (3800, ["tests/damaged/states_test.cpp", "tests/damaged/new.cpp", RUNTIME + "/state_file.cpp"], [], ["zstd"]),
     "dpad-keys": (39, ["tests/dpad-keys/dpad_keys_test.cpp"], [], []),
     "posture-button": (70, ["tests/posture-button/posture_button_test.cpp"], [], []),
     "regflow": (50000, ["tests/recompiler/regflow_test.cpp", RECOMPILER + "/regflow.cpp"], [], []),
@@ -65,10 +67,20 @@ class Runner:
         self.folder, self.sanitize, self.overlay = Path(folder), sanitize, overlay
         self.cxx = os.environ.get("CXX") or shutil.which("clang++") or (r"C:\Program Files\LLVM\bin\clang++.exe" if WINDOWS else "clang++")
 
-    def call(self, command, cwd=ROOT, timeout=300):
-        p = subprocess.run([str(c) for c in command], cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
-                           env=dict(os.environ, UBSAN_OPTIONS="print_stacktrace=1", PYTHONUTF8="1"))
-        return p.returncode, p.stdout + p.stderr
+    def call(self, command, cwd=ROOT, timeout=300, more={}):
+        """what the command left with and said"""
+        p = subprocess.Popen([str(c) for c in command], cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
+                             env=dict(os.environ, UBSAN_OPTIONS="print_stacktrace=1", PYTHONUTF8="1", **more), start_new_session=not WINDOWS)
+        try:
+            text = p.communicate(timeout=timeout)[0]
+            return p.returncode, text
+        except subprocess.TimeoutExpired:  # (with what it started: a test left running keeps its output open, and this program waiting)
+            if WINDOWS:
+                subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True)
+            else:
+                os.killpg(p.pid, signal.SIGKILL)
+            p.communicate()
+            raise Failed("still running after %d s" % timeout)
 
     def flags(self, warn=True):
         f = ["-std=c++20", "-ffp-contract=off", "-fno-strict-aliasing", "-D_CRT_SECURE_NO_WARNINGS", "-DNOMINMAX"]
@@ -108,14 +120,21 @@ class Runner:
         least, sources, includes, libraries = CPP[name]
         if WINDOWS and libraries:
             raise NotRun("needs " + ", ".join(libraries))
+        more = []
+        if name == "damaged-states":  # (a header alone; MGSTT_XXHASH: where it is, when not among the system's)
+            folder = Path(os.environ.get("MGSTT_XXHASH", "/usr/include"))
+            if not (folder / "xxhash.h").is_file():
+                raise NotRun("needs xxhash")
+            more = ["-DXXH_INLINE_ALL"] + (["-isystem", folder] if "MGSTT_XXHASH" in os.environ else [])
         rounds = "1000" if self.sanitize or self.overlay else "4000"
         if name == "damaged-files":  # (.xz files, as Python's own lzma writes them)
             code, text = self.call([sys.executable, ROOT / "tests/damaged/samples.py", self.folder / "damaged-samples"])
             if code:
                 raise Failed(text[-300:])
         given = {"damaged-discs": ["damaged-discs-work", rounds], "damaged-files": ["damaged-files-work", "damaged-samples", rounds],
+                 "damaged-states": ["damaged-states-work", rounds],
                  "save-sync": [self.folder / "save-sync-work"], "settings": [self.source("settings.h"), self.source("settings_table.cpp")]}
-        return self.run(self.build(name, sources, includes, libraries), least, given.get(name, []))
+        return self.run(self.build(name, sources, includes, libraries, more), least, given.get(name, []))
 
     def shader(self, name):
         """the presentation's shaders; MGSTT_DAWN: the folder of the Dawn package the program is built with"""
@@ -161,9 +180,32 @@ class Runner:
             raise Failed("does not link: " + text[-300:])
         return self.run(test, 9000, ["8" if self.sanitize or self.overlay else "40"], work)
 
+    def environment(self):
+        """every MGSTT_ key the source names, against a player's: tests/environment"""
+        keys = set()
+        for p in sorted((ROOT / "game/src").rglob("*")):
+            if p.suffix in (".cpp", ".h", ".inc"):
+                keys |= set(re.findall(r'"(MGSTT_[A-Z0-9_]+)"', p.read_text(encoding="utf-8", errors="replace")))
+        told = (ROOT / "DEVELOPMENT.md").read_text(encoding="utf-8").split("## Environment keys")[1].split("Every other")[0]
+        program = self.build("environment", ["tests/environment/environment_test.cpp", RUNTIME + "/env.cpp"])
+        done = 0
+        for dev in ("", "0", "1"):
+            code, text = self.call([program, dev or "0", *sorted(keys - {"MGSTT_DEV"})], self.folder, more={"MGSTT_DEV": dev})
+            if code:
+                raise Failed("MGSTT_DEV=%s: %s" % (dev, " | ".join([l for l in text.splitlines() if "FAIL" in l][:4]) or text[-300:]))
+            done += int(re.search(r"(\d+) checks", text)[1])
+        source = (ROOT / "game/src/common/environment.h").read_text(encoding="utf-8")
+        rows = re.findall(r"`(MGSTT_\w+)(\*?)`", told)
+        untold = [k for k in re.findall(r'"(MGSTT_\w+)",', source) if not any(k == r or (more and k.startswith(r)) for r, more in rows)]
+        if untold:
+            raise Failed("DEVELOPMENT.md does not tell of a player's " + ", ".join(untold))
+        if done < 1500:
+            raise Failed("made %d checks of at least 1500" % done)
+        return done
+
     def launcher(self, group):
         instead = [x for f in self.folder.glob("*.cs") for x in ("-Instead", f)] if self.overlay else []
-        code, text = self.call(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ROOT / "tests/run-launcher.ps1", "-Only", group, *instead])
+        code, text = self.call(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ROOT / "tests/run-launcher.ps1", "-Only", group, *instead], timeout=90 if self.overlay else 300)
         if "Compilation failed" in text:
             raise Failed("does not build: " + " | ".join([l for l in text.splitlines() if "error CS" in l][:3]))
         if code or "PASS " + group not in text:
@@ -171,7 +213,7 @@ class Runner:
         return max((int(n) for n in re.findall(r"(\d+) (?:checks|rejection)|TOTAL (\d+)", text) for n in n if n), default=1)
 
     def manifest(self):
-        code, text = self.call([sys.executable, ROOT / "tests/recomplauncher/check.py"])
+        code, text = self.call([sys.executable, ROOT / "tests/recomplauncher/check.py", *(["--instead", self.folder] if self.overlay else [])])
         m = re.search(r"(\d+) settings, no errors", text)
         if code or not m:
             raise Failed(text[-300:])
@@ -180,9 +222,10 @@ class Runner:
 
 def tests(runner):
     all_ = {n: (lambda n=n: runner.cpp(n)) for n in CPP}
+    all_["environment"] = runner.environment
     all_["instructions"] = runner.instructions
     all_["recomplauncher"] = runner.manifest
-    for d in sorted((ROOT / "tests").glob("launcher-*")):
+    for d in sorted(d for d in (ROOT / "tests").glob("launcher-*") if d.is_dir()):
         all_[d.name] = (lambda n=d.name: runner.launcher(n)) if WINDOWS else not_here("the launcher is Windows' own")
     for n in SHADERS:
         all_[n] = lambda n=n: runner.shader(n)
@@ -201,13 +244,15 @@ def one(name, f):
         return name, "pass", f(), "", time.time() - t
     except NotRun as e:
         return name, "not run", 0, str(e), 0
-    except (Failed, subprocess.TimeoutExpired, OSError) as e:
+    except (Failed, OSError) as e:
         return name, "FAIL", 0, str(e), time.time() - t
 
 
 def mutants(names, jobs, folder):
     """a test that passes with a defect in the code it covers tests nothing; nor does one that fails without any"""
     rows = [m for m in json.loads((ROOT / "tests/mutants.json").read_text(encoding="utf-8")) if not names or m["test"] in names]
+    if set(names) - {m["test"] for m in rows}:
+        sys.exit("mutants.json has no defect for " + ", ".join(sorted(set(names) - {m["test"] for m in rows})))
 
     def without(name):
         work = Path(folder) / ("without-" + name)
@@ -226,9 +271,10 @@ def mutants(names, jobs, folder):
         work.mkdir()
         source = ROOT / m["file"]
         text = source.read_text(encoding="utf-8-sig")
-        if text.count(m["from"]) != 1:
-            return m, "FAIL", "%d places to put it in" % text.count(m["from"])
-        (work / source.name).write_text(text.replace(m["from"], m["to"]), encoding="utf-8")
+        places = list(re.finditer(r"\s+".join(map(re.escape, m["from"].split())), text))  # (however the lines are broken)
+        if len(places) != 1:
+            return m, "FAIL", "%d places to put it in" % len(places)
+        (work / source.name).write_text(text[:places[0].start()] + m["to"] + text[places[0].end():], encoding="utf-8")
         overlay = {"version": 0, "case-sensitive": "false", "roots": [{"type": "file", "name": str(source), "external-contents": str(work / source.name)}]}
         (work / "overlay.json").write_text(json.dumps(overlay), encoding="utf-8")
         _, state, _, why, _ = one(m["test"], tests(Runner(work, overlay=str(work / "overlay.json")))[m["test"]])

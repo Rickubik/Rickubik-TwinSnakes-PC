@@ -30,6 +30,8 @@ $launcher = @(Get-ChildItem (Join-Path $PSScriptRoot '..\launcher\src') -Filter 
 if ($Instead) { $launcher = @($launcher | Where-Object { (Split-Path $_ -Leaf) -ne (Split-Path $Instead -Leaf) }) + $Instead }
 $out = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
 New-Item -ItemType Directory -Path $out | Out-Null
+$before = $env:MGSTT_DEV
+$env:MGSTT_DEV = '1'  # (the launcher's test keys are nothing without it: launcher/src/Env.cs)
 try {
     foreach ($dir in Get-ChildItem $PSScriptRoot -Directory -Filter $Only) {
         $tests = @(Get-ChildItem $dir.FullName, (Join-Path $PSScriptRoot 'common') -Filter *.cs | ForEach-Object FullName)
@@ -44,5 +46,6 @@ try {
         Write-Output "PASS $($dir.Name)"
     }
 } finally {
+    $env:MGSTT_DEV = $before
     Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue
 }

@@ -1,6 +1,6 @@
 """recomplauncher.json against its schema (docs/recomplauncher.schema.json of elripalda/RecompLauncher) and against the
-game: every key it writes must be one settings.cpp reads, with the value the game has at first as its default.
-    check.py <recomplauncher.schema.json>"""
+game: every key it writes must be one settings_table.cpp reads, with the value the game has at first as its default.
+    check.py [<recomplauncher.schema.json>] [--instead <folder>]      a file of the same name there is read in its place"""
 import json
 import pathlib
 import re
@@ -47,12 +47,21 @@ def valid(value, schema, root, at):
                 valid(item, schema['additionalProperties'], root, f'{at}.{key}')
 
 
-manifest = json.loads((ROOT / 'recomplauncher.json').read_text(encoding='utf-8'))
-if len(sys.argv) > 1:
-    schema = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding='utf-8'))
+instead = pathlib.Path(sys.argv.pop(sys.argv.index('--instead') + 1)) if '--instead' in sys.argv else None
+args = [a for a in sys.argv[1:] if a != '--instead']
+
+
+def text_of(name):
+    file = ROOT / name
+    return (instead / file.name if instead and (instead / file.name).is_file() else file).read_text(encoding='utf-8')
+
+
+manifest = json.loads(text_of('recomplauncher.json'))
+if args:
+    schema = json.loads(pathlib.Path(args[0]).read_text(encoding='utf-8'))
     valid(manifest, schema, schema, 'recomplauncher.json')
 
-read = set(re.findall(r'key == "(\w+)"', (ROOT / 'game/src/runtime/settings.cpp').read_text(encoding='utf-8')))
+read = set(re.findall(r'(?:<&Settings::[^"]*?>\(|\bRow\{)\s*"(\w+)"', text_of('game/src/runtime/settings_table.cpp')))
 written = {k for c in manifest['config'] for part in ('always', 'new', 'ensure') for k in c.get(part, {})}
 for s in manifest['settings']:
     keys = {k for c in s.get('choices', []) for k in c['set']} | ({s['slider']['key']} if 'slider' in s else set())
@@ -61,9 +70,9 @@ for s in manifest['settings']:
         errors.append(f'{s["id"]}: its defaults are not for the keys it sets')
     if 'choices' in s and s['defaults'] not in [c['set'] for c in s['choices']]:
         errors.append(f'{s["id"]}: its default is not a choice')
-errors += [f'settings.cpp does not read {k}' for k in sorted(written - read)]
+errors += [f'settings_table.cpp does not read {k}' for k in sorted(written - read)]
 # the game's first values: "bool vsync = false;", "Aspect aspect = Aspect::R4_3;" (the enum's numbers from its own line)
-header = (ROOT / 'game/src/runtime/settings.h').read_text(encoding='utf-8')
+header = text_of('game/src/runtime/settings.h')
 for s in manifest['settings']:
     for key, value in s['defaults'].items():
         first = re.search(r'\b(\w+) (?:\w+ = [^;]*, )?%s = ([\w:]+)' % key, header)

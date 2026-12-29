@@ -14,7 +14,7 @@ python tests/program.py <folder> --edition GGSPA4      the whole program, linked
 They need Python 3.9 or newer and clang++; the launcher's need Windows with Visual Studio Build Tools. A test that cannot
 run where it is says so: it never counts as passed. The two of the shaders draw with Dawn on Windows' software adapter:
 set `MGSTT_DAWN` to the folder of the Dawn package the game's build downloaded, or to the one `tests/dawn.py` downloads
-and prints.
+and prints. On Linux the tests of damaged files want zlib, zstd and xxhash (`zlib1g-dev libzstd-dev libxxhash-dev`).
 
 | Test | What it checks |
 | --- | --- |
@@ -22,7 +22,8 @@ and prints.
 | `recompiler/` | which registers a function hands over, against handing every one over, on random functions |
 | `settings/` | every key of `settings.ini`: written, read back, and an invalid value left at its default |
 | `save-sync/` | the memory card kept the same on two computers through a folder |
-| `damaged/` | discs in every format, memory cards, content packs, patches, tables: whole, cut in every place, with bytes changed |
+| `damaged/` | discs in every format, memory cards, save states, content packs, patches, tables: whole, cut in every place, with bytes changed |
+| `environment/`, `launcher-environment/` | no test's key in the environment counts without `MGSTT_DEV=1` |
 | `characters/` | the playable characters' packs; given discs, their own `stage.dat` too |
 | `camera-frame/`, `camera-native/` | the free camera's geometry |
 | `dpad-keys/`, `stick-clicks/`, `posture-button/`, `wheel-core/` | what a press comes to: the directions, L3 and R3 in a Codec call, crouching, the weapon wheel |

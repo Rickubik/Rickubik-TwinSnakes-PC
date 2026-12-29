@@ -488,5 +488,75 @@
   "why": "a block of any size",
   "from": "if (b.size > 0x2000000 || at + stored > size) return false;",
   "to": "if (at + stored > size) return false;"
+ },
+ {
+  "test": "environment",
+  "file": "game/src/common/environment.h",
+  "why": "a test's key counts for a player",
+  "from": "if (!player) return nullptr;",
+  "to": ""
+ },
+ {
+  "test": "environment",
+  "file": "game/src/common/environment.h",
+  "why": "MGSTT_DEV=0 counts as yes",
+  "from": "static const bool dev = set(getenv(\"MGSTT_DEV\"));",
+  "to": "static const bool dev = getenv(\"MGSTT_DEV\") != nullptr;"
+ },
+ {
+  "test": "environment",
+  "file": "game/src/runtime/env.cpp",
+  "why": "a switch kept from another name",
+  "from": "if (stored == name) return",
+  "to": "if (stored) return"
+ },
+ {
+  "test": "launcher-environment",
+  "file": "launcher/src/Env.cs",
+  "why": "a test's key counts for a player",
+  "from": "development ? Environment.GetEnvironmentVariable(name)\n                                                                           : null;",
+  "to": "Environment.GetEnvironmentVariable(name);"
+ },
+ {
+  "test": "damaged-states",
+  "file": "game/src/runtime/state_file.cpp",
+  "why": "a snapshot whose checksum is not looked at",
+  "from": " && XXH3_64bits(out.data(), n) == h.payloadHash",
+  "to": ""
+ },
+ {
+  "test": "damaged-states",
+  "file": "game/src/runtime/state_file.cpp",
+  "why": "a header whose checksum is not looked at",
+  "from": "return h.own == ownSum(h);",
+  "to": "return h.own != 0;"
+ },
+ {
+  "test": "damaged-states",
+  "file": "game/src/runtime/state_file.cpp",
+  "why": "a state cut short",
+  "from": "size - sizeof h == h.compressedSize",
+  "to": "true"
+ },
+ {
+  "test": "damaged-states",
+  "file": "game/src/runtime/state_file.cpp",
+  "why": "the slot written over at once",
+  "from": "const std::string tmp = path + \".tmp\";",
+  "to": "const std::string tmp = path;"
+ },
+ {
+  "test": "damaged-states",
+  "file": "game/src/runtime/savestate.h",
+  "why": "a list as long as it says",
+  "from": "if (!ok || n > u64(end - p) / sizeof(T)) {",
+  "to": "if (!ok) {"
+ },
+ {
+  "test": "recomplauncher",
+  "file": "game/src/runtime/settings.h",
+  "why": "the game starts with another value than the manifest says",
+  "from": "bool fullscreen = false",
+  "to": "bool fullscreen = true"
  }
 ]

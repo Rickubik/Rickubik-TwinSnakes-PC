@@ -59,8 +59,8 @@ takes memory: `-DMGSTT_GEN_JOBS=3` keeps it to three of the large files at a tim
 
 ## Environment keys
 
-The game reads its environment through one function, `rt::envGet` (`game/src/runtime/main.cpp`). A
-player's install uses only the keys in `kPlayerKeys`, which the launcher passes:
+The game reads its environment through one gate, `game/src/common/environment.h`. A player's install uses only the
+keys in `kPlayerKeys`, which the launcher passes:
 
 | Key | What it does |
 | --- | --- |
@@ -68,11 +68,13 @@ player's install uses only the keys in `kPlayerKeys`, which the launcher passes:
 | `MGSTT_CASE3D_DIR` | the 3D game case's files |
 | `MGSTT_WINDOW` | the window's size, e.g. `1280x720` |
 | `MGSTT_SAVE_MENU*` | the save menu over the title's snakes |
-| `MGSTT_LAUNCHER`, `MGSTT_BOOT_TO_TITLE`, `MGSTT_RELAUNCHED` | set by the game itself when it restarts |
+| `MGSTT_LAUNCHER`, `MGSTT_BOOT_TO_TITLE`, `MGSTT_RELAUNCHED`, `MGSTT_UPDATED_FROM` | set by the game itself when it restarts |
+| `MGSTT_BASE_DIR` | Android: where the start screen unpacked the game's files |
+| `MGSTT_NO_DESKTOP_ENTRY` | Linux: `1`, no menu entry for the AppImage |
 
 Every other `MGSTT_` key is a test or diagnostic switch and is read only when `MGSTT_DEV=1` is set too, so
-nothing left in a player's environment changes the game. Test runs set `MGSTT_DEV=1` with their own keys
-(`tests/run-launcher.ps1` does).
+nothing left in a player's environment changes the game. All of the launcher's are such switches
+(`launcher/src/Env.cs`). Test runs set `MGSTT_DEV=1` with their own keys (`tests/run-launcher.ps1` does).
 
 Useful ones for a test run: `MGSTT_SET` (`key=value;...`, settings for this run only), `MGSTT_INPUT_FILE` (a
 file whose new lines are controller input) and `MGSTT_PICTURE` (a file that receives the picture on

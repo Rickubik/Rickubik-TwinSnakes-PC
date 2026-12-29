@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Measures the shape of our own source: long files, long functions, fixed paths, loose game addresses, copied code,
-folders no README tells about, READMEs that point at nothing, changes to third-party code without a reason and downloads not held to a SHA-256. Only the standard library; reads what git tracks.
+folders no README tells about, READMEs that point at nothing, changes to third-party code without a reason, downloads not held to a SHA-256 and MGSTT_ keys read around their gate. Only the standard library; reads what git tracks.
 
   structure.py [--root FOLDER] [--json FILE] [--list] [--limit RULE=N]     prints one line per rule; leaves with 1 when a rule is broken
 """
@@ -37,6 +37,9 @@ NOT_ADDRESS = {
     0x80F3B002: "the DSP's mail", 0x80F3D001: "the DSP's mail", 0x8071FEED: "the DSP's mail",
     **{0x7E5C5220 + i + 16 * k: "the port's own mark in the command stream" for i in (0, 1) for k in range(3)},
 }
+# the one place each program reads its MGSTT_ keys, or a key whose name it is given, from the environment (cpu_check.cpp runs before anything else can)
+GATES = ("common/environment.h", "launcher/src/Env.cs", "runtime/cpu_check.cpp")
+KEY_READ = re.compile(r"""(?:\bgetenv|GetEnvironmentVariable[AW]?|_dupenv_s|SDL_getenv\w*)\s*\(\s*(?:L?"MGSTT_|(?!L?")\w)""")
 LISTS = re.compile(r"(?m)^[ \t]*(?:using [\w.= ]+;|#[ \t]*include\b.*)$")          # what a file uses is no copy of another's
 TOKEN = re.compile(r"[A-Za-z_]\w*|\d[\w.']*|\"\"|''|[^\s\w]")
 NOT_FUNCTION = {"if", "for", "while", "switch", "catch", "using", "lock", "foreach", "fixed", "return", "sizeof", "do", "else"}
@@ -243,6 +246,8 @@ def measure(root):
     r["dead_links"] = dead_links(root, names)
     r["third_party_untold"] = third_party(root, names)
     r["loose_downloads"] = loose_downloads(root, names)
+    r["loose_environment"] = [(n, i, l.strip()[:120]) for n, t in text.items() if n.startswith(("game/src", "launcher/src")) and not n.endswith(GATES)
+                              for i, l in enumerate(t.split("\n"), 1) if KEY_READ.search(l)]
     return r
 
 
@@ -257,7 +262,7 @@ def main():
     limit = {k: int(v) for k, v in (x.split("=") for x in o.limit)}
     bad = 0
     print("%d files, %d lines" % (r["files"], r["lines"]))
-    for rule in ("long_files", "long_functions", "fixed_paths", "loose_addresses", "clones", "folders_untold", "dead_links", "third_party_untold", "loose_downloads"):
+    for rule in ("long_files", "long_functions", "fixed_paths", "loose_addresses", "clones", "folders_untold", "dead_links", "third_party_untold", "loose_downloads", "loose_environment"):
         n, top = len(r[rule]), limit.get(rule, 0)
         bad += n > top
         print("%-4s %-24s %d (limit %d)" % ("ok" if n <= top else "FAIL", rule, n, top))
