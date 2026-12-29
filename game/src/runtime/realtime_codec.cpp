@@ -1148,7 +1148,8 @@ bool realtimeCodecObject(u32 address, const Ctx& c) {
 bool realtimeCodecHidesOption(u32 address, Ctx& c) {
     if (address != addr::kScriptOption || c.r[3] != 'r' || c.lr != A.codecDialogueParse + 0xF10) return false;
     if (!activeCall.load() || livePhase.load() != 3 || !holdsAreas()) return false;
-    logf("codec", "live: the area's script puts the radio to rest: the call has its own end first vi=%u", viRetraceCount());
+    logf("codec", "live: the area's script puts the radio to rest: the call has its own end first vi=%u",
+         viRetraceCount());
     c.r[3] = 0;
     return true;
 }
