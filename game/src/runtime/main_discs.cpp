@@ -411,9 +411,12 @@ static bool orderDiscFiles(std::vector<DiscFile>& files) {
 
 static const DiscFile* lookupDiscFile(const std::vector<DiscFile>& files, bool ordered, u64 off) {
     if (!ordered) {
+        // stage.dat's length grows over all the files after it, to the packs past the disc's end (file_mods_build.cpp): of
+        // those that hold the place, the one that starts last is the file
+        const DiscFile* at = nullptr;
         for (const auto& f : files)
-            if (off >= f.off && off - f.off < f.size) return &f;
-        return nullptr;
+            if (off >= f.off && off - f.off < f.size && (!at || f.off > at->off)) at = &f;
+        return at;
     }
     auto it = std::upper_bound(files.begin(), files.end(), off, [](u64 pos, const DiscFile& f) { return pos < f.off; });
     if (it == files.begin()) return nullptr;
