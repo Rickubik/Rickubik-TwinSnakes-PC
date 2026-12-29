@@ -166,7 +166,7 @@ static class Uninstaller
     }
 
     public static string SavesCopyDir() =>
-        Environment.GetEnvironmentVariable("MGSTT_SAVES_COPY_DIR") is string t && t.Length > 0
+        Env.Get("MGSTT_SAVES_COPY_DIR") is string t && t.Length > 0
             ? t
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "MGSTT 2.1 saves");
 

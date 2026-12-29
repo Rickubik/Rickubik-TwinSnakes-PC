@@ -54,9 +54,9 @@ static class Lang
     // the saved choice (Profile\launcher.ini ui_language=), or null when never chosen
     public static string Saved(string profileDir)
     {
-        string forced = Environment.GetEnvironmentVariable("MGSTT_UI_LANG");
+        string forced = Env.Get("MGSTT_UI_LANG");
         if (Array.IndexOf(Codes, forced) >= 0) return forced;
-        if (Environment.GetEnvironmentVariable("MGSTT_ASK_LANG") == "1" || profileDir == null) return null;
+        if (Env.On("MGSTT_ASK_LANG") || profileDir == null) return null;
         try
         {
             foreach (var l in File.ReadAllLines(Path.Combine(profileDir, "launcher.ini")))
@@ -76,7 +76,7 @@ static class Lang
     // game's (settings.ini language=, which the game's own menu writes) over the launcher's saved one; null: ask
     public static string Pick(string game, string saved)
     {
-        string forced = Environment.GetEnvironmentVariable("MGSTT_UI_LANG");
+        string forced = Env.Get("MGSTT_UI_LANG");
         if (Array.IndexOf(Codes, forced) >= 0) return forced;
         if (saved == null) return null;
         return Array.IndexOf(Codes, game) >= 0 ? game : saved;

@@ -59,8 +59,7 @@ sealed class XzStream : ForwardStream
     // (a block is held whole, open and closed: fewer of them side by side where there is less)
     public static Stream Open(Stream from, string tools)
     {
-        if (!Environment.Is64BitProcess || Environment.GetEnvironmentVariable("MGSTT_INSTALL_XZDEC") == "1")
-            return null;
+        if (!Environment.Is64BitProcess || Env.On("MGSTT_INSTALL_XZDEC")) return null;
         var x = new XzStream(from);
         try
         {

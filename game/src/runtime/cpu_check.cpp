@@ -16,9 +16,10 @@ namespace {
 int checkCpu() {
     wchar_t missing[128];
     cpuMissingV3(missing);
-    // MGSTT_CPU_CHECK_TEST=1: the failure path as if something were missing, to stderr instead of a
-    // message box, exit code 3 (proves the check runs before anything else)
-    const bool test = GetEnvironmentVariableW(L"MGSTT_CPU_CHECK_TEST", nullptr, 0) != 0;
+    // MGSTT_CPU_CHECK_TEST=1 (with MGSTT_DEV=1): the failure path as if something were missing, to stderr instead of
+    // a message box, exit code 3 (proves the check runs before anything else)
+    const bool test = GetEnvironmentVariableW(L"MGSTT_DEV", nullptr, 0) != 0 &&
+                      GetEnvironmentVariableW(L"MGSTT_CPU_CHECK_TEST", nullptr, 0) != 0;
     if (!missing[0] && !test) return 0;
     if (!missing[0]) wcscpy_s(missing, L"nothing (MGSTT_CPU_CHECK_TEST)");
     wchar_t msg[512];

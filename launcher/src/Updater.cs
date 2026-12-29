@@ -58,13 +58,12 @@ static class Updater
     const string Asset = "mgstt-update.json";
     public const string CurrentVersion = "2.1.14";  // (the version this launcher was built as; installed.json wins)
 
-    public static bool Enabled => Environment.GetEnvironmentVariable("MGSTT_UPDATE") != "0";
+    public static bool Enabled => Env.Get("MGSTT_UPDATE") != "0";
 
     [System.Runtime.InteropServices.DllImport("kernel32.dll")]
     static extern bool IsProcessorFeaturePresent(uint feature);
     // (40: PF_AVX2_INSTRUCTIONS_AVAILABLE; MGSTT_NO_AVX2=1: as on a processor without it, for tests)
-    public static bool NoAvx2 =>
-        Environment.GetEnvironmentVariable("MGSTT_NO_AVX2") == "1" || !IsProcessorFeaturePresent(40);
+    public static bool NoAvx2 => Env.On("MGSTT_NO_AVX2") || !IsProcessorFeaturePresent(40);
     public static bool LacksCpuModule(string root)
     {
         if (!NoAvx2 || root == null) return false;
@@ -162,7 +161,7 @@ static class Updater
 #if MGSTT_TESTS
         // (tests only: tests/run-launcher.ps1 compiles with MGSTT_TESTS; a release build has no such way around HTTPS)
         if ((u.Scheme == Uri.UriSchemeFile || u.Scheme == Uri.UriSchemeHttp && u.IsLoopback) &&
-            Environment.GetEnvironmentVariable("MGSTT_UPDATE_ALLOW_FILE") == "1")
+            Env.On("MGSTT_UPDATE_ALLOW_FILE"))
             return true;
 #endif
         if (u.Scheme != Uri.UriSchemeHttps) return false;
@@ -263,7 +262,7 @@ static class Updater
             try
             {
                 if (!Enabled || root == null || (!force && !DueForCheck(root) && !LacksCpuModule(root))) return null;
-                string manifestUrl = Environment.GetEnvironmentVariable("MGSTT_UPDATE_URL");
+                string manifestUrl = Env.Get("MGSTT_UPDATE_URL");
                 if (string.IsNullOrEmpty(manifestUrl))
                 {
                     var rel = Core.Json.Deserialize<Dictionary<string, object>>(GetText(

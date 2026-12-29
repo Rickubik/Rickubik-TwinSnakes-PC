@@ -745,7 +745,7 @@ sealed partial class MainForm : Form
             extra = new string[0];
         }
         // (tutorials) MGSTT_SHOT_DEST=<folder>: the destination shown (default: the user's folder, so no personal path in pictures)
-        string shotDest = Environment.GetEnvironmentVariable("MGSTT_SHOT_DEST");
+        string shotDest = Env.Get("MGSTT_SHOT_DEST");
         if (!string.IsNullOrEmpty(shotDest)) dest = shotDest;
         if (extra.Length >= 2 && File.Exists(extra[0]))
         {

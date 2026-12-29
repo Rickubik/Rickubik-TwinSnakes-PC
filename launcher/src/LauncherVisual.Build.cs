@@ -65,8 +65,7 @@ partial class LauncherVisual
                 Err.Ignore(ignored);
             }
         // (2.1.4) Windows' Installed apps lists the game (installs made before had no entry); tests off screen leave it alone
-        if (installation != null && Environment.GetEnvironmentVariable("MGSTT_OFFSCREEN") != "1" &&
-            !Uninstaller.Registered(Core.Root))
+        if (installation != null && Env.Get("MGSTT_OFFSCREEN") != "1" && !Uninstaller.Registered(Core.Root))
             Uninstaller.Register(Core.Root, installation);
     }
 

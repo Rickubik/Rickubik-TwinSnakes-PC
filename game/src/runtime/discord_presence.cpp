@@ -108,9 +108,9 @@ public:
 #if !defined(_WIN32)
     // A socket in the session's folder; Discord from Flatpak or Snap has it a folder further in
     bool open() {
-        const char* base = getenv("XDG_RUNTIME_DIR");
+        const char* base = envGet("XDG_RUNTIME_DIR");
         for (const char* other : {"TMPDIR", "TMP", "TEMP"})
-            if (!base || !*base) base = getenv(other);
+            if (!base || !*base) base = envGet(other);
         const std::string folder = base && *base ? base : "/tmp";
         for (const char* in : {"/", "/app/com.discordapp.Discord/", "/snap.discord/"})
             for (int i = 0; i < 10 && !isOpen(); ++i) {

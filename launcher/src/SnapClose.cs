@@ -12,7 +12,7 @@ using System.Windows.Forms;
 
 static class SnapClose
 {
-    public static bool Enabled => Environment.GetEnvironmentVariable("MGSTT_SNAP") != "0";
+    public static bool Enabled => Env.Get("MGSTT_SNAP") != "0";
 
     [StructLayout(LayoutKind.Sequential)]
     struct Pt
@@ -102,7 +102,7 @@ static class SnapClose
             var b = form.Bounds;
             shot = new Bitmap(b.Width, b.Height, PixelFormat.Format32bppArgb);
             // (tests off the screen, MGSTT_OFFSCREEN=1: the window's own drawing instead of the screen)
-            if (Environment.GetEnvironmentVariable("MGSTT_OFFSCREEN") == "1")
+            if (Env.On("MGSTT_OFFSCREEN"))
                 form.DrawToBitmap(shot, new Rectangle(0, 0, b.Width, b.Height));
             else
                 using (var g = Graphics.FromImage(shot)) g.CopyFromScreen(b.Location, Point.Empty, b.Size);
@@ -216,7 +216,7 @@ static class SnapClose
             dust.Show();
             form.Opacity = 0;  // (hidden at once: the dust takes its place)
             var clock = Stopwatch.StartNew();
-            string frames = Environment.GetEnvironmentVariable("MGSTT_SNAP_FRAMES");
+            string frames = Env.Get("MGSTT_SNAP_FRAMES");
             int saved = 0;
             const double Total = 1.25;
             // (a WinForms Timer starved behind pending paints froze the dust on its first frame and the window

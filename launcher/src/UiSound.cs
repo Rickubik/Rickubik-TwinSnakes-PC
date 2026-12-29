@@ -18,7 +18,7 @@ static class UiSound
         Alert
     }
     public static bool Muted;
-    static readonly bool off = Environment.GetEnvironmentVariable("MGSTT_UI_SOUND") == "0";
+    static readonly bool off = Env.Get("MGSTT_UI_SOUND") == "0";
     static readonly IntPtr[] cache = new IntPtr[6];
     static readonly Stopwatch clock = Stopwatch.StartNew();
     static long lastMain = -100000;

@@ -17,7 +17,7 @@ void logf(const char* tag, const char* fmt, ...);
 [[noreturn]] void quit(int code);  // terminate now (no DLL teardown)
 const char* symName(u32 addr);  // nearest known name or nullptr
 std::string describeAddr(u32 addr);
-// The environment, through one gate (main.cpp): the player keys below always; any other MGSTT_ key
+// The environment, through one gate (common/environment.h): a player's keys always; any other MGSTT_ key
 // only with MGSTT_DEV=1 (test and diagnostic runs). Names outside MGSTT_ (APPDATA, ...) pass.
 const char* envGet(const char* name);
 bool envFlag(const char* name);  // envGet's value set and not "0"

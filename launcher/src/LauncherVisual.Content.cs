@@ -56,8 +56,7 @@ partial class LauncherVisual
                                             if (!quiet) SayContent(said);
                                             RefreshSection();
 #if MGSTT_TESTS
-                                            if (pendingContent != null && !quiet &&
-                                                Environment.GetEnvironmentVariable("MGSTT_CONTENT_NOW") == "1")
+                                            if (pendingContent != null && !quiet && Env.On("MGSTT_CONTENT_NOW"))
                                             {
                                                 contentArt = contentArt ?? true;  // (no box to answer off the screen)
                                                 SyncContent();

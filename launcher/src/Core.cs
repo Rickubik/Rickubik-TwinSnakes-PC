@@ -63,7 +63,7 @@ static partial class Core
                                        out int got, IntPtr overlapped);
     public static bool Seeks(string path)
     {
-        string forced = Environment.GetEnvironmentVariable("MGSTT_INSTALL_LANES");  // (the lab: 1 as on a hard disk)
+        string forced = Env.Get("MGSTT_INSTALL_LANES");  // (the lab: 1 as on a hard disk)
         if (!string.IsNullOrEmpty(forced)) return forced == "1";
         try
         {

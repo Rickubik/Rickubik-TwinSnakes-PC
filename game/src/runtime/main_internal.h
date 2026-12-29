@@ -79,39 +79,6 @@ void onHostCrash(int sig, siginfo_t* info, void*);
 
 void onAbort(int);
 
-// envFlag is read on hot paths (a diagnostic asked it on every texture load,
-// MGSTT_HUD_ATLAS_TRACE): getenv walks the whole environment, and a test's long one (many MGSTT_ keys) made the
-// heliport 26 fps instead of 59 (profiled: strchr/strnicmp). Each thread keeps the answers by
-// the name's address (literals); the names the program rewrites while it runs are still read each time.
-// MGSTT_ENV_CACHE=0: every call reads the environment again.
-// The keys a player's install uses: the launcher passes the data folders, the window and the save
-// menu's switches; the game sets the restart ones for itself. Everything else under MGSTT_ is a test or
-// diagnostic key and is read only with MGSTT_DEV=1, so nothing left in a player's environment changes
-// the game. (DEVELOPMENT.md lists them.)
-constexpr const char* kPlayerKeys[] = {
-    "MGSTT_MODS_DIR",
-    "MGSTT_TEXMODS_DIR",
-    "MGSTT_TEXTURES_DIR",
-    "MGSTT_CASE3D_DIR",
-    "MGSTT_WINDOW",
-    "MGSTT_LAUNCHER",
-    "MGSTT_BOOT_TO_TITLE",
-    "MGSTT_RELAUNCHED",
-    "MGSTT_UPDATED_FROM",
-    "MGSTT_SAVE_MENU",
-    "MGSTT_SAVE_MENU_GLASS",
-    "MGSTT_SAVE_MENU_GLASS_ALPHA",
-    "MGSTT_SAVE_MENU_SECOND_COVER",
-    "MGSTT_SAVE_MENU_PANEL",
-    "MGSTT_SAVE_MENU_SCENE",
-    "MGSTT_SAVE_MENU_MODEL",
-    "MGSTT_SAVE_MENU_CONTINUOUS",
-    "MGSTT_SAVE_MENU_COLOR",
-    "MGSTT_SAVE_MENU_PACKET_SPLIT",
-    "MGSTT_SAVE_MENU_ROW_REVEAL",
-    "MGSTT_SAVE_MENU_ENTRY_SLIDE",
-};
-
 extern std::unique_ptr<disc::Image> s_image;
 extern std::mutex s_imageMutex;
 extern std::string s_discPaths[2];

@@ -7,18 +7,14 @@
 // everything back; the code then continues inside the service call that saved the state, as
 // it was then (so nothing in service may hold a heap object across the switch).
 //
-// File: a header (the build, the mods and the host layout it needs, when and where it was saved, and its own checksum)
-// and the zstd-compressed snapshot stream. Each edition has files of its own (they are not interchangeable). It is written
-// beside the slot's file and takes its place only when it is whole; the player is told once it has.
+// The file itself is state_file.cpp's. Each edition has files of its own (they are not interchangeable). The player is told
+// once it is on the disk.
 #include "vr/vr.h"
 #include "game_id.h"
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_stdinc.h>
-#include <xxhash.h>
-#include <zstd.h>
 
 #include <atomic>
-#include <cstddef>
 #include <cstdio>
 #include <ctime>
 #include <filesystem>
@@ -41,6 +37,7 @@
 #include "scene_library.h"
 #include "scene_sound.h"
 #include "stage_area.h"
+#include "state_file.h"
 
 namespace rt::state {
 
@@ -48,32 +45,11 @@ volatile bool g_pending = false;
 
 namespace {
 
-constexpr u32 kVersion = 6;  // 2: the port arena (memory.cpp); 3: RetroAchievements progress;
-// 4: MEM1's heap extension (memory.cpp, hle_game.cpp); 5: the VR Missions;
-// 6: the cutscene and the PlayStation's sounds that play, the mods, where it was saved
 #if defined(MGSTT_REGION_KOREAN)
 constexpr char kEdition[] = "GGSJA4KO", kFileEdition[] = "GGSJA4-KO";
 #else
 constexpr char kEdition[] = MGSTT_GAME_ID, kFileEdition[] = MGSTT_GAME_ID;
 #endif
-struct Header {
-    char magic[4];  // "MGST"
-    u32 version;
-    char game[8];  // the edition
-    u64 exeBase, exeHash, guestBase, stacksBase;
-    u64 savedTb;  // host time base when saved (timers move by the difference)
-    s64 savedUnix;  // wall clock (the menu shows it)
-    u64 payloadSize, payloadHash, compressedSize;
-    // (from version 6 on)
-    u64 mods;  // the disc's files as the mods of then made them (filemods::signature)
-    u32 disc;  // the one in the drive, 0 or 1
-    u32 reserved;
-    char place[40];  // the area, as stagearea names it
-    u64 own;  // the checksum of all the above
-};
-static_assert(sizeof(Header) == 152);
-constexpr u64 kMostPayload = 1ull << 30;
-u64 ownSum(const Header& h) { return XXH3_64bits(&h, offsetof(Header, own)); }
 void setGame(Header& h) { memcpy(h.game, kEdition, std::min(sizeof h.game, sizeof kEdition - 1)); }
 bool sameGame(const Header& h) {
     Header mine{};
@@ -193,8 +169,6 @@ void startWrite(int slot) {
     data.swap(s_writer.buf);
     const HostLayout lay = hostLayout();
     Header h{};
-    memcpy(h.magic, "MGST", 4);
-    h.version = kVersion;
     setGame(h);
     h.exeBase = lay.exeBase;
     h.exeHash = lay.exeHash;
@@ -208,41 +182,14 @@ void startWrite(int slot) {
     const std::string path = slotPath(slot);
     s_writeThread = std::thread([h, data = std::move(data), path, slot]() mutable {
         const u64 t0 = tbNow();
-        h.payloadSize = data.size();
-        h.payloadHash = XXH3_64bits(data.data(), data.size());
-        std::vector<u8> z(ZSTD_compressBound(data.size()));
-        const size_t n = ZSTD_compress(z.data(), z.size(), data.data(), data.size(), 1);
-        if (ZSTD_isError(n)) {
-            logf("state", "slot %d: compression failed (%s)", slot, ZSTD_getErrorName(n));
-            s_noRoom = false, s_written = -slot;
-            return;
-        }
-        h.compressedSize = n;
-        h.own = ownSum(h);
-        const std::string tmp = path + ".tmp";
-        std::error_code ec, none;
-        const auto space = std::filesystem::space(pathOf(path).parent_path(), ec);
-        const bool room = ec || space.available > n + (8u << 20);
-        ec.clear();
-        bool ok = false;
-        if (room) {
-            std::unique_ptr<FILE, decltype(&fclose)> file(fopen(tmp.c_str(), "wb"), fclose);
-            ok = file && fwrite(&h, sizeof h, 1, file.get()) == 1 && fwrite(z.data(), 1, n, file.get()) == n;
-            if (file) ok = fclose(file.release()) == 0 && ok;
-            if (ok) std::filesystem::rename(pathOf(tmp), pathOf(path), ec);
-            // (what was in the slot is still there: only what was begun goes)
-            if ((!ok || ec) && std::filesystem::is_regular_file(pathOf(tmp), none))
-                std::filesystem::remove(pathOf(tmp), none);
-        }
-        if (!ok || ec) {
-            logf("state", "slot %d: cannot write %s (%s)", slot, path.c_str(),
-                 room ? "the file" : "no room on the disk");
-            s_noRoom = !room, s_written = -slot;
-            return;
-        }
-        logf("state", "slot %d written: %s (%.1f MiB, %.0f ms)", slot, path.c_str(), double(n) / (1 << 20),
-             double(tbNow() - t0) * 1000.0 / double(kTbClock));
-        s_written = slot;
+        std::string why;
+        u64 bytes = 0;
+        const Written w = writeFile(path, h, data, bytes, why);
+        s_noRoom = w == Written::NoRoom, s_written = w == Written::Yes ? slot : -slot;
+        if (w != Written::Yes) logf("state", "slot %d: cannot write %s (%s)", slot, path.c_str(), why.c_str());
+        else
+            logf("state", "slot %d written: %s (%.1f MiB, %.0f ms)", slot, path.c_str(), double(bytes) / (1 << 20),
+                 double(tbNow() - t0) * 1000.0 / double(kTbClock));
     });
 }
 
@@ -250,7 +197,7 @@ void startWrite(int slot) {
 const char* refused(const Header& h, bool loading) {
     const HostLayout lay = hostLayout();
     if (h.version != kVersion || h.exeHash != lay.exeHash) return "STATE %d IS FROM ANOTHER VERSION OF TWIN SNAKES";
-    if (h.own != ownSum(h)) return "STATE %d IS DAMAGED";
+    if (!sealed(h)) return "STATE %d IS DAMAGED";
     if (!sameGame(h)) return "STATE %d IS OF ANOTHER EDITION OF THE GAME";
     // (Android: the program loads somewhere else every start)
     if (h.exeBase != lay.exeBase) return "STATE %d IS FROM AN EARLIER SESSION";
@@ -262,15 +209,6 @@ const char* refused(const Header& h, bool loading) {
         return "STATE %d IS ON THE OTHER DISC, NOT FOUND";
     return nullptr;
 }
-// a state's header; false when the file is not one, or is cut short
-bool readHeader(FILE* file, Header& h, const std::string& path) {
-    if (fread(&h, sizeof h, 1, file) != 1 || memcmp(h.magic, "MGST", 4) != 0) return false;
-    if (h.version != kVersion) return true;
-    std::error_code ec;
-    const u64 size = std::filesystem::file_size(pathOf(path), ec);
-    return !ec && size == sizeof h + h.compressedSize;
-}
-
 std::string text(const char* fmt, int slot) {
     char buf[256];
     snprintf(buf, sizeof buf, lang::t(fmt), slot);
@@ -296,16 +234,7 @@ bool readState(int slot) {
         s_error = text(why, slot);
         return false;
     }
-    std::vector<u8> z(size_t(h.compressedSize));
-    const bool whole = fread(z.data(), 1, z.size(), file.get()) == z.size();
-    file.reset();
-    size_t n = 0;
-    if (whole && h.payloadSize <= kMostPayload && ZSTD_getFrameContentSize(z.data(), z.size()) == h.payloadSize) {
-        s_loadPayload.resize(size_t(h.payloadSize));
-        n = ZSTD_decompress(s_loadPayload.data(), s_loadPayload.size(), z.data(), z.size());
-    }
-    if (!n || ZSTD_isError(n) || n != h.payloadSize || XXH3_64bits(s_loadPayload.data(), n) != h.payloadHash) {
-        s_loadPayload.clear();
+    if (!readPayload(file.get(), h, s_loadPayload)) {
         s_error = text("STATE %d IS DAMAGED", slot);
         return false;
     }

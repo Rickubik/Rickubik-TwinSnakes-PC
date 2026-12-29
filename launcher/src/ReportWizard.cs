@@ -22,7 +22,7 @@ sealed partial class ReportWizard : Form
     }
 
     const int W = 880, H = 600, Side = 236, X0 = 264, CW = 588;  // the window, the left column, the contents
-    static bool Test => Environment.GetEnvironmentVariable("MGSTT_OFFSCREEN") == "1";
+    static bool Test => Env.On("MGSTT_OFFSCREEN");
 
     readonly string root, profile;
     readonly Installed inst;

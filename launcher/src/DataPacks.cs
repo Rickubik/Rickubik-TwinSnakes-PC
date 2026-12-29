@@ -163,7 +163,7 @@ static class DataPacks
 #if MGSTT_TESTS
         // (tests only, as in Updater.cs: a server on this computer; a release build has no such way around HTTPS)
         if (Uri.TryCreate(url, UriKind.Absolute, out var local) && local.Scheme == Uri.UriSchemeHttp &&
-            local.IsLoopback && Environment.GetEnvironmentVariable("MGSTT_UPDATE_ALLOW_FILE") == "1")
+            local.IsLoopback && Env.On("MGSTT_UPDATE_ALLOW_FILE"))
             return;
 #endif
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
@@ -493,7 +493,7 @@ static class DataPacks
     // and its store map work on install paths ("Data\mods\..." -> "rt\s0\..."): without the prefix every file landed at
     // the install's root (mods\, textures\, Config\...) and --verify-layout missed Data\Config\gamecontrollerdb.saved.txt
     // MGSTT_PACKS_OUTSIDE_DATA=1: packs placed outside Data
-    static readonly bool OldPlacement = Environment.GetEnvironmentVariable("MGSTT_PACKS_OUTSIDE_DATA") == "1";
+    static readonly bool OldPlacement = Env.On("MGSTT_PACKS_OUTSIDE_DATA");
     internal static string DataPath(string rel) => (OldPlacement ? "" : "Data\\") + rel.Replace('/', '\\');
 
 #if MGSTT_TESTS
@@ -501,7 +501,7 @@ static class DataPacks
     static readonly HashSet<string> s_flipped = new HashSet<string>();
     static bool Flip(string what)
     {
-        if (!(Environment.GetEnvironmentVariable("MGSTT_TEST_FLIP") ?? "").Split(',').Contains(what)) return false;
+        if (!(Env.Get("MGSTT_TEST_FLIP") ?? "").Split(',').Contains(what)) return false;
         lock (s_flipped) return s_flipped.Add(what);
     }
 #endif

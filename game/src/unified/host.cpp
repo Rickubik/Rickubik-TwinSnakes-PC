@@ -26,6 +26,7 @@
 
 #include "../common/cpu_level.h"
 #include "../common/disc_image.h"
+#include "../common/environment.h"
 
 namespace {
 
@@ -45,13 +46,8 @@ std::wstring wide(const std::string& s) {
     return w;
 }
 
-bool envOn(const char* name) {
-    const char* v = getenv(name);
-    return v && *v && strcmp(v, "0");
-}
-
 bool quiet() {  // a test run (MGSTT_DEV=1 with MGSTT_BACKGROUND or MGSTT_NO_DIALOG): no window to answer
-    return envOn("MGSTT_DEV") && (envOn("MGSTT_BACKGROUND") || envOn("MGSTT_NO_DIALOG"));
+    return environment::on("MGSTT_BACKGROUND") || environment::on("MGSTT_NO_DIALOG");
 }
 
 void say(const std::string& line) {
@@ -213,7 +209,7 @@ int main(int argc, char** argv) {
         const std::wstring base = selfDir() + L"mgstt_" + wide(config) + L"_base.dll";
         wchar_t missing[128];
         cpuMissingV3(missing);
-        const bool asked = envOn("MGSTT_DEV") && envOn("MGSTT_CPU_BASE");
+        const bool asked = environment::on("MGSTT_CPU_BASE");
         if ((missing[0] || asked || !there(module)) && there(base)) {
             module = base;
             why += missing[0] ? "; processador sem " + utf8(missing) : std::string("; módulo para qualquer x86-64");

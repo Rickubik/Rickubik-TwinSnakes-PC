@@ -13,15 +13,11 @@
 #include <vector>
 
 #include "../common/edition.h"
+#include "../common/environment.h"
 
 namespace fs = std::filesystem;
 
 namespace {
-
-bool envOn(const char* name) {
-    const char* v = getenv(name);
-    return v && *v && strcmp(v, "0");
-}
 
 int refuse(int code, const std::string& text) {
     fprintf(stderr, "MGSTT: %s\n", text.c_str());
@@ -34,7 +30,7 @@ int refuse(int code, const std::string& text) {
 void desktopEntry() {
     const char* image = getenv("APPIMAGE");
     const char* appdir = getenv("APPDIR");
-    if (!image || !*image || !appdir || !*appdir || envOn("MGSTT_NO_DESKTOP_ENTRY")) return;
+    if (!image || !*image || !appdir || !*appdir || environment::on("MGSTT_NO_DESKTOP_ENTRY")) return;
     std::string data;
     if (const char* x = getenv("XDG_DATA_HOME"); x && *x) data = x;
     else if (const char* home = getenv("HOME"); home && *home) data = std::string(home) + "/.local/share";
@@ -109,7 +105,7 @@ int main(int argc, char** argv) {
     const fs::path folder = fs::read_symlink("/proc/self/exe", ec).parent_path();
     fs::path program = folder / ("mgstt_" + config);
     const fs::path base = folder / ("mgstt_" + config + "_base");
-    const bool asked = envOn("MGSTT_DEV") && envOn("MGSTT_CPU_BASE");
+    const bool asked = environment::on("MGSTT_CPU_BASE");
     if ((lacksModernCpu() || asked || !fs::exists(program, ec)) && fs::exists(base, ec)) program = base;
     if (!fs::exists(program, ec)) return refuse(4, program.string() + " is missing: install MGSTT again");
     if (identify) {

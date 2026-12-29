@@ -13,11 +13,13 @@
 #include <memory>
 #include <thread>
 
+#include "../common/environment.h"
+
 int mgsttMain(int argc, char** argv);  // main.cpp's main
 
 extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char** argv) {
     // The files that come with the game, unpacked by the start screen: SDL's base path is the working folder here
-    if (const char* base = getenv("MGSTT_BASE_DIR"); base && chdir(base) != 0) return 1;
+    if (const char* base = environment::get("MGSTT_BASE_DIR"); base && chdir(base) != 0) return 1;
     return mgsttMain(argc, argv);
 }
 

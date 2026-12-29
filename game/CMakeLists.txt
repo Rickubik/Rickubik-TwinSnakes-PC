@@ -193,6 +193,7 @@ target_compile_definitions(rcheevos PUBLIC RC_CLIENT_SUPPORTS_HASH PRIVATE _CRT_
 
 # --- runtime ----------------------------------------------------------------------------
 set(MGSTT_RUNTIME_SOURCES
+    src/runtime/env.cpp
     src/runtime/main.cpp
     src/runtime/main_discs.cpp
     src/runtime/main_report.cpp
@@ -315,6 +316,7 @@ set(MGSTT_RUNTIME_SOURCES
     src/runtime/gfx/lang.cpp
     src/runtime/gfx/touch.cpp
     src/runtime/savestate.cpp
+    src/runtime/state_file.cpp
     src/runtime/stage_pack.cpp
     src/runtime/vr/vr_core.cpp
     src/runtime/vr/vr_data.cpp

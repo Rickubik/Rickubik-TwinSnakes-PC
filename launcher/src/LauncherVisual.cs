@@ -788,7 +788,7 @@ partial class LauncherVisual : Form
     ReportNotice notice;
     void ShowReportNotice()
     {
-        bool asked = Environment.GetEnvironmentVariable("MGSTT_REPORT_NOTICE") == "1";
+        bool asked = Env.On("MGSTT_REPORT_NOTICE");
         if (preview || installation == null || askLang || running || notice != null || offscreen && !asked) return;
         try
         {
@@ -976,7 +976,7 @@ partial class LauncherVisual : Form
     }
     // tests: MGSTT_OFFSCREEN=1 opens the window off the screen without taking the focus (never over a game the
     // user plays); MGSTT_SNAPSHOT=<file prefix> saves two pictures 0.7 s apart after 4 s and closes
-    static readonly bool offscreen = Environment.GetEnvironmentVariable("MGSTT_OFFSCREEN") == "1";
+    static readonly bool offscreen = Env.On("MGSTT_OFFSCREEN");
     protected override bool ShowWithoutActivation
     {
         get {
@@ -992,23 +992,21 @@ partial class LauncherVisual : Form
             Location = new Point(-6000, -6000);
             ShowInTaskbar = false;
         }
-        string savesTest = Environment.GetEnvironmentVariable("MGSTT_SAVES_TEST");
+        string savesTest = Env.Get("MGSTT_SAVES_TEST");
         if (savesTest == "aba")
             BeginInvoke(new Action(() => ChangeSection(7)));  // (the tab alone, empty)
         else if (!String.IsNullOrEmpty(savesTest))
-            BeginInvoke(new Action(
-                () => LoadSaves(savesTest.Split(';'), Environment.GetEnvironmentVariable("MGSTT_SAVES_NOW") == "1")));
+            BeginInvoke(new Action(() => LoadSaves(savesTest.Split(';'), Env.On("MGSTT_SAVES_NOW"))));
         // tests: MGSTT_SECTION=<n> opens that section (2 = FILES: open folder, play directly, uninstall)
         int sec;
-        if (int.TryParse(Environment.GetEnvironmentVariable("MGSTT_SECTION"), out sec))
-            BeginInvoke(new Action(() => ChangeSection(sec)));
+        if (int.TryParse(Env.Get("MGSTT_SECTION"), out sec)) BeginInvoke(new Action(() => ChangeSection(sec)));
         // tests: MGSTT_VOICES_TEST=<image> imports the Spanish lines of that disc, as a drop does
-        string voicesTest = Environment.GetEnvironmentVariable("MGSTT_VOICES_TEST");
+        string voicesTest = Env.Get("MGSTT_VOICES_TEST");
         if (!String.IsNullOrEmpty(voicesTest)) BeginInvoke(new Action(() => ImportVoices(voicesTest)));
         // tests: MGSTT_FANDUB_TEST=<package> installs it, as a drop does
-        string fanDubTest = Environment.GetEnvironmentVariable("MGSTT_FANDUB_TEST");
+        string fanDubTest = Env.Get("MGSTT_FANDUB_TEST");
         if (!String.IsNullOrEmpty(fanDubTest)) BeginInvoke(new Action(() => InstallFanDub(fanDubTest)));
-        string snap = Environment.GetEnvironmentVariable("MGSTT_SNAPSHOT");
+        string snap = Env.Get("MGSTT_SNAPSHOT");
         if (String.IsNullOrEmpty(snap)) return;
         int n = 0;
         var t = new System.Windows.Forms.Timer { Interval = 4000 };
@@ -1044,9 +1042,7 @@ partial class LauncherVisual : Form
             e.Cancel = true;  // (a few seconds: the files are changing places)
             return;
         }
-        if (!snapDone &&
-            (e.CloseReason == CloseReason.UserClosing ||
-             Environment.GetEnvironmentVariable("MGSTT_SNAP_FRAMES") != null) &&
+        if (!snapDone && (e.CloseReason == CloseReason.UserClosing || Env.Get("MGSTT_SNAP_FRAMES") != null) &&
             SnapClose.Enabled)
         {
             if (snapping)
