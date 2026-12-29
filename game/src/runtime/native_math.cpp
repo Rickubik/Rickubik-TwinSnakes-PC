@@ -41,9 +41,11 @@ bool checking() {
 void check(const char* name, const u8* at, const u8* ours, u32 bytes) {
     static u64 runs = 0, wrong = 0;
     if (memcmp(at, ours, bytes)) {
-        if (wrong++ < 20) logf("math", "%s: NOT the translated code's result (%u bytes at offset %u)", name, bytes, u32(at - g_base));
+        if (wrong++ < 20)
+            logf("math", "%s: NOT the translated code's result (%u bytes at offset %u)", name, bytes, u32(at - g_base));
     }
-    if (++runs % 1000000 == 0) logf("math", "%llu results compared, %llu wrong", (unsigned long long)runs, (unsigned long long)wrong);
+    if (++runs % 1000000 == 0)
+        logf("math", "%llu results compared, %llu wrong", (unsigned long long)runs, (unsigned long long)wrong);
 }
 template <u32 N>
 void give(Ctx& c, GuestFn orig, const char* name, u8* to, const u8 (&got)[N]) {
@@ -174,7 +176,8 @@ void hle_BoxOfPoints(Ctx& c) {
         if (!gmath::boxOf(from, n, widen, margin, least, greatest)) return false;
         if (checking()) [[unlikely]] {
             orig(c);
-            check("BoxOfPoints", g_base + set + 0x80, least, 12), check("BoxOfPoints", g_base + set + 0x90, greatest, 12);
+            check("BoxOfPoints", g_base + set + 0x80, least, 12),
+                check("BoxOfPoints", g_base + set + 0x90, greatest, 12);
             return true;
         }
         memcpy(g_base + set + 0x80, least, 12), memcpy(g_base + set + 0x90, greatest, 12);

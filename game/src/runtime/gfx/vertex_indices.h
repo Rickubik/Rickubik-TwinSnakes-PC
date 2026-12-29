@@ -13,10 +13,10 @@ namespace rt::gfx {
 
 struct VertexIndices {
     static constexpr uint32_t kArrays = 12;  // position, normal, two colours, eight coordinates (CP arrays 0-11)
-    static constexpr uint32_t kMost = 14;    // indices a vertex can have: a normal may have three
+    static constexpr uint32_t kMost = 14;  // indices a vertex can have: a normal may have three
     struct Index {
         uint8_t array, offset, bytes;  // which array it is of, where it is in the vertex, 1 or 2 bytes
-        uint8_t window, lane;          // (2 bytes) which 16 bytes of the vertex it is read with, and where in them
+        uint8_t window, lane;  // (2 bytes) which 16 bytes of the vertex it is read with, and where in them
     };
     Index index[kMost];
     uint8_t window[kMost];  // where each run of 16 bytes starts
@@ -59,7 +59,8 @@ inline VertexIndices vertexIndices(uint32_t lo, uint32_t hi, uint32_t A, uint32_
     // each coordinate: how many there are (bit 0) and their format (bits 1-3)
     const uint32_t coordinate[8] = {A >> 21, B, B >> 9, B >> 18, B >> 27, C >> 5, C >> 14, C >> 23};
     for (uint32_t t = 0; t < 8; t++)
-        attribute((hi >> (2 * t)) & 3, 4 + t, componentBytes((coordinate[t] >> 1) & 7) * ((coordinate[t] & 1) ? 2 : 1), 1);
+        attribute((hi >> (2 * t)) & 3, 4 + t, componentBytes((coordinate[t] >> 1) & 7) * ((coordinate[t] & 1) ? 2 : 1),
+                  1);
     v.size = at;
     v.known = true;
     return v;

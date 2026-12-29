@@ -41,7 +41,8 @@ MGSTT_GMATH void store(uint8_t* p, Singles v, uint32_t bytes = 16) {
 struct Odd {
     Words any = {};
     MGSTT_GMATH Words operator()(Words w) {
-        const Words t = (w << 1) - 0x01000000u;  // a normal: below 0xFE000000; a zero: 0xFF000000; the others from there on
+        const Words t =
+            (w << 1) - 0x01000000u;  // a normal: below 0xFE000000; a zero: 0xFF000000; the others from there on
         any |= Words(t >= 0xFE000000u) & Words(t != 0xFF000000u);
         return w;
     }
@@ -95,7 +96,8 @@ inline bool concat34(const uint8_t* a, const uint8_t* b, uint8_t* out) {
     constexpr Doubles kLast{0., 0., 0., 1.};
     for (int i = 0; i < 3; i++) {
         const Doubles r = plus(rows[2], left[i][2], plus(rows[1], left[i][1], times(rows[0], left[i][0])));
-        const Doubles moved = plus(kLast, left[i][3], r);  // (the first two are left as they are: not even a -0 changes)
+        const Doubles moved =
+            plus(kLast, left[i][3], r);  // (the first two are left as they are: not even a -0 changes)
         store(out + 16 * i, __builtin_convertvector(Doubles{r[0], r[1], moved[2], moved[3]}, Singles));
     }
     return true;
@@ -108,8 +110,10 @@ inline bool move34(const uint8_t* m, const uint8_t* v, uint8_t* out) {
     if (is.odd()) return false;
     const Words ab = __builtin_shufflevector(a, b, 0, 4, 1, 5), cc = __builtin_shufflevector(c, c, 0, 0, 1, 1);
     const Words AB = __builtin_shufflevector(a, b, 2, 6, 3, 7), CC = __builtin_shufflevector(c, c, 2, 2, 3, 3);
-    const Doubles x = wide(__builtin_shufflevector(ab, cc, 0, 1, 4, 4)), y = wide(__builtin_shufflevector(ab, cc, 2, 3, 6, 6)),
-                  z = wide(__builtin_shufflevector(AB, CC, 0, 1, 4, 4)), w = wide(__builtin_shufflevector(AB, CC, 2, 3, 6, 6));
+    const Doubles x = wide(__builtin_shufflevector(ab, cc, 0, 1, 4, 4)),
+                  y = wide(__builtin_shufflevector(ab, cc, 2, 3, 6, 6)),
+                  z = wide(__builtin_shufflevector(AB, CC, 0, 1, 4, 4)),
+                  w = wide(__builtin_shufflevector(AB, CC, 2, 3, 6, 6));
     const Doubles by = wide(point);
     const Doubles first = plus(z, by[2], times(x, by[0])), second = plus(w, 1., times(y, by[1]));
     store(out, __builtin_convertvector(first + second, Singles), 12);
@@ -128,8 +132,10 @@ inline bool add3(const uint8_t* a, const uint8_t* b, uint8_t* out) {
 inline void transpose44(const uint8_t* m, uint8_t* out) {
     Words r[4];
     memcpy(r, m, sizeof r);
-    const Words a = __builtin_shufflevector(r[0], r[1], 0, 4, 1, 5), b = __builtin_shufflevector(r[2], r[3], 0, 4, 1, 5);
-    const Words c = __builtin_shufflevector(r[0], r[1], 2, 6, 3, 7), d = __builtin_shufflevector(r[2], r[3], 2, 6, 3, 7);
+    const Words a = __builtin_shufflevector(r[0], r[1], 0, 4, 1, 5),
+                b = __builtin_shufflevector(r[2], r[3], 0, 4, 1, 5);
+    const Words c = __builtin_shufflevector(r[0], r[1], 2, 6, 3, 7),
+                d = __builtin_shufflevector(r[2], r[3], 2, 6, 3, 7);
     const Words t[4] = {__builtin_shufflevector(a, b, 0, 1, 4, 5), __builtin_shufflevector(a, b, 2, 3, 6, 7),
                         __builtin_shufflevector(c, d, 0, 1, 4, 5), __builtin_shufflevector(c, d, 2, 3, 6, 7)};
     memcpy(out, t, sizeof t);

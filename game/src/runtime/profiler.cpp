@@ -275,8 +275,8 @@ void stallReport(const std::vector<StallSample>& samples, double ms, bool ongoin
 
 
 void stallWatchdog(HANDLE thread) {
-    constexpr u64 kStall = kTbClock / 4;        // 250 ms without a frame
-    constexpr u64 kInterim = 10 * kTbClock;     // a longer one is reported every 10 s meanwhile
+    constexpr u64 kStall = kTbClock / 4;  // 250 ms without a frame
+    constexpr u64 kInterim = 10 * kTbClock;  // a longer one is reported every 10 s meanwhile
     for (;;) {
         Sleep(20);
         const u64 last = s_lastPresent.load(std::memory_order_relaxed);

@@ -11,8 +11,12 @@ namespace g = rt::gmath;
 static int bad = 0, done = 0;
 static std::mt19937 rnd(20261229);
 
-static void put(uint8_t* p, uint32_t w) { p[0] = uint8_t(w >> 24), p[1] = uint8_t(w >> 16), p[2] = uint8_t(w >> 8), p[3] = uint8_t(w); }
-static uint32_t bits(const uint8_t* p) { return uint32_t(p[0]) << 24 | uint32_t(p[1]) << 16 | uint32_t(p[2]) << 8 | p[3]; }
+static void put(uint8_t* p, uint32_t w) {
+    p[0] = uint8_t(w >> 24), p[1] = uint8_t(w >> 16), p[2] = uint8_t(w >> 8), p[3] = uint8_t(w);
+}
+static uint32_t bits(const uint8_t* p) {
+    return uint32_t(p[0]) << 24 | uint32_t(p[1]) << 16 | uint32_t(p[2]) << 8 | p[3];
+}
 static float num(const uint8_t* p) {
     const uint32_t w = bits(p);
     float f;
@@ -85,7 +89,8 @@ int main() {
         for (int r = 0; r < 3; r++)
             for (int c = 0; c < 4; c++) {
                 const uint8_t* l = &a[16 * size_t(r)];
-                float s = mad(num(l + 8), num(&b[32 + 4 * size_t(c)]), mad(num(l + 4), num(&b[16 + 4 * size_t(c)]), mul(num(l), num(&b[4 * size_t(c)]))));
+                float s = mad(num(l + 8), num(&b[32 + 4 * size_t(c)]),
+                              mad(num(l + 4), num(&b[16 + 4 * size_t(c)]), mul(num(l), num(&b[4 * size_t(c)]))));
                 if (c >= 2) s = mad(c == 3 ? 1.f : 0.f, num(l + 12), s);
                 w.push_back(s);
             }
@@ -94,7 +99,8 @@ int main() {
         w.clear();
         for (int r = 0; r < 3; r++) {
             const uint8_t* m = &a[16 * size_t(r)];
-            const float first = mad(num(m + 8), num(&v[8]), mul(num(m), num(&v[0]))), second = mad(num(m + 12), 1.f, mul(num(m + 4), num(&v[4])));
+            const float first = mad(num(m + 8), num(&v[8]), mul(num(m), num(&v[0]))),
+                        second = mad(num(m + 12), 1.f, mul(num(m + 4), num(&v[4])));
             w.push_back(float(double(first) + double(second)));
         }
         check("a point moved", g::move34(&a[0], &v[0], out), out, w);
@@ -120,7 +126,8 @@ int main() {
                 if (!(l < x)) l = x;
                 if (!(h > x)) h = x;
             }
-            lo.push_back(widen ? float(double(l) - double(margin)) : l), hi.push_back(widen ? float(double(h) + double(margin)) : h);
+            lo.push_back(widen ? float(double(l) - double(margin)) : l),
+                hi.push_back(widen ? float(double(h) + double(margin)) : h);
         }
         const bool took = g::boxOf(&p[0], n, widen, margin, out, out + 16);
         check("the least corner", took, out, lo), check("the greatest corner", took, out + 16, hi);
@@ -130,11 +137,13 @@ int main() {
         auto odd = a;
         put(&odd[4 * (rnd() % 16)], kOdd[rnd() % 6]);
         done += 2;
-        if (g::concat44(&odd[0], &b[0], out) || g::concat44(&b[0], &odd[0], out)) bad++, printf("FAILS: an odd number taken\n");
+        if (g::concat44(&odd[0], &b[0], out) || g::concat44(&b[0], &odd[0], out))
+            bad++, printf("FAILS: an odd number taken\n");
         auto oddPoint = v;
         put(&oddPoint[4 * (rnd() % 3)], kOdd[rnd() % 6]);
         done += 2;
-        if (g::move34(&a[0], &oddPoint[0], out) || g::add3(&oddPoint[0], &b[0], out)) bad++, printf("FAILS: an odd point taken\n");
+        if (g::move34(&a[0], &oddPoint[0], out) || g::add3(&oddPoint[0], &b[0], out))
+            bad++, printf("FAILS: an odd point taken\n");
         if (bad > 40) break;
     }
     printf("%d checks, %d bad\n", done, bad);

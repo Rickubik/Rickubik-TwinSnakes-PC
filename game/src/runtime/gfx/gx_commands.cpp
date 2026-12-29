@@ -217,7 +217,8 @@ void patchTitleGrid(const u8*& p, u32 len, std::vector<unsigned char>& titleGrid
 }
 
 // The flat draws of the title, the memory card and the save list, some of them changed. True: the draw is left out.
-bool patchFlatDraw(const u8*& p, u32 len, std::vector<u8>& cardGlass, std::vector<u8>& gameSave, std::vector<u8>& titleGrid) {
+bool patchFlatDraw(const u8*& p, u32 len, std::vector<u8>& cardGlass, std::vector<u8>& gameSave,
+                   std::vector<u8>& titleGrid) {
     static const bool glassOn = cardGlassProbe();
     static const bool glassTrace = envFlag("MGSTT_CARD_GLASS_TRACE");
     static const bool glassAlpha = envFlag("MGSTT_SAVE_MENU_GLASS_ALPHA");

@@ -13,7 +13,8 @@ inline bool knownHandheld(std::string_view maker, std::string_view product, std:
     const auto has = [](std::string_view in, std::string_view what) {  // (whatever the case)
         for (size_t i = 0; i + what.size() <= in.size(); i++) {
             size_t k = 0;
-            while (k < what.size() && std::tolower((unsigned char)in[i + k]) == std::tolower((unsigned char)what[k])) k++;
+            while (k < what.size() && std::tolower((unsigned char)in[i + k]) == std::tolower((unsigned char)what[k]))
+                k++;
             if (k == what.size()) return true;
         }
         return false;
@@ -27,7 +28,8 @@ inline bool knownHandheld(std::string_view maker, std::string_view product, std:
     if (starts(maker, "Micro-Star") && has(product, "Claw")) return true;
     if (starts(maker, "AYANEO") || starts(maker, "AYN") || starts(maker, "ONE-NETBOOK") || starts(maker, "AOKZOE"))
         return true;
-    return maker == "GPD" && (starts(product, "G1618") || starts(product, "G1617") || starts(product, "G1619"));  // Win 4, Mini, Max 2
+    return maker == "GPD" &&
+           (starts(product, "G1618") || starts(product, "G1617") || starts(product, "G1619"));  // Win 4, Mini, Max 2
 }
 
 }  // namespace rt

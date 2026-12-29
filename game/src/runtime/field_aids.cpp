@@ -137,7 +137,7 @@ void throwGuide(const Ctx& c, u32 me, u32 room, u32 vi) {
     s.hard = int(std::min((rd32(me + kHeld) >> 16) / kHarder, 2u));  // (let go now)
     s.yaw = float(rd16s(s.view ? g.yaw : me + kFacing)), s.pitch = s.view ? float(rd16s(g.pitch)) : 0;
     s.vi = vi;
-    const V him = place(me + kAt), hand = s.view                                       ? kHandInView
+    const V him = place(me + kAt), hand = s.view                                   ? kHandInView
                                           : guestFloat(me + kSettling) < kCrouched ? kHandLow
                                                                                    : kHandUp;
     s.from = him + ThrowPath::turned({hand.x, 0, hand.z}, s.yaw, 0) + V{0, hand.y, 0};
