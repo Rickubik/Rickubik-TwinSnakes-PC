@@ -164,14 +164,14 @@ void run(Ctx& c, u32 pc) {
             }
             case 50: rfi(c, pc);
             case 150: break;
-            case 33: c.setcrbit(D, !(c.crbit(A) | c.crbit(B))); break;
-            case 129: c.setcrbit(D, c.crbit(A) & !c.crbit(B)); break;
+            case 33: c.setcrbit(D, !(c.crbit(A) || c.crbit(B))); break;
+            case 129: c.setcrbit(D, c.crbit(A) && !c.crbit(B)); break;
             case 193: c.setcrbit(D, c.crbit(A) ^ c.crbit(B)); break;
-            case 225: c.setcrbit(D, !(c.crbit(A) & c.crbit(B))); break;
-            case 257: c.setcrbit(D, c.crbit(A) & c.crbit(B)); break;
+            case 225: c.setcrbit(D, !(c.crbit(A) && c.crbit(B))); break;
+            case 257: c.setcrbit(D, c.crbit(A) && c.crbit(B)); break;
             case 289: c.setcrbit(D, c.crbit(A) == c.crbit(B)); break;
-            case 417: c.setcrbit(D, c.crbit(A) | !c.crbit(B)); break;
-            case 449: c.setcrbit(D, c.crbit(A) | c.crbit(B)); break;
+            case 417: c.setcrbit(D, c.crbit(A) || !c.crbit(B)); break;
+            case 449: c.setcrbit(D, c.crbit(A) || c.crbit(B)); break;
             default: illegal(c, pc, w);
             }
             break;

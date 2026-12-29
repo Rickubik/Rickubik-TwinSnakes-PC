@@ -95,7 +95,9 @@ foreach(i RANGE ${_last})
     list(APPEND GEN_SOURCES "${GEN_DIR}/code_${_n}.cpp")
 endforeach()
 set(MGSTT_CONFIG_NAME "${MGSTT_GAME_ID}" CACHE STRING "config/<name>: the region's layout, hooks and symbols (GGSJA4-KO: the Korean patch on the Japanese disc)")
-file(GLOB MGSTT_CONFIG "${CMAKE_SOURCE_DIR}/config/${MGSTT_CONFIG_NAME}/*.txt")
+# (tests/instructions gives its own: the whole program then builds without a disc, which is how the public CI builds it)
+set(MGSTT_CONFIG_DIR "${CMAKE_SOURCE_DIR}/config/${MGSTT_CONFIG_NAME}" CACHE PATH "the region's folder, when it is not config/<name>")
+file(GLOB MGSTT_CONFIG "${MGSTT_CONFIG_DIR}/*.txt")
 add_compile_definitions(MGSTT_GAME_ID="${MGSTT_GAME_ID}")
 if(MGSTT_GAME_ID STREQUAL "GGSJA4")
     add_compile_definitions(MGSTT_REGION_JAPAN)
@@ -127,7 +129,7 @@ if(MGSTT_REGCHECK)
 endif()
 add_custom_command(
     OUTPUT ${GEN_SOURCES} "${GEN_DIR}/funcs.h"
-    COMMAND ${_mgstt_recomp} "${MGSTT_DOL}" "${CMAKE_SOURCE_DIR}/config/${MGSTT_CONFIG_NAME}" "${GEN_DIR}" --files ${MGSTT_GEN_FILES} ${_mgstt_recomp_args}
+    COMMAND ${_mgstt_recomp} "${MGSTT_DOL}" "${MGSTT_CONFIG_DIR}" "${GEN_DIR}" --files ${MGSTT_GEN_FILES} ${_mgstt_recomp_args}
     DEPENDS ${_mgstt_recomp_dep} "${MGSTT_DOL}" ${MGSTT_CONFIG}
     COMMENT "Recompiling main.dol"
     VERBATIM)
@@ -182,6 +184,7 @@ set(MGSTT_RUNTIME_SOURCES
     src/runtime/main.cpp
     src/runtime/memory.cpp
     src/runtime/cpu.cpp
+    src/runtime/cpu_math.cpp
     src/runtime/events.cpp
     src/runtime/threads.cpp
     src/runtime/sjlj.cpp
