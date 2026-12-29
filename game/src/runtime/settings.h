@@ -469,7 +469,7 @@ bool saveTo(const std::string& path);  // into another file (the installer: the 
 bool saveTo(const std::string& path, const Settings& s);
 bool readFrom(const std::string& path, Settings& s);  // a settings file over s; the settings in use are not touched
 const std::string& filePath();  // settings.ini's own ("": an automated run without one)
-bool handheld();  // a Steam Deck or a phone
+bool handheld();  // a Steam Deck, another handheld computer (handheld.h) or a phone
 inline bool fullscreenNow() { return get().fullscreen || get().fullscreenSession; }
 std::string summary();  // every setting on one line (the session log)
 

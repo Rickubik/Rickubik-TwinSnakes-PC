@@ -196,6 +196,13 @@
   "to": "kLow = 100.f,"
  },
  {
+  "test": "handheld",
+  "file": "game/src/runtime/handheld.h",
+  "why": "every Legion is a Legion Go",
+  "from": "has(family, \"Legion Go\")",
+  "to": "has(family, \"Legion\")"
+ },
+ {
   "test": "dpad-keys",
   "file": "game/src/runtime/dpad_keys.h",
   "why": "no tap is short enough",

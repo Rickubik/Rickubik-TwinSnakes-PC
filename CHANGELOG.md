@@ -31,6 +31,11 @@ Four aids, each on its own, in MODS > GAMEPLAY AND INTERFACE:
 - In the DEMO THEATER, Y (Triangle) on a card changes the version its scenes play in - original, reduced or 1998 - without touching the choice made for the story.
 - The menu says which scenes have other versions, and that the choice can be changed at any moment of the story. If the version you chose cannot play, the log says why.
 
+### Performance
+
+- The ready-made sets of options know the ROG Ally, the Legion Go, the Claw and other handheld computers, and choose what fits their screen and the memory their graphics share, as they do for the Steam Deck. They used to ask 4K of them.
+- Less work for the processor where there is much on the screen. At the dock, the heaviest place we measured, it is busy 59% of the time instead of 78% on the computer we test with. A ROG Ally should gain there too, but we have none to measure it on.
+
 ### Fixed
 
 - An update that was cut short (the computer turned off, the launcher closed) while the files were being changed could leave the launcher unable to update again. It is now finished, or undone, by itself the next time the launcher starts.
@@ -72,6 +77,11 @@ Quatro ajudas, cada uma por si, em MODS > GAMEPLAY E INTERFACE:
 
 - No DEMO THEATER, Y (Triângulo) sobre um cartão troca a versão em que as cenas dele tocam - original, reduzida ou 1998 - sem mexer na escolha feita para a história.
 - O menu diz quais cenas têm outras versões, e que a escolha pode mudar a qualquer momento da história. Se a versão escolhida não puder tocar, o registro diz por quê.
+
+### Desempenho
+
+- Os conjuntos prontos de opções conhecem o ROG Ally, o Legion Go, o Claw e outros computadores portáteis, e escolhem o que cabe na tela deles e na memória que a placa de vídeo divide, como já faziam no Steam Deck. Antes pediam 4K a eles.
+- Menos trabalho para o processador onde há muita coisa na tela. Na doca, o lugar mais pesado que medimos, ele fica ocupado 59% do tempo em vez de 78% no computador em que testamos. Um ROG Ally também deve ganhar ali, mas não temos um para medir.
 
 ### Corrigido
 

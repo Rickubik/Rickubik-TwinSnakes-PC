@@ -1,5 +1,9 @@
 #include "settings.h"
 
+#if defined(_WIN32)
+#include <windows.h>
+#endif
+
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -9,6 +13,7 @@
 #include <string>
 
 #include "cheat_list.h"
+#include "handheld.h"
 #include "mods.h"
 #include "os.h"
 #include "runtime.h"
@@ -46,6 +51,29 @@ bool steamDeck() {
     std::string product;
     std::ifstream("/sys/devices/virtual/dmi/id/product_name") >> product;
     return product == "Jupiter" || product == "Galileo";  // (LCD, OLED)
+#else
+    return false;
+#endif
+}
+// What the maker wrote in it (handheld.h)
+bool namedHandheld() {
+#if defined(_WIN32)
+    const auto said = [](const char* what) {
+        char t[256] = {};
+        DWORD n = sizeof t - 1;
+        const bool ok = RegGetValueA(HKEY_LOCAL_MACHINE, "HARDWARE\\DESCRIPTION\\System\\BIOS", what, RRF_RT_REG_SZ,
+                                     nullptr, t, &n) == ERROR_SUCCESS;
+        return std::string(ok ? t : "");
+    };
+    return knownHandheld(said("SystemManufacturer"), said("SystemProductName"), said("SystemFamily"));
+#elif defined(__linux__) && !defined(__ANDROID__)
+    const auto said = [](const char* what) {
+        std::string t;
+        std::ifstream f(std::string("/sys/devices/virtual/dmi/id/") + what);
+        std::getline(f, t);
+        return t;
+    };
+    return knownHandheld(said("sys_vendor"), said("product_name"), said("product_family"));
 #else
     return false;
 #endif
@@ -198,7 +226,8 @@ bool handheld() {
 #if defined(__ANDROID__)
     return true;
 #else
-    return steamDeck();
+    static const bool is = steamDeck() || namedHandheld();
+    return is;
 #endif
 }
 bool readFrom(const std::string& path, Settings& s) {
