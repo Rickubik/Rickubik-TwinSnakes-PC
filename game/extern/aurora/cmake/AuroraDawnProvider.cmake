@@ -184,12 +184,17 @@ elseif (_aurora_dawn_provider STREQUAL "package")
     endif ()
     set(AURORA_DAWN_PACKAGE_URL
       "https://github.com/encounter/dawn/releases/download/${AURORA_DAWN_VERSION}/dawn-${_dawn_system}-${_dawn_arch}.tar.gz")
+    if (NOT AURORA_DAWN_PACKAGE_HASH)
+      set(AURORA_DAWN_PACKAGE_HASH "${_aurora_sha256_dawn_${AURORA_DAWN_VERSION}_${_dawn_system}-${_dawn_arch}}")
+    endif ()
   endif ()
   message(STATUS "aurora: Fetching prebuilt Dawn package from ${AURORA_DAWN_PACKAGE_URL}")
 
   include(FetchContent)
+  _aurora_held_to(_dawn_held Dawn "${AURORA_DAWN_PACKAGE_HASH}")
   FetchContent_Declare(dawn_prebuilt
     URL "${AURORA_DAWN_PACKAGE_URL}"
+    ${_dawn_held}
     DOWNLOAD_EXTRACT_TIMESTAMP FALSE
   )
   FetchContent_MakeAvailable(dawn_prebuilt)

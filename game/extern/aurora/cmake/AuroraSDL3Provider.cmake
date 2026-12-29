@@ -77,6 +77,9 @@ elseif (_aurora_sdl3_provider STREQUAL "package")
       if (_sdl3_arch)
         set(AURORA_SDL3_PACKAGE_URL
           "https://github.com/encounter/sdl3-build/releases/download/v${AURORA_SDL3_VERSION}/SDL3-windows-${_sdl3_arch}.tar.gz")
+        if (NOT AURORA_SDL3_PACKAGE_HASH)
+          set(AURORA_SDL3_PACKAGE_HASH "${_aurora_sha256_sdl3_${AURORA_SDL3_VERSION}_${_sdl3_arch}}")
+        endif ()
       else ()
         set(AURORA_SDL3_PACKAGE_URL
           "https://github.com/libsdl-org/SDL/releases/download/release-${AURORA_SDL3_VERSION}/SDL3-devel-${AURORA_SDL3_VERSION}-VC.zip")
@@ -93,8 +96,10 @@ elseif (_aurora_sdl3_provider STREQUAL "package")
   message(STATUS "aurora: Fetching prebuilt SDL3 package from ${AURORA_SDL3_PACKAGE_URL}")
 
   include(FetchContent)
+  _aurora_held_to(_sdl3_held SDL "${AURORA_SDL3_PACKAGE_HASH}")
   FetchContent_Declare(sdl3_prebuilt
     URL "${AURORA_SDL3_PACKAGE_URL}"
+    ${_sdl3_held}
     DOWNLOAD_EXTRACT_TIMESTAMP FALSE
   )
   FetchContent_MakeAvailable(sdl3_prebuilt)
@@ -139,8 +144,13 @@ elseif (_aurora_sdl3_provider STREQUAL "vendor")
     endif ()
 
     include(FetchContent)
+    if (NOT AURORA_SDL3_SOURCE_HASH AND AURORA_SDL3_REF STREQUAL "refs/tags/release-${AURORA_SDL3_VERSION}")
+      set(AURORA_SDL3_SOURCE_HASH "${_aurora_sha256_sdl3_${AURORA_SDL3_VERSION}_source}")
+    endif ()
+    _aurora_held_to(_sdl3_held "SDL's source" "${AURORA_SDL3_SOURCE_HASH}")
     FetchContent_Declare(SDL
       URL "https://github.com/libsdl-org/SDL/archive/${AURORA_SDL3_REF}.tar.gz"
+      ${_sdl3_held}
       DOWNLOAD_EXTRACT_TIMESTAMP FALSE
       PATCH_COMMAND ${CMAKE_COMMAND}
         -DSDL_SOURCE_DIR=<SOURCE_DIR>
