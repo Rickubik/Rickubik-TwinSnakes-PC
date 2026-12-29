@@ -612,27 +612,39 @@ static bool holdsAreas() {
     return on;
 }
 static void areaWaitsForTheCall() {
-    // (what asks for a scene also has the game see no buttons, by its state's word and by the first controller's own marks:
-    // nobody could leave the call)
-    constexpr u32 kNoButtons = 0x08000000, kMarks = 0x28, kMasked = 0x12F;
-    static u32 noButtons = 0, masked = 0;
-    const u32 asked = rd32(addr::kLoadWord), state = A.gameStatus - 8, marks = A.pads + kMarks;
+    const u32 asked = rd32(addr::kLoadWord);
     if (!(rd32(A.pauseMask) & kRadioPause)) {
         const u32 kept = s_areaAsked.exchange(0);
         if (!kept) return;
         if (!asked) wr32(addr::kLoadWord, kept);
-        wr32(state, rd32(state) | noButtons), wr32(marks, rd32(marks) | masked);
         logf("codec", "live: the call is over: the area asked for under it (%X) vi=%u", kept, viRetraceCount());
     } else if (asked && activeCall.load() && livePhase.load() == 3 && holdsAreas()) {
         s_areaAsked = asked;
-        noButtons = masked = 0;
         wr32(addr::kLoadWord, 0);
-        logf("codec", "live: another area asked for (%X) under the call: it waits (state %08X, controller %X) vi=%u",
-             asked, rd32(state), rd32(marks), viRetraceCount());
+        logf("codec", "live: another area asked for (%X) under the call: it waits vi=%u", asked, viRetraceCount());
     }
-    if (!s_areaAsked) return;
-    if (const u32 now = rd32(state); now & kNoButtons) noButtons = kNoButtons, wr32(state, now & ~kNoButtons);
-    if (const u32 now = rd32(marks); now & kMasked) masked |= now & kMasked, wr32(marks, now & ~kMasked);
+}
+// A way out of the area, or a scene, first has the game see no buttons: by its state's word and by marks on the first
+// controller. With the call back in the Codec's own screen the one who put them out is stopped, and nobody could leave
+// the call: until it is over, or live again, the buttons work.
+static u32 s_noButtons = 0, s_noController = 0;  // what was taken off
+static void buttonsForTheCall() {
+    constexpr u32 kNoButtons = 0x08000000, kMarks = 0x28, kMasked = 0x12F;
+    const u32 state = A.gameStatus - 8, marks = A.pads + kMarks;
+    const bool itsScreen = activeCall.load() && livePhase.load() == 3 && !realtimeCodecLive();
+    if (!itsScreen || !(rd32(A.pauseMask) & kRadioPause)) {
+        if (s_noButtons) wr32(state, rd32(state) | s_noButtons);
+        if (s_noController) wr32(marks, rd32(marks) | s_noController);
+        s_noButtons = s_noController = 0;
+        return;
+    }
+    const u32 out = rd32(state) & kNoButtons, masked = rd32(marks) & kMasked;
+    if (!(out | masked)) return;
+    if (!(s_noButtons | s_noController))
+        logf("codec", "live: no buttons (state %X, controller %X) and the call to leave: they work until its end vi=%u",
+             out, masked, viRetraceCount());
+    s_noButtons |= out, s_noController |= masked;
+    wr32(state, rd32(state) & ~kNoButtons), wr32(marks, rd32(marks) & ~kMasked);
 }
 
 bool realtimeCodecKeepsArea() { return s_areaAsked.load() != 0; }
@@ -644,6 +656,7 @@ bool realtimeCodecKeepsArea() { return s_areaAsked.load() != 0; }
 bool realtimeCodecSchedulerBegin(u32 address) {
     if (address != A.scheduler) return false;
     areaWaitsForTheCall();
+    buttonsForTheCall();
     if (activeCall.load() && showOnHud.load() && !realtimeCodecEnabled()) {
         showOnHud.store(false);
         s_toggles.fetch_add(1);
@@ -1128,11 +1141,23 @@ bool realtimeCodecObject(u32 address, const Ctx& c) {
     return true;
 }
 
+// The script of a way out of the area puts the radio to rest with Snake in it (option r of its command; a call that the
+// story made is spared). With the player's own call live that found the Codec halfway through its close, stopped it there
+// and left the radio's pause on: its screen for good, or a black one. Under a live call the command does not find the
+// option: the Codec comes to the same rest by itself.
+bool realtimeCodecHidesOption(u32 address, Ctx& c) {
+    if (address != addr::kScriptOption || c.r[3] != 'r' || c.lr != A.codecDialogueParse + 0xF10) return false;
+    if (!activeCall.load() || livePhase.load() != 3 || !holdsAreas()) return false;
+    logf("codec", "live: the area's script puts the radio to rest: the call has its own end first vi=%u", viRetraceCount());
+    c.r[3] = 0;
+    return true;
+}
+
 bool realtimeCodecTracksFunction(u32 address) {
-    return address == kObjectSetup || (kFreePackets && address == kFreePackets) || address == A.scheduler ||
-           address == A.codecEntry || address == A.codecActorTick || address == A.codecPartyVoiceReset ||
-           address == A.codecDialogueParse || address == A.pauseClear || address == kCodecClose ||
-           address == kMailRead || address == kMailDaemon;
+    return address == kObjectSetup || address == addr::kScriptOption || (kFreePackets && address == kFreePackets) ||
+           address == A.scheduler || address == A.codecEntry || address == A.codecActorTick ||
+           address == A.codecPartyVoiceReset || address == A.codecDialogueParse || address == A.pauseClear ||
+           address == kCodecClose || address == kMailRead || address == kMailDaemon;
 }
 
 void realtimeCodecFunctionEntry(u32 address, const Ctx& context) {
@@ -1291,7 +1316,7 @@ void realtimeCodecClosed() {
 void realtimeCodecStateLoaded() {
     if (activeCall.load()) logf("codec", "live: the call went with the moment before the state loaded");
     realtimeCodecClosed();
-    s_areaAsked = 0;  // (the moment loaded has its own)
+    s_areaAsked = s_noButtons = s_noController = 0;  // (the moment loaded has its own)
     s_hold = false;
     s_alertPaused = false;
     s_openedInChase = false;

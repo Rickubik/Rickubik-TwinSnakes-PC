@@ -395,7 +395,7 @@ bool fnEntry(Ctx& c, u32 addr, u32 index) {
             realtimeCodecMailEnd();
             return true;
         }
-        if (realtimeCodecSkipsFunction(addr, c)) return true;
+        if (realtimeCodecSkipsFunction(addr, c) || realtimeCodecHidesOption(addr, c)) return true;
         realtimeCodecFunctionEntry(addr, c);
     }
     return false;

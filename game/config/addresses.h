@@ -82,6 +82,7 @@ constexpr uint32_t kStrandTick = 0x7F19B114;                               // th
 constexpr uint32_t kMailBoxes = 0x8056F570;                                // the actors' messages
 constexpr uint32_t kResetRead = 0x8004E74C;                                // what the scheduler calls after each actor
 constexpr uint32_t kObjectSetup = 0x7F2C84B8, kObjectBefore = 0x7F12AE88;  // the renderer, before each object
+constexpr uint32_t kScriptOption = 0x7F0FA3BC;                             // a script command's option, by its letter
 constexpr uint32_t kLoadCommand = 0x7F011878, kOtherDiscCommand = 0x7F011AD0, kLoadWord = 0x80556C90;
 #else
 #if defined(MGSTT_REGION_JAPAN)  // (Korea runs the same module)
@@ -89,11 +90,13 @@ constexpr uint32_t kResidentInit = 0x7F3CA6D0, kResidentTop = 0x805ACC14;
 constexpr uint32_t kStrandTick = 0x7F301EA0;
 constexpr uint32_t kMailBoxes = 0x805AA8E0;
 constexpr uint32_t kObjectSetup = 0x7F1DEEA0, kObjectBefore = 0x7F3BA5A0;
+constexpr uint32_t kScriptOption = 0x7F3C67F4;
 #else
 constexpr uint32_t kResidentInit = 0x7F3CA528, kResidentTop = 0x805ACC04;
 constexpr uint32_t kStrandTick = 0x7F301D2C;
 constexpr uint32_t kMailBoxes = 0x805AA8D0;
 constexpr uint32_t kObjectSetup = 0x7F1DED48, kObjectBefore = 0x7F3BA3F8;
+constexpr uint32_t kScriptOption = 0x7F3C664C;
 #endif
 constexpr uint32_t kResetRead = 0x8004DCDC;
 constexpr uint32_t kLoadCommand = 0x7F0190E0, kOtherDiscCommand = 0x7F019338, kLoadWord = 0x80556CC0;
