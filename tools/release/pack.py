@@ -62,6 +62,7 @@ class Release:
         self.discs = json.loads(self.at(self.c["discs"]).read_text(encoding="utf-8")) if "discs" in self.c else None
         self.looked = set()         # what the last release already published is not looked at again
         self.changed = {}           # its path in the installation: (the file, the name it is downloaded by, its edition)
+        self.base = {}              # the same, only for processors without AVX2: downloaded there, in no package
 
     def at(self, path):
         return self.here / path
@@ -80,32 +81,40 @@ class Release:
         self.changed["bin/MGSTT.exe"] = (win / "host/MGSTT.exe", "MGSTT-game.exe", "")
         for e, region in EDITIONS.items():
             self.changed["bin/mgstt_%s.dll" % e] = (win / e / ("mgstt_%s.dll" % e), "mgstt_%s.dll" % e, region)
-        for p in [launcher / "Instalar-MGSTT.exe"] + [f for f, _, _ in self.changed.values()]:
+            if self.c.get("base"):
+                n = "mgstt_%s_base.dll" % e
+                self.base["bin/" + n] = (win / e / n, n, region)
+        for p in [launcher / "Instalar-MGSTT.exe"] + [f for f, _, _ in [*self.changed.values(), *self.base.values()]]:
+            if not p.is_file():
+                raise Refused("%s is not there" % p)
             if self.commit.encode() not in p.read_bytes() or b"local changes" in p.read_bytes():
                 raise Refused("%s was not made from %s" % (p.name, self.commit))
         for path, f in self.c.get("files", {}).items():
             self.changed[path] = (self.at(f["from"]), f["asset"], f.get("region", ""))
-        found, _ = forbidden.check([f for f, _, _ in self.changed.values()], self.discs)
+        found, _ = forbidden.check([f for f, _, _ in [*self.changed.values(), *self.base.values()]], self.discs)
         if found:
             raise Refused("; ".join("%s: %s" % x for x in found))
 
     # ---- what the launcher downloads
+    def row(self, path, source, asset, region, was=None):
+        to = self.out / asset
+        to.write_bytes(source.read_bytes())
+        s = sha256(to)
+        if s != sha256(source) or (was and s != was):
+            raise Refused("%s did not come out equal" % asset)
+        return dict(path=path, bytes=to.stat().st_size, sha256=s, url=SITE % self.version + asset, **({"region": region} if region else {}))
+
     def update(self):
         rows, old = [], {f["path"]: f for f in self.old["files"]}
         for path in list(old) + [p for p in self.changed if p not in old]:
             if path in self.changed:
-                source, asset, region = self.changed[path]
+                rows.append(self.row(path, *self.changed[path]))
             else:
-                asset, region = old[path]["url"].rsplit("/", 1)[1], old[path].get("region", "")
-                source = self.previous / asset
-            to = self.out / asset
-            to.write_bytes(source.read_bytes())
-            s = sha256(to)
-            if s != sha256(source) or (path not in self.changed and s != old[path]["sha256"]):
-                raise Refused("%s did not come out equal" % asset)
-            rows.append(dict(path=path, bytes=to.stat().st_size, sha256=s, url=SITE % self.version + asset, **({"region": region} if region else {})))
+                asset = old[path]["url"].rsplit("/", 1)[1]
+                rows.append(self.row(path, self.previous / asset, asset, old[path].get("region", ""), old[path]["sha256"]))
+        more = dict(filesNoAvx2=[self.row(path, *f) for path, f in self.base.items()]) if self.base else {}
         notes = self.at(self.c["notes"]).read_text(encoding="utf-8").strip()
-        (self.out / LIST).write_text(json.dumps(dict(version=self.version, notes=notes, files=rows), ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+        (self.out / LIST).write_text(json.dumps(dict(version=self.version, notes=notes, files=rows, **more), ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
 
     # ---- the packages: the last one's files, those that changed in their place
     def package(self, kind, top, inner, more):

@@ -637,6 +637,20 @@
   "to": "if not says:"
  },
  {
+  "test": "release",
+  "file": "tools/release/pack.py",
+  "why": "a module for processors without AVX2 of another commit goes in",
+  "from": "[*self.changed.values(), *self.base.values()]]:\n            if not",
+  "to": "self.changed.values()]:\n            if not"
+ },
+ {
+  "test": "release",
+  "file": "tools/release/pack.py",
+  "why": "the modules for processors without AVX2 are made and never offered",
+  "from": "files=rows, **more)",
+  "to": "files=rows)"
+ },
+ {
   "test": "launcher-update",
   "file": "launcher/src/Updater.cs",
   "why": "what was ended halfway is taken for done",

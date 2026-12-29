@@ -156,6 +156,7 @@ def packages(p):
     for path, f in rows.items():
         asset = f["url"].rsplit("/", 1)[1]
         check(sha(a[asset]) == f["sha256"] and len(a[asset]) == f["bytes"] and "/v2.1.15/" in f["url"] and (path not in p.new or a[asset] == p.new[path]), "the update's " + path)
+    check("filesNoAvx2" not in update, "nothing for processors without AVX2 when nothing is given")
     check(rows["bin/mgstt_GGSJA4-KO.dll"]["region"] == "KO" and "region" not in rows["bin/vr/changes.bin"], "each edition's module has its region")
     for kind, inner in (("Instalador", "MGSTT-2.1.15/payload/"), ("RecompLauncher", "")):
         with zipfile.ZipFile(io.BytesIO(a["MGSTT-2.1.15-%s.zip" % kind])) as z:
@@ -165,6 +166,26 @@ def packages(p):
                 check(sha(z.read(inner + path)) == f["sha256"] and (path not in p.new or z.read(inner + path) == p.new[path]), "%s: %s" % (kind, path))
             check(z.namelist() == sorted(z.namelist()) and not any("2.1.14" in n for n in z.namelist()), kind + ": in order, and nothing of the last version's name")
     return one
+
+
+def without_avx2(p):
+    """a module for any processor: a download of its own, in no package"""
+    made = {e: write(p.work / "win" / e / ("mgstt_%s_base.dll" % e), p.stamp + b"any " + e.encode()) for e in pack.EDITIONS}
+    out = p.make(base=True)
+    update = json.loads((out / pack.LIST).read_text(encoding="utf-8"))
+    rows = {f["path"]: f for f in update["filesNoAvx2"]}
+    check(set(rows) == {"bin/mgstt_%s_base.dll" % e for e in pack.EDITIONS} and len(update["files"]) == 9, "a list of its own beside the update's files")
+    for e, f in made.items():
+        r = rows["bin/" + f.name]
+        check((r["region"], r["sha256"], r["bytes"]) == (pack.EDITIONS[e], sha(f.read_bytes()), f.stat().st_size) and (out / f.name).read_bytes() == f.read_bytes() and
+              r["url"].endswith("/v2.1.15/" + f.name), "%s: its module" % e)
+    for kind in ("Instalador", "RecompLauncher"):
+        with zipfile.ZipFile(out / ("MGSTT-2.1.15-%s.zip" % kind)) as z:
+            check(not any("_base" in n for n in z.namelist()), kind + ": not in it")
+    made["GGSJA4"].write_bytes(b"MZ of another day")
+    refused("one that does not say its commit", lambda: p.make(base=True), "mgstt_GGSJA4_base.dll", p.commit[:10])
+    made["GGSJA4"].unlink()
+    refused("one that is not there", lambda: p.make(base=True), "mgstt_GGSJA4_base.dll")
 
 
 def refusals(p):
@@ -355,6 +376,7 @@ def main():
     work.mkdir(parents=True)
     p = Place(work / "a place with spaces, \u00e9")
     folder = packages(p)
+    without_avx2(p)
     refusals(p)
     linux(p)
     contents()

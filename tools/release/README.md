@@ -22,6 +22,7 @@ What `<release.json>` has (its paths are looked for from its own folder):
 | --- | --- |
 | `previous` | the folder with the last release's files and their checksums |
 | `windows` | `host/MGSTT.exe` and `<edition>/mgstt_<edition>.dll` |
+| `base` | optional, `true`: also `<edition>/mgstt_<edition>_base.dll` (CMake with `MGSTT_ARCH` empty), which the launcher downloads on a processor without AVX2; it is in no package |
 | `launcher` | `launcher/bin`, after `launcher/build.ps1` |
 | `notes` | a text file: what the launcher says of the update |
 | `files` | optional: `{"bin/x": {"from": "x", "asset": "x"}}`, other files of the installation, new or changed |
