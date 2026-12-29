@@ -523,6 +523,14 @@ static class DataPacks
         }
     }
 
+    // every file the data may put in the installation
+    public static IEnumerable<string> Paths(DataManifest m) =>
+        m == null ? new string[0]
+                  : m.packs.Where(k => k.files != null)
+                        .SelectMany(k => k.files.Select(f => f.path))
+                        .Concat(m.patches.Select(p => p.path))
+                        .Concat((m.joins ?? new List<JoinEntry>()).Select(j => j.path));
+
     // the parts in order through zstd: each file to its place (Data paths into the install's store), checked
     static void Unpack(Pack pack, List<string> parts, string stage, string patchDir, Progress pr, CancellationToken ct,
                        bool plain, PackSource at)

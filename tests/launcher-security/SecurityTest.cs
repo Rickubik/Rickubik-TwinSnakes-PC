@@ -34,6 +34,12 @@ class SecurityTest
                                          "dir/a.", "dir/a ", "a:stream" })
                 Reject(() => Core.Safe(root, n));
             if (Core.Safe(root, "dir/file.bin") != Path.Combine(root, "dir", "file.bin")) return 6;
+            // a folder too long for the files to come is known before anything is copied
+            string folder = "C:\\" + new string('x', 97), dir = new string('d', 133);
+            if (!Core.Fits(folder, new[] { new string('f', 146), dir + "/f", dir + "\\f" }) ||
+                Core.Fits(folder, new[] { "a", new string('f', 147) }) || Core.Fits(folder, new[] { dir + "dd/f" }) ||
+                Core.Fits(folder, new[] { dir + "dd\\f" }))
+                return 10;
             string report =
                 Report.Build(new string[0], "C:\\Users\\PrivateName\\secret.iso", 205, null, CancellationToken.None);
             if (report.Contains("PrivateName") || report.Contains("secret.iso")) return 3;

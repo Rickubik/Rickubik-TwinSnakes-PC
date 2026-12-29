@@ -19,7 +19,7 @@ What the port does not do, or does only partly, as of version 2.1.15. A fault th
 
 - Windows 10 or 11, 64-bit, with a card that has Direct3D 12 or Vulkan.
 - Without AVX2, FMA, BMI2 and MOVBE in the processor, a slower module of the game is used.
-- A folder whose whole path has more than 260 letters needs Windows' own long-path setting turned on.
+- The folder to install in can have up to 100 letters in its whole path: Windows takes 259 for a file's, and the texture packs have long names. The installer says so before it copies anything (E902).
 
 ### Linux (x86-64)
 
@@ -50,7 +50,7 @@ What the port does not do, or does only partly, as of version 2.1.15. A fault th
 
 - Windows 10 ou 11, 64 bits, com uma placa que tenha Direct3D 12 ou Vulkan.
 - Sem AVX2, FMA, BMI2 e MOVBE no processador, é usado um módulo mais lento do jogo.
-- Uma pasta com caminho de mais de 260 letras precisa da opção de caminhos longos do próprio Windows ligada.
+- A pasta de instalação pode ter até 100 letras no caminho inteiro: o Windows aceita 259 no de um arquivo, e os pacotes de texturas têm nomes longos. O instalador avisa antes de copiar qualquer coisa (E902).
 
 ### Linux (x86-64)
 

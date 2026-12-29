@@ -302,6 +302,20 @@
  },
  {
   "test": "launcher-security",
+  "file": "launcher/src/Core.Install.cs",
+  "why": "a path one letter too long is taken",
+  "from": "p.Length + More < 260",
+  "to": "p.Length + More < 261"
+ },
+ {
+  "test": "launcher-security",
+  "file": "launcher/src/Core.Install.cs",
+  "why": "a folder's longer limit is a file's",
+  "from": "+ More < 248",
+  "to": "+ More < 260"
+ },
+ {
+  "test": "launcher-security",
   "file": "launcher/src/Core.cs",
   "why": "a path may go up a folder",
   "from": "part.Length == 0 || part == \".\" || part == \"..\" || part.EndsWith(\".\")",

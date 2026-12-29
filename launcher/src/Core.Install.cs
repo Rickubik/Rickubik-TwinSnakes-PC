@@ -335,6 +335,15 @@ static partial class Core
             GiveItsName(stage, dest, ct);
     }
 
+    // whether Windows takes the whole path of each of these files in this folder: 259 letters, and 247 for a folder's.
+    // rt\\ goes before some, and a file being written has a few letters more
+    public static bool Fits(string folder, IEnumerable<string> paths)
+    {
+        const int More = 12;
+        return paths.All(p => folder.Length + 1 + p.Length + More < 260 &&
+                              folder.Length + 1 + p.Replace('\\', '/').LastIndexOf('/') + More < 248);
+    }
+
     public static Installed Install(string dest, string d1, string d2, Progress pr, CancellationToken ct,
                                     bool upgrade = false)
     {
@@ -358,6 +367,9 @@ static partial class Core
             throw Err.E(203,
                         Lang.F("Espaço insuficiente em {0}: precisa de {1:0.0} GB", drive.Name, room / 1073741824.0));
         string stage = dest + ".stage-" + Guid.NewGuid().ToString("N");
+        // (it would stop there all the same, after gigabytes of copies)
+        if (!Fits(stage, b.files.Select(f => f.path).Concat(DataPacks.Paths(Data(out _)))))
+            throw new PathTooLongException();
         Directory.CreateDirectory(stage);
         FileStream mark = null;
         try
