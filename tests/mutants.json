@@ -635,5 +635,33 @@
   "why": "a package of another commit goes in",
   "from": "if (says.get(\"version\"), says.get(\"commit\")) != (self.version, git(\"rev-parse\", \"HEAD\", root=self.root)):",
   "to": "if not says:"
+ },
+ {
+  "test": "launcher-update",
+  "file": "launcher/src/Updater.cs",
+  "why": "what was ended halfway is taken for done",
+  "from": "if (!whole && !PutBack(root, paths)) return false;",
+  "to": ""
+ },
+ {
+  "test": "launcher-update",
+  "file": "launcher/src/Updater.cs",
+  "why": "a file in use leaves the others changed",
+  "from": "if (failed != null && !PutBack(root, paths)) return stuck;",
+  "to": ""
+ },
+ {
+  "test": "launcher-update",
+  "file": "launcher/src/Updater.cs",
+  "why": "a full disk is tried again like the network",
+  "from": "if (File.Exists(staged) && e is IOException && Err.CodeOf(e) >= 900 && DiskProblem(e)) throw;",
+  "to": ""
+ },
+ {
+  "test": "launcher-update",
+  "file": "launcher/src/Updater.cs",
+  "why": "what could not be put back is said to be",
+  "from": "Err.Ignore(e);\n            return false;",
+  "to": "Err.Ignore(e);\n            return true;"
  }
 ]

@@ -17,7 +17,8 @@
 // connection is tried again and goes on from where it stopped, also in a later try of the same version); then each
 // current file goes to update\backup and the new one takes its place (the running launcher is renamed, which Windows
 // allows); the installation is checked again (Core.VerifyLayout); any failure puts every file back from the backup.
-// Only then update\installed.json gets the new version and the launcher restarts itself.
+// Only then update\installed.json gets the new version and the launcher restarts itself. While files change places,
+// update\recovery-required has their list: whatever ends it there, the next start finishes it or puts all back (Recover).
 // The game's content (mods, voices, textures) is not in this list: ContentUpdater.cs brings it, from the descriptor and with
 // the tools that come here as files like any other (Data\Config\content.json, bin\tools).
 // MGSTT_UPDATE=0: no check; MGSTT_UPDATE_URL=<manifest url>: another manifest (tests).
@@ -301,13 +302,88 @@ static class Updater
             .ToLowerInvariant();
     }
 
+    static string Marker(string root) => Path.Combine(Dir(root), "recovery-required");
+
+    // Every file of the list as it was: the new one back to staging, for the next try, and the old one in its place.
+    // false: one is in use, or cannot be written
+    static bool PutBack(string root, IEnumerable<string> paths)
+    {
+        bool all = true;
+        foreach (string p in paths.Reverse())
+        {
+            try
+            {
+                string target = Core.Placed(root, p), saved = Core.Safe(Path.Combine(Dir(root), "backup"), p),
+                       staged = Core.Safe(Path.Combine(Dir(root), "staging"), p);
+                if (File.Exists(target) && !File.Exists(staged))
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(staged));
+                    File.Move(target, staged);
+                }
+                if (File.Exists(saved) && !File.Exists(target)) File.Move(saved, target);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                Err.Ignore(e);
+                all = false;
+            }
+        }
+        return all;
+    }
+
+    // An update that was ended while its files changed places (the power, the launcher closed by force): all of them had
+    // arrived and been checked, so either every one is in its place, and only the version is missing, or all go back.
+    // false: it could not (a file in use, or another launcher is at it), and the marker stays for the next start.
+    public static bool Recover(string root)
+    {
+        if (!File.Exists(Marker(root))) return true;
+        try
+        {
+            string text;
+            using (var held = new FileStream(Marker(root), FileMode.Open, FileAccess.ReadWrite, FileShare.None)) using (
+                var reader = new StreamReader(held, Encoding.UTF8)) text = reader.ReadToEnd();
+            string staging = Path.Combine(Dir(root), "staging"), backup = Path.Combine(Dir(root), "backup"),
+                   of = Path.Combine(Dir(root), "staging-version");
+            string[] In(string d) => Directory.Exists(d) ? Directory.GetFiles(d, "*", SearchOption.AllDirectories)
+                                                               .Select(f => f.Substring(d.Length + 1))
+                                                               .ToArray()
+                                                         : new string[0];
+            // (a launcher up to 2.1.14 left no list: what it had moved is what the backup has)
+            string[] paths = text.StartsWith("[") ? Core.Json.Deserialize<string[]>(text) : In(backup);
+            bool whole =
+                File.Exists(of) && In(staging).Length == 0 && paths.All(p => File.Exists(Core.Placed(root, p)));
+            if (whole)
+            {
+                try
+                {
+                    Core.VerifyLayout(root);
+                    SaveState(root, File.ReadAllText(of), false);
+                }
+                catch (Exception e)
+                {
+                    Err.Ignore(e);
+                    whole = false;
+                }
+            }
+            if (!whole && !PutBack(root, paths)) return false;
+            File.Delete(Marker(root));
+            return true;
+        }
+        catch (Exception e)
+        {
+            Err.Ignore(e);
+            return false;
+        }
+    }
+
     // Downloads, checks and puts in place every file of the manifest for this installation; rolls everything back on
     // any failure. progress: (0..1, text). Returns null when done, or the reason it was undone.
     public static string Apply(string root, Installed inst, UpdateManifest m, Action<double, string> progress)
     {
         string dir = Dir(root), staging = Path.Combine(dir, "staging"), backup = Path.Combine(dir, "backup");
-        string recovery = Path.Combine(dir, "recovery-required");
-        if (File.Exists(recovery)) return "Previous update requires recovery; the backup has been preserved.";
+        string stuck = Lang.S(
+            "A atualização anterior parou no meio e um arquivo está em uso ou protegido. Feche o jogo e abra o launcher de novo.");
+        if (!Recover(root)) return stuck;
         var files = FilesFor(m, inst);
         if (files.Count == 0)
         {
@@ -342,55 +418,38 @@ static class Updater
                 done += f.bytes;
             }
             // 2) swap: the current file to the backup, the new one in its place (a running exe can be renamed)
-            // Persist a recovery marker before replacing any installed file.
-            using (var marker = new FileStream(recovery, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            if (Directory.Exists(backup)) Directory.Delete(backup, true);
+            // (the others are the new ones already)
+            string[] paths = files.Select(f => f.path).Where(p => File.Exists(Core.Safe(staging, p))).ToArray();
+            Exception failed = null;
+            // (held open to the end, so that another launcher does not take this one for one that stopped)
+            using (var marker = new FileStream(Marker(root), FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                var bytes = Encoding.UTF8.GetBytes("Update in progress. Preserve backup.");
+                var bytes = new UTF8Encoding(false).GetBytes(Core.Json.Serialize(paths));
                 marker.Write(bytes, 0, bytes.Length);
                 marker.Flush(true);
-            }
-            if (Directory.Exists(backup)) Directory.Delete(backup, true);
-            var moved = new List<(string target, string saved)>();
-            try
-            {
-                foreach (var f in files)
+                try
                 {
-                    string staged = Core.Safe(staging, f.path), target = Core.Placed(root, f.path),
-                           saved = Core.Safe(backup, f.path);
-                    if (!File.Exists(staged)) continue;  // (already the new one)
-                    Directory.CreateDirectory(Path.GetDirectoryName(saved));
-                    Directory.CreateDirectory(Path.GetDirectoryName(target));
-                    if (File.Exists(target))
-                        File.Move(target, saved);
-                    else
-                        saved = null;
-                    moved.Add((target, saved));
-                    File.Move(staged, target);
-                    progress?.Invoke(0.95, "Instalando " + f.path);
+                    foreach (string p in paths)
+                    {
+                        string target = Core.Placed(root, p), saved = Core.Safe(backup, p);
+                        Directory.CreateDirectory(Path.GetDirectoryName(saved));
+                        Directory.CreateDirectory(Path.GetDirectoryName(target));
+                        if (File.Exists(target)) File.Move(target, saved);
+                        File.Move(Core.Safe(staging, p), target);
+                        progress?.Invoke(0.95, "Instalando " + p);
+                    }
+                    Core.VerifyLayout(root);
+                    SaveState(root, m.version, false);
                 }
-                Core.VerifyLayout(root);
-                SaveState(root, m.version, false);
-            }
-            catch (Exception ex)
-            {
-                bool restored = true;
-                for (int i = moved.Count - 1; i >= 0; i--)
+                catch (Exception ex)
                 {
-                    try
-                    {
-                        if (File.Exists(moved[i].target)) File.Delete(moved[i].target);
-                        if (moved[i].saved != null) File.Move(moved[i].saved, moved[i].target);
-                    }
-                    catch (Exception)
-                    {
-                        restored = false;
-                    }
+                    failed = ex;
                 }
-                if (!restored) { return "Update recovery incomplete. Backup preserved. Do not retry until repaired."; }
-                File.Delete(recovery);
-                return "Update rolled back: " + Core.Friendly(ex);
+                if (failed != null && !PutBack(root, paths)) return stuck;
             }
-            File.Delete(recovery);
+            File.Delete(Marker(root));
+            if (failed != null) return Lang.S("atualização desfeita, nada mudou: ") + Core.Friendly(failed);
             progress?.Invoke(1, "Atualizado para " + m.version);
             try
             {

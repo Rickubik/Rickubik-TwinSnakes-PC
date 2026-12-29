@@ -70,6 +70,7 @@ static partial class Program
                 if (Env.On("MGSTT_OFFSCREEN")) Core.TestEnv = SilentGame();
                 try
                 {
+                    Updater.Recover(Core.Root);
                     ContentUpdater.Recover(Core.Root);
                     using (Core.PlayDirect(Core.Root)) {}
                     return 0;
@@ -128,8 +129,9 @@ static partial class Program
                     }
                     try
                     {
-                        ContentUpdater.Recover(
-                            Core.Root);  // (a content update the power cut short: before anything is read)
+                        // (an update the power cut short: before anything is read)
+                        Updater.Recover(Core.Root);
+                        ContentUpdater.Recover(Core.Root);
                     }
                     catch (Exception e)
                     {

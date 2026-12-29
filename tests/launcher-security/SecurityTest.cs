@@ -63,9 +63,14 @@ class SecurityTest
             Version built = typeof(Updater).Assembly.GetName().Version;
             if (Updater.CurrentVersion != built.Major + "." + built.Minor + "." + built.Build) return 4;
             Directory.CreateDirectory(Path.Combine(root, "update"));
-            string marker = Path.Combine(root, "update", "recovery-required");
+            // (the last update stopped halfway, and what it saved cannot go back yet: nothing new is begun)
+            string marker = Path.Combine(root, "update", "recovery-required"),
+                   saved = Path.Combine(root, "update", "backup", "a.txt");
+            Directory.CreateDirectory(Path.GetDirectoryName(saved));
             File.WriteAllText(marker, "test");
-            if (Updater.Apply(root, null, null, null) == null || !File.Exists(marker)) return 5;
+            using (var held = new FileStream(saved, FileMode.Create, FileAccess.Write,
+                                             FileShare.None)) if (Updater.Apply(root, null, null, null) == null ||
+                                                                  !File.Exists(marker)) return 5;
             Console.WriteLine(
                 "PASS: " + count +
                 " rejection cases, valid paths, report privacy (install and game), version, recovery guard");

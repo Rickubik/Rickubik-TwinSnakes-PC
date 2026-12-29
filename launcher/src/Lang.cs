@@ -1664,6 +1664,16 @@ static class Lang
                     "Update rückgängig, nichts geändert: ", "actualización deshecha, nada cambió: ",
                     "aggiornamento annullato, nulla è cambiato: ", "更新を取り消し、何も変わっていません：",
                     "업데이트 취소, 바뀐 것 없음: " },
+        [
+            "A atualização anterior parou no meio e um arquivo está em uso ou protegido. Feche o jogo e abra o launcher de novo."
+        ] = new
+        [] { "The last update stopped halfway and a file is in use or protected. Close the game and open the launcher again.",
+             "La dernière mise à jour s'est arrêtée en cours et un fichier est utilisé ou protégé. Fermez le jeu et rouvrez le launcher.",
+             "Das letzte Update brach mittendrin ab und eine Datei wird verwendet oder ist geschützt. Schließe das Spiel und öffne den Launcher erneut.",
+             "La última actualización se detuvo a la mitad y un archivo está en uso o protegido. Cierra el juego y vuelve a abrir el launcher.",
+             "L'ultimo aggiornamento si è fermato a metà e un file è in uso o protetto. Chiudi il gioco e riapri il launcher.",
+             "前回の更新が途中で止まり、使用中か保護されたファイルがあります。ゲームを閉じて、ランチャーを開き直してください。",
+             "이전 업데이트가 중간에 멈췄고 사용 중이거나 보호된 파일이 있습니다. 게임을 닫고 런처를 다시 여세요." },
         ["Faltando: "] =
             new[] { "Missing: ", "Manquant : ", "Fehlt: ", "Falta: ", "Mancante: ", "見つかりません：", "없음: " },
         ["Instalação inválida"] =
