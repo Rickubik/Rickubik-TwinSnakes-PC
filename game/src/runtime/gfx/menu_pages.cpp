@@ -653,14 +653,40 @@ void psxSoundRows() {
         any |= ourModState(f) >= 0;
     if (!any) return;
     heading(lang::t("PSX SOUNDS"));
-    ourModRow(
-        "ps1-soundtrack", lang::t("Classic OST mod"),
-        lang::t(
-            "Classic OST mod v1.4 by AfroJackX: the soundtrack of the original Metal Gear Solid (PlayStation) in "
-            "place of The Twin Snakes' own, area by area, Caution, Evasion, the bosses and the Briefing included. Where "
-            "the original had no music (the Canyon), the remake's track stays. Some tracks play in other places than on "
-            "the PlayStation, because The Twin Snakes reuses its songs (the Tank Hangar theme in the Nuke Building). Off: "
-            "The Twin Snakes' own soundtrack. Takes effect the next time the game starts."));
+    std::string ost = lang::t(
+        "Classic OST mod v1.4 by AfroJackX: the soundtrack of the original Metal Gear Solid (PlayStation) in "
+        "place of The Twin Snakes' own, area by area, Caution, Evasion, the bosses and the Briefing included. Where "
+        "the original had no music (the Canyon), the remake's track stays. Some tracks play in other places than on "
+        "the PlayStation, because The Twin Snakes reuses its songs (the Tank Hangar theme in the Nuke Building). Off: "
+        "The Twin Snakes' own soundtrack. Takes effect the next time the game starts.");
+    if (!filemods::has("ps1-soundtrack", "shared/audio/stream/0004L")) {
+        // whose it is, as far as the colon, and this: with the rest too the letters are too small to read
+        const size_t wide = ost.find("\357\274\232"), colon = ost.find(':');
+        ost = ost.substr(0, wide < colon         ? wide + 3
+                            : colon < ost.size() ? colon + 1
+                                                 : 0) +
+              lang::t(
+                  " The pack here has only a part of it: the Cargo Dock, the alert and other places keep The Twin "
+                  "Snakes' music.");
+    }
+    ourModRow("ps1-soundtrack", lang::t("Classic OST mod"), ost.c_str());
+    const filemods::Music m = filemods::musicNow();
+    const bool classic = m.mod == "ps1-soundtrack";
+    if (m.number && (classic || m.mod.empty()) && ourModState("ps1-soundtrack") >= 0) {
+        // what is heard, whatever the switch says: the mod has not a track for every place, and waits for the next
+        // start (another mod's music, the title menu's for one, has its own row)
+        char help[400];
+        snprintf(help, sizeof help,
+                 lang::t("The Classic OST mod is on and has a track for %d of this disc's pieces of music, but not for "
+                         "this one: The Twin Snakes' own plays here."),
+                 m.classic);
+        infoRow(lang::t("Music now"), classic ? "CLASSIC OST" : "THE TWIN SNAKES",
+                classic     ? lang::t("The music of this place comes from the Classic OST mod.")
+                : m.classic ? help
+                            : lang::t("The Classic OST mod was off when the game started. Switched on, it is heard the "
+                                      "next time the game starts."),
+                classic ? kText : kDim);
+    }
     ourModRow("ps1-game-over", lang::t("PSX Game Over music"),
               lang::t("The PlayStation game's Game Over music and sound."));
     ourModRow("ps1-menu-music", lang::t("PSX menu music"), lang::t("The PlayStation game's music in the title menu."));
@@ -789,8 +815,13 @@ void psxVoiceRows(settings::Settings& s, bool dub) {
                 "%d). The caption says what the voice says, in the language chosen. Heard from the next call or line "
                 "on, without a restart."),
             lang::t(r.name), p->calls, p->lines, p->scenes);
+        std::string more = help;
+        if (!strcmp(r.key, "guardas") && effectSoundMisplaced())
+            more += lang::t(
+                " This pack is an old one, with other characters' voices in some of the guards' cries: the "
+                "game's own are heard there. Install the pack of the PlayStation voices again to have them.");
         bool v = voicepack::listed(list, r.key);
-        if (toggleRow(lang::t(r.name), v, help)) choose(voicepack::switched(list, r.key, v));
+        if (toggleRow(lang::t(r.name), v, more.c_str())) choose(voicepack::switched(list, r.key, v));
     }
 }
 

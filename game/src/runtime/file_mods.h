@@ -27,6 +27,7 @@ struct Mod {
 std::string modsDir();  // user/mods/
 void init();            // at start: the mods there (logged)
 std::vector<Mod> list();
+bool has(const std::string& name, const std::string& path);  // the mod has that file, for both discs (a disc's path)
 void refresh();  // the folder looked at again (at most every 2 s; only before the game starts)
 // on / off (settings mods_off): takes effect at the next start of the game (now, in the launcher)
 void setOn(const std::string& name, bool on);
@@ -77,6 +78,13 @@ void stateLoaded();
 // FST as the game sees it (mods' files included): 1 music (audio/stream/NNNN with NNNN < 200), 2 speech (the other
 // streams, vox.dat, demo.dat, movie.dat), 0 anything else. hw.cpp's drive DMA marks the memory it wrote with it
 int lastReadAudioKind();
+// the piece of the soundtrack last read: its number on the disc (0: none yet) and the mod it is from ("": the disc's own)
+struct Music {
+    int number = 0;
+    std::string mod;
+    int classic = 0;  // how many of this disc's the Classic OST mod has, as the game started (0: it was off)
+};
+Music musicNow();
 // the kind of the sound the game decodes on the CPU (44.1 kHz PCM16 stream voices: the briefing's lines, the
 // cutscenes', the movies'): the last source read - movie.dat 1 (music), demo.dat / vox.dat 2 (speech)
 int pcmStreamKind();

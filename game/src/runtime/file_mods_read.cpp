@@ -177,7 +177,11 @@ struct AudioSpan {
     int kind = 0;
     int pcm = 0;  // a source of the CPU-decoded streams: movie.dat 1, demo.dat / vox.dat 2
     const char* name = "";
+    int song = 0;  // the soundtrack's number (0001-0184), and the mod it is from
+    int mod = -1;
 };
+std::atomic<int> s_song{0}, s_songMod{-1};  // the last of them read
+std::atomic<int> s_classicSongs{0};  // (Music::classic)
 std::vector<AudioSpan> s_audioSpans[2];
 
 }  // namespace
@@ -235,7 +239,14 @@ void audioSpansBuild(const Overlay& o, disc::Image& img, int number) {
         const std::string lp = lower(path);
         const int kind = audioKindOfPath(lp), pcm = pcmSourceOfPath(lp);
         const char* name = pcm == 1 ? "movie.dat" : lp == "demo.dat" ? "demo.dat" : "vox.dat";
-        if (kind && size && !voices(lp)) spans.push_back({at, u64(at) + size, kind, pcm, name});
+        if (!kind || !size || voices(lp)) return;
+        AudioSpan a{at, u64(at) + size, kind, pcm, name};
+        if (kind == 1 && !pcm) {
+            a.song = atoi(lp.c_str() + lp.find("audio/stream/") + 13);
+            for (const Replaced& r : o.files)
+                if (r.voff == at) a.mod = r.mod;
+        }
+        spans.push_back(a);
     });
     // a replaced file's own place too (the death call drawn: the game's recording, read from the disc)
     for (const Replaced& r : o.files)
@@ -248,7 +259,13 @@ void audioSpansBuild(const Overlay& o, disc::Image& img, int number) {
         if (r.song) spans.push_back({r.voff, r.voff + r.size, 1});  // (the VR Missions')
     std::sort(spans.begin(), spans.end(), [](const AudioSpan& a, const AudioSpan& b) { return a.off < b.off; });
     size_t music = 0, speech = 0;
-    for (const AudioSpan& a : spans) (a.kind == 1 ? music : speech)++;
+    int classic = 0;
+    for (const AudioSpan& a : spans) {
+        (a.kind == 1 ? music : speech)++;
+        classic +=
+            a.song && a.mod >= 0 && size_t(a.mod) < s_mods.size() && s_mods[size_t(a.mod)].name == "ps1-soundtrack";
+    }
+    s_classicSongs = classic / 2;  // (left and right)
     logf("mods", "disc %d: audio files for the volumes: %zu music, %zu speech (the rest: effects)", number + 1, music,
          speech);
 }
@@ -264,7 +281,27 @@ int audioKindAt(int number, u64 off) {
         s_pcmSourceName = it->name;
         logf("mods", "decoded sound now from %s: the %s volume", it->name, it->pcm == 1 ? "music" : "speech");
     }
+    if (it->song && (it->song != s_song || it->mod != s_songMod)) {
+        using Clock = std::chrono::steady_clock;
+        static int before = 0;
+        static Clock::time_point changed;
+        const Clock::time_point now = Clock::now();
+        const bool byTurns =
+            it->song == before && now - changed < std::chrono::seconds(3);  // (the alert's two: told once)
+        before = s_song, changed = now;
+        s_song = it->song, s_songMod = it->mod;
+        const Music m = musicNow();
+        if (!byTurns) logf("mods", "music: %04d, %s", m.number, m.mod.empty() ? "the disc's own" : m.mod.c_str());
+    }
     return it->kind;
+}
+
+Music musicNow() {
+    Music m{s_song, {}, s_classicSongs};
+    const int mod = s_songMod;
+    std::lock_guard lk(s_mutex);
+    if (m.number && mod >= 0 && size_t(mod) < s_mods.size()) m.mod = s_mods[size_t(mod)].name;
+    return m;
 }
 
 std::string modsDir() {

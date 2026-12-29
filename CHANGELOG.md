@@ -10,7 +10,7 @@ Mostly a maintenance version, with what players asked for since 2.1.14. Everythi
 
 - A call that rings is answered with **Select** (View on an Xbox controller, Create on a PlayStation one), as in the original, or with whatever button you gave the Codec. It used to open our menu over the call. With no call ringing Select opens the menu as before.
 - **Auto-answer Codec calls**, in GAME > GAMEPLAY: every call is answered by itself, in the real-time Codec or in the game's own, whichever you use.
-- With the real-time Codec, a scene of the story or another area reached while somebody was still talking left a black screen for good. Now the call goes on in the Codec's own screen, and the scene or the area comes when it ends.
+- With the real-time Codec, a scene of the story or the way out of an area reached while somebody was talking could leave a black screen for good, or a Codec screen that would not close. Now the call goes on in the Codec's own screen, and the scene or the area comes when it ends.
 
 ### Controls
 
@@ -36,6 +36,12 @@ Five aids, each on its own, the first four in MODS > GAMEPLAY AND INTERFACE:
 
 - In the DEMO THEATER, Y (Triangle) on a card changes the version its scenes play in - original, reduced or 1998 - without touching the choice made for the story.
 - The menu says which scenes have other versions, and that the choice can be changed at any moment of the story. If the version you chose cannot play, the log says why.
+
+### Sound
+
+- Some of the guards' cries among the PlayStation voices were other characters': "Huh?" was Ocelot's, "Hmm" was Meryl's, hurt, and "Take this!" Sniper Wolf's. The game's own are heard there until the pack of voices has the guards'.
+- **Music now**, under the Classic OST mod in SOUND: whether the music you are hearing is the PlayStation's or The Twin Snakes'. The pack we give has only a part of that mod, and the menu says so: the Cargo Dock, the alert and other places still play The Twin Snakes' music.
+- With the VR Missions or another character installed, music and movies were read faster than the disc drive did. They are back at its speed.
 
 ### Performance
 
@@ -63,7 +69,7 @@ Uma versão principalmente de manutenção, com o que os jogadores pediram depoi
 
 - Uma chamada que toca é atendida com o **Select** (View no controle de Xbox, Create no de PlayStation), como no original, ou com o botão que você tiver dado ao Codec. Antes ele abria o nosso menu por cima da chamada. Sem chamada tocando, o Select abre o menu como sempre.
 - **Atender chamadas automaticamente**, em JOGO > JOGABILIDADE: toda chamada é atendida sozinha, no Codec em tempo real ou no do próprio jogo, o que você usar.
-- Com o Codec em tempo real, chegar a uma cena da história ou a outra área com alguém ainda falando deixava a tela preta para sempre. Agora a chamada continua na tela do próprio Codec, e a cena ou a área vem quando ela acaba.
+- Com o Codec em tempo real, chegar a uma cena da história ou à saída de uma área com alguém falando podia deixar a tela preta para sempre, ou uma tela do Codec que não fechava. Agora a chamada continua na tela do próprio Codec, e a cena ou a área vem quando ela acaba.
 
 ### Controles
 
@@ -89,6 +95,12 @@ Cinco ajudas, cada uma por si, as quatro primeiras em MODS > GAMEPLAY E INTERFAC
 
 - No DEMO THEATER, Y (Triângulo) sobre um cartão troca a versão em que as cenas dele tocam - original, reduzida ou 1998 - sem mexer na escolha feita para a história.
 - O menu diz quais cenas têm outras versões, e que a escolha pode mudar a qualquer momento da história. Se a versão escolhida não puder tocar, o registro diz por quê.
+
+### Som
+
+- Alguns gritos dos guardas entre as vozes do PlayStation eram de outros personagens: "Huh?" era do Ocelot, "Hmm" era da Meryl ferida e "Take this!" da Sniper Wolf. Ali se ouvem os do próprio jogo até o pacote de vozes ter os dos guardas.
+- **Música de agora**, embaixo do mod Classic OST em SOM: se a música que você está ouvindo é a do PlayStation ou a do The Twin Snakes. O pacote que distribuímos tem só uma parte desse mod, e o menu diz isso: a doca, o alerta e outros lugares ainda tocam a música do The Twin Snakes.
+- Com as VR Missions ou outro personagem instalado, músicas e filmes eram lidos mais rápido do que o leitor de discos lia. Voltaram à velocidade dele.
 
 ### Desempenho
 

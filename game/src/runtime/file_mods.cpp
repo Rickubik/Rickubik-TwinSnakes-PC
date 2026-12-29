@@ -339,6 +339,11 @@ void init() {
         l +=
             (l.empty() ? "" : ", ") + m.name + " (" + (m.on ? "on, " : "off, ") + std::to_string(m.count()) + " files)";
     logf("mods", "file mods in %s: %s", modsDir().c_str(), l.c_str());
+    for (const auto& m : s_mods)
+        if (m.name == "ps1-soundtrack" && !m.files.count("shared/audio/stream/0004l"))
+            logf("mods",
+                 "ps1-soundtrack: only the pieces of music that are each disc's own: the ones of both discs (the "
+                 "Cargo Dock's, the alert's) are not in this pack and stay the game's");
 }
 
 std::vector<Mod> list() {
@@ -354,6 +359,12 @@ std::vector<Mod> list() {
         out.push_back(m);
     }
     return out;
+}
+
+bool has(const std::string& name, const std::string& path) {
+    std::lock_guard lk(s_mutex);
+    return std::any_of(s_mods.begin(), s_mods.end(),
+                       [&](const ModFolder& m) { return m.name == name && m.files.count(lower(path)); });
 }
 
 // The PSX Codec voices (Naomi, Mei Ling, both): in development, kept off and not switchable until they are finished.
