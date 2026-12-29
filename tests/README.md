@@ -19,6 +19,7 @@ and prints. On Linux the tests of damaged files want zlib, zstd and xxhash (`zli
 | Test | What it checks |
 | --- | --- |
 | `instructions/` | every instruction form the game uses, recompiled and interpreted from the same state: same result |
+| `gen-diff/` | the report of what changed in the recompiler's output (`game/tools/gen_diff.py`) |
 | `recompiler/` | which registers a function hands over, against handing every one over, on random functions |
 | `settings/` | every key of `settings.ini`: written, read back, and an invalid value left at its default |
 | `save-sync/` | the memory card kept the same on two computers through a folder |

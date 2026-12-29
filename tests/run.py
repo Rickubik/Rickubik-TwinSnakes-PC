@@ -216,6 +216,10 @@ class Runner:
         """a release made, refused and published from made-up files: tests/release"""
         return self.run(sys.executable, 80, [ROOT / "tests/release/release_test.py", self.folder / "release-work", *(["--instead", self.folder] if self.overlay else [])])
 
+    def gen_diff(self):
+        """the report of what changed in the recompiler's output: tests/gen-diff"""
+        return self.run(sys.executable, 6, [ROOT / "tests/gen-diff/gen_diff_test.py", self.folder / "gen-diff-work", *(["--instead", self.folder] if self.overlay else [])])
+
     def manifest(self):
         code, text = self.call([sys.executable, ROOT / "tests/recomplauncher/check.py", *(["--instead", self.folder] if self.overlay else [])])
         m = re.search(r"(\d+) settings, no errors", text)
@@ -227,6 +231,7 @@ class Runner:
 def tests(runner):
     all_ = {n: (lambda n=n: runner.cpp(n)) for n in CPP}
     all_["environment"] = runner.environment
+    all_["gen-diff"] = runner.gen_diff
     all_["instructions"] = runner.instructions
     all_["recomplauncher"] = runner.manifest
     all_["release"] = runner.release

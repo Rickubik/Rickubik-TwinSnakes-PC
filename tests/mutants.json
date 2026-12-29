@@ -607,5 +607,26 @@
   "why": "public at once",
   "from": "body=notes, draft=True)",
   "to": "body=notes, draft=False)"
+ },
+ {
+  "test": "gen-diff",
+  "file": "game/tools/gen_diff.py",
+  "why": "a function that went is not told",
+  "from": "gone=sorted(set(a) - set(b))",
+  "to": "gone=[]"
+ },
+ {
+  "test": "gen-diff",
+  "file": "game/tools/gen_diff.py",
+  "why": "its number in the table counts as a change",
+  "from": "\"g_fnFlags[#]\", text[m.end():end])",
+  "to": "n[0], text[m.end():end])"
+ },
+ {
+  "test": "gen-diff",
+  "file": "game/tools/gen_diff.py",
+  "why": "a folder with nothing in it is the same as any",
+  "from": "if not out:",
+  "to": "if False:"
  }
 ]
