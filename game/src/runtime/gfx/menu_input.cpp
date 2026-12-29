@@ -95,6 +95,7 @@ void readPads(bool held[NavCount]) {
         mine[NavClear] = btn(SDL_GAMEPAD_BUTTON_WEST);
         mine[NavPrevTab] = btn(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER);
         mine[NavNextTab] = btn(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+        mine[NavOther] = btn(SDL_GAMEPAD_BUTTON_NORTH);
         mine[NavStart] = btn(SDL_GAMEPAD_BUTTON_START);  // (the launcher: start the game)
         bool any = false;
         for (int k = 0; k < NavCount; k++) {
@@ -149,6 +150,7 @@ void pollNav(bool enabled) {
     kb[NavAccept] = ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false) ||
                     ImGui::IsKeyPressed(ImGuiKey_Space, false);
     kb[NavClear] = ImGui::IsKeyPressed(ImGuiKey_Delete, false) || ImGui::IsKeyPressed(ImGuiKey_Backspace, false);
+    kb[NavOther] = ImGui::IsKeyPressed(ImGuiKey_V, false);
     kb[NavPrevTab] = ImGui::IsKeyPressed(ImGuiKey_Q, false) || (shift && ImGui::IsKeyPressed(ImGuiKey_Tab, false));
     kb[NavNextTab] = ImGui::IsKeyPressed(ImGuiKey_E, false) || (!shift && ImGui::IsKeyPressed(ImGuiKey_Tab, false));
     // (ImGui's repeats: pressed with repeat but not without it)

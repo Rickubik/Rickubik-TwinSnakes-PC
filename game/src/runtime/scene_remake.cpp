@@ -2,6 +2,7 @@
 #include "scene_remake.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -14,6 +15,7 @@
 #include "file_mods.h"
 #include "pack_table.h"
 #include "runtime.h"
+#include "scene_library.h"
 #include "settings.h"
 
 namespace rt {
@@ -245,9 +247,21 @@ bool sceneHas(int scene, int mode) {
     });
 }
 
+namespace {
+std::atomic<int> s_theater{-1};
+// the way all the scenes have (kSceneCustom: each its own): the theater's choice where it plays, else the settings'
+int modeOfAll() {
+    if (const int own = s_theater.load(); own >= 0 && demoTheaterOn()) return own;
+    return std::clamp(settings::get().exaggeratedScenes, 0, int(kSceneCustom));
+}
+}  // namespace
+
+void sceneTheaterChoose(int mode) { s_theater = std::clamp(mode, -1, int(kScenePs1)); }
+int sceneTheaterChoice() { return s_theater; }
+
 int sceneModeOf(int scene) {
     const settings::Settings& s = settings::get();
-    const int all = std::clamp(s.exaggeratedScenes, 0, int(kSceneCustom));
+    const int all = modeOfAll();
     const int mode = all == kSceneCustom ? std::clamp(s.sceneModes[scene], 0, int(kScenePs1)) : all;
     return sceneHas(scene, mode) ? mode : int(kSceneVanilla);
 }
@@ -272,7 +286,7 @@ u32 sceneRemakePick(u32 stream) {
     if ((stream >> 24) != 6) return stream;
     const char* piece = nullptr;
     int mode = sceneModeOfStream(stream, &piece);
-    if (!piece && settings::get().exaggeratedScenes == kScenePs1) mode = kScenePs1;  // (one the list does not know)
+    if (!piece && modeOfAll() == kScenePs1) mode = kScenePs1;  // (one the list does not know)
     if (mode != kScenePs1 && !lab) return stream;
     std::lock_guard lock(s_mutex);
     for (const Swap& s : s_swaps[discNumber() & 1])

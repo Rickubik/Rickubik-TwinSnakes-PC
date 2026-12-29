@@ -2,6 +2,7 @@
 // its name, the speed, the tape's look at x2 and x4, Back held.
 #include "menu_internal.h"
 #include "../scene_library.h"
+#include "../scene_remake.h"
 
 namespace rt::gfx {
 namespace menu_impl {
@@ -98,6 +99,48 @@ float hint(ImDrawList* dl, ImVec2 at, float px, const std::string& key, const ch
 float s_scroll = -1.f;
 int s_sel = 0;
 bool s_pageUp = false;
+
+// The versions a card's scenes can be seen in (none: the whole chapter's), and the one they will play in: the theater's
+// own choice where the card has it, or as the settings say (kSceneCustom: not all of them the same)
+struct Versions {
+    int ways[3] = {kSceneVanilla}, n = 1, now = kSceneVanilla;
+};
+Versions versionsOf(const LibPart* p) {
+    Versions v;
+    bool reduced = false, old = false;
+    int same = -1;
+    for (int i = 0; i < kSceneChoices; i++) {
+        if (p && !strstr(kSceneList[i].parts, p->id)) continue;
+        reduced |= sceneHas(i, kSceneReduced), old |= sceneHas(i, kScenePs1);
+        const int mode = sceneModeOf(i);
+        same = same < 0 || same == mode ? mode : int(kSceneCustom);
+    }
+    if (reduced) v.ways[v.n++] = kSceneReduced;
+    if (old) v.ways[v.n++] = kScenePs1;
+    if (const int own = sceneTheaterChoice(); own >= 0) {
+        for (int k = 0; k < v.n; k++)
+            if (v.ways[k] == own) v.now = own;
+    } else if (same >= 0) {
+        v.now = same;
+    }
+    return v;
+}
+const char* versionName(int mode) {
+    static const char* const kNames[] = {"ORIGINAL", "REDUCED", "1998", "MIXED"};
+    return lang::t(kNames[std::clamp(mode, 0, 3)]);
+}
+void nextVersion(const LibPart* p) {
+    const Versions v = versionsOf(p);
+    if (v.n < 2) return;
+    int k = 0;
+    while (k < v.n && v.ways[k] != v.now) k++;
+    const int mode = v.ways[k < v.n ? (k + 1) % v.n : 0];
+    sceneTheaterChoose(mode);
+    menuCursorSound();
+    static const char* const kNames[] = {"original", "reduced", "1998"};
+    logf("scenes", "theater: %s, the scenes in their %s version (the story's setting stays)", p ? p->id : "the chapter",
+         kNames[mode]);
+}
 
 }  // namespace
 
@@ -268,11 +311,22 @@ void theaterChosen(const std::vector<const LibPart*>& parts, int n, int kWhole, 
             info = lang::t(
                 "The game runs by itself, unseen, and takes one picture of each part. A few minutes; it can be stopped.");
         }
-        for (const std::string& l : wrapAtMost(info, pen.size(5.6f), room * k, 6)) {
-            if (ty + 6.f > bottom) break;
-            pen.text(x0, ty, 5.6f, kHolo, l.c_str());
-            ty += 10.f;
-        }
+        const auto lines = [&](const std::string& s, ImU32 col, size_t most) {
+            for (const std::string& l : wrapAtMost(s, pen.size(5.6f), room * k, most)) {
+                if (ty + 6.f > bottom) return;
+                pen.text(x0, ty, 5.6f, col, l.c_str());
+                ty += 10.f;
+            }
+        };
+        lines(info, kHolo, 6);
+        if (p ? p->kind != LibKind::Scenes : s_sel != kWhole) return;
+        const Versions v = versionsOf(p);
+        ty += 4.f;
+        lines(std::string(lang::t("VERSION")) + ": " + versionName(v.now), v.n > 1 ? kAmber : kDim, 1);
+        lines(lang::t(v.n < 2              ? "This part has only the original."
+                      : v.now == kScenePs1 ? "What was not made again plays as the original."
+                                           : ""),
+              kDim, 3);
     }
 }
 }  // namespace
@@ -405,6 +459,10 @@ void theaterPage(float t) {
         h.push_back(
             {s_usingPad ? padName("A", "CROSS") : lang::t("ENTER"), card1 ? lang::t("PLAY THIS PART") : lang::t("OK")});
         if (card1) h.push_back({s_usingPad ? padName("X", "SQUARE") : lang::t("DELETE"), lang::t("PLAY FROM HERE ON")});
+        const LibPart* const chosen = card1 ? parts[size_t(s_sel)] : nullptr;
+        const Versions v = versionsOf(chosen);
+        const std::string version = std::string(lang::t("VERSION")) + ": " + versionName(v.now);
+        if (s_sel != kMake && v.n > 1) h.push_back({s_usingPad ? padName("Y", "TRIANGLE") : "V", version.c_str()});
         h.push_back({s_usingPad ? padName("B", "CIRCLE") : lang::t("ESC"), lang::t("CHAPTERS")});
         float w = -px * 1.5f, fit = px;
         for (const auto& [key, what] : h)
@@ -423,6 +481,7 @@ void theaterPage(float t) {
     if (clicked != INT_MIN) choose(clicked, false);
     else if (s_nav[NavAccept]) choose(s_sel, false);
     else if (s_nav[NavClear] && s_sel >= 0 && s_sel < n) choose(s_sel, true);
+    else if (s_nav[NavOther] && s_sel != kMake) nextVersion(s_sel >= 0 && s_sel < n ? parts[size_t(s_sel)] : nullptr);
     else if (s_nav[NavBack] || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) sceneLibClose();
 }
 

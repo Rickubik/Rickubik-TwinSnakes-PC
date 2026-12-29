@@ -752,7 +752,8 @@ void menuNavScript() {
         if (k.rfind("pad_", 0) == 0) {
             static const std::pair<const char*, SDL_GamepadButton> buttons[] = {
                 {"pad_back", SDL_GAMEPAD_BUTTON_BACK},        {"pad_a", SDL_GAMEPAD_BUTTON_SOUTH},
-                {"pad_b", SDL_GAMEPAD_BUTTON_EAST},           {"pad_up", SDL_GAMEPAD_BUTTON_DPAD_UP},
+                {"pad_b", SDL_GAMEPAD_BUTTON_EAST},           {"pad_y", SDL_GAMEPAD_BUTTON_NORTH},
+                {"pad_x", SDL_GAMEPAD_BUTTON_WEST},           {"pad_up", SDL_GAMEPAD_BUTTON_DPAD_UP},
                 {"pad_down", SDL_GAMEPAD_BUTTON_DPAD_DOWN},   {"pad_left", SDL_GAMEPAD_BUTTON_DPAD_LEFT},
                 {"pad_right", SDL_GAMEPAD_BUTTON_DPAD_RIGHT},
             };

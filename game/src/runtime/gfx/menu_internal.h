@@ -174,6 +174,7 @@ enum Nav {
     NavPrevTab,
     NavNextTab,
     NavStart,
+    NavOther,  // (the theater's page: another version of the scenes)
     NavCount
 };
 struct NavKey {
@@ -550,6 +551,7 @@ void alertPlay();
 void alertPreload();
 bool psxSePlay(int which);
 void menuNavSounds(bool confirm = true);
+void menuCursorSound();
 void theaterPage(float t);  // (menu_theater.cpp) the DEMO THEATER's cards, the game held behind them
 void theaterOverlay(float t);  // what goes over one of its parts
 void secretOpen();

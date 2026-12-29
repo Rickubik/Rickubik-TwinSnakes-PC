@@ -494,6 +494,9 @@ void menuSePlay(MenuSe which) {
 }
 
 // this frame's menu actions -> their sound (after pollNav). confirm=false: the caller has its own (the exit dialog)
+void menuCursorSound() {
+    if (menuSeReady()) menuSePlay(SeCursor);
+}
 void menuNavSounds(bool confirm) {
     if (!menuSeReady()) return;
     if (s_nav[NavBack]) menuSePlay(SeBack);

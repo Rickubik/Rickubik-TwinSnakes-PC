@@ -55,6 +55,7 @@ struct SceneChoice {
     const char* key;
     const char* title;  // a key of lang.h
     int disc;  // 0 or 1
+    const char* parts;  // the cards of the DEMO THEATER it is in (scene_parts.inc)
     struct Piece {
         const char* name;  // as the pack calls it
         u32 american, european;
@@ -64,6 +65,10 @@ constexpr int kSceneChoices = 12;
 extern const SceneChoice kSceneList[kSceneChoices];
 bool sceneHas(int scene, int mode);  // there is that way of it here (reduced: a stretch to leave out; 1998: the pack's)
 int sceneModeOf(int scene);  // as the settings have it now, one of the first three
+// The DEMO THEATER's own choice, made on its page: one way for all that is seen there until the game is closed, and the
+// settings, the story's, are left as they are. -1: none made, the theater follows the settings
+void sceneTheaterChoose(int mode);
+int sceneTheaterChoice();
 int sceneModeOfStream(u32 stream, const char** piece = nullptr);  // the same, by the stream the game picks
 
 // the stream a scene is picked by, and the one that plays: the scene made again if the setting asks for it, or the same

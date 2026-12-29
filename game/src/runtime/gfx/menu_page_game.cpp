@@ -359,7 +359,7 @@ void sceneRows(settings::Settings& s) {
     if (next != mode) s.exaggeratedScenes = next, s_changed = true;
     if (s.exaggeratedScenes != kSceneCustom) return;
     int own = 0;
-    for (int i = 0; i < kSceneChoices; i++) own += sceneModeOf(i) != kSceneVanilla;
+    for (int i = 0; i < kSceneChoices; i++) own += s.sceneModes[i] != kSceneVanilla && sceneHas(i, s.sceneModes[i]);
     char count[64];
     snprintf(count, sizeof count, lang::t("%d OF %d CHANGED"), own, kSceneChoices);
     if (buttonRow(lang::t("Choose the scenes"), count, lang::t("The list of the scenes, each with its own choice.")))
