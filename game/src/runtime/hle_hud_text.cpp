@@ -1085,61 +1085,10 @@ void hle_GclReadWord(Ctx& c) {
     if (first) logf("palvars", "script variable %08X -> %08X (lr %08X)", w, c.r[3], lr);
 }
 
-void hle_MsgGet(Ctx& c) {
-    static const GuestFn orig = lookupOrig(gameSym("MsgGet"));
-    if (!orig) fatal("hle_MsgGet: MsgGet is not hooked at its symbols.txt address");
-    // (the mission log in the chosen language) The load list's mission log (MsgGet table
-    // 00AC67BF, the same on the USA, Japan and Korea discs) holds 6 blocks of 80 texts: English, French, German, Italian,
-    // Spanish (PT-BR's stage.dat: Portuguese) and the disc's Japanese / Korean. The American and Japanese games read the
-    // English block whatever language is chosen; the text is taken from the block of the language chosen (Japanese /
-    // Korean only on their own discs: their letters). MGSTT_MISSION_LOG_LANG=0: the game's own.
-    if (c.r[3] == 0x00AC67BFu && c.r[4] < 480) {
-        if (gameInTitle()) s_missionLogSeen.store(true);  // (the diary is open over the title)
-        // (on the European disc the remap crashed the game as the diary was
-        // left - a null read in the stage's loader, also without it; MGSTT_MISSION_LOG_LANG=0 went into the stage clean). The
-        // European game already reads the block of its own language (PT-BR's stage.dat: the Spanish one): not remapped there.
-        // back on in PAL too: the crash was ten a page's block freed as the list was left for the stage (see
-        // tenTeardown); the remap only changed the heap's layout so the freed block got reused (5/5 crashed freeing,
-        // 4/4 clean keeping it)
-        static const bool mlOff = rt::envGet("MGSTT_MISSION_LOG_LANG") && atoi(rt::envGet("MGSTT_MISSION_LOG_LANG")) == 0;
-        const std::string ml = settings::languageNow();
-        int blk = ml == "en"                      ? 0
-                  : ml == "fr"                    ? 1
-                  : ml == "de"                    ? 2
-                  : ml == "it"                    ? 3
-                  : (ml == "es" || ml == "pt-br") ? 4
-                                                  : -1;
-#if defined(MGSTT_REGION_JAPAN) || defined(MGSTT_REGION_KOREAN)
-        if (ml == "ja" || ml == "ko") blk = 5;
-#endif
-        const u32 want = blk < 0 ? c.r[4] : u32(blk) * 80u + c.r[4] % 80u;
-        if (!mlOff && want != c.r[4]) {
-            const u32 a = msgGetQuiet(orig, c, c.r[3], want);
-            if (isMem1(a) && rd8(a)) {
-                static u32 s_mlLogged = 0;
-                if (s_mlLogged++ < 8) logf("lang", "mission log %u -> %u (%s)", c.r[4], want, ml.c_str());
-                if (envFlag("MGSTT_GLYPH_TEST") || envFlag("MGSTT_GLYPH_PAIR_TEST")) {
-                    static const std::string g = envFlag("MGSTT_GLYPH_PAIR_TEST") ? glyphPairText() : glyphTestText();
-                    for (u32 k = 0; k <= g.size(); k++) wr8(a + k, k < g.size() ? u8(g[k]) : 0);
-                }
-                orig(c);
-                c.r[3] = a;
-                return;
-            }
-        }
-    }
-    if (kCardTable && c.r[3] == kCardTable && c.r[4] < 48) {
-        const Ctx before = c;
-        if (const u32 a = cardMsgFor(orig, before, c.r[4])) {
-            orig(c);
-            c.r[3] = a;
-            return;
-        }
-    }
-    const s32 index = s32(c.r[4]);
-    const u32 table = c.r[3];
-    // (the mission log's texts per language) MGSTT_MSG_PROBE="<lo>-<hi>" (hex table ids):
-    // MGSTT_MSG_PROBE_AT ms after start, every text of each table, whole, to MGSTT_MSG_PROBE_FILE (id, index, hex per line)
+namespace {
+// (the mission log's texts per language) MGSTT_MSG_PROBE="<lo>-<hi>" (hex table ids):
+// MGSTT_MSG_PROBE_AT ms after start, every text of each table, whole, to MGSTT_MSG_PROBE_FILE (id, index, hex per line)
+void msgTests(Ctx& c, void (* orig)(Ctx &), s32 index, u32 table) {
     if (static const char* pr = rt::envGet("MGSTT_MSG_PROBE"); pr && *pr) {
         static bool done = false;
         static const u32 at = rt::envGet("MGSTT_MSG_PROBE_AT") ? u32(atoi(rt::envGet("MGSTT_MSG_PROBE_AT"))) : 60000u;
@@ -1204,6 +1153,63 @@ void hle_MsgGet(Ctx& c) {
             logf("msg", "MsgGet %08X %d: \"%s\"", table, index, gameToUtf8(t).c_str());
         }
     }
+}
+}  // namespace
+
+void hle_MsgGet(Ctx& c) {
+    static const GuestFn orig = lookupOrig(gameSym("MsgGet"));
+    if (!orig) fatal("hle_MsgGet: MsgGet is not hooked at its symbols.txt address");
+    // (the mission log in the chosen language) The load list's mission log (MsgGet table
+    // 00AC67BF, the same on the USA, Japan and Korea discs) holds 6 blocks of 80 texts: English, French, German, Italian,
+    // Spanish (PT-BR's stage.dat: Portuguese) and the disc's Japanese / Korean. The American and Japanese games read the
+    // English block whatever language is chosen; the text is taken from the block of the language chosen (Japanese /
+    // Korean only on their own discs: their letters). MGSTT_MISSION_LOG_LANG=0: the game's own.
+    if (c.r[3] == 0x00AC67BFu && c.r[4] < 480) {
+        if (gameInTitle()) s_missionLogSeen.store(true);  // (the diary is open over the title)
+        // (on the European disc the remap crashed the game as the diary was
+        // left - a null read in the stage's loader, also without it; MGSTT_MISSION_LOG_LANG=0 went into the stage clean). The
+        // European game already reads the block of its own language (PT-BR's stage.dat: the Spanish one): not remapped there.
+        // back on in PAL too: the crash was ten a page's block freed as the list was left for the stage (see
+        // tenTeardown); the remap only changed the heap's layout so the freed block got reused (5/5 crashed freeing,
+        // 4/4 clean keeping it)
+        static const bool mlOff = rt::envGet("MGSTT_MISSION_LOG_LANG") && atoi(rt::envGet("MGSTT_MISSION_LOG_LANG")) == 0;
+        const std::string ml = settings::languageNow();
+        int blk = ml == "en"                      ? 0
+                  : ml == "fr"                    ? 1
+                  : ml == "de"                    ? 2
+                  : ml == "it"                    ? 3
+                  : (ml == "es" || ml == "pt-br") ? 4
+                                                  : -1;
+#if defined(MGSTT_REGION_JAPAN) || defined(MGSTT_REGION_KOREAN)
+        if (ml == "ja" || ml == "ko") blk = 5;
+#endif
+        const u32 want = blk < 0 ? c.r[4] : u32(blk) * 80u + c.r[4] % 80u;
+        if (!mlOff && want != c.r[4]) {
+            const u32 a = msgGetQuiet(orig, c, c.r[3], want);
+            if (isMem1(a) && rd8(a)) {
+                static u32 s_mlLogged = 0;
+                if (s_mlLogged++ < 8) logf("lang", "mission log %u -> %u (%s)", c.r[4], want, ml.c_str());
+                if (envFlag("MGSTT_GLYPH_TEST") || envFlag("MGSTT_GLYPH_PAIR_TEST")) {
+                    static const std::string g = envFlag("MGSTT_GLYPH_PAIR_TEST") ? glyphPairText() : glyphTestText();
+                    for (u32 k = 0; k <= g.size(); k++) wr8(a + k, k < g.size() ? u8(g[k]) : 0);
+                }
+                orig(c);
+                c.r[3] = a;
+                return;
+            }
+        }
+    }
+    if (kCardTable && c.r[3] == kCardTable && c.r[4] < 48) {
+        const Ctx before = c;
+        if (const u32 a = cardMsgFor(orig, before, c.r[4])) {
+            orig(c);
+            c.r[3] = a;
+            return;
+        }
+    }
+    const s32 index = s32(c.r[4]);
+    const u32 table = c.r[3];
+    msgTests(c, orig, index, table);
     if (s_optHelpRow < 0 || !isMem1(c.r[3])) return;
     const std::string lang = settings::languageNow();
     if (lang == "ja" || lang == "ko") return;  // (their own text and letters: left as they are)

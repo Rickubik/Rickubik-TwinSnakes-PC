@@ -400,113 +400,25 @@ public:
     }
 };
 
-void poll() {
-    if (!s_ready) return;
-    s_vblank++;
-    PADStatus st[PAD_CHANMAX] = {};
-    // the sticks' deadzone and sensitivity (settings) and the triggers' travel, then gyro aiming
-    // on port 1's main stick (its own scale: not through the thumb's deadzone and sensitivity)
-    // Invert Y (settings invert_y): in first-person view the stick looks up when
-    // pushed up; flipped there only (the crawl view, menus and walking keep up = up). Gyro aiming
-    // has its own Invert setting.
-    const bool flipY = settings::get().invertY && firstPersonAim();
-    sampleControllers(st, flipY);
-    static u32 pauses = 0;
-    const bool resumed = gfx::pausesEnded() != pauses;  // (no poll ran while the port held the game)
-    pauses = gfx::pausesEnded();
-    sticksDecide(st[0], resumed);
-    // the controller in use this poll (its buttons, a stick or a trigger pushed well out): the
-    // prompts and the mouse follow whichever was used last (kbmApply)
-    const bool padActive = s_physValid && st[0].err == PAD_ERR_NONE &&
-                           (s_physRead || (st[0].button & 0x1F7F) || std::abs(int(st[0].stickX)) > 50 ||
-                            std::abs(int(st[0].stickY)) > 50 || std::abs(int(st[0].substickX)) > 50 ||
-                            std::abs(int(st[0].substickY)) > 50 || st[0].triggerLeft > 100 || st[0].triggerRight > 100);
-    // a hotkey's modifier (Back) is down, or a hotkey just fired: its buttons are not the game's
-    const bool muted = hotkeys::muteGame();
-    if (muted)
-        for (auto& e : st) {
-            e.button = 0;
-            e.triggerLeft = e.triggerRight = 0;
-        }
-    if (s_pads) dpadDecide(st[0], muted, resumed);
-    if (s_pads) mgs2Layout(st[0], muted);
-    if (s_pads) dpadApply(st[0], muted);
-    if (s_pads) kbmApply(st[0], muted, padActive);
-    if (s_pads) wheelLook(&st[0], muted, resumed);
-    if (s_pads) lowerWeapon(st[0], muted);
-    if (s_pads) cameraButtonPoll(muted);
-    if (s_pads) cameraStyleKeys(st[0], muted);
-    if (s_pads) coverKeys(st[0], muted);
-    cameraStyleFamasAim(s_famasShoulder && !muted);
-    s_famasShoulder = false;
-    const bool pulsing = s_pulse.frame >= 3 && s_pulse.frame < 10;
-    applyPulse(st[0]);
-    if (s_layoutTestLog >= 0 || (s_layoutTestAt >= 0 && pulsing && s_pulse.frame == 6)) {
-        logf("input", "layout test: %s -> the game's buttons %04X (in play %d, the 3D scene %d)",
-             s_layoutTestLog >= 0 ? kLayoutTestNames[s_layoutTestLog] : "pulse", st[0].button, int(gameInPlay()),
-             int(gfx::frameHadWorld()));
-        s_layoutTestLog = -1;
-    }
-    gfx::touchApply(&st[0]);  // on-screen touch controls (other platform), with or without a controller
-    u32 scripted = 0;
-    // script times count 59.94 Hz retraces, whatever the retrace rate (settings fps; it also
-    // changes while a cinematic is skipped)
-    static double scriptTime = 0;
-    scriptTime += (60000.0 / 1001.0) / viRate();
-    const u64 t = u64(scriptTime);
-    // MGSTT_INPUT_FILE=<file>: presses written into the file while the game
-    // runs, one a line, "<BUTTON>[*frames]" with MGSTT_INPUT's names, each line taken once, from two retraces on - for a
-    // test driver that waits for the game's own log events instead of guessing times (a start takes 4 to 165 s,
-    // with the disc and the textures' drive). Read every 6 retraces; each line taken says so in the log.
-    // Also "KEY <scancode name>[*seconds]" (a key of the keyboard, as MGSTT_KEY_SCRIPT's) and, with MGSTT_VPAD=1, "PAD <SDL
-    // gamepad button name>[*retraces]" (start, back, a, b, x, y, leftshoulder, dpup, ...) pressed on a virtual Xbox
-    // controller attached at the start - the path a real controller takes (port 1's controller, the MGS2 layout, the
-    // prompts' icons and their keyboard / controller switch), with the test's real controllers off. "PAD rightx@-50*60": an
-    // axis (percent of its travel); "PAD a*4>12": a button twelve retraces from now; "PAD unplug" and "PAD plug": the
-    // controller gone and back.
+namespace {
+// MGSTT_INPUT_FILE=<file>: presses written into the file while the game
+// runs, one a line, "<BUTTON>[*frames]" with MGSTT_INPUT's names, each line taken once, from two retraces on - for a
+// test driver that waits for the game's own log events instead of guessing times (a start takes 4 to 165 s,
+// with the disc and the textures' drive). Read every 6 retraces; each line taken says so in the log.
+// Also "KEY <scancode name>[*seconds]" (a key of the keyboard, as MGSTT_KEY_SCRIPT's) and, with MGSTT_VPAD=1, "PAD <SDL
+// gamepad button name>[*retraces]" (start, back, a, b, x, y, leftshoulder, dpup, ...) pressed on a virtual Xbox
+// controller attached at the start - the path a real controller takes (port 1's controller, the MGS2 layout, the
+// prompts' icons and their keyboard / controller switch), with the test's real controllers off. "PAD rightx@-50*60": an
+// axis (percent of its travel); "PAD a*4>12": a button twelve retraces from now; "PAD unplug" and "PAD plug": the
+// controller gone and back.
+void liveScript(u64 t) {
     if (static const char* live = rt::envGet("MGSTT_INPUT_FILE"); live && *live) {
         static LiveInputState input;
         input.poll(live, t);
     }
-    const auto sample = s_script.sample(t);
-    scripted = sample.buttons;
-    applyScriptSample(st[0], sample, flipY);
-    // Quick change on trigger taps (setting trigger_quick): in play the triggers' click does not reach the
-    // game, only the pull - a short pull quick-changes the item / weapon and a held one opens the window,
-    // as a tap and a hold do in the Master Collection. Measured in the hangar (scripted, 6 retraces):
-    // the pull alone (LT 200) took the stealth item off and on again with no window; the click alone and
-    // pull + click (a digital trigger) only flashed the window. Leaning in first person (L / R) works the
-    // same with the pull alone. Not in the codec or on the pause screen (theirs, unchanged).
-    // Held past a tap (kTapPolls), the click goes through again: the pull alone opens the window only
-    // after the game's own ~0.5 s, and a digital trigger (a Switch Pro Controller's ZL / ZR, the
-    // keyboard's keys) is always the full pull, so every hold waited that long; with the
-    // click the window opens at once, as before 1.1.0. A pull short of the click counts the same.
-    // Up against a wall the click goes through at once: there the triggers peek around the wall's
-    // corner, and the game peeks on the click only, never on the pull (measured at the
-    // dock's first wall: the click alone peeks, the full pull alone does not).
-    static TriggerQuickState triggerQuick;
-    const bool quickEligible = settings::get().triggerQuick && st[0].err == PAD_ERR_NONE && inHand();
-    const bool quick = quickEligible && !codecOpen() && !gamePaused() && !snakeAgainstWall();
-    const bool wallPeek =
-        !quick && settings::get().triggerQuick && st[0].err == PAD_ERR_NONE && inHand() && snakeAgainstWall();
-    triggerQuick.update(st[0], quick, wallPeek);
-    if (s_holdStart) {
-        if (st[0].err != PAD_ERR_NONE) {
-            st[0] = PADStatus{};
-            st[0].err = PAD_ERR_NONE;
-        }
-        st[0].button |= PAD_BUTTON_START;
-    }
-    if (st[0].err == PAD_ERR_NONE)
-        cameraKeepWay(st[0].stickX, st[0].stickY,
-                      (st[0].button & (PAD_BUTTON_START | PAD_TRIGGER_L | PAD_TRIGGER_R | PAD_TRIGGER_Z)) || st[0].triggerLeft > 40 || st[0].triggerRight > 40);
-    // START + A as the game gets it: the player's own codec (realtime_codec.cpp)
-    {
-        const bool startA = st[0].err == PAD_ERR_NONE &&
-                            (st[0].button & (PAD_BUTTON_START | PAD_BUTTON_A)) == (PAD_BUTTON_START | PAD_BUTTON_A);
-        if (realtimeCodecAnswers(startA)) st[0].button &= u16(~(PAD_BUTTON_START | PAD_BUTTON_A));
-        else realtimeCodecPad(startA);
-    }
+}
+
+void releaseForView(PADStatus (&st)[4]) {
     {  // What is held when a call's view switches (F8, L3 + R3) was pressed for the view it leaves: nothing of it reaches
         // the other until all is let go. (The same button is another of the game's in each: the one that holds the weapon
         // up cut the line's voice.) Only the ones the game had when it went to the original codec are still the game's if
@@ -532,13 +444,11 @@ void poll() {
         }
         last = st[0].button;
     }
-    // a call bound for the game, before its lines run: no button reaches the codec (realtimeCodecHoldsInput)
-    if (realtimeCodecHoldsInput() && st[0].err == PAD_ERR_NONE) {
-        st[0].button = 0;
-        st[0].triggerLeft = st[0].triggerRight = 0;
-    }
-    // The memory card list's pages (hle_game.cpp: LB / RB
-    // on the controller, Page Up / Page Down, the game's L / Z in test scripts - as presses, taken by cardPageTake
+}
+
+// The memory card list's pages (hle_game.cpp: LB / RB
+// on the controller, Page Up / Page Down, the game's L / Z in test scripts - as presses, taken by cardPageTake
+void cardListPads(PADStatus (&st)[4], u32 scripted) {
     {
         static bool prevBack = false, prevNext = false;
         const bool pad = st[0].err == PAD_ERR_NONE;
@@ -594,6 +504,110 @@ void poll() {
         }
         prevUd = ud;
     }
+}
+}  // namespace
+
+void poll() {
+    if (!s_ready) return;
+    s_vblank++;
+    PADStatus st[PAD_CHANMAX] = {};
+    // the sticks' deadzone and sensitivity (settings) and the triggers' travel, then gyro aiming
+    // on port 1's main stick (its own scale: not through the thumb's deadzone and sensitivity)
+    // Invert Y (settings invert_y): in first-person view the stick looks up when
+    // pushed up; flipped there only (the crawl view, menus and walking keep up = up). Gyro aiming
+    // has its own Invert setting.
+    const bool flipY = settings::get().invertY && firstPersonAim();
+    sampleControllers(st, flipY);
+    static u32 pauses = 0;
+    const bool resumed = gfx::pausesEnded() != pauses;  // (no poll ran while the port held the game)
+    pauses = gfx::pausesEnded();
+    sticksDecide(st[0], resumed);
+    // the controller in use this poll (its buttons, a stick or a trigger pushed well out): the
+    // prompts and the mouse follow whichever was used last (kbmApply)
+    const bool padActive = s_physValid && st[0].err == PAD_ERR_NONE &&
+                           (s_physRead || (st[0].button & 0x1F7F) || std::abs(int(st[0].stickX)) > 50 ||
+                            std::abs(int(st[0].stickY)) > 50 || std::abs(int(st[0].substickX)) > 50 ||
+                            std::abs(int(st[0].substickY)) > 50 || st[0].triggerLeft > 100 || st[0].triggerRight > 100);
+    // a hotkey's modifier (Back) is down, or a hotkey just fired: its buttons are not the game's
+    const bool muted = hotkeys::muteGame();
+    if (muted)
+        for (auto& e : st) {
+            e.button = 0;
+            e.triggerLeft = e.triggerRight = 0;
+        }
+    if (s_pads) dpadDecide(st[0], muted, resumed);
+    if (s_pads) mgs2Layout(st[0], muted);
+    if (s_pads) dpadApply(st[0], muted);
+    if (s_pads) kbmApply(st[0], muted, padActive);
+    if (s_pads) wheelLook(&st[0], muted, resumed);
+    if (s_pads) lowerWeapon(st[0], muted);
+    if (s_pads) cameraButtonPoll(muted);
+    if (s_pads) cameraStyleKeys(st[0], muted);
+    if (s_pads) coverKeys(st[0], muted);
+    cameraStyleFamasAim(s_famasShoulder && !muted);
+    s_famasShoulder = false;
+    const bool pulsing = s_pulse.frame >= 3 && s_pulse.frame < 10;
+    applyPulse(st[0]);
+    if (s_layoutTestLog >= 0 || (s_layoutTestAt >= 0 && pulsing && s_pulse.frame == 6)) {
+        logf("input", "layout test: %s -> the game's buttons %04X (in play %d, the 3D scene %d)",
+             s_layoutTestLog >= 0 ? kLayoutTestNames[s_layoutTestLog] : "pulse", st[0].button, int(gameInPlay()),
+             int(gfx::frameHadWorld()));
+        s_layoutTestLog = -1;
+    }
+    gfx::touchApply(&st[0]);  // on-screen touch controls (other platform), with or without a controller
+    u32 scripted = 0;
+    // script times count 59.94 Hz retraces, whatever the retrace rate (settings fps; it also
+    // changes while a cinematic is skipped)
+    static double scriptTime = 0;
+    scriptTime += (60000.0 / 1001.0) / viRate();
+    const u64 t = u64(scriptTime);
+    liveScript(t);
+    const auto sample = s_script.sample(t);
+    scripted = sample.buttons;
+    applyScriptSample(st[0], sample, flipY);
+    // Quick change on trigger taps (setting trigger_quick): in play the triggers' click does not reach the
+    // game, only the pull - a short pull quick-changes the item / weapon and a held one opens the window,
+    // as a tap and a hold do in the Master Collection. Measured in the hangar (scripted, 6 retraces):
+    // the pull alone (LT 200) took the stealth item off and on again with no window; the click alone and
+    // pull + click (a digital trigger) only flashed the window. Leaning in first person (L / R) works the
+    // same with the pull alone. Not in the codec or on the pause screen (theirs, unchanged).
+    // Held past a tap (kTapPolls), the click goes through again: the pull alone opens the window only
+    // after the game's own ~0.5 s, and a digital trigger (a Switch Pro Controller's ZL / ZR, the
+    // keyboard's keys) is always the full pull, so every hold waited that long; with the
+    // click the window opens at once, as before 1.1.0. A pull short of the click counts the same.
+    // Up against a wall the click goes through at once: there the triggers peek around the wall's
+    // corner, and the game peeks on the click only, never on the pull (measured at the
+    // dock's first wall: the click alone peeks, the full pull alone does not).
+    static TriggerQuickState triggerQuick;
+    const bool quickEligible = settings::get().triggerQuick && st[0].err == PAD_ERR_NONE && inHand();
+    const bool quick = quickEligible && !codecOpen() && !gamePaused() && !snakeAgainstWall();
+    const bool wallPeek =
+        !quick && settings::get().triggerQuick && st[0].err == PAD_ERR_NONE && inHand() && snakeAgainstWall();
+    triggerQuick.update(st[0], quick, wallPeek);
+    if (s_holdStart) {
+        if (st[0].err != PAD_ERR_NONE) {
+            st[0] = PADStatus{};
+            st[0].err = PAD_ERR_NONE;
+        }
+        st[0].button |= PAD_BUTTON_START;
+    }
+    if (st[0].err == PAD_ERR_NONE)
+        cameraKeepWay(st[0].stickX, st[0].stickY,
+                      (st[0].button & (PAD_BUTTON_START | PAD_TRIGGER_L | PAD_TRIGGER_R | PAD_TRIGGER_Z)) || st[0].triggerLeft > 40 || st[0].triggerRight > 40);
+    // START + A as the game gets it: the player's own codec (realtime_codec.cpp)
+    {
+        const bool startA = st[0].err == PAD_ERR_NONE &&
+                            (st[0].button & (PAD_BUTTON_START | PAD_BUTTON_A)) == (PAD_BUTTON_START | PAD_BUTTON_A);
+        if (realtimeCodecAnswers(startA)) st[0].button &= u16(~(PAD_BUTTON_START | PAD_BUTTON_A));
+        else realtimeCodecPad(startA);
+    }
+    releaseForView(st);
+    // a call bound for the game, before its lines run: no button reaches the codec (realtimeCodecHoldsInput)
+    if (realtimeCodecHoldsInput() && st[0].err == PAD_ERR_NONE) {
+        st[0].button = 0;
+        st[0].triggerLeft = st[0].triggerRight = 0;
+    }
+    cardListPads(st, scripted);
     titleExitPad(st[0].button, st[0].stickY);
     if (st[0].err == PAD_ERR_NONE || sceneLibState() != LibState::Off) {  // (the DEMO THEATER's cards)
         if (sceneLibState() != LibState::Off) st[0].err = PAD_ERR_NONE;

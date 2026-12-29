@@ -567,52 +567,31 @@ void oldText(ImDrawList* dl, float k, ImVec2 o, float x, float y, float h, const
 // save states (when on) and SETTINGS (the full menu). QUIT GAME opens the exit dialog, as it did. Returns false
 // when it closed.
 int s_pauseTold = -100;  // (automated runs) the frame the panel was last drawn in
-bool drawPause(settings::Settings& s, float t) {
-    const ImGuiIO& io = ImGui::GetIO();
-    const ImVec2 disp = io.DisplaySize;
-    const float k = std::min(disp.x / 1280.f, disp.y / 720.f);
-    const ImVec2 o((disp.x - 1280.f * k) * 0.5f, (disp.y - 720.f * k) * 0.5f);
-    ImDrawList* dl = ImGui::GetBackgroundDrawList();
-
-    // the opening: 0.22 s from the first frame it is drawn again (a frame's gap: it was closed)
-    static int lastFrame = -100;
-    static double openedAt = 0.0;
-    const int frame = ImGui::GetFrameCount();
-    if (frame - lastFrame > 2) openedAt = ImGui::GetTime();
-    lastFrame = frame;
-    const float since = float(ImGui::GetTime() - openedAt);
-    const float e0 = std::clamp(since / 0.22f, 0.f, 1.f);
-    const float ease = 1.f - (1.f - e0) * (1.f - e0) * (1.f - e0);
-    auto A = [](ImU32 c, float f) {  // (a colour with its alpha scaled)
-        const u32 a = u32(std::clamp(float(c >> 24) * f, 0.f, 255.f));
-        return (c & 0x00FFFFFFu) | (a << 24);
-    };
-    dl->AddRectFilled(ImVec2(0, 0), disp, A(IM_COL32(0, 0, 0, 150), ease));
-
-    struct Row {
-        int id;
-        const char* label;
-    };
-    enum {
-        PResume,
-        PCodec,
-        PMap,
-        PSave,
-        PLoad,
-        PSlot,
-        PPort,
-        PVolume,
-        PFog,
-        PSubs,
-        PCamera,
-        PFps,
-        PBezel,
-        PSettings,
-        PReport,
-        PMenu,
-        PQuit
-    };
-    std::vector<Row> rows;
+struct PauseRow {
+    int id;
+    const char* label;
+};
+enum {
+    PResume,
+    PCodec,
+    PMap,
+    PSave,
+    PLoad,
+    PSlot,
+    PPort,
+    PVolume,
+    PFog,
+    PSubs,
+    PCamera,
+    PFps,
+    PBezel,
+    PSettings,
+    PReport,
+    PMenu,
+    PQuit
+};
+namespace {
+void pauseRows(settings::Settings& s, std::vector<PauseRow>& rows) {
     rows.push_back({PResume, "RESUME"});
     // the controller's Back opens this menu: the MGS2 layout's codec (its View) is here, in play
     if (s.buttonLayout == 0 && gameInPlay()) rows.push_back({PCodec, "CODEC"});
@@ -635,28 +614,11 @@ bool drawPause(settings::Settings& s, float t) {
     if (reportPossible()) rows.push_back({PReport, "REPORT A PROBLEM"});
     rows.push_back({PMenu, "RETURN TO MAIN MENU"});
     rows.push_back({PQuit, "QUIT GAME"});
-    const int n = int(rows.size());
-    s_pauseSel = std::clamp(s_pauseSel, 0, n - 1);
+}
 
-    const bool accept = s_nav[NavAccept];
-    if (s_nav[NavBack]) return false;
-    if (s_nav[NavUp] || s_nav[NavDown]) {
-        s_pauseSel = (s_pauseSel + (s_nav[NavUp] ? n - 1 : 1)) % n;
-        s_pauseConfirm = -1;
-    }
-    if (automatedRun()) {  // (the lab's scripts go by the row's name)
-        static std::string told;
-        const std::string now = std::string(rows[size_t(s_pauseSel)].label) + (s_pauseConfirm == s_pauseSel ? ", asked again" : "");
-        if (told != now || frame - s_pauseTold > 2) logf("menu", "pause: on %s", now.c_str()), told = now;
-        s_pauseTold = frame;
-    }
-
-    // the panel: as tall as its rows (the hint never meets the last one), centred; it rises 10 px as it opens
-    const float pitch = n > 11 ? std::min(36.f, 500.f / float(n - 1)) : 40.f, h = 21.f;
-    const float pw = 800.f, ph = std::min(680.f, 88.f + float(n - 1) * pitch + h + 7.f + 64.f);
-    const float px = 240.f, py = (720.f - ph) * 0.5f + (1.f - ease) * 10.f;
-    auto P = [&](float x, float y) { return ImVec2(o.x + x * k, o.y + y * k); };
-    // glass: a dark teal pane, lighter at the top, a sheen over its upper part, a fine frost
+// glass: a dark teal pane, lighter at the top, a sheen over its upper part, a fine frost
+void drawPausePanel(float k, const ImVec2& o, ImDrawList* dl, float since, float ease, auto& A, float pw, float ph,
+                    float px, float py, auto& P) {
     dl->AddRectFilledMultiColor(P(px, py), P(px + pw, py + ph), A(IM_COL32(14, 30, 34, 214), ease),
                                 A(IM_COL32(14, 30, 34, 214), ease), A(IM_COL32(2, 9, 11, 228), ease),
                                 A(IM_COL32(2, 9, 11, 228), ease));
@@ -727,112 +689,48 @@ bool drawPause(settings::Settings& s, float t) {
                                     A(IM_COL32(255, 170, 170, 230), fade), A(IM_COL32(255, 120, 120, 0), 1.f),
                                     A(IM_COL32(255, 120, 120, 0), 1.f), A(IM_COL32(255, 170, 170, 230), fade));
     }
-    const char* onoff[2] = {lang::t("OFF"), lang::t("ON")};
-    int clicked = -1, clickDir = 0;
-    for (int i = 0; i < n; i++) {
-        // (the rows come in one after another, each 15 ms after the one above, sliding 14 px from the left)
-        const float re = std::clamp((since - 0.04f - 0.015f * float(i)) / 0.16f, 0.f, 1.f);
-        const float ra = 1.f - (1.f - re) * (1.f - re), slide = (1.f - ra) * -14.f;
-        const float y = py + 88.f + float(i) * pitch;
-        const ImVec2 a = P(px + 18.f, y - 7.f), b = P(px + pw - 18.f, y + h + 7.f);
-        if ((io.MouseDelta.x != 0.f || io.MouseDelta.y != 0.f) && ImGui::IsMouseHoveringRect(a, b, false))
-            s_pauseSel = i;
-        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && ImGui::IsMouseHoveringRect(a, b, false)) {
-            clicked = i;
-            clickDir = io.MousePos.x < (a.x + b.x) * 0.5f ? -1 : 1;
-        }
-        const bool on = i == s_pauseSel;
-        if (on) {  // (the red band fades to the right: glass behind it)
-            dl->AddRectFilledMultiColor(a, b, A(IM_COL32(120, 0, 0, 170), ra), A(IM_COL32(120, 0, 0, 60), ra),
-                                        A(IM_COL32(120, 0, 0, 60), ra), A(IM_COL32(120, 0, 0, 170), ra));
-            dl->AddRectFilled(a, P(px + 22.f, y + h + 7.f), A(IM_COL32(200, 24, 24, 240), ra));
-        }
-        const ImU32 c = A(on ? IM_COL32(255, 236, 236, 255) : IM_COL32(150, 200, 200, 255), ra);
-        const float lx = px + 44.f + slide;
-        std::string v;
-        int slider = 0, lo = 0, hi = 100, at = 0;
-        switch (rows[size_t(i)].id) {
-        case PVolume:
-            v = std::to_string(s.volume) + "%";
-            slider = 1, at = s.volume;
-            break;
-        case PSubs: v = std::string("< ") + onoff[s.subtitlesVisible ? 1 : 0] + " >"; break;
-        case PCamera:
-            v = std::string("< ") + lang::t(cameraPickName(cameraPicked())) + " >";
-            break;
-        case PFps:
-            v = std::string("< ") + (!s.showFps ? onoff[0] : lang::t(s.fpsCorner == 1 ? "TOP LEFT" : "TOP RIGHT")) +
-                " >";
-            break;
-        case PBezel:
-            v = std::string("< ") + lang::t(kBezelNames[std::clamp(s.bezel, 0, kBezelCount - 1)]) + " >";
-            break;
-        case PSave:
-            if (on && s_pauseConfirm == i) v = lang::t("A: CONFIRM");
-            break;
-        case PSlot: {
-            const std::string holds = state::slotInfo(s.stateSlot);
-            v = "< " + std::to_string(s.stateSlot) + "   " + (holds.empty() ? std::string(lang::t("EMPTY")) : holds) + " >";
-            break;
-        }
-        case PPort: {
-            static const char* const kPorts[] = {"PORT 1", "PORT 2", "PORT 3", "PORT 4"};
-            v = std::string("< ") + lang::t(kPorts[std::clamp(s.controllerPort, 1, 4) - 1]) + " >";
-            break;
-        }
-        case PMenu:
-            if (on && s_pauseConfirm == i) v = lang::t("A: CONFIRM");
-            break;
-        default: break;
-        }
-        const char* label = lang::t(rows[size_t(i)].label);
-        if (slider) {  // the label, a track with its fill and knob, the number at the right
-            // (the old volume went to 150%: its knob never reached the number; ours ends at 100%, so the track stops
-            // short of the number when they would touch)
-            const float vw = oldWidth(h, v.c_str()), x0 = px + pw - 300.f,
-                        x1 = std::min(px + pw - 120.f, px + pw - 44.f - vw - 16.f);
-            const float cy = y + h * 0.5f;
-            const float frac = std::clamp(hi > lo ? float(at - lo) / float(hi - lo) : 0.f, 0.f, 1.f);
-            const float lw = oldWidth(h, label), room = x0 - 24.f - (px + 44.f),
-                        f = lw > room && lw > 0.f ? room / lw : 1.f;
-            oldText(dl, k, o, lx, y, h, label, c, f);
-            dl->AddRectFilled(P(x0, cy - 2.f), P(x1, cy + 2.f), A(IM_COL32(60, 40, 40, 220), ra));
-            dl->AddRectFilled(P(x0, cy - 2.f), P(x0 + (x1 - x0) * frac, cy + 2.f),
-                              A(on ? IM_COL32(230, 40, 40, 240) : IM_COL32(170, 60, 60, 240), ra));
-            dl->AddRectFilled(P(x0 + (x1 - x0) * frac - 4.f, cy - 9.f), P(x0 + (x1 - x0) * frac + 4.f, cy + 9.f),
-                              A(on ? IM_COL32(255, 236, 236, 255) : IM_COL32(150, 200, 200, 200), ra));
-            oldText(dl, k, o, px + pw - 44.f - vw, y, h, v.c_str(), c);
-        } else {  // the label and the value share the row; when they do not fit both narrow together
-            const float lw = oldWidth(h, label), vw = v.empty() ? 0.f : oldWidth(h, v.c_str());
-            const float room = pw - 88.f - (v.empty() ? 0.f : 24.f),
-                        f = lw + vw > room && lw + vw > 0.f ? room / (lw + vw) : 1.f;
-            oldText(dl, k, o, lx, y, h, label, c, f);
-            if (!v.empty()) oldText(dl, k, o, px + pw - 44.f - vw * f, y, h, v.c_str(), c, f);
-        }
-    }
-    {
-        const char* hint =
-            s_pauseConfirm >= 0 && rows[size_t(s_pauseSel)].id == PSave ? lang::t("THE STATE IN THIS SLOT IS REPLACED")
-            : s_pauseConfirm >= 0 ? lang::t("UNSAVED PROGRESS IS LOST")
-            : rows[size_t(s_pauseSel)].id == PReport ? lang::t("A: SAVES THIS MOMENT AND OPENS THE REPORT (BETA)")
-                                                     : lang::t("A: OK   B: BACK   < >: ADJUST");
-        const float hh = 16.f, hw = oldWidth(hh, hint), hf = hw > pw - 60.f ? (pw - 60.f) / hw : 1.f;
-        dl->AddRectFilled(P(px + 30.f, py + ph - 46.f), P(px + pw - 30.f, py + ph - 45.f),
-                          A(IM_COL32(120, 165, 165, 90), ease));
-        oldText(dl, k, o, 640.f - hw * hf * 0.5f, py + ph - 34.f, hh, hint, A(IM_COL32(150, 190, 190, 255), ease), hf);
-    }
+}
 
-    // the selected row's change
-    int dx = s_navFirst[NavRight] ? 1 : s_navFirst[NavLeft] ? -1 : 0;
-    const int heldDx = (s_nav[NavRight] ? 1 : 0) - (s_nav[NavLeft] ? 1 : 0);
-    bool press = accept;
-    if (clicked >= 0) {
-        s_pauseSel = clicked;
-        press = true;
-        dx = clickDir;
+void pauseRowValue(settings::Settings& s, std::vector<PauseRow>& rows, const char* (&onoff)[2], int i, bool on,
+                   std::string& v, int& slider, int& at) {
+    switch (rows[size_t(i)].id) {
+    case PVolume:
+        v = std::to_string(s.volume) + "%";
+        slider = 1, at = s.volume;
+        break;
+    case PSubs: v = std::string("< ") + onoff[s.subtitlesVisible ? 1 : 0] + " >"; break;
+    case PCamera:
+        v = std::string("< ") + lang::t(cameraPickName(cameraPicked())) + " >";
+        break;
+    case PFps:
+        v = std::string("< ") + (!s.showFps ? onoff[0] : lang::t(s.fpsCorner == 1 ? "TOP LEFT" : "TOP RIGHT")) +
+            " >";
+        break;
+    case PBezel:
+        v = std::string("< ") + lang::t(kBezelNames[std::clamp(s.bezel, 0, kBezelCount - 1)]) + " >";
+        break;
+    case PSave:
+        if (on && s_pauseConfirm == i) v = lang::t("A: CONFIRM");
+        break;
+    case PSlot: {
+        const std::string holds = state::slotInfo(s.stateSlot);
+        v = "< " + std::to_string(s.stateSlot) + "   " + (holds.empty() ? std::string(lang::t("EMPTY")) : holds) + " >";
+        break;
     }
-    const int id = rows[size_t(s_pauseSel)].id;
-    if (s_pauseConfirm >= 0 && s_pauseConfirm != s_pauseSel) s_pauseConfirm = -1;
+    case PPort: {
+        static const char* const kPorts[] = {"PORT 1", "PORT 2", "PORT 3", "PORT 4"};
+        v = std::string("< ") + lang::t(kPorts[std::clamp(s.controllerPort, 1, 4) - 1]) + " >";
+        break;
+    }
+    case PMenu:
+        if (on && s_pauseConfirm == i) v = lang::t("A: CONFIRM");
+        break;
+    default: break;
+    }
+}
+
+// what the selected row does (press: its button; dx: left or right)
+std::optional<bool> pauseAct(settings::Settings& s, int dx, int heldDx, bool press, int id) {
     switch (id) {
     case PResume:
         if (press) return false;
@@ -947,6 +845,130 @@ bool drawPause(settings::Settings& s, float t) {
         break;
     default: break;
     }
+    return std::nullopt;
+}
+}  // namespace
+
+bool drawPause(settings::Settings& s, float t) {
+    const ImGuiIO& io = ImGui::GetIO();
+    const ImVec2 disp = io.DisplaySize;
+    const float k = std::min(disp.x / 1280.f, disp.y / 720.f);
+    const ImVec2 o((disp.x - 1280.f * k) * 0.5f, (disp.y - 720.f * k) * 0.5f);
+    ImDrawList* dl = ImGui::GetBackgroundDrawList();
+
+    // the opening: 0.22 s from the first frame it is drawn again (a frame's gap: it was closed)
+    static int lastFrame = -100;
+    static double openedAt = 0.0;
+    const int frame = ImGui::GetFrameCount();
+    if (frame - lastFrame > 2) openedAt = ImGui::GetTime();
+    lastFrame = frame;
+    const float since = float(ImGui::GetTime() - openedAt);
+    const float e0 = std::clamp(since / 0.22f, 0.f, 1.f);
+    const float ease = 1.f - (1.f - e0) * (1.f - e0) * (1.f - e0);
+    auto A = [](ImU32 c, float f) {  // (a colour with its alpha scaled)
+        const u32 a = u32(std::clamp(float(c >> 24) * f, 0.f, 255.f));
+        return (c & 0x00FFFFFFu) | (a << 24);
+    };
+    dl->AddRectFilled(ImVec2(0, 0), disp, A(IM_COL32(0, 0, 0, 150), ease));
+
+    std::vector<PauseRow> rows;
+    pauseRows(s, rows);
+    const int n = int(rows.size());
+    s_pauseSel = std::clamp(s_pauseSel, 0, n - 1);
+
+    const bool accept = s_nav[NavAccept];
+    if (s_nav[NavBack]) return false;
+    if (s_nav[NavUp] || s_nav[NavDown]) {
+        s_pauseSel = (s_pauseSel + (s_nav[NavUp] ? n - 1 : 1)) % n;
+        s_pauseConfirm = -1;
+    }
+    if (automatedRun()) {  // (the lab's scripts go by the row's name)
+        static std::string told;
+        const std::string now = std::string(rows[size_t(s_pauseSel)].label) + (s_pauseConfirm == s_pauseSel ? ", asked again" : "");
+        if (told != now || frame - s_pauseTold > 2) logf("menu", "pause: on %s", now.c_str()), told = now;
+        s_pauseTold = frame;
+    }
+
+    // the panel: as tall as its rows (the hint never meets the last one), centred; it rises 10 px as it opens
+    const float pitch = n > 11 ? std::min(36.f, 500.f / float(n - 1)) : 40.f, h = 21.f;
+    const float pw = 800.f, ph = std::min(680.f, 88.f + float(n - 1) * pitch + h + 7.f + 64.f);
+    const float px = 240.f, py = (720.f - ph) * 0.5f + (1.f - ease) * 10.f;
+    auto P = [&](float x, float y) { return ImVec2(o.x + x * k, o.y + y * k); };
+    drawPausePanel(k, o, dl, since, ease, A, pw, ph, px, py, P);
+    const char* onoff[2] = {lang::t("OFF"), lang::t("ON")};
+    int clicked = -1, clickDir = 0;
+    for (int i = 0; i < n; i++) {
+        // (the rows come in one after another, each 15 ms after the one above, sliding 14 px from the left)
+        const float re = std::clamp((since - 0.04f - 0.015f * float(i)) / 0.16f, 0.f, 1.f);
+        const float ra = 1.f - (1.f - re) * (1.f - re), slide = (1.f - ra) * -14.f;
+        const float y = py + 88.f + float(i) * pitch;
+        const ImVec2 a = P(px + 18.f, y - 7.f), b = P(px + pw - 18.f, y + h + 7.f);
+        if ((io.MouseDelta.x != 0.f || io.MouseDelta.y != 0.f) && ImGui::IsMouseHoveringRect(a, b, false))
+            s_pauseSel = i;
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && ImGui::IsMouseHoveringRect(a, b, false)) {
+            clicked = i;
+            clickDir = io.MousePos.x < (a.x + b.x) * 0.5f ? -1 : 1;
+        }
+        const bool on = i == s_pauseSel;
+        if (on) {  // (the red band fades to the right: glass behind it)
+            dl->AddRectFilledMultiColor(a, b, A(IM_COL32(120, 0, 0, 170), ra), A(IM_COL32(120, 0, 0, 60), ra),
+                                        A(IM_COL32(120, 0, 0, 60), ra), A(IM_COL32(120, 0, 0, 170), ra));
+            dl->AddRectFilled(a, P(px + 22.f, y + h + 7.f), A(IM_COL32(200, 24, 24, 240), ra));
+        }
+        const ImU32 c = A(on ? IM_COL32(255, 236, 236, 255) : IM_COL32(150, 200, 200, 255), ra);
+        const float lx = px + 44.f + slide;
+        std::string v;
+        int slider = 0, lo = 0, hi = 100, at = 0;
+        pauseRowValue(s, rows, onoff, i, on, v, slider, at);
+        const char* label = lang::t(rows[size_t(i)].label);
+        if (slider) {  // the label, a track with its fill and knob, the number at the right
+            // (the old volume went to 150%: its knob never reached the number; ours ends at 100%, so the track stops
+            // short of the number when they would touch)
+            const float vw = oldWidth(h, v.c_str()), x0 = px + pw - 300.f,
+                        x1 = std::min(px + pw - 120.f, px + pw - 44.f - vw - 16.f);
+            const float cy = y + h * 0.5f;
+            const float frac = std::clamp(hi > lo ? float(at - lo) / float(hi - lo) : 0.f, 0.f, 1.f);
+            const float lw = oldWidth(h, label), room = x0 - 24.f - (px + 44.f),
+                        f = lw > room && lw > 0.f ? room / lw : 1.f;
+            oldText(dl, k, o, lx, y, h, label, c, f);
+            dl->AddRectFilled(P(x0, cy - 2.f), P(x1, cy + 2.f), A(IM_COL32(60, 40, 40, 220), ra));
+            dl->AddRectFilled(P(x0, cy - 2.f), P(x0 + (x1 - x0) * frac, cy + 2.f),
+                              A(on ? IM_COL32(230, 40, 40, 240) : IM_COL32(170, 60, 60, 240), ra));
+            dl->AddRectFilled(P(x0 + (x1 - x0) * frac - 4.f, cy - 9.f), P(x0 + (x1 - x0) * frac + 4.f, cy + 9.f),
+                              A(on ? IM_COL32(255, 236, 236, 255) : IM_COL32(150, 200, 200, 200), ra));
+            oldText(dl, k, o, px + pw - 44.f - vw, y, h, v.c_str(), c);
+        } else {  // the label and the value share the row; when they do not fit both narrow together
+            const float lw = oldWidth(h, label), vw = v.empty() ? 0.f : oldWidth(h, v.c_str());
+            const float room = pw - 88.f - (v.empty() ? 0.f : 24.f),
+                        f = lw + vw > room && lw + vw > 0.f ? room / (lw + vw) : 1.f;
+            oldText(dl, k, o, lx, y, h, label, c, f);
+            if (!v.empty()) oldText(dl, k, o, px + pw - 44.f - vw * f, y, h, v.c_str(), c, f);
+        }
+    }
+    {
+        const char* hint =
+            s_pauseConfirm >= 0 && rows[size_t(s_pauseSel)].id == PSave ? lang::t("THE STATE IN THIS SLOT IS REPLACED")
+            : s_pauseConfirm >= 0 ? lang::t("UNSAVED PROGRESS IS LOST")
+            : rows[size_t(s_pauseSel)].id == PReport ? lang::t("A: SAVES THIS MOMENT AND OPENS THE REPORT (BETA)")
+                                                     : lang::t("A: OK   B: BACK   < >: ADJUST");
+        const float hh = 16.f, hw = oldWidth(hh, hint), hf = hw > pw - 60.f ? (pw - 60.f) / hw : 1.f;
+        dl->AddRectFilled(P(px + 30.f, py + ph - 46.f), P(px + pw - 30.f, py + ph - 45.f),
+                          A(IM_COL32(120, 165, 165, 90), ease));
+        oldText(dl, k, o, 640.f - hw * hf * 0.5f, py + ph - 34.f, hh, hint, A(IM_COL32(150, 190, 190, 255), ease), hf);
+    }
+
+    // the selected row's change
+    int dx = s_navFirst[NavRight] ? 1 : s_navFirst[NavLeft] ? -1 : 0;
+    const int heldDx = (s_nav[NavRight] ? 1 : 0) - (s_nav[NavLeft] ? 1 : 0);
+    bool press = accept;
+    if (clicked >= 0) {
+        s_pauseSel = clicked;
+        press = true;
+        dx = clickDir;
+    }
+    const int id = rows[size_t(s_pauseSel)].id;
+    if (s_pauseConfirm >= 0 && s_pauseConfirm != s_pauseSel) s_pauseConfirm = -1;
+    if (auto done = pauseAct(s, dx, heldDx, press, id)) return *done;
     (void)t;
     return true;
 }

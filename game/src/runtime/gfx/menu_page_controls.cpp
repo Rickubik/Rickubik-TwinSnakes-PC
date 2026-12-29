@@ -126,36 +126,8 @@ void dpadRows() {
     }
 }
 
-void pageControls() {
-    const auto rows = controlRows();
-    finishCapture(rows);
-    if (finishKbmCapture()) s_changed = true;
-    if (finishPadCapture()) s_changed = true;
-    if (s_padPending >= 0 && !acceptHeld() && !(SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK)) {
-        startPadCapture(s_padPending);
-        s_padPending = -1;
-    }
-    if (s_pendingCapture >= 0 && !acceptHeld()) {
-        startCapture(s_pendingCapture);
-        s_pendingCapture = -1;
-    }
-    if (s_kbmPending >= 0 && !acceptHeld() && !(SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK)) {
-        startKbmCapture(s_kbmPending);
-        s_kbmPending = -1;
-    }
-    if (s_pendingHotkey >= 0 && !acceptHeld()) {
-        hotkeys::captureStart(s_pendingHotkey, s_padDevice);
-        s_pendingHotkey = -1;
-    } else if (hotkeys::capturing() &&
-               (ImGui::IsMouseClicked(ImGuiMouseButton_Left) || ImGui::IsMouseClicked(ImGuiMouseButton_Right))) {
-        hotkeys::captureCancel();  // a click elsewhere
-    }
-    hotkeys::captureTick();
-    if (s_hotkeyWasCapturing && !hotkeys::capturing())
-        s_navBackTb = tbNow() + kTbClock / 4;  // (its release is no menu press)
-    s_hotkeyWasCapturing = hotkeys::capturing();
-    if (touchScreen()) pageTouch();
-    heading(lang::t("BUTTON LAYOUT"));
+namespace {
+void layoutRows() {
     {
         settings::Settings& st = settings::get();
         const bool sel =
@@ -240,6 +212,9 @@ void pageControls() {
             s_changed = true;
         }
     }
+}
+
+void keyboardLayoutRows() {
     {
         settings::Settings& st = settings::get();
         const bool sel = rowBegin(
@@ -285,8 +260,9 @@ void pageControls() {
                     "and eases in, like a controller.")))
             s_changed = true;
     }
-    dpadRows();
-    heading(lang::t("CONTROL STICK"));
+}
+
+void stickRows() {
     {
         settings::Settings& st = settings::get();
         if (percentRow(lang::t("Sensitivity"), st.stickSensitivity,
@@ -322,7 +298,9 @@ void pageControls() {
             s_changed = true;
         stickMeter(true);
     }
-    heading(lang::t("C-STICK"));
+}
+
+void cStickRows() {
     {
         settings::Settings& st = settings::get();
         if (percentRow(
@@ -339,17 +317,9 @@ void pageControls() {
             s_changed = true;
         stickMeter(false);
     }
-    heading(lang::t("TRIGGERS"));  // (LT items, RT weapons: the pull and the click; never the bumpers)
-    if (toggleRow(
-            lang::t("Quick change on taps"), settings::get().triggerQuick,
-            lang::t(
-                "On: a tap of LT / RT (under a fifth of a second) takes the item / weapon off or puts it back on, and "
-                "holding it longer opens the window, as in the Master Collection - also with digital triggers and "
-                "the keyboard. Off: as on the GameCube, where only a light pull quick-changes and a full pull clicks, "
-                "opening the window at once.")))
-        s_changed = true;
-    triggerMeter();
-    heading(lang::t("ON-SCREEN BUTTONS"));
+}
+
+void screenButtonRows() {
     {
         settings::Settings& st = settings::get();
         const bool sel =
@@ -369,7 +339,9 @@ void pageControls() {
             buttonIconsUpdate();
         }
     }
-    heading(lang::t("GYRO AIMING"));
+}
+
+void gyroRows() {
     {
         settings::Settings& st = settings::get();
         const std::string pad = gyro::controllerName();
@@ -426,31 +398,9 @@ void pageControls() {
                   lang::t("DualShock 4 and DualSense: the light bar shows the game's state - teal sneaking, yellow "
                           "caution, orange evasion, pulsing red alert, green during a Codec call. Off: plain blue.")))
         s_changed = true;
-    heading(lang::t("INPUT DEVICE"));
-    {
-        const bool sel = rowBegin(lang::t("Remap"), lang::t("Which device's bindings this page shows and changes."));
-        const int step = selector("device", s_padDevice ? lang::t("CONTROLLER") : lang::t("KEYBOARD"), s_padDevice,
-                                  !s_padDevice, sel);
-        if (step || (sel && (s_in.dx || s_in.accept))) {
-            const bool want = step ? step > 0 : (s_in.dx ? s_in.dx > 0 : !s_padDevice);
-            s_padDevice = want;
-        }
-    }
-    const bool noPad = s_padDevice && !aurora::pad::port_controller(0);
-    if (buttonRow(lang::t("Reset to defaults"), lang::t("RESET"),
-                  lang::t("Puts back the original bindings and hotkeys of the device shown.")) &&
-        !noPad)
-        resetControls();
-    if (noPad) {
-        ImGui::TextDisabled("%s", lang::t("No controller connected."));
-        return;
-    }
-    if (s_padDevice) {
-        SDL_Gamepad* pad = targetGamepad();
-        const char* name = pad ? SDL_GetGamepadName(pad) : nullptr;
-        ImGui::TextDisabled("%s", name ? name : lang::t("Controller"));
-    }
-    heading(lang::t("HOTKEYS"));
+}
+
+void hotkeyRows() {
     static const char* const kHotkeyNames[settings::HkCount] = {
         "Save state", "Load state", "Next slot", "Previous slot", "Texture packs on / off", "Log marker"};
     for (int a = 0; a < settings::HkCount; a++) {
@@ -475,46 +425,9 @@ void pageControls() {
             hotkeys::clear(a, s_padDevice);
         ImGui::PopID();
     }
-    // an action of the keyboard and mouse: its row, with its keys to be changed
-    const auto kbmRow = [&](int i) {
-        const settings::Settings& st = settings::get();
-        ImGui::PushID(1000 + i);
-        const bool capturing = s_kbmCaptureRow == i || s_kbmPending == i;
-        std::string text;
-        if (capturing) {
-            text = lang::t("PRESS A KEY OR MOUSE BUTTON...");
-        } else {
-            for (int c : input::kbmInputs(i)) text += (text.empty() ? "" : " / ") + input::kbmInputLabel(c);
-            if (text.empty()) text = "-";
-        }
-        const bool taken = i == settings::KbmCover && !capturing && input::coverTaken(false);
-        if (taken) text += std::string("  ") + lang::t("(TAKEN)");
-        const std::string what =
-            taken ? lang::t("The camera mod's own switch (above) or another control has this button or key, and it comes "
-                            "first: choose another one here. ")
-            : i == settings::KbmCover
-                ? lang::t("Next to a wall, with one of the camera mod's cameras: flat against it, and away from it "
-                          "again. ")
-                : "";
-        const std::string help =
-            what + lang::t("Enter or A (or a click), then the new key or mouse button. Delete or a "
-                           "right-click on the row: nothing. Esc cancels.");
-        const bool own = !st.kbmBinds[size_t(i)].empty();
-        const bool idle = !rebindingNow();
-        const bool pressed =
-            buttonRow(lang::t(input::kbmActionLabel(i)), text.c_str(), help.c_str(),
-                      capturing ? kGold
-                      : taken   ? kAmber
-                      : own     ? kAmber
-                                : kText);
-        const bool sel = s_rowSel[s_section] == s_row - 1;
-        if (pressed && idle) s_kbmPending = i;  // listens once the click / A / Enter is let go
-        if (idle && (ImGui::IsItemClicked(ImGuiMouseButton_Right) || (sel && s_in.clear))) {
-            input::kbmBind(i, 0);
-            s_changed = true;
-        }
-        ImGui::PopID();
-    };
+}
+
+bool keyboardRows(auto& kbmRow) {
     if (!s_padDevice && settings::get().keyboardLayout != 2) {
         // the Master Collection layouts (Konami's keys) with the player's own keys on top (input.cpp)
         settings::Settings& st = settings::get();
@@ -539,13 +452,12 @@ void pageControls() {
             buttonRow(lang::t("Reset keys"), a ? lang::t("LAYOUT A'S KEYS") : lang::t("LAYOUT B'S KEYS"),
                       lang::t("Back to the Master Collection layout's own keys (the layout chosen above).")))
             input::kbmResetBindings(), s_changed = true;
-        return;
+        return true;
     }
-    // the controller in the MGS2 layout: a row per action (its A, B, X, Y, Z and Start rows below are
-    // the layout's, so they are left out there)
-    const bool mgs2Pad = s_padDevice && settings::get().buttonLayout == 0;
-    if (!mgs2Pad) heading(lang::t("GAMECUBE CONTROLLER"));
-    if (!s_padDevice) kbmRow(settings::KbmCover);
+    return false;
+}
+
+void padRows(bool mgs2Pad) {
     if (s_padDevice) {
         if (mgs2Pad) heading(lang::t("CONTROLLER: MGS2 LAYOUT"));
         static constexpr int kOrder[] = {
@@ -615,8 +527,10 @@ void pageControls() {
                                                 lang::t("Back to the Master Collection layout's own buttons.")))
             input::padResetBindings(), s_changed = true;
     }
-    if (mgs2Pad) heading(lang::t("GAMECUBE CONTROLLER: STICKS, D-PAD"));
-    // what each GameCube button does in play (the GameCube layout and the keyboard's GameCube keys)
+}
+
+// what each GameCube button does in play (the GameCube layout and the keyboard's GameCube keys)
+void buttonRows(const std::vector<ControlRow>& rows, bool mgs2Pad) {
     static const char* const kRowActions[] = {
         "WEAPON", "PUNCH", "CRAWL", "ACTION", "FIRST PERSON", "+ B PAUSE, + A CODEC", "ITEMS", "WEAPONS"};
     for (int i = 0; i < int(rows.size()); i++) {
@@ -639,6 +553,135 @@ void pageControls() {
         if (idle && (ImGui::IsItemClicked(ImGuiMouseButton_Right) || (sel && s_in.clear))) clearRow(row);
         ImGui::PopID();
     }
+}
+}  // namespace
+
+void pageControls() {
+    const auto rows = controlRows();
+    finishCapture(rows);
+    if (finishKbmCapture()) s_changed = true;
+    if (finishPadCapture()) s_changed = true;
+    if (s_padPending >= 0 && !acceptHeld() && !(SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK)) {
+        startPadCapture(s_padPending);
+        s_padPending = -1;
+    }
+    if (s_pendingCapture >= 0 && !acceptHeld()) {
+        startCapture(s_pendingCapture);
+        s_pendingCapture = -1;
+    }
+    if (s_kbmPending >= 0 && !acceptHeld() && !(SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK)) {
+        startKbmCapture(s_kbmPending);
+        s_kbmPending = -1;
+    }
+    if (s_pendingHotkey >= 0 && !acceptHeld()) {
+        hotkeys::captureStart(s_pendingHotkey, s_padDevice);
+        s_pendingHotkey = -1;
+    } else if (hotkeys::capturing() &&
+               (ImGui::IsMouseClicked(ImGuiMouseButton_Left) || ImGui::IsMouseClicked(ImGuiMouseButton_Right))) {
+        hotkeys::captureCancel();  // a click elsewhere
+    }
+    hotkeys::captureTick();
+    if (s_hotkeyWasCapturing && !hotkeys::capturing())
+        s_navBackTb = tbNow() + kTbClock / 4;  // (its release is no menu press)
+    s_hotkeyWasCapturing = hotkeys::capturing();
+    if (touchScreen()) pageTouch();
+    heading(lang::t("BUTTON LAYOUT"));
+    layoutRows();
+    keyboardLayoutRows();
+    dpadRows();
+    heading(lang::t("CONTROL STICK"));
+    stickRows();
+    heading(lang::t("C-STICK"));
+    cStickRows();
+    heading(lang::t("TRIGGERS"));  // (LT items, RT weapons: the pull and the click; never the bumpers)
+    if (toggleRow(
+            lang::t("Quick change on taps"), settings::get().triggerQuick,
+            lang::t(
+                "On: a tap of LT / RT (under a fifth of a second) takes the item / weapon off or puts it back on, and "
+                "holding it longer opens the window, as in the Master Collection - also with digital triggers and "
+                "the keyboard. Off: as on the GameCube, where only a light pull quick-changes and a full pull clicks, "
+                "opening the window at once.")))
+        s_changed = true;
+    triggerMeter();
+    heading(lang::t("ON-SCREEN BUTTONS"));
+    screenButtonRows();
+    heading(lang::t("GYRO AIMING"));
+    gyroRows();
+    heading(lang::t("INPUT DEVICE"));
+    {
+        const bool sel = rowBegin(lang::t("Remap"), lang::t("Which device's bindings this page shows and changes."));
+        const int step = selector("device", s_padDevice ? lang::t("CONTROLLER") : lang::t("KEYBOARD"), s_padDevice,
+                                  !s_padDevice, sel);
+        if (step || (sel && (s_in.dx || s_in.accept))) {
+            const bool want = step ? step > 0 : (s_in.dx ? s_in.dx > 0 : !s_padDevice);
+            s_padDevice = want;
+        }
+    }
+    const bool noPad = s_padDevice && !aurora::pad::port_controller(0);
+    if (buttonRow(lang::t("Reset to defaults"), lang::t("RESET"),
+                  lang::t("Puts back the original bindings and hotkeys of the device shown.")) &&
+        !noPad)
+        resetControls();
+    if (noPad) {
+        ImGui::TextDisabled("%s", lang::t("No controller connected."));
+        return;
+    }
+    if (s_padDevice) {
+        SDL_Gamepad* pad = targetGamepad();
+        const char* name = pad ? SDL_GetGamepadName(pad) : nullptr;
+        ImGui::TextDisabled("%s", name ? name : lang::t("Controller"));
+    }
+    heading(lang::t("HOTKEYS"));
+    hotkeyRows();
+    // an action of the keyboard and mouse: its row, with its keys to be changed
+    const auto kbmRow = [&](int i) {
+        const settings::Settings& st = settings::get();
+        ImGui::PushID(1000 + i);
+        const bool capturing = s_kbmCaptureRow == i || s_kbmPending == i;
+        std::string text;
+        if (capturing) {
+            text = lang::t("PRESS A KEY OR MOUSE BUTTON...");
+        } else {
+            for (int c : input::kbmInputs(i)) text += (text.empty() ? "" : " / ") + input::kbmInputLabel(c);
+            if (text.empty()) text = "-";
+        }
+        const bool taken = i == settings::KbmCover && !capturing && input::coverTaken(false);
+        if (taken) text += std::string("  ") + lang::t("(TAKEN)");
+        const std::string what =
+            taken ? lang::t("The camera mod's own switch (above) or another control has this button or key, and it comes "
+                            "first: choose another one here. ")
+            : i == settings::KbmCover
+                ? lang::t("Next to a wall, with one of the camera mod's cameras: flat against it, and away from it "
+                          "again. ")
+                : "";
+        const std::string help =
+            what + lang::t("Enter or A (or a click), then the new key or mouse button. Delete or a "
+                           "right-click on the row: nothing. Esc cancels.");
+        const bool own = !st.kbmBinds[size_t(i)].empty();
+        const bool idle = !rebindingNow();
+        const bool pressed =
+            buttonRow(lang::t(input::kbmActionLabel(i)), text.c_str(), help.c_str(),
+                      capturing ? kGold
+                      : taken   ? kAmber
+                      : own     ? kAmber
+                                : kText);
+        const bool sel = s_rowSel[s_section] == s_row - 1;
+        if (pressed && idle) s_kbmPending = i;  // listens once the click / A / Enter is let go
+        if (idle && (ImGui::IsItemClicked(ImGuiMouseButton_Right) || (sel && s_in.clear))) {
+            input::kbmBind(i, 0);
+            s_changed = true;
+        }
+        ImGui::PopID();
+    };
+    if (keyboardRows(kbmRow)) return;
+    // the controller in the MGS2 layout: a row per action (its A, B, X, Y, Z and Start rows below are
+    // the layout's, so they are left out there)
+    const bool mgs2Pad = s_padDevice && settings::get().buttonLayout == 0;
+    if (!mgs2Pad) heading(lang::t("GAMECUBE CONTROLLER"));
+    if (!s_padDevice) kbmRow(settings::KbmCover);
+    padRows(mgs2Pad);
+    if (mgs2Pad) heading(lang::t("GAMECUBE CONTROLLER: STICKS, D-PAD"));
+    buttonRows(rows, mgs2Pad);
 }
 
 }  // namespace menu_impl

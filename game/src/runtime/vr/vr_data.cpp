@@ -113,6 +113,18 @@ const Mission* Data::find(int stage, int variant) const {
     return any;
 }
 
+namespace {
+// the main menu's layout with the EXIT row in it, by the name of one of its clips
+void keepExitRow(const std::string& folder, std::unique_ptr<Data>& d) {
+    for (const PackFile& f : d->files[0]) {
+        if (f.id != 0x0E984557) continue;
+        std::ifstream menu(pathOf(folder + "/" + f.path), std::ios::binary);
+        const std::string b((std::istreambuf_iterator<char>(menu)), std::istreambuf_iterator<char>());
+        d->exitRow = b.find(std::string("\x00\x56\x52\xB4", 4)) != std::string::npos;
+    }
+}
+}  // namespace
+
 bool load(const std::string& folder, std::string& error) {
     s_data.reset();
     std::ifstream in(pathOf(folder + "/missions.txt"), std::ios::binary);
@@ -257,13 +269,7 @@ bool load(const std::string& folder, std::string& error) {
         } else return wrong("'" + k + "' is not known");
     }
     if (d->missions.empty()) return error = "missions.txt has no missions", false;
-    // the main menu's layout with the EXIT row in it, by the name of one of its clips
-    for (const PackFile& f : d->files[0]) {
-        if (f.id != 0x0E984557) continue;
-        std::ifstream menu(pathOf(folder + "/" + f.path), std::ios::binary);
-        const std::string b((std::istreambuf_iterator<char>(menu)), std::istreambuf_iterator<char>());
-        d->exitRow = b.find(std::string("\x00\x56\x52\xB4", 4)) != std::string::npos;
-    }
+    keepExitRow(folder, d);
     s_data = std::move(d);
     return true;
 }

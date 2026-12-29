@@ -402,83 +402,18 @@ void cut60TickHalf(bool on) {
         if (w.seen != cur) wr32(w.addr, w.seen);
     }
 }
-void gameStateTick() {
-    static std::string last;
-    static u32 n = 0;
-    bootSkipTick();
-    {  // every tick: the CG60 demo's pick comes ~0.36 s after the stage shows
-        const std::string a = stageName("StageSlotA"), b = stageName("StageSlotB");
-        const std::string& st = a.empty() ? b : a;
-        // Mount before the title actor performs its initial card probe.
-        if (st == "n_title" && devSavesOn()) {
-            cardDevLoadView();
-            cardDevKeepView();
-        }
-        // Preserve briefing (area99a) playback: with the CG60 demo.dat
-        // its security tape stopped at 01:20 and the plain room played at 60 (English,
-        // the disc's demo.dat, keeps the tape as the original does). MGSTT_BRIEF_CG60=1: the CG60 there
-        static const bool briefCg60 = rt::envGet("MGSTT_BRIEF_CG60") && atoi(rt::envGet("MGSTT_BRIEF_CG60")) != 0;
-        cut60PreIntroOriginal(st == "demo50a" || (!briefCg60 && st == "area99a"));
-        // the GameCube keeps the EFB from one frame to the
-        // next (no copy of the pre-intro clears it): its underwater shots draw the water once and then only the
-        // particles and the warp over it. Aurora cleared every frame - black with the water in one corner. Kept on
-        // demo50a only (recording.cpp; MGSTT_EFB_KEEP=1 everywhere, =0 never)
-        {
-            static bool keep = false;
-            if ((st == "demo50a") != keep) {
-                keep = !keep;
-                ::AuroraSetEfbKeep(keep);
-                logf("gfx", "EFB kept between frames %s (%s)", keep ? "on" : "off", st.c_str());
-            }
-        }
-    }
-    cutTrimTick();  // (the remake's over-the-top moments, cut: cut_trim.cpp)
-    sceneLibTick();  // (the scene library: scene_library.cpp)
-    filemods::voicesTick();  // (the PSX voices: the lines in play follow the switches)
-    cheatsTick();
-    hudWordsTick();  // (the HUD's words in the language)
-    textLangTick();  // (issue 4: codec and cutscene text in the language on the American disc)
-    gfx::bootRemakeTick();  // (the PSX boot by itself where the disc has no boot movie)
-    guardsTick();  // (guards.cpp: the enemy settings and their diagnosis)
-    {  // gyro aiming and Invert Y: in first-person view only (firstPersonAim, below)
-        static bool was = false;
-        static int lines = 0;
-        const bool fp = firstPersonAim();
-        gyro::setFirstPerson(fp);
-        if (fp != was && lines < 60) {
-            lines++;
-            logf("state", "first-person view %s%s", fp ? "on" : "off", lines == 60 ? " (no more of these lines)" : "");
-        }
-        was = fp;
-    }
-    // (diagnosis) MGSTT_SNAKE_TRACE=1: Snake's actor (its first 0x900 bytes) and the camera
-    // mod's mode word, 30 times a second in play - to find his place and the "against the wall" state (tower stairs)
-    if (static const bool trace = envFlag("MGSTT_SNAKE_TRACE"); trace && s_inPlay && n % 2 == 0) {
-        static const u32 ap = gameSym("SnakeActorPtr");
-        const u32 actor = ap ? rd32(ap) : 0;
-        if (isMem1(actor) && isMem1(actor + 0x900)) {
-            for (u32 part = 0; part < 3; part++) {  // (three lines: a log line holds about 4 KB)
-                std::string hex;
-                hex.reserve(0x300 * 2 + 8);
-                char b[12];
-                for (u32 o = part * 0x300; o < part * 0x300 + 0x300; o += 4) {
-                    snprintf(b, sizeof b, "%08X", rd32(actor + o));
-                    hex += b;
-                }
-                logf("snake", "trace %08X mode %u part %u %s", actor, rd32(0x80004D8Cu), part, hex.c_str());
-            }
-        }
-    }
-    // cutscenes at 60 a second in every region and language, on by default (MGSTT_CUT60_LIFT=0: off). While the demo stream player plays on its clock - its object (kStreamPlayer) bound to a stream
-    // node (+0x25EC) with its 300 Hz clock (+0x25D8) moving - the divisor the game sets in cutscenes (2: 30 a second)
-    // is lifted to 0 (60), and the player's decode loop waits for its clock (cut60HoldLift above): at
-    // 30 a second it never had to (it only catches up), so lifted without the wait it ran its packets 1.2x ahead of the
-    // voice (the picture 6 s ahead after 30 s). With it pts stays within a packet of the clock (JP
-    // demo01a: 59.9 pictures a second, the scene ending at the same second as at 30).
-    // The streams are 6 ticks apart (50 poses a second), so one picture in six repeats its pose. Europe's 60-frame
-    // routes (the streams re-timed to 5 ticks, 60 poses, with their own pacing and hold) go first: no lift while
-    // one plays (cut60RouteActive). =2: lifted for the whole cutscene, without the stream test (the first test: the
-    // intro's titles ran twice as fast). =3: only the MGSTT_CUT60_LOG lines.
+namespace {
+// cutscenes at 60 a second in every region and language, on by default (MGSTT_CUT60_LIFT=0: off). While the demo stream player plays on its clock - its object (kStreamPlayer) bound to a stream
+// node (+0x25EC) with its 300 Hz clock (+0x25D8) moving - the divisor the game sets in cutscenes (2: 30 a second)
+// is lifted to 0 (60), and the player's decode loop waits for its clock (cut60HoldLift above): at
+// 30 a second it never had to (it only catches up), so lifted without the wait it ran its packets 1.2x ahead of the
+// voice (the picture 6 s ahead after 30 s). With it pts stays within a packet of the clock (JP
+// demo01a: 59.9 pictures a second, the scene ending at the same second as at 30).
+// The streams are 6 ticks apart (50 poses a second), so one picture in six repeats its pose. Europe's 60-frame
+// routes (the streams re-timed to 5 ticks, 60 poses, with their own pacing and hold) go first: no lift while
+// one plays (cut60RouteActive). =2: lifted for the whole cutscene, without the stream test (the first test: the
+// intro's titles ran twice as fast). =3: only the MGSTT_CUT60_LOG lines.
+void cut60Lift() {
     if (static const int cut60Lift = rt::envGet("MGSTT_CUT60_LIFT") ? atoi(rt::envGet("MGSTT_CUT60_LIFT")) : 1; cut60Lift) {
         static bool lifted = false;
         static u32 lastClock = 0, still = 0;
@@ -586,36 +521,14 @@ void gameStateTick() {
 #endif
         cut60TickHalf(lifted && currentStage() == "demo50a");
     }
-    // Frame rate 30: in play the game's own
-    // divisor goes 0 -> 2, as its cadence-control actor does in heavy scenes: the game waits two retraces a frame and
-    // moves by its time delta (+0x4F454), so it plays at its speed at 30 a second. Only 0 is changed (the codec's 1 and
-    // the game's own 2 are left); back to 0 when 60 is chosen again in play or the title comes. Cutscenes: not lifted
-    // (above). 60: as before.
-    {
-        static bool forced = false;
-        static const bool divisor30 = rt::envGet("MGSTT_FPS30_DIVISOR") && atoi(rt::envGet("MGSTT_FPS30_DIVISOR")) != 0;
-        const bool want30 = divisor30 && settings::get().fps == 30 && s_inPlay;
-        const u32 div = peekGuest32(kDivisor);
-        if (want30 && div == 0) {
-            if (!forced) logf("cadence", "frame rate 30: the game's divisor 0 -> 2 in play");
-            wr32(kDivisor, 2);
-            forced = true;
-        } else if (!want30 && forced) {
-            if (div == 2 && (s_inPlay || s_inTitle)) wr32(kDivisor, 0);
-            logf("cadence", "frame rate 30 let go (%s)",
-                 s_inPlay    ? "60 chosen"
-                 : s_inTitle ? "the title"
-                             : "a cutscene");
-            forced = false;
-        }
-    }
-    if (++n % 15) return;  // (four times a second is enough)
-    codecOpen();  // (its "codec closed" line)
-    // Widescreen HUD at the screen edges (the setting): in play and in cutscenes. Aurora moves 2D
-    // pieces that sit clearly at one side of the 4:3 frame (the life bar, the radar; the intro's
-    // scanner: its scale and readouts, its frame bars stretched to join them) out to that edge of
-    // the wide one; title screens and menus keep their 4:3 layout, and so do all-2D screens such
-    // as the codec (menu.cpp hudFrameEnd).
+}
+
+// Widescreen HUD at the screen edges (the setting): in play and in cutscenes. Aurora moves 2D
+// pieces that sit clearly at one side of the 4:3 frame (the life bar, the radar; the intro's
+// scanner: its scale and readouts, its frame bars stretched to join them) out to that edge of
+// the wide one; title screens and menus keep their 4:3 layout, and so do all-2D screens such
+// as the codec (menu.cpp hudFrameEnd).
+void hudAtTheEdges() {
     {
         const std::string a = stageName("StageSlotA"), b = stageName("StageSlotB");
         const std::string& cur = a.empty() ? b : a;
@@ -693,6 +606,103 @@ void gameStateTick() {
                                      : presence::Scene::Starting,
                          cur, s_inPlay && codecOpen());
     }
+}
+}  // namespace
+
+void gameStateTick() {
+    static std::string last;
+    static u32 n = 0;
+    bootSkipTick();
+    {  // every tick: the CG60 demo's pick comes ~0.36 s after the stage shows
+        const std::string a = stageName("StageSlotA"), b = stageName("StageSlotB");
+        const std::string& st = a.empty() ? b : a;
+        // Mount before the title actor performs its initial card probe.
+        if (st == "n_title" && devSavesOn()) {
+            cardDevLoadView();
+            cardDevKeepView();
+        }
+        // Preserve briefing (area99a) playback: with the CG60 demo.dat
+        // its security tape stopped at 01:20 and the plain room played at 60 (English,
+        // the disc's demo.dat, keeps the tape as the original does). MGSTT_BRIEF_CG60=1: the CG60 there
+        static const bool briefCg60 = rt::envGet("MGSTT_BRIEF_CG60") && atoi(rt::envGet("MGSTT_BRIEF_CG60")) != 0;
+        cut60PreIntroOriginal(st == "demo50a" || (!briefCg60 && st == "area99a"));
+        // the GameCube keeps the EFB from one frame to the
+        // next (no copy of the pre-intro clears it): its underwater shots draw the water once and then only the
+        // particles and the warp over it. Aurora cleared every frame - black with the water in one corner. Kept on
+        // demo50a only (recording.cpp; MGSTT_EFB_KEEP=1 everywhere, =0 never)
+        {
+            static bool keep = false;
+            if ((st == "demo50a") != keep) {
+                keep = !keep;
+                ::AuroraSetEfbKeep(keep);
+                logf("gfx", "EFB kept between frames %s (%s)", keep ? "on" : "off", st.c_str());
+            }
+        }
+    }
+    cutTrimTick();  // (the remake's over-the-top moments, cut: cut_trim.cpp)
+    sceneLibTick();  // (the scene library: scene_library.cpp)
+    filemods::voicesTick();  // (the PSX voices: the lines in play follow the switches)
+    cheatsTick();
+    hudWordsTick();  // (the HUD's words in the language)
+    textLangTick();  // (issue 4: codec and cutscene text in the language on the American disc)
+    gfx::bootRemakeTick();  // (the PSX boot by itself where the disc has no boot movie)
+    guardsTick();  // (guards.cpp: the enemy settings and their diagnosis)
+    {  // gyro aiming and Invert Y: in first-person view only (firstPersonAim, below)
+        static bool was = false;
+        static int lines = 0;
+        const bool fp = firstPersonAim();
+        gyro::setFirstPerson(fp);
+        if (fp != was && lines < 60) {
+            lines++;
+            logf("state", "first-person view %s%s", fp ? "on" : "off", lines == 60 ? " (no more of these lines)" : "");
+        }
+        was = fp;
+    }
+    // (diagnosis) MGSTT_SNAKE_TRACE=1: Snake's actor (its first 0x900 bytes) and the camera
+    // mod's mode word, 30 times a second in play - to find his place and the "against the wall" state (tower stairs)
+    if (static const bool trace = envFlag("MGSTT_SNAKE_TRACE"); trace && s_inPlay && n % 2 == 0) {
+        static const u32 ap = gameSym("SnakeActorPtr");
+        const u32 actor = ap ? rd32(ap) : 0;
+        if (isMem1(actor) && isMem1(actor + 0x900)) {
+            for (u32 part = 0; part < 3; part++) {  // (three lines: a log line holds about 4 KB)
+                std::string hex;
+                hex.reserve(0x300 * 2 + 8);
+                char b[12];
+                for (u32 o = part * 0x300; o < part * 0x300 + 0x300; o += 4) {
+                    snprintf(b, sizeof b, "%08X", rd32(actor + o));
+                    hex += b;
+                }
+                logf("snake", "trace %08X mode %u part %u %s", actor, rd32(0x80004D8Cu), part, hex.c_str());
+            }
+        }
+    }
+    cut60Lift();
+    // Frame rate 30: in play the game's own
+    // divisor goes 0 -> 2, as its cadence-control actor does in heavy scenes: the game waits two retraces a frame and
+    // moves by its time delta (+0x4F454), so it plays at its speed at 30 a second. Only 0 is changed (the codec's 1 and
+    // the game's own 2 are left); back to 0 when 60 is chosen again in play or the title comes. Cutscenes: not lifted
+    // (above). 60: as before.
+    {
+        static bool forced = false;
+        static const bool divisor30 = rt::envGet("MGSTT_FPS30_DIVISOR") && atoi(rt::envGet("MGSTT_FPS30_DIVISOR")) != 0;
+        const bool want30 = divisor30 && settings::get().fps == 30 && s_inPlay;
+        const u32 div = peekGuest32(kDivisor);
+        if (want30 && div == 0) {
+            if (!forced) logf("cadence", "frame rate 30: the game's divisor 0 -> 2 in play");
+            wr32(kDivisor, 2);
+            forced = true;
+        } else if (!want30 && forced) {
+            if (div == 2 && (s_inPlay || s_inTitle)) wr32(kDivisor, 0);
+            logf("cadence", "frame rate 30 let go (%s)",
+                 s_inPlay    ? "60 chosen"
+                 : s_inTitle ? "the title"
+                             : "a cutscene");
+            forced = false;
+        }
+    }
+    if (++n % 15) return;  // (four times a second is enough)
+    codecOpen();  // (its "codec closed" line)
+    hudAtTheEdges();
     const std::string now = areaText();
     if (now == last) return;
     last = now;

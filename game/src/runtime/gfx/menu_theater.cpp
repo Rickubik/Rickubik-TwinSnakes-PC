@@ -105,70 +105,8 @@ bool s_pageUp = false;
 
 }  // namespace
 
-// The page. Cards: what the game's theater plays between two of its own pages; the first row is the whole chapter
-void theaterPage(float t) {
-    if (!sceneLibPageOpen()) {
-        s_pageUp = false;
-        return;
-    }
-    const auto& parts = sceneLibParts();
-    const int n = int(parts.size());
-    constexpr int kWhole = -1, kMake = -2;  // (the rows above the cards; the second only while pictures are missing)
-    if (!s_pageUp) {  // (just opened: at the card last played)
-        s_pageUp = true;
-        s_sel = sceneLibCursor();
-        s_scroll = -1.f;
-        s_navFresh = true;
-        for (auto& [file, x] : s_pictures)  // (those shown before stay as they are: a texture is never given back)
-            if (!x.id) x.looked = false;
-    }
-    const bool input = !s_open && !s_exitOpen;
-    pollNav(input);
-    if (input) menuNavSounds();
-    const ImGuiIO& io = ImGui::GetIO();
-    if (static const bool lab = envFlag("MGSTT_CUT_TRIM_LOG") && automatedRun(); lab) {
-        const ImGuiKeyData* e = ImGui::GetKeyData(ImGuiKey_Enter);
-        static bool was = false;
-        if (e->Down != was) logf("scenes", "lab: Enter %d (%.3f), accept %d, frame %d, shown %d", e->Down, e->DownDuration, s_nav[NavAccept], ImGui::GetFrameCount(), input);
-        was = e->Down;
-    }
-    const ImVec2 disp = io.DisplaySize;
-    const float k = std::min(disp.x / 640.f, disp.y / 360.f);
-    const float W = disp.x / k, H = disp.y / k;
-    const float width = std::min(W - 56.f, 776.f), x0 = (W - width) * 0.5f;
-    ImDrawList* dl = ImGui::GetBackgroundDrawList();
-    const auto P = [&](float x, float y) { return ImVec2(x * k, y * k); };
-    const auto font = [&](float cap) { return cap * k / kMgsCap; };  // (a size by its capitals' height)
-    const auto text = [&](float x, float y, float cap, ImU32 col, const char* s, ImU32 glow = 0) {
-        const float px = font(cap);
-        drawText(dl, s_font, px, ImVec2(x * k, y * k - capTop(px)), col, s, 0.f, glow);
-    };
-    const auto wide = [&](float cap, const char* s) { return textWidth(s_font, font(cap), s) / k; };
-    dl->AddRectFilled(ImVec2(0, 0), disp, IM_COL32(0, 3, 4, 255));
-    dl->AddRectFilledMultiColor(ImVec2(0, 0), disp, IM_COL32(0, 26, 30, 150), IM_COL32(0, 12, 15, 90),
-                                IM_COL32(0, 4, 5, 40), IM_COL32(0, 14, 17, 110));
-    // the head: the game's own names for it
-    text(x0, 17.f, 10.f, kGold, lang::t("DEMO THEATER"), IM_COL32(90, 200, 210, 70));
-    {
-        const std::string c = chapterText();
-        float cap = 7.f;
-        const float room = width - wide(10.f, lang::t("DEMO THEATER")) - 24.f, w = wide(cap, c.c_str());
-        if (w > room) cap *= room / w;
-        text(x0 + width - wide(cap, c.c_str()), 20.f, cap, kHolo, c.c_str());
-    }
-    dl->AddRectFilled(P(x0, 36.f), P(x0 + width, 36.6f), kLine);
-
-    // the cards
-    constexpr float kSide = 196.f, kGap = 7.f, kBar = 19.f;
-    const float gx = x0 + kSide + 18.f, gw = width - kSide - 18.f - 9.f, top = 46.f, bottom = H - 33.f;
-    const int cols = std::max(2, int((gw + kGap) / (80.f + kGap)));
-    const float card = (gw - kGap * float(cols - 1)) / float(cols), step = card + kGap;
-    const int rows = (n + cols - 1) / cols;
-    int missing = 0;
-    for (const LibPart* p : parts)
-        if (pictureOf(*p).looked && !pictureOf(*p).id) missing++;
-    const float head = (kBar + kGap) * (missing ? 2.f : 1.f), content = head + float(rows) * step - kGap;
-    if (!missing && s_sel == kMake) s_sel = 0;
+namespace {
+void theaterKeys(int n, int kWhole, int kMake, bool input, int cols, int rows, int missing) {
     if (input) {
         const int before = s_sel;
         if (s_sel == kWhole) {
@@ -186,54 +124,11 @@ void theaterPage(float t) {
         if (s_nav[NavNextTab]) s_sel = std::min(std::max(s_sel, 0) + 3 * cols, n - 1);
         if (s_sel != before) s_scrollToSel = true;
     }
-    const auto place = [&](int i) {  // the row's top in the list, its height
-        if (i == kWhole) return ImVec2(0.f, kBar);
-        if (i == kMake) return ImVec2(kBar + kGap, kBar);
-        return ImVec2(head + float(i / cols) * step, card);
-    };
-    const float view = bottom - top, most = std::max(0.f, content - view);
-    {
-        static float target = 0.f;
-        const ImVec2 at = place(s_sel);
-        if (s_scroll < 0.f) {
-            target = std::clamp(at.x + at.y * 0.5f - view * 0.5f, 0.f, most);
-            s_scroll = target;
-        } else if (s_scrollToSel) {
-            if (at.x - kGap < target) target = s_sel < cols ? 0.f : at.x - kGap;
-            if (at.x + at.y + kGap > target + view) target = at.x + at.y + kGap - view;
-        }
-        if (input && io.MouseWheel != 0.f) target -= io.MouseWheel * step * 0.5f;
-        target = std::clamp(target, 0.f, most);
-        s_scrollToSel = false;
-        s_scroll += (target - s_scroll) * std::min(1.f, io.DeltaTime * 14.f);
-        if (std::abs(target - s_scroll) < 0.15f) s_scroll = target;
-    }
-    int clicked = INT_MIN;
-    const bool moved = io.MouseDelta.x != 0.f || io.MouseDelta.y != 0.f;
-    const auto mouse = [&](int i, ImVec2 a, ImVec2 b) {
-        if (!input || io.MousePos.y < top * k || io.MousePos.y > bottom * k || !ImGui::IsMouseHoveringRect(a, b, false)) return;
-        if (moved) s_sel = i;
-        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) clicked = i, s_sel = i;
-    };
-    dl->PushClipRect(P(gx - 6.f, top - 3.f), P(gx + gw + 6.f, bottom + 3.f), true);
-    const auto bar = [&](int i, const std::string& label, const std::string& value) {
-        const float y = top + place(i).x - s_scroll;
-        const ImVec2 a = P(gx, y), b = P(gx + gw, y + kBar);
-        mouse(i, a, b);
-        const bool on = s_sel == i;
-        dl->AddRectFilled(a, b, on ? IM_COL32(16, 58, 64, 235) : IM_COL32(4, 18, 22, 220));
-        dl->AddRect(a, b, on ? kSelText : kLine, 0.f, 0, (on ? 1.4f : 0.6f) * k);
-        const float vw = value.empty() ? 0.f : wide(5.6f, value.c_str());
-        float cap = 6.4f;
-        const float room = gw - 20.f - (vw ? vw + 12.f : 0.f), w = wide(cap, label.c_str());
-        if (w > room) cap *= room / w;
-        text(gx + 9.f, y + (kBar - cap) * 0.5f, cap, on ? kSelText : kText, label.c_str());
-        if (vw) text(gx + gw - 9.f - vw, y + (kBar - 5.6f) * 0.5f, 5.6f, on ? kAmber : kDim, value.c_str());
-    };
-    int total = 0;
-    for (const LibPart* p : parts) total += p->seconds;
-    bar(kWhole, lang::t("WATCH THE WHOLE CHAPTER"), clockText(total));
-    if (missing) bar(kMake, lang::t("MAKE THE CARDS' PICTURES"), std::to_string(missing));
+}
+
+void theaterRows(float t, const std::vector<const LibPart*>& parts, int n, float k, ImDrawList* dl, auto& P,
+                 auto& font, auto& text, auto& wide, float gx, float top, float bottom, int cols, float card,
+                 float step, auto& place, auto& mouse) {
     for (int i = 0; i < n; i++) {
         const LibPart& p = *parts[size_t(i)];
         const float x = gx + float(i % cols) * step, y = top + place(i).x - s_scroll;
@@ -299,14 +194,11 @@ void theaterPage(float t) {
             text(x + 5.f, y + card - 5.f - 4.2f - float(lines.size()) * (cap + 3.6f), 4.2f, kAmber, lang::t("CODEC"));
         dl->AddRect(a, b, on ? kSelText : IM_COL32(110, 165, 172, 90), 0.f, 0, (on ? 1.5f : 0.6f) * k);
     }
-    dl->PopClipRect();
-    if (most > 0.f) {  // where the list stands
-        const float bx = gx + gw + 5.f, bh = view * view / content, by = top + (view - bh) * s_scroll / most;
-        dl->AddRectFilled(P(bx, top), P(bx + 1.6f, bottom), IM_COL32(110, 165, 172, 40));
-        dl->AddRectFilled(P(bx, by), P(bx + 1.6f, by + bh), kAmber);
-    }
+}
 
-    // the chosen one, large, in the theater's strip of film
+// the chosen one, large, in the theater's strip of film
+void theaterChosen(const std::vector<const LibPart*>& parts, int n, int kWhole, float k, float x0, ImDrawList* dl,
+                   auto& P, auto& font, auto& text, auto& wide, float kSide, float top, float bottom) {
     {
         const LibPart* p = s_sel >= 0 && s_sel < n ? parts[size_t(s_sel)] : nullptr;
         const LibPart* face = p ? p : parts.empty() ? nullptr : parts[size_t(std::clamp(sceneLibCursor(), 0, n - 1))];
@@ -362,6 +254,131 @@ void theaterPage(float t) {
             ty += 10.f;
         }
     }
+}
+}  // namespace
+
+// The page. Cards: what the game's theater plays between two of its own pages; the first row is the whole chapter
+void theaterPage(float t) {
+    if (!sceneLibPageOpen()) {
+        s_pageUp = false;
+        return;
+    }
+    const auto& parts = sceneLibParts();
+    const int n = int(parts.size());
+    constexpr int kWhole = -1, kMake = -2;  // (the rows above the cards; the second only while pictures are missing)
+    if (!s_pageUp) {  // (just opened: at the card last played)
+        s_pageUp = true;
+        s_sel = sceneLibCursor();
+        s_scroll = -1.f;
+        s_navFresh = true;
+        for (auto& [file, x] : s_pictures)  // (those shown before stay as they are: a texture is never given back)
+            if (!x.id) x.looked = false;
+    }
+    const bool input = !s_open && !s_exitOpen;
+    pollNav(input);
+    if (input) menuNavSounds();
+    const ImGuiIO& io = ImGui::GetIO();
+    if (static const bool lab = envFlag("MGSTT_CUT_TRIM_LOG") && automatedRun(); lab) {
+        const ImGuiKeyData* e = ImGui::GetKeyData(ImGuiKey_Enter);
+        static bool was = false;
+        if (e->Down != was) logf("scenes", "lab: Enter %d (%.3f), accept %d, frame %d, shown %d", e->Down, e->DownDuration, s_nav[NavAccept], ImGui::GetFrameCount(), input);
+        was = e->Down;
+    }
+    const ImVec2 disp = io.DisplaySize;
+    const float k = std::min(disp.x / 640.f, disp.y / 360.f);
+    const float W = disp.x / k, H = disp.y / k;
+    const float width = std::min(W - 56.f, 776.f), x0 = (W - width) * 0.5f;
+    ImDrawList* dl = ImGui::GetBackgroundDrawList();
+    const auto P = [&](float x, float y) { return ImVec2(x * k, y * k); };
+    const auto font = [&](float cap) { return cap * k / kMgsCap; };  // (a size by its capitals' height)
+    const auto text = [&](float x, float y, float cap, ImU32 col, const char* s, ImU32 glow = 0) {
+        const float px = font(cap);
+        drawText(dl, s_font, px, ImVec2(x * k, y * k - capTop(px)), col, s, 0.f, glow);
+    };
+    const auto wide = [&](float cap, const char* s) { return textWidth(s_font, font(cap), s) / k; };
+    dl->AddRectFilled(ImVec2(0, 0), disp, IM_COL32(0, 3, 4, 255));
+    dl->AddRectFilledMultiColor(ImVec2(0, 0), disp, IM_COL32(0, 26, 30, 150), IM_COL32(0, 12, 15, 90),
+                                IM_COL32(0, 4, 5, 40), IM_COL32(0, 14, 17, 110));
+    // the head: the game's own names for it
+    text(x0, 17.f, 10.f, kGold, lang::t("DEMO THEATER"), IM_COL32(90, 200, 210, 70));
+    {
+        const std::string c = chapterText();
+        float cap = 7.f;
+        const float room = width - wide(10.f, lang::t("DEMO THEATER")) - 24.f, w = wide(cap, c.c_str());
+        if (w > room) cap *= room / w;
+        text(x0 + width - wide(cap, c.c_str()), 20.f, cap, kHolo, c.c_str());
+    }
+    dl->AddRectFilled(P(x0, 36.f), P(x0 + width, 36.6f), kLine);
+
+    // the cards
+    constexpr float kSide = 196.f, kGap = 7.f, kBar = 19.f;
+    const float gx = x0 + kSide + 18.f, gw = width - kSide - 18.f - 9.f, top = 46.f, bottom = H - 33.f;
+    const int cols = std::max(2, int((gw + kGap) / (80.f + kGap)));
+    const float card = (gw - kGap * float(cols - 1)) / float(cols), step = card + kGap;
+    const int rows = (n + cols - 1) / cols;
+    int missing = 0;
+    for (const LibPart* p : parts)
+        if (pictureOf(*p).looked && !pictureOf(*p).id) missing++;
+    const float head = (kBar + kGap) * (missing ? 2.f : 1.f), content = head + float(rows) * step - kGap;
+    if (!missing && s_sel == kMake) s_sel = 0;
+    theaterKeys(n, kWhole, kMake, input, cols, rows, missing);
+    const auto place = [&](int i) {  // the row's top in the list, its height
+        if (i == kWhole) return ImVec2(0.f, kBar);
+        if (i == kMake) return ImVec2(kBar + kGap, kBar);
+        return ImVec2(head + float(i / cols) * step, card);
+    };
+    const float view = bottom - top, most = std::max(0.f, content - view);
+    {
+        static float target = 0.f;
+        const ImVec2 at = place(s_sel);
+        if (s_scroll < 0.f) {
+            target = std::clamp(at.x + at.y * 0.5f - view * 0.5f, 0.f, most);
+            s_scroll = target;
+        } else if (s_scrollToSel) {
+            if (at.x - kGap < target) target = s_sel < cols ? 0.f : at.x - kGap;
+            if (at.x + at.y + kGap > target + view) target = at.x + at.y + kGap - view;
+        }
+        if (input && io.MouseWheel != 0.f) target -= io.MouseWheel * step * 0.5f;
+        target = std::clamp(target, 0.f, most);
+        s_scrollToSel = false;
+        s_scroll += (target - s_scroll) * std::min(1.f, io.DeltaTime * 14.f);
+        if (std::abs(target - s_scroll) < 0.15f) s_scroll = target;
+    }
+    int clicked = INT_MIN;
+    const bool moved = io.MouseDelta.x != 0.f || io.MouseDelta.y != 0.f;
+    const auto mouse = [&](int i, ImVec2 a, ImVec2 b) {
+        if (!input || io.MousePos.y < top * k || io.MousePos.y > bottom * k || !ImGui::IsMouseHoveringRect(a, b, false)) return;
+        if (moved) s_sel = i;
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) clicked = i, s_sel = i;
+    };
+    dl->PushClipRect(P(gx - 6.f, top - 3.f), P(gx + gw + 6.f, bottom + 3.f), true);
+    const auto bar = [&](int i, const std::string& label, const std::string& value) {
+        const float y = top + place(i).x - s_scroll;
+        const ImVec2 a = P(gx, y), b = P(gx + gw, y + kBar);
+        mouse(i, a, b);
+        const bool on = s_sel == i;
+        dl->AddRectFilled(a, b, on ? IM_COL32(16, 58, 64, 235) : IM_COL32(4, 18, 22, 220));
+        dl->AddRect(a, b, on ? kSelText : kLine, 0.f, 0, (on ? 1.4f : 0.6f) * k);
+        const float vw = value.empty() ? 0.f : wide(5.6f, value.c_str());
+        float cap = 6.4f;
+        const float room = gw - 20.f - (vw ? vw + 12.f : 0.f), w = wide(cap, label.c_str());
+        if (w > room) cap *= room / w;
+        text(gx + 9.f, y + (kBar - cap) * 0.5f, cap, on ? kSelText : kText, label.c_str());
+        if (vw) text(gx + gw - 9.f - vw, y + (kBar - 5.6f) * 0.5f, 5.6f, on ? kAmber : kDim, value.c_str());
+    };
+    int total = 0;
+    for (const LibPart* p : parts) total += p->seconds;
+    bar(kWhole, lang::t("WATCH THE WHOLE CHAPTER"), clockText(total));
+    if (missing) bar(kMake, lang::t("MAKE THE CARDS' PICTURES"), std::to_string(missing));
+    theaterRows(t, parts, n, k, dl, P, font, text, wide, gx, top, bottom, cols, card, step, place, mouse);
+    dl->PopClipRect();
+    if (most > 0.f) {  // where the list stands
+        const float bx = gx + gw + 5.f, bh = view * view / content, by = top + (view - bh) * s_scroll / most;
+        dl->AddRectFilled(P(bx, top), P(bx + 1.6f, bottom), IM_COL32(110, 165, 172, 40));
+        dl->AddRectFilled(P(bx, by), P(bx + 1.6f, by + bh), kAmber);
+    }
+
+    theaterChosen(parts, n, kWhole, k, x0, dl, P, font, text, wide, kSide, top, bottom);
     // the buttons, as the game's own theater lists them
     {
         const float px = font(6.f), y = H - 21.f;

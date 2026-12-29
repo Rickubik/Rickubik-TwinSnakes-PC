@@ -270,18 +270,8 @@ u32 cardGuestCall(const Ctx& c, u32 addr, std::initializer_list<u32> args) {
     return g.r[3];
 }
 
-void cardListBefore(const Ctx& c) {
-    static const bool on = !rt::envGet("MGSTT_CARD_LIST") || atoi(rt::envGet("MGSTT_CARD_LIST")) != 0;
-    const int req = input::cardPageTake();  // (taken every update: a press outside the list is not kept)
-    const u32 a = c.r[3];
-    auto& s = s_cardList;
-    if (!on || !isMem1(a) || !isMem1(a + 0x4400)) return;
-    // native CardUpdate can construct a new menu at exactly the previous actor address.
-    // Rapid PAL A/B trace: state 20->21, then 0->1 at the same address; without this the initialization was skipped.
-    // State 0 is the constructor's initial state; prev records the preceding native update.
-    static const bool lifecycle = !rt::envGet("MGSTT_CARD_LIFECYCLE") || atoi(rt::envGet("MGSTT_CARD_LIFECYCLE")) != 0;
-    const u32 entryState = rd32(a + 0x8C);
-    const bool reused = lifecycle && a == s.actor && entryState == 0 && s.prev != 0 && s.prev != ~0u;
+namespace {
+void newCardList(u32 a, CardListState& s, bool reused) {
     if (a != s.actor || reused) {
         if (reused) logf("card", "card generation: actor address reused %08X, previous state %u", a, s.prev);
         // A title scan may already have mounted the DEV-only view. Do not swap it during Load initialization.
@@ -307,6 +297,201 @@ void cardListBefore(const Ctx& c) {
             s_cardHeld.store(true);
         }
     }
+}
+
+// Read-only evidence of native row identities. No mutation, no delete action.
+void traceRows(CardListState& s, u32 D) {
+    if (envFlag("MGSTT_CARD_ID_TRACE") && !s.idTraced) {
+        const int count = s8(rd8(D + 0x4008));
+        if (count > 0 && count <= 127) {
+            for (int j = 0; j < count; ++j) {
+                const u32 row = D + 0x88 + 0x6C * u32(j);
+                if (!isMem1(row + 0x6B)) break;
+                std::string hex, ascii;
+                for (u32 k = 0; k < 0x6C; ++k) {
+                    const u8 v = rd8(row + k);
+                    char b[3];
+                    snprintf(b, sizeof b, "%02X", unsigned(v));
+                    hex += b;
+                    ascii += v >= 32 && v < 127 ? char(v) : '.';
+                }
+                logf("card", "native row %d: %s |%s|", j, hex.c_str(), ascii.c_str());
+            }
+            s.idTraced = true;
+        }
+    }
+}
+
+bool askDelete(const Ctx& c, u32 a, CardListState& s, u32 L, u32 D, bool canDelete, int action, int phase) {
+    if (canDelete && !phase && (action == 1 || (action == 5 && cardDuplicateAvailable()))) {
+        s_duplicateMode = (action == 5);
+        int cur = -1;
+        std::string err;
+        if (nativeSelectedFile(D, s_deleteSnapshot, cur, err)) {
+            s_deleteRow = cur;
+            s_deletePrompt = 1;
+            logf("card", "%s UI: row %d, confirmation default NO", s_duplicateMode.load() ? "duplicate" : "delete", cur);
+        } else {
+            s_deletePrompt = 3;
+            logf("card", "delete UI: selection refused: %s", err.c_str());
+        }
+    } else if (phase) {
+        if (action == 4 || (action == 3 && phase != 2)) {
+            logf("card", "%s UI: cancelled or declined", s_duplicateMode.load() ? "duplicate" : "delete");
+            resetDeletePrompt();
+        } else if (action == 2 && phase != 3) {
+            s_deletePrompt = phase == 1 ? 2 : 1;
+        } else if (action == 3 && phase == 2) {
+            int cur = -1;
+            std::string err;
+            std::vector<u8> selected;
+            if (nativeSelectedFile(D, selected, cur, err) && cur == s_deleteRow.load() &&
+                selected == s_deleteSnapshot &&
+                (s_duplicateMode.load() ? cardDuplicateConfirmed(s_deleteSnapshot, err)
+                                    : cardDeleteConfirmed(s_deleteSnapshot, err))) {
+                logf("card", "%s UI: row %d committed, rescan", s_duplicateMode.load() ? "duplicate" : "delete", cur);
+                resetDeletePrompt();
+                if (s_ten.live && s_ten.actor == a) tenTeardown(c, L, "confirmed delete rescan");
+                s_ten = CardTen{};
+                s.seen = false;
+                s.entered = true;
+                s.back = false;
+                s.idTraced = false;
+                s_cardHeldSince.store(SDL_GetTicks());
+                s_cardHeld.store(true);
+                s_cardReveal.store(0);
+                wr32(a + 0x8C, 3);
+                s_cardListUp = false;
+                return true;
+            }
+            s_deletePrompt = 3;
+            s_deleteSnapshot.clear();
+            logf("card", "delete UI: failed: %s", err.c_str());
+        }
+    }
+    return false;
+}
+
+void devRows(CardListState& s, u32 L, u32 D, bool ten) {
+    if (s.devCount > 0) {
+        const int count = s8(rd8(D + 0x4008));
+        const int firstDev = count - s.devCount;
+        const int top = int(rd32(L + 0x0C));
+        unsigned mask = 0;
+        if (firstDev >= 0 && top >= 0 && top < count) {
+            const int rows = ten ? 10 : std::min(7, int(rd32(L + 0x40)));
+            for (int i = 0; i < rows && top + i < count; ++i)
+                if (top + i >= firstDev) mask |= 1u << i;
+        }
+        // (with ten a page they go with their rows: devMarksFollow, after the game's update)
+        if (!ten && cardGlassProbe()) mask = 0;
+        if (!ten) {
+            for (unsigned i = 0; i < 10; ++i) s_devX[i] = 0.f, s_devY[i] = 20.f * float(i), s_devPart[i] = 1.f;
+            s_devRowMask = mask;
+            s_devAt = viRetraceCount();
+        }
+    }
+}
+
+// Regression: rows 08-09 were lit during the fade-in of native rows 00-07. The game fades
+// its rows in through their text alpha (full for a picture, 0, then up to 64/110); the copies 08-09 keep the value
+// tenSyncLayout gave them. They follow row 07 now: the same fraction of their own target, the first pictures of
+// the list included. MGSTT_CARD_ROWS_FOLLOW=0: off.
+void rowsOpacity(u32 a, u32 L, u32 D, u32 st, bool ten) {
+    {
+        static const bool follow = !rt::envGet("MGSTT_CARD_ROWS_FOLLOW") || atoi(rt::envGet("MGSTT_CARD_ROWS_FOLLOW")) != 0;
+        if (follow && ten && s_ten.live && s_ten.actor == a && st == 5 && !s_ten.backAt && s_ten.textCount[7]) {
+            const int sel = s8(rd8(D + 0x400A)) - int(rd32(L + 0x0C));
+            const float t7 = sel == 7 ? 110.f : 64.f;
+            const float frac = std::clamp(float(rd8(s_ten.textAlpha[7][0])) / t7, 0.f, 1.f);
+            if (frac < 0.999f)
+                for (int i = 8; i <= 9; i++) {
+                    const u8 v = u8(std::lround((i == sel ? 110.f : 64.f) * frac));
+                    for (unsigned k = 0; k < s_ten.textCount[i]; k++)
+                        if (rd8(s_ten.textAlpha[i][k]) != v) wr8(s_ten.textAlpha[i][k], v);
+                }
+        }
+    }
+}
+
+// (test) MGSTT_CARD_ROW_TRACE=1: the rows' element words over the list's first updates (the native fade of rows 0-7
+// that copies 8-9 do not follow, the DEV marks' rows)
+void traceRowElements(CardListState& s, u32 L, u32 D, u32 st, bool ten) {
+    if (ten && s_ten.live && envFlag("MGSTT_CARD_ROW_TRACE")) {
+        static unsigned n = 0;
+        if (n++ < 90) {
+            std::string line;
+            for (unsigned i : {0u, 1u, 7u, 8u, 9u}) {
+                const u32 r = s_ten.set[i][0];
+                if (!r || !m1(r, 0x40)) continue;
+                const u32 par = rd32(r);
+                char b[220];
+                snprintf(
+                    b, sizeof b,
+                    " | r%u %08X par %08X w18 %08X w1C %08X w20 %08X w2C %08X w30 %08X w34 %08X w38 %08X w3C %08X ta %02X p18 %08X p1C %08X p20 %08X",
+                    i, r, par, rd32(r + 0x18), rd32(r + 0x1C), rd32(r + 0x20), rd32(r + 0x2C), rd32(r + 0x30),
+                    rd32(r + 0x34), rd32(r + 0x38), rd32(r + 0x3C),
+                    s_ten.textCount[i] ? unsigned(rd8(s_ten.textAlpha[i][0])) : 0u,
+                    m1(par, 0x40) ? rd32(par + 0x18) : 0, m1(par, 0x40) ? rd32(par + 0x1C) : 0,
+                    m1(par, 0x40) ? rd32(par + 0x20) : 0);
+                line += b;
+            }
+            logf("card", "row trace st %u mask %03X dev %d count %d top %u vis %u%s", st, s_devRowMask.load(),
+                 s.devCount, int(s8(rd8(D + 0x4008))), rd32(L + 0x0C), s_ten.visibleSlots, line.c_str());
+        }
+    }
+}
+
+// the native list: LB and RB move it a page
+void turnPage(const Ctx& c, int req, u32 a, CardListState& s, u32 L, u32 D) {
+    const u32 rows = rd32(L + 0x40), top = rd32(L + 0x0C), cb = rd32(L + 0x58), busy = rd32(a + 0x38);
+    const s32 count = s8(rd8(D + 0x4008)), cur = s8(rd8(D + 0x400A));
+    const bool locked = rd8(D + 0x400B) != 0;
+    if (rows < 2 || rows > 7 || count <= 0) return;
+    if (rd32(L + 0x44) != rows) {
+        wr32(L + 0x44, rows);  // (past the last row: a whole page)
+        logf("card", "memory card list: pages of %u (%d saves)", rows, count);
+    }
+    const u32 peek = rd32(L + 0x8C + rows * 0x24);
+    if (isMem1(peek) && isMem1(peek + 0x1C) && !(rd32(peek + 0x18) & 0x8000))
+        wr32(peek + 0x18, rd32(peek + 0x18) | 0x8000);
+    if (!req || busy || locked || cb != gameSym("SaveListDraw")) return;
+    s32 ntop = s32(top), ncur = cur;
+    if (req > 0 && s32(top) + s32(rows) < count) {
+        ntop = s32(top) + s32(rows);
+        ncur = std::min(cur + s32(rows), count - 1);
+    } else if (req < 0 && top > 0) {
+        ntop = std::max(s32(top) - s32(rows), 0);
+        ncur = cur - (s32(top) - ntop);
+    }
+    if (ntop == s32(top) || ncur < 0) return;
+    const s32 offOld = cur - s32(top), offNew = ncur - ntop;
+    wr32(L + 0x0C, u32(ntop));
+    wr8(D + 0x400A, u8(ncur));
+    cardGuestCall(c, cb, {L});
+    cardGuestCall(c, gameSym("MenuSe"), {0x20, 0x3F, 0xF8});
+    if (offNew != offOld && offNew >= 0 && offNew < 8)
+        cardGuestCall(c, gameSym("MenuClip"),
+                      {0x5CB21Fu + 5u * u32(offNew), rd32(L + 0x2C), rd32(L + 0x30), rd32(L + 0x34)});
+    if (s.pages++ < 24)
+        logf("card", "memory card list: %s, page %d/%d (cursor %d -> %d)", req > 0 ? "next" : "back",
+             ntop / s32(rows) + 1, (count - 1) / s32(rows) + 1, cur, ncur);
+}
+}  // namespace
+
+void cardListBefore(const Ctx& c) {
+    static const bool on = !rt::envGet("MGSTT_CARD_LIST") || atoi(rt::envGet("MGSTT_CARD_LIST")) != 0;
+    const int req = input::cardPageTake();  // (taken every update: a press outside the list is not kept)
+    const u32 a = c.r[3];
+    auto& s = s_cardList;
+    if (!on || !isMem1(a) || !isMem1(a + 0x4400)) return;
+    // native CardUpdate can construct a new menu at exactly the previous actor address.
+    // Rapid PAL A/B trace: state 20->21, then 0->1 at the same address; without this the initialization was skipped.
+    // State 0 is the constructor's initial state; prev records the preceding native update.
+    static const bool lifecycle = !rt::envGet("MGSTT_CARD_LIFECYCLE") || atoi(rt::envGet("MGSTT_CARD_LIFECYCLE")) != 0;
+    const u32 entryState = rd32(a + 0x8C);
+    const bool reused = lifecycle && a == s.actor && entryState == 0 && s.prev != 0 && s.prev != ~0u;
+    newCardList(a, s, reused);
     s_cardSeenAt.store(SDL_GetTicks());
     const u32 L = a + 0x128, D = rd32(L), mode = rd32(a + 0x34);
     // an empty card: the
@@ -412,26 +597,7 @@ void cardListBefore(const Ctx& c) {
         return;
     }
     s.seen = true;
-    // Read-only evidence of native row identities. No mutation, no delete action.
-    if (envFlag("MGSTT_CARD_ID_TRACE") && !s.idTraced) {
-        const int count = s8(rd8(D + 0x4008));
-        if (count > 0 && count <= 127) {
-            for (int j = 0; j < count; ++j) {
-                const u32 row = D + 0x88 + 0x6C * u32(j);
-                if (!isMem1(row + 0x6B)) break;
-                std::string hex, ascii;
-                for (u32 k = 0; k < 0x6C; ++k) {
-                    const u8 v = rd8(row + k);
-                    char b[3];
-                    snprintf(b, sizeof b, "%02X", unsigned(v));
-                    hex += b;
-                    ascii += v >= 32 && v < 127 ? char(v) : '.';
-                }
-                logf("card", "native row %d: %s |%s|", j, hex.c_str(), ascii.c_str());
-            }
-            s.idTraced = true;
-        }
-    }
+    traceRows(s, D);
     // Exclusive deletion UI, with default NO and exact selected GCI snapshot.
     const bool canDelete = cardDeleteEnabled() && mode == 0 && !devSavesOn() && !s.devCount &&
                            !rd32(a + 0x38) && !rd8(D + 0x400B) && s8(rd8(D + 0x4008)) > 0 && s8(rd8(D)) == 0 &&
@@ -443,155 +609,21 @@ void cardListBefore(const Ctx& c) {
         resetDeletePrompt();
         phase = 0;
     }
-    if (canDelete && !phase && (action == 1 || (action == 5 && cardDuplicateAvailable()))) {
-        s_duplicateMode = (action == 5);
-        int cur = -1;
-        std::string err;
-        if (nativeSelectedFile(D, s_deleteSnapshot, cur, err)) {
-            s_deleteRow = cur;
-            s_deletePrompt = 1;
-            logf("card", "%s UI: row %d, confirmation default NO", s_duplicateMode.load() ? "duplicate" : "delete", cur);
-        } else {
-            s_deletePrompt = 3;
-            logf("card", "delete UI: selection refused: %s", err.c_str());
-        }
-    } else if (phase) {
-        if (action == 4 || (action == 3 && phase != 2)) {
-            logf("card", "%s UI: cancelled or declined", s_duplicateMode.load() ? "duplicate" : "delete");
-            resetDeletePrompt();
-        } else if (action == 2 && phase != 3) {
-            s_deletePrompt = phase == 1 ? 2 : 1;
-        } else if (action == 3 && phase == 2) {
-            int cur = -1;
-            std::string err;
-            std::vector<u8> selected;
-            if (nativeSelectedFile(D, selected, cur, err) && cur == s_deleteRow.load() &&
-                selected == s_deleteSnapshot &&
-                (s_duplicateMode.load() ? cardDuplicateConfirmed(s_deleteSnapshot, err)
-                                    : cardDeleteConfirmed(s_deleteSnapshot, err))) {
-                logf("card", "%s UI: row %d committed, rescan", s_duplicateMode.load() ? "duplicate" : "delete", cur);
-                resetDeletePrompt();
-                if (s_ten.live && s_ten.actor == a) tenTeardown(c, L, "confirmed delete rescan");
-                s_ten = CardTen{};
-                s.seen = false;
-                s.entered = true;
-                s.back = false;
-                s.idTraced = false;
-                s_cardHeldSince.store(SDL_GetTicks());
-                s_cardHeld.store(true);
-                s_cardReveal.store(0);
-                wr32(a + 0x8C, 3);
-                s_cardListUp = false;
-                return;
-            }
-            s_deletePrompt = 3;
-            s_deleteSnapshot.clear();
-            logf("card", "delete UI: failed: %s", err.c_str());
-        }
-    }
+    if (askDelete(c, a, s, L, D, canDelete, action, phase)) return;
     if (s_deletePrompt.load()) {
         // Clear paging/movement requests while the modal is visible.
         input::cardUdTake();
         return;
     }
     const bool ten = tenUpdate(c, a, L, D, s.prev, req);
-    if (s.devCount > 0) {
-        const int count = s8(rd8(D + 0x4008));
-        const int firstDev = count - s.devCount;
-        const int top = int(rd32(L + 0x0C));
-        unsigned mask = 0;
-        if (firstDev >= 0 && top >= 0 && top < count) {
-            const int rows = ten ? 10 : std::min(7, int(rd32(L + 0x40)));
-            for (int i = 0; i < rows && top + i < count; ++i)
-                if (top + i >= firstDev) mask |= 1u << i;
-        }
-        // (with ten a page they go with their rows: devMarksFollow, after the game's update)
-        if (!ten && cardGlassProbe()) mask = 0;
-        if (!ten) {
-            for (unsigned i = 0; i < 10; ++i) s_devX[i] = 0.f, s_devY[i] = 20.f * float(i), s_devPart[i] = 1.f;
-            s_devRowMask = mask;
-            s_devAt = viRetraceCount();
-        }
-    }
-    // Regression: rows 08-09 were lit during the fade-in of native rows 00-07. The game fades
-    // its rows in through their text alpha (full for a picture, 0, then up to 64/110); the copies 08-09 keep the value
-    // tenSyncLayout gave them. They follow row 07 now: the same fraction of their own target, the first pictures of
-    // the list included. MGSTT_CARD_ROWS_FOLLOW=0: off.
-    {
-        static const bool follow = !rt::envGet("MGSTT_CARD_ROWS_FOLLOW") || atoi(rt::envGet("MGSTT_CARD_ROWS_FOLLOW")) != 0;
-        if (follow && ten && s_ten.live && s_ten.actor == a && st == 5 && !s_ten.backAt && s_ten.textCount[7]) {
-            const int sel = s8(rd8(D + 0x400A)) - int(rd32(L + 0x0C));
-            const float t7 = sel == 7 ? 110.f : 64.f;
-            const float frac = std::clamp(float(rd8(s_ten.textAlpha[7][0])) / t7, 0.f, 1.f);
-            if (frac < 0.999f)
-                for (int i = 8; i <= 9; i++) {
-                    const u8 v = u8(std::lround((i == sel ? 110.f : 64.f) * frac));
-                    for (unsigned k = 0; k < s_ten.textCount[i]; k++)
-                        if (rd8(s_ten.textAlpha[i][k]) != v) wr8(s_ten.textAlpha[i][k], v);
-                }
-        }
-    }
-    // (test) MGSTT_CARD_ROW_TRACE=1: the rows' element words over the list's first updates (the native fade of rows 0-7
-    // that copies 8-9 do not follow, the DEV marks' rows)
-    if (ten && s_ten.live && envFlag("MGSTT_CARD_ROW_TRACE")) {
-        static unsigned n = 0;
-        if (n++ < 90) {
-            std::string line;
-            for (unsigned i : {0u, 1u, 7u, 8u, 9u}) {
-                const u32 r = s_ten.set[i][0];
-                if (!r || !m1(r, 0x40)) continue;
-                const u32 par = rd32(r);
-                char b[220];
-                snprintf(
-                    b, sizeof b,
-                    " | r%u %08X par %08X w18 %08X w1C %08X w20 %08X w2C %08X w30 %08X w34 %08X w38 %08X w3C %08X ta %02X p18 %08X p1C %08X p20 %08X",
-                    i, r, par, rd32(r + 0x18), rd32(r + 0x1C), rd32(r + 0x20), rd32(r + 0x2C), rd32(r + 0x30),
-                    rd32(r + 0x34), rd32(r + 0x38), rd32(r + 0x3C),
-                    s_ten.textCount[i] ? unsigned(rd8(s_ten.textAlpha[i][0])) : 0u,
-                    m1(par, 0x40) ? rd32(par + 0x18) : 0, m1(par, 0x40) ? rd32(par + 0x1C) : 0,
-                    m1(par, 0x40) ? rd32(par + 0x20) : 0);
-                line += b;
-            }
-            logf("card", "row trace st %u mask %03X dev %d count %d top %u vis %u%s", st, s_devRowMask.load(),
-                 s.devCount, int(s8(rd8(D + 0x4008))), rd32(L + 0x0C), s_ten.visibleSlots, line.c_str());
-        }
-    }
+    devRows(s, L, D, ten);
+    rowsOpacity(a, L, D, st, ten);
+    traceRowElements(s, L, D, st, ten);
     if (ten) return;
     input::cardUdCapture(false);
     if (s_cardHeld.load() && !rd32(a + 0x38) && (s_ten.failed || s8(rd8(D + 0x4008)) <= 0))
         cardHoldRelease("the list stays the game's own (empty card or ten a page refused), shown");
-    const u32 rows = rd32(L + 0x40), top = rd32(L + 0x0C), cb = rd32(L + 0x58), busy = rd32(a + 0x38);
-    const s32 count = s8(rd8(D + 0x4008)), cur = s8(rd8(D + 0x400A));
-    const bool locked = rd8(D + 0x400B) != 0;
-    if (rows < 2 || rows > 7 || count <= 0) return;
-    if (rd32(L + 0x44) != rows) {
-        wr32(L + 0x44, rows);  // (past the last row: a whole page)
-        logf("card", "memory card list: pages of %u (%d saves)", rows, count);
-    }
-    const u32 peek = rd32(L + 0x8C + rows * 0x24);
-    if (isMem1(peek) && isMem1(peek + 0x1C) && !(rd32(peek + 0x18) & 0x8000))
-        wr32(peek + 0x18, rd32(peek + 0x18) | 0x8000);
-    if (!req || busy || locked || cb != gameSym("SaveListDraw")) return;
-    s32 ntop = s32(top), ncur = cur;
-    if (req > 0 && s32(top) + s32(rows) < count) {
-        ntop = s32(top) + s32(rows);
-        ncur = std::min(cur + s32(rows), count - 1);
-    } else if (req < 0 && top > 0) {
-        ntop = std::max(s32(top) - s32(rows), 0);
-        ncur = cur - (s32(top) - ntop);
-    }
-    if (ntop == s32(top) || ncur < 0) return;
-    const s32 offOld = cur - s32(top), offNew = ncur - ntop;
-    wr32(L + 0x0C, u32(ntop));
-    wr8(D + 0x400A, u8(ncur));
-    cardGuestCall(c, cb, {L});
-    cardGuestCall(c, gameSym("MenuSe"), {0x20, 0x3F, 0xF8});
-    if (offNew != offOld && offNew >= 0 && offNew < 8)
-        cardGuestCall(c, gameSym("MenuClip"),
-                      {0x5CB21Fu + 5u * u32(offNew), rd32(L + 0x2C), rd32(L + 0x30), rd32(L + 0x34)});
-    if (s.pages++ < 24)
-        logf("card", "memory card list: %s, page %d/%d (cursor %d -> %d)", req > 0 ? "next" : "back",
-             ntop / s32(rows) + 1, (count - 1) / s32(rows) + 1, cur, ncur);
+    turnPage(c, req, a, s, L, D);
 }
 
 }  // namespace hle

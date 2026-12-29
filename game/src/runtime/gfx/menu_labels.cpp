@@ -609,81 +609,9 @@ bool optionsLabelHidden(const std::string& name) {
     return s_hiddenNames.count(name) != 0;
 }
 
-void menuLabelsNoteTexture(u32 fmt, u32 w, u32 h, const u8* data, u32 bytes, u32 tlutFmt, const u8* tlut,
-                           u32 tlutEntries) {
-    (void)bytes;
-    // (up to 6 lines: the memory card screen's CARTÃO DE MEMÓRIA A is 5 of them, its SIM / NÃO 6)
-    if (!data || (fmt != 8 && fmt != 9 && fmt != 14) || h % kBand || h > 6 * kBand || w < 8 || w > 640 ||
-        envFlag("MGSTT_NO_MENU_LABELS"))
-        return;
-    const std::string lang = settings::languageNow();
-    // other languages than PT-BR: every label of the European disc's (CMPR, English) drawn again - in the
-    // language where kLabelTr has it, else as it is - over the HD pack's redraw, which is the PT-BR translation's.
-    // Japanese and Korean: their discs' own letters are no labels of this font (not read); the European disc's
-    // labels in English (the font has no kana / hangul). MGSTT_MENU_LABELS_TR=0: as before.
-    static const bool trOff = rt::envGet("MGSTT_MENU_LABELS_TR") && atoi(rt::envGet("MGSTT_MENU_LABELS_TR")) == 0;
-    const bool redraw = lang != "pt-br" && !trOff;  // (CMPR; C8: the highlighted item, grey to white, and a few)
-    if ((lang == "ja" || lang == "ko") && !redraw) return;  // (their own letters)
-    const bool accents = lang == "fr" || lang == "de" || lang == "it" || lang == "es";
-    const bool cjk = redraw && (lang == "ja" || lang == "ko");  // (their labels from menu_labels_cjk.inc)
-    // (the lang-pt-br mod's labels: all of them, room for accents; the translated ones too)
-    const bool room = (lang == "pt-br" && fmt == 8) || (redraw && accents);
-    std::string name = texdump::name(fmt, w, h, false, data, tlut, tlutEntries);
-    if (!s_seen.insert(name).second || s_seen.size() > 4096) return;
-    std::vector<u8> rgba;
-    if (!texdump::decodeRgba(fmt, w, h, data, tlutFmt, tlut, tlutEntries, rgba) || rgba.size() < size_t(w) * h * 4)
-        return;
-    fontRows();
-    s_tolerance = fmt == 14 ? 0.14 : 0.07;
-    bool tinted = false;
-    Tex t;
-    t.w = int(w);
-    t.h = int(h);
-    t.a.resize(size_t(w) * h);
-    for (size_t i = 0; i < t.a.size(); i++) {
-        const u8* p = &rgba[i * 4];
-        if (p[3] > 64 && (p[0] < 160 || p[1] < 160 || p[2] < 160)) {
-            if (!redraw) return;  // (white letters only)
-            tinted = true;
-        }
-        t.a[i] = p[3];
-    }
-    // the highlighted item's label (C8): its letters with a glow - a soft fill around them and a vertical ramp
-    // (alpha 51 at the top row, 255 in the middle): read where the alpha is over half (the letters themselves)
-    std::vector<float> rowA(h, 1.f);
-    size_t soft = 0, inked = 0;
-    for (u8 a : t.a) {
-        soft += a > 32 && a < 128;
-        inked += a > 32;
-    }
-    const bool glow = redraw && (fmt == 8 || fmt == 9) && inked && soft * 3 > inked;  // (a third of its ink half clear)
-    if (glow) {
-        for (u32 y = 0; y < h; y++) {
-            u8 mx = 0;
-            for (u32 x = 0; x < w; x++) mx = std::max(mx, t.a[size_t(y) * w + x]);
-            rowA[y] = mx / 255.f;
-        }
-        for (u8& a : t.a) a = a > 128 ? 255 : 0;
-    }
-    // a tinted label (the highlighted item's silver, darker at the bottom): each row's mean colour of its ink,
-    // over the new white letters
-    std::vector<float> rowRgb(size_t(h) * 3, 1.f);
-    if (tinted)
-        for (u32 y = 0; y < h; y++) {
-            double sum[3] = {}, n = 0;
-            for (u32 x = 0; x < w; x++) {
-                const u8* p = &rgba[(size_t(y) * w + x) * 4];
-                if (p[3] <= 64) continue;
-                for (int c = 0; c < 3; c++) sum[c] += p[c];
-                n++;
-            }
-            for (int c = 0; c < 3; c++)
-                rowRgb[y * 3 + c] = n ? float(sum[c] / n / 255.0) : (y ? rowRgb[(y - 1) * 3 + c] : 1.f);
-        }
-    std::vector<Line> lines(h / kBand);
-    // a label in another face, not read: NEW GAME's GAME LEVEL SELECT (the HD pack has the PT-BR translation's
-    // SELECIONE A DIFICULDADE over it) - its text in the chosen language, in the menu's font
-    const char* fixedText = nullptr;
+namespace {
+void pickLabelByPicture(u32 h, const std::string& lang, bool redraw, std::string& name, auto& lines,
+                        const char*& fixedText) {
     if (redraw && h == kBand && name.find("_11b840a2fb11f7fe_") != std::string::npos)
         fixedText = lang == "fr"   ? "CHOIX DU NIVEAU"
                     : lang == "de" ? "SCHWIERIGKEIT"
@@ -715,42 +643,15 @@ void menuLabelsNoteTexture(u32 fmt, u32 w, u32 h, const u8* data, u32 bytes, u32
                     : lang == "it" ? "INIZIA"
                     : lang == "es" ? "EMPEZAR"
                                    : "GAME START";
-    // SPECIAL's foot "<arrows> = SCROLL" (C8 160x14): the arrows and "=" as they are (columns 0-49), the word from
-    // column 53 in the language; the card screen's "▲▼ = SCROLL" (C8 160x14, bffa8244...) is laid out the same
-    int keepCols = 0;
-    if (redraw && (accents || cjk) && h == kBand &&
-        (name.find("_3d2c10648bfb835b_") != std::string::npos ||
-         name.find("_bffa8244524d7d3e_") != std::string::npos)) {
-        fixedText = cjk ? "SCROLL" : labelIn("SCROLL", lang);
-        keepCols = 50;
-        lines[0].glyphs.push_back(Glyph{53, 15, 'S', 0});
-        lines[0].gap = 3;
-    }
-    if (fixedText) {
-        lines[0].any = true;
-        lines[0].text = fixedText;
-        lines[0].r0 = 2, lines[0].r1 = 11;
-    }
-    for (u32 b = 0; b < h / kBand && !fixedText; b++)
-        if (!readLine(t, int(b * kBand), lines[b])) {
-            static const bool log = envFlag("MGSTT_MENU_LABELS_LOG");
-            if (log)
-                logf("gfx", "menu label %s: line %u not read (\"%s\", capitals rows %d-%d of %d)", name.c_str(), b,
-                     lines[b].text.c_str(), lines[b].r0 - int(b * kBand), lines[b].r1 - int(b * kBand), s_capH);
-            return;
-        }
+}
 
-    // SPECIAL > DEMO THEATER's chapter cards (MERYL, OTACON: 5 lines, the European disc's languages EN FR DE IT ES) showed
-    // their English line in every language ("MERYL CHAPTER" in French, and in PT-BR this redraw hid
-    // the lang-pt-br pack's CAPÍTULO DA MERYL). Every line now carries the chosen language's title, centred where the
-    // game's was, so whichever line the game shows is right; PT-BR keeps the pack's art. MGSTT_CHAPTER_LANG=0: as before.
-    std::string chapterText;
+bool chapterCard(const std::string& lang, auto& lines, const char* fixedText, std::string& chapterText) {
     {
         static const bool chapterOff = rt::envGet("MGSTT_CHAPTER_LANG") && atoi(rt::envGet("MGSTT_CHAPTER_LANG")) == 0;
         const std::string t0 = lines.empty() ? std::string() : lines[0].text;
         if (!chapterOff && !fixedText && lines.size() == 5 && lines[0].any && lines[1].any && t0.size() > 8 &&
             t0.compare(t0.size() - 8, 8, " CHAPTER") == 0 && lines[1].text.rfind("CHAPITRE ", 0) == 0) {
-            if (lang == "pt-br") return;  // (the lang-pt-br pack's picture, the same title on its 5 lines)
+            if (lang == "pt-br") return true;  // (the lang-pt-br pack's picture, the same title on its 5 lines)
             const std::string who = t0.substr(0, t0.size() - 8);
             chapterText = lang == "fr"   ? "CHAPITRE " + who
                           : lang == "de" ? "KAPITEL " + who
@@ -759,18 +660,12 @@ void menuLabelsNoteTexture(u32 fmt, u32 w, u32 h, const u8* data, u32 bytes, u32
                                          : who + " CHAPTER";
         }
     }
-    bool adjust = false;
-    for (const Line& L : lines) adjust |= L.any && isScreenAdjust(L.text);
-    const bool hideSub =
-        ::rt::optionsSubRowHidden() && h == kBand && lines.size() == 1 && lines[0].any && isSubRowText(lines[0].text);
-    const bool dolby = h == kBand && lines.size() == 1 && lines[0].any && isDolbyValue(lines[0].text) &&
-                       !(rt::envGet("MGSTT_PT_VALUES_RIGHT") && atoi(rt::envGet("MGSTT_PT_VALUES_RIGHT")) == 0);
-    if (!room && !adjust && !redraw && !hideSub && !dolby) return;
-    auto m = std::make_unique<Made>();
-    Out o{int(w) * kScale, int(h) * kScale, {}};
-    o.rgba.assign(size_t(o.w) * o.h * 4, 0);
-    for (u8* p = o.rgba.data(); p < o.rgba.data() + o.rgba.size(); p += 4) p[0] = p[1] = p[2] = 255;
-    std::string said;
+    return false;
+}
+
+void drawLabelLines(u32 w, u32 h, const std::string& lang, bool redraw, bool accents, bool cjk, bool room,
+                    std::string& name, Tex& t, auto& lines, const char* fixedText, int keepCols,
+                    std::string& chapterText, bool hideSub, bool dolby, Out& o, std::string& said) {
     for (const Line& L : lines) {
         if (!L.any) continue;
         if (!chapterText.empty() && !L.glyphs.empty()) {  // (the chapter card, centred on the game's line)
@@ -848,13 +743,9 @@ void menuLabelsNoteTexture(u32 fmt, u32 w, u32 h, const u8* data, u32 bytes, u32
         for (const Glyph& g : L.glyphs)
             if (g.mark) said += "^" + std::to_string(g.mark);
     }
-    if (tinted && !glow)
-        for (int py = 0; py < o.h; py++)
-            for (int px = 0; px < o.w; px++) {
-                u8* q = &o.rgba[(size_t(py) * o.w + px) * 4];
-                for (int c = 0; c < 3; c++)
-                    q[c] = u8(std::clamp(rowRgb[size_t(py / kScale) * 3 + c], 0.f, 1.f) * 255.f + 0.5f);
-            }
+}
+
+void glowLabel(std::vector<float>& rowA, bool glow, std::vector<float>& rowRgb, Out& o) {
     if (glow) {
         // the glow: 40% of the letters spread 4 pixels (one of the game's) around them; then the game's ramp
         std::vector<u8> letters(size_t(o.w) * o.h), spread(size_t(o.w) * o.h);
@@ -885,6 +776,137 @@ void menuLabelsNoteTexture(u32 fmt, u32 w, u32 h, const u8* data, u32 bytes, u32
                     q[c] = u8(std::clamp(rowRgb[size_t(py / kScale) * 3 + c], 0.f, 1.f) * 255.f + 0.5f);
             }
     }
+}
+}  // namespace
+
+void menuLabelsNoteTexture(u32 fmt, u32 w, u32 h, const u8* data, u32 bytes, u32 tlutFmt, const u8* tlut,
+                           u32 tlutEntries) {
+    (void)bytes;
+    // (up to 6 lines: the memory card screen's CARTÃO DE MEMÓRIA A is 5 of them, its SIM / NÃO 6)
+    if (!data || (fmt != 8 && fmt != 9 && fmt != 14) || h % kBand || h > 6 * kBand || w < 8 || w > 640 ||
+        envFlag("MGSTT_NO_MENU_LABELS"))
+        return;
+    const std::string lang = settings::languageNow();
+    // other languages than PT-BR: every label of the European disc's (CMPR, English) drawn again - in the
+    // language where kLabelTr has it, else as it is - over the HD pack's redraw, which is the PT-BR translation's.
+    // Japanese and Korean: their discs' own letters are no labels of this font (not read); the European disc's
+    // labels in English (the font has no kana / hangul). MGSTT_MENU_LABELS_TR=0: as before.
+    static const bool trOff = rt::envGet("MGSTT_MENU_LABELS_TR") && atoi(rt::envGet("MGSTT_MENU_LABELS_TR")) == 0;
+    const bool redraw = lang != "pt-br" && !trOff;  // (CMPR; C8: the highlighted item, grey to white, and a few)
+    if ((lang == "ja" || lang == "ko") && !redraw) return;  // (their own letters)
+    const bool accents = lang == "fr" || lang == "de" || lang == "it" || lang == "es";
+    const bool cjk = redraw && (lang == "ja" || lang == "ko");  // (their labels from menu_labels_cjk.inc)
+    // (the lang-pt-br mod's labels: all of them, room for accents; the translated ones too)
+    const bool room = (lang == "pt-br" && fmt == 8) || (redraw && accents);
+    std::string name = texdump::name(fmt, w, h, false, data, tlut, tlutEntries);
+    if (!s_seen.insert(name).second || s_seen.size() > 4096) return;
+    std::vector<u8> rgba;
+    if (!texdump::decodeRgba(fmt, w, h, data, tlutFmt, tlut, tlutEntries, rgba) || rgba.size() < size_t(w) * h * 4)
+        return;
+    fontRows();
+    s_tolerance = fmt == 14 ? 0.14 : 0.07;
+    bool tinted = false;
+    Tex t;
+    t.w = int(w);
+    t.h = int(h);
+    t.a.resize(size_t(w) * h);
+    for (size_t i = 0; i < t.a.size(); i++) {
+        const u8* p = &rgba[i * 4];
+        if (p[3] > 64 && (p[0] < 160 || p[1] < 160 || p[2] < 160)) {
+            if (!redraw) return;  // (white letters only)
+            tinted = true;
+        }
+        t.a[i] = p[3];
+    }
+    // the highlighted item's label (C8): its letters with a glow - a soft fill around them and a vertical ramp
+    // (alpha 51 at the top row, 255 in the middle): read where the alpha is over half (the letters themselves)
+    std::vector<float> rowA(h, 1.f);
+    size_t soft = 0, inked = 0;
+    for (u8 a : t.a) {
+        soft += a > 32 && a < 128;
+        inked += a > 32;
+    }
+    const bool glow = redraw && (fmt == 8 || fmt == 9) && inked && soft * 3 > inked;  // (a third of its ink half clear)
+    if (glow) {
+        for (u32 y = 0; y < h; y++) {
+            u8 mx = 0;
+            for (u32 x = 0; x < w; x++) mx = std::max(mx, t.a[size_t(y) * w + x]);
+            rowA[y] = mx / 255.f;
+        }
+        for (u8& a : t.a) a = a > 128 ? 255 : 0;
+    }
+    // a tinted label (the highlighted item's silver, darker at the bottom): each row's mean colour of its ink,
+    // over the new white letters
+    std::vector<float> rowRgb(size_t(h) * 3, 1.f);
+    if (tinted)
+        for (u32 y = 0; y < h; y++) {
+            double sum[3] = {}, n = 0;
+            for (u32 x = 0; x < w; x++) {
+                const u8* p = &rgba[(size_t(y) * w + x) * 4];
+                if (p[3] <= 64) continue;
+                for (int c = 0; c < 3; c++) sum[c] += p[c];
+                n++;
+            }
+            for (int c = 0; c < 3; c++)
+                rowRgb[y * 3 + c] = n ? float(sum[c] / n / 255.0) : (y ? rowRgb[(y - 1) * 3 + c] : 1.f);
+        }
+    std::vector<Line> lines(h / kBand);
+    // a label in another face, not read: NEW GAME's GAME LEVEL SELECT (the HD pack has the PT-BR translation's
+    // SELECIONE A DIFICULDADE over it) - its text in the chosen language, in the menu's font
+    const char* fixedText = nullptr;
+    pickLabelByPicture(h, lang, redraw, name, lines, fixedText);
+    // SPECIAL's foot "<arrows> = SCROLL" (C8 160x14): the arrows and "=" as they are (columns 0-49), the word from
+    // column 53 in the language; the card screen's "▲▼ = SCROLL" (C8 160x14, bffa8244...) is laid out the same
+    int keepCols = 0;
+    if (redraw && (accents || cjk) && h == kBand &&
+        (name.find("_3d2c10648bfb835b_") != std::string::npos ||
+         name.find("_bffa8244524d7d3e_") != std::string::npos)) {
+        fixedText = cjk ? "SCROLL" : labelIn("SCROLL", lang);
+        keepCols = 50;
+        lines[0].glyphs.push_back(Glyph{53, 15, 'S', 0});
+        lines[0].gap = 3;
+    }
+    if (fixedText) {
+        lines[0].any = true;
+        lines[0].text = fixedText;
+        lines[0].r0 = 2, lines[0].r1 = 11;
+    }
+    for (u32 b = 0; b < h / kBand && !fixedText; b++)
+        if (!readLine(t, int(b * kBand), lines[b])) {
+            static const bool log = envFlag("MGSTT_MENU_LABELS_LOG");
+            if (log)
+                logf("gfx", "menu label %s: line %u not read (\"%s\", capitals rows %d-%d of %d)", name.c_str(), b,
+                     lines[b].text.c_str(), lines[b].r0 - int(b * kBand), lines[b].r1 - int(b * kBand), s_capH);
+            return;
+        }
+
+    // SPECIAL > DEMO THEATER's chapter cards (MERYL, OTACON: 5 lines, the European disc's languages EN FR DE IT ES) showed
+    // their English line in every language ("MERYL CHAPTER" in French, and in PT-BR this redraw hid
+    // the lang-pt-br pack's CAPÍTULO DA MERYL). Every line now carries the chosen language's title, centred where the
+    // game's was, so whichever line the game shows is right; PT-BR keeps the pack's art. MGSTT_CHAPTER_LANG=0: as before.
+    std::string chapterText;
+    if (chapterCard(lang, lines, fixedText, chapterText)) return;
+    bool adjust = false;
+    for (const Line& L : lines) adjust |= L.any && isScreenAdjust(L.text);
+    const bool hideSub =
+        ::rt::optionsSubRowHidden() && h == kBand && lines.size() == 1 && lines[0].any && isSubRowText(lines[0].text);
+    const bool dolby = h == kBand && lines.size() == 1 && lines[0].any && isDolbyValue(lines[0].text) &&
+                       !(rt::envGet("MGSTT_PT_VALUES_RIGHT") && atoi(rt::envGet("MGSTT_PT_VALUES_RIGHT")) == 0);
+    if (!room && !adjust && !redraw && !hideSub && !dolby) return;
+    auto m = std::make_unique<Made>();
+    Out o{int(w) * kScale, int(h) * kScale, {}};
+    o.rgba.assign(size_t(o.w) * o.h * 4, 0);
+    for (u8* p = o.rgba.data(); p < o.rgba.data() + o.rgba.size(); p += 4) p[0] = p[1] = p[2] = 255;
+    std::string said;
+    drawLabelLines(w, h, lang, redraw, accents, cjk, room, name, t, lines, fixedText, keepCols, chapterText, hideSub, dolby, o, said);
+    if (tinted && !glow)
+        for (int py = 0; py < o.h; py++)
+            for (int px = 0; px < o.w; px++) {
+                u8* q = &o.rgba[(size_t(py) * o.w + px) * 4];
+                for (int c = 0; c < 3; c++)
+                    q[c] = u8(std::clamp(rowRgb[size_t(py / kScale) * 3 + c], 0.f, 1.f) * 255.f + 0.5f);
+            }
+    glowLabel(rowA, glow, rowRgb, o);
     m->rgba = std::move(o.rgba);
     const auto key = aurora::texture::parse_replacement_filename(name + ".dds");
     if (!key) return;

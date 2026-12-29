@@ -388,6 +388,135 @@ void runAsm(u32 addr) {
     c = saved;
 }
 
+// the writes (types 00 to 08) of a line, w1 its value: i its place in the list
+void geckoWrite(const std::vector<std::pair<u32, u32>>& L, u32 i, u32 op, u32 addr, u32 w1) {
+    switch (op) {
+    case 0x00:  // 8-bit write and fill
+        for (u32 k = 0; k <= (w1 >> 16); k++) write8(addr + k, w1);
+        break;
+    case 0x02:  // 16-bit write and fill
+        for (u32 k = 0; k <= (w1 >> 16); k++) write16(addr + 2 * k, w1);
+        break;
+    case 0x04:
+        write32(addr, w1);
+        break;
+    case 0x06:  // string write
+        for (u32 k = 0; k < w1; k++) {
+            const auto& [a, b] = L[std::min<size_t>(i + 1 + k / 8, L.size() - 1)];
+            const u32 word = (k & 4) ? b : a;
+            write8(addr + k, word >> (24 - 8 * (k & 3)));
+        }
+        break;
+    case 0x08:  // serial write: TNNNZZZZ VVVVVVVV
+        if (i + 1 < L.size()) {
+            const u32 d0 = L[i + 1].first, d1 = L[i + 1].second;
+            const u32 size = d0 >> 28, n = (d0 >> 16) & 0xFFF, inc = d0 & 0xFFFF;
+            u32 a = addr, v = w1;
+            for (u32 k = 0; k <= n; k++) {
+                if (size == 0) write8(a, v);
+                else if (size == 1) write16(a, v);
+                else write32(a, v);
+                a += inc;
+                v += d1;
+            }
+        }
+        break;
+    }
+}
+
+// the comparison of an if (types 20 to 2E)
+bool geckoCompare(u32 op, u32 a, u32 w1) {
+    if (op <= 0x26) {
+        const u32 cur = read32(a);
+        return op == 0x20 ? cur == w1 : op == 0x22 ? cur != w1 : op == 0x24 ? cur > w1 : cur < w1;
+    } else {
+        const u32 cur = read16(a) & ~(w1 >> 16) & 0xFFFF, val = w1 & 0xFFFF;
+        return op == 0x28 ? cur == val : op == 0x2A ? cur != val : op == 0x2C ? cur > val : cur < val;
+    }
+}
+
+// the registers grN (types 80 to 88)
+void geckoRegister(u32 op, u32 w0, u32 w1, u32 ba, u32 po) {
+    switch (op) {
+    case 0x80:  // set / add grN
+        {
+            u32 v = w1;
+            const u32 y = (w0 >> 16) & 0xF;
+            if (y == 1) v += ba;
+            else if (y == 2) v += po;
+            u32& r = s_gr[w0 & 0xF];
+            r = ((w0 >> 20) & 0xF) == 1 ? r + v : v;
+        }
+        break;
+    case 0x82: {  // load grN
+        const u32 y = (w0 >> 16) & 0xF;
+        const u32 a = w1 + (y == 1 ? ba : y == 2 ? po : 0);
+        const u32 u = (w0 >> 20) & 0xF;
+        s_gr[w0 & 0xF] = u == 0 ? read8(a) : u == 1 ? read16(a) : read32(a);
+        break;
+    }
+    case 0x84: {  // store grN (repeated)
+        const u32 y = (w0 >> 16) & 0xF;
+        const u32 a = w1 + (y == 1 ? ba : y == 2 ? po : 0);
+        const u32 u = (w0 >> 20) & 0xF, n = (w0 >> 4) & 0xFFF;
+        const u32 v = s_gr[w0 & 0xF];
+        for (u32 k = 0; k <= n; k++) {
+            if (u == 0) write8(a + k, v);
+            else if (u == 1) write16(a + 2 * k, v);
+            else write32(a + 4 * k, v);
+        }
+        break;
+    }
+    case 0x86:
+    case 0x88: {  // grN = ([]grN) op ([]value / grM)
+        const u32 t = (w0 >> 20) & 0xF, y = (w0 >> 16) & 0xF;
+        u32& r = s_gr[w0 & 0xF];
+        const u32 x = (y & 1) ? read32(r) : r;
+        u32 v = op == 0x86 ? w1 : s_gr[w1 & 0xF];
+        if (y & 2) v = read32(v);
+        u32 res = x;
+        switch (t) {
+        case 0: res = x + v; break;
+        case 1: res = x * v; break;
+        case 2: res = x | v; break;
+        case 3: res = x & v; break;
+        case 4: res = x ^ v; break;
+        case 5: res = (v & 63) >= 32 ? 0 : x << (v & 31); break;
+        case 6: res = (v & 63) >= 32 ? 0 : x >> (v & 31); break;
+        case 7: res = (x << (v & 31)) | (v & 31 ? x >> (32 - (v & 31)) : 0); break;
+        case 8: res = u32(s32(x) >> std::min<u32>(v & 63, 31)); break;
+        case 9: res = asBits(asFloat(x) + asFloat(v)); break;
+        case 10: res = asBits(asFloat(x) * asFloat(v)); break;
+        default: break;
+        }
+        r = res;
+        break;
+    }
+    }
+}
+
+// PowerPC code in the list, at line i: run once (C0), or put in the way of an address (C2: at ba, C3: at po)
+void geckoCode(const Code& c, const std::vector<std::pair<u32, u32>>& L, u32 i, u32 op, u32 w0, u32 w1, u32 ba,
+               u32 po) {
+    const u32 n = w1;
+    if (!n || i + n >= L.size()) return;
+    const u32 slot = asmSlot(c, i, n * 8);
+    if (!slot) return;
+    for (u32 k = 0; k < n; k++) {
+        write32(slot + 8 * k, L[i + 1 + k].first);
+        write32(slot + 8 * k + 4, L[i + 1 + k].second);
+    }
+    if (op == 0xC0) {
+        runAsm(slot);
+        return;
+    }
+    const u32 target = (((w0 >> 24) & 1) ? po : ba) + (w0 & 0x01FFFFFFu);
+    const u32 back = slot + n * 8 - 4;  // the block's last word: the branch back
+    if (!inBranchReach(back, target + 4) || !inBranchReach(target, slot)) return;
+    write32(back, branchWord(back, target + 4));
+    write32(target, branchWord(target, slot));
+}
+
 void runGecko(const Code& c) {
     bool ok;
     const auto L = pairs(c, ok);
@@ -419,38 +548,12 @@ void runGecko(const Code& c) {
             return t == 2 || (t == 0 && exec) || (t == 1 && !exec);
         };
         switch (op) {
-        case 0x00:  // 8-bit write and fill
-            if (exec)
-                for (u32 k = 0; k <= (w1 >> 16); k++) write8(addr + k, w1);
-            break;
-        case 0x02:  // 16-bit write and fill
-            if (exec)
-                for (u32 k = 0; k <= (w1 >> 16); k++) write16(addr + 2 * k, w1);
-            break;
+        case 0x00:
+        case 0x02:
         case 0x04:
-            if (exec) write32(addr, w1);
-            break;
-        case 0x06:  // string write
-            if (exec)
-                for (u32 k = 0; k < w1; k++) {
-                    const auto& [a, b] = L[std::min<size_t>(i + 1 + k / 8, L.size() - 1)];
-                    const u32 word = (k & 4) ? b : a;
-                    write8(addr + k, word >> (24 - 8 * (k & 3)));
-                }
-            break;
-        case 0x08:  // serial write: TNNNZZZZ VVVVVVVV
-            if (exec && i + 1 < L.size()) {
-                const u32 d0 = L[i + 1].first, d1 = L[i + 1].second;
-                const u32 size = d0 >> 28, n = (d0 >> 16) & 0xFFF, inc = d0 & 0xFFFF;
-                u32 a = addr, v = w1;
-                for (u32 k = 0; k <= n; k++) {
-                    if (size == 0) write8(a, v);
-                    else if (size == 1) write16(a, v);
-                    else write32(a, v);
-                    a += inc;
-                    v += d1;
-                }
-            }
+        case 0x06:
+        case 0x08:
+            if (exec) geckoWrite(L, i, op, addr, w1);
             break;
         case 0x20:
         case 0x22:
@@ -462,16 +565,7 @@ void runGecko(const Code& c) {
         case 0x2E: {
             if (w0 & 1) skip >>= 1;  // endif, then this if
             const u32 a = addr & ~1u;
-            bool cond = false;
-            if ((skip & 1) == 0) {
-                if (op <= 0x26) {
-                    const u32 cur = read32(a);
-                    cond = op == 0x20 ? cur == w1 : op == 0x22 ? cur != w1 : op == 0x24 ? cur > w1 : cur < w1;
-                } else {
-                    const u32 cur = read16(a) & ~(w1 >> 16) & 0xFFFF, val = w1 & 0xFFFF;
-                    cond = op == 0x28 ? cur == val : op == 0x2A ? cur != val : op == 0x2C ? cur > val : cur < val;
-                }
-            }
+            const bool cond = (skip & 1) == 0 && geckoCompare(op, a, w1);
             pushIf(cond);
             break;
         }
@@ -524,66 +618,13 @@ void runGecko(const Code& c) {
                 continue;
             }
             break;
-        case 0x80:  // set / add grN
-            if (exec) {
-                u32 v = w1;
-                const u32 y = (w0 >> 16) & 0xF;
-                if (y == 1) v += ba;
-                else if (y == 2) v += po;
-                u32& r = s_gr[w0 & 0xF];
-                r = ((w0 >> 20) & 0xF) == 1 ? r + v : v;
-            }
-            break;
-        case 0x82: {  // load grN
-            if (exec) {
-                const u32 y = (w0 >> 16) & 0xF;
-                const u32 a = w1 + (y == 1 ? ba : y == 2 ? po : 0);
-                const u32 u = (w0 >> 20) & 0xF;
-                s_gr[w0 & 0xF] = u == 0 ? read8(a) : u == 1 ? read16(a) : read32(a);
-            }
-            break;
-        }
-        case 0x84: {  // store grN (repeated)
-            if (exec) {
-                const u32 y = (w0 >> 16) & 0xF;
-                const u32 a = w1 + (y == 1 ? ba : y == 2 ? po : 0);
-                const u32 u = (w0 >> 20) & 0xF, n = (w0 >> 4) & 0xFFF;
-                const u32 v = s_gr[w0 & 0xF];
-                for (u32 k = 0; k <= n; k++) {
-                    if (u == 0) write8(a + k, v);
-                    else if (u == 1) write16(a + 2 * k, v);
-                    else write32(a + 4 * k, v);
-                }
-            }
-            break;
-        }
+        case 0x80:
+        case 0x82:
+        case 0x84:
         case 0x86:
-        case 0x88: {  // grN = ([]grN) op ([]value / grM)
-            if (exec) {
-                const u32 t = (w0 >> 20) & 0xF, y = (w0 >> 16) & 0xF;
-                u32& r = s_gr[w0 & 0xF];
-                const u32 x = (y & 1) ? read32(r) : r;
-                u32 v = op == 0x86 ? w1 : s_gr[w1 & 0xF];
-                if (y & 2) v = read32(v);
-                u32 res = x;
-                switch (t) {
-                case 0: res = x + v; break;
-                case 1: res = x * v; break;
-                case 2: res = x | v; break;
-                case 3: res = x & v; break;
-                case 4: res = x ^ v; break;
-                case 5: res = (v & 63) >= 32 ? 0 : x << (v & 31); break;
-                case 6: res = (v & 63) >= 32 ? 0 : x >> (v & 31); break;
-                case 7: res = (x << (v & 31)) | (v & 31 ? x >> (32 - (v & 31)) : 0); break;
-                case 8: res = u32(s32(x) >> std::min<u32>(v & 63, 31)); break;
-                case 9: res = asBits(asFloat(x) + asFloat(v)); break;
-                case 10: res = asBits(asFloat(x) * asFloat(v)); break;
-                default: break;
-                }
-                r = res;
-            }
+        case 0x88:
+            if (exec) geckoRegister(op, w0, w1, ba, po);
             break;
-        }
         case 0xCE:
         case 0xDE: {  // address range check (ba / po)
             const u32 v = op == 0xCE ? ba : po;
@@ -593,26 +634,9 @@ void runGecko(const Code& c) {
             break;
         }
         case 0xC0:
-        case 0xC2: {  // run / insert PowerPC code (C2: at ba, C3: at po)
-            const u32 n = w1;
-            if (!exec || !n || i + n >= L.size()) break;
-            const u32 slot = asmSlot(c, i, n * 8);
-            if (!slot) break;
-            for (u32 k = 0; k < n; k++) {
-                write32(slot + 8 * k, L[i + 1 + k].first);
-                write32(slot + 8 * k + 4, L[i + 1 + k].second);
-            }
-            if (op == 0xC0) {
-                runAsm(slot);
-                break;
-            }
-            const u32 target = (((w0 >> 24) & 1) ? po : ba) + (w0 & 0x01FFFFFFu);
-            const u32 back = slot + n * 8 - 4;  // the block's last word: the branch back
-            if (!inBranchReach(back, target + 4) || !inBranchReach(target, slot)) break;
-            write32(back, branchWord(back, target + 4));
-            write32(target, branchWord(target, slot));
+        case 0xC2:
+            if (exec) geckoCode(c, L, i, op, w0, w1, ba, po);
             break;
-        }
         case 0xC6: {  // a branch at ba / po + address to the value
             const u32 target = (((w0 >> 24) & 1) ? po : ba) + (w0 & 0x01FFFFFFu);
             if (exec && inBranchReach(target, w1)) write32(target, branchWord(target, w1));

@@ -787,6 +787,95 @@ void stepsFrameDone() {
     logf("ax", "frame-edge step / step inside frames (left, mean): %s", s.c_str());
 }
 
+void proLogicRear(u32& addr, auto& arg32) {
+    const u32 up = arg32(0), down = arg32(2);
+    if (u8* q = mem(up, 2 * kN * 4)) {
+        for (int c = 0; c < 2; c++)
+            for (int i = 0; i < kN; i++) put32(q + (c * kN + i) * 4, s_auxB[c][i]);
+        watchHost(up, 2 * kN * 4, "DSP rear upload");
+        RearUpload* slot = &s_rearUploads[s_rearUploadNext];
+        for (RearUpload& u : s_rearUploads)
+            if (u.addr == up) slot = &u;
+        if (slot == &s_rearUploads[s_rearUploadNext]) s_rearUploadNext = (s_rearUploadNext + 1) % 8;
+        slot->addr = up;
+        std::memcpy(slot->data, s_auxB, sizeof slot->data);
+        std::memcpy(slot->side, s_auxBSide, sizeof slot->side);
+        std::memcpy(slot->back, s_auxBBack, sizeof slot->back);
+    }
+    if (const u8* q = mem(down, 2 * kN * 4)) {
+        const RearUpload* known = nullptr;
+        for (const RearUpload& u : s_rearUploads)
+            if (u.addr == down) known = &u;
+        for (int c = 0; c < 2; c++)
+            for (int i = 0; i < kN; i++) {
+                const s32 x = be32s(q + (c * kN + i) * 4);
+                s_main[c][i] += c == L ? x : -x;
+                s_outRear[c][i] += x;
+                if (known && known->data[c][i] == x) {  // (the 7.1 split went up with it)
+                    s_outSide[c][i] += known->side[c][i];
+                    s_outBack[c][i] += known->back[c][i];
+                } else {
+                    s_outSide[c][i] += float(x);
+                }
+            }
+    }
+    s_listDpl2 = true;
+    addr += 2 * 5;
+}
+
+void output(u32& addr, auto& arg32) {
+    if (u8* surr = mem(arg32(0), kN * 4))
+        for (int i = 0; i < kN; i++) put32(surr + i * 4, s_main[S][i]);
+    const u32 lr = arg32(2);
+    if (u8* d = mem(lr, kN * 4)) {
+        DiscreteBlock& blk = s_blocks[s_blockNext];
+        s_blockNext = (s_blockNext + 1) % 8;
+        blk.addr = lr;
+        for (int i = 0; i < kN; i++) {
+            const s16 l = clamp16(s_main[L][i]), r = clamp16(s_main[R][i]);
+            d[i * 4 + 0] = u8(u16(l) >> 8);
+            d[i * 4 + 1] = u8(l);
+            d[i * 4 + 2] = u8(u16(r) >> 8);
+            d[i * 4 + 3] = u8(r);
+            // discrete: the front without the rear encoded into it, the rear on its own
+            const s32 rl = s_outRear[L][i], rr = s_outRear[R][i];
+            s16* ch = blk.ch[i];
+            ch[0] = clamp16(s64(s_main[L][i]) - rl);
+            ch[1] = clamp16(s64(s_main[R][i]) + rr);
+            ch[2] = clamp16(rl);  // 5.1: all of the rear
+            ch[3] = clamp16(rr);
+            ch[4] = clamp16(std::lround(s_outBack[L][i]));  // 7.1: back and side pairs
+            ch[5] = clamp16(std::lround(s_outBack[R][i]));
+            ch[6] = clamp16(std::lround(s_outSide[L][i]));
+            ch[7] = clamp16(std::lround(s_outSide[R][i]));
+        }
+        std::memcpy(blk.stereo, d, sizeof blk.stereo);
+        // MGSTT_SURROUND_LOG=1: levels every quarter second (Lt, Rt, the rear, the front without it)
+        static const bool slog = envFlag("MGSTT_SURROUND_LOG");
+        if (slog) {
+            static double e[6];
+            static int frames = 0;
+            for (int i = 0; i < kN; i++) {
+                const double v[6] = {double(s_main[L][i]),    double(s_main[R][i]), double(s_outRear[L][i]),
+                                     double(s_outRear[R][i]), double(blk.ch[i][0]), double(blk.ch[i][1])};
+                for (int k = 0; k < 6; k++) e[k] += v[k] * v[k];
+            }
+            if (++frames == 50) {
+                auto dbv = [](double x) {
+                    return x > 0 ? 10.0 * std::log10(x / (50.0 * kN) / (32768.0 * 32768.0)) : -120.0;
+                };
+                logf("ax", "surround: Lt %.1f Rt %.1f rearL %.1f rearR %.1f FL %.1f FR %.1f dB", dbv(e[0]),
+                     dbv(e[1]), dbv(e[2]), dbv(e[3]), dbv(e[4]), dbv(e[5]));
+                frames = 0;
+                std::memset(e, 0, sizeof e);
+            }
+        }
+    }
+    watchHost(lr, kN * 4, "DSP output");
+    aiTraceEvent('M', lr);
+    addr += 2 * 5;
+}
+
 void runList(u32 addr) {
     s_lists++;
     s_listDpl2 = false;
@@ -886,95 +975,14 @@ void runList(u32 addr) {
             break;
         }
         case 16: {  // Pro Logic II: the rear (aux B L/R) up, and down a frame later encoded into L/R
-            const u32 up = arg32(0), down = arg32(2);
-            if (u8* q = mem(up, 2 * kN * 4)) {
-                for (int c = 0; c < 2; c++)
-                    for (int i = 0; i < kN; i++) put32(q + (c * kN + i) * 4, s_auxB[c][i]);
-                watchHost(up, 2 * kN * 4, "DSP rear upload");
-                RearUpload* slot = &s_rearUploads[s_rearUploadNext];
-                for (RearUpload& u : s_rearUploads)
-                    if (u.addr == up) slot = &u;
-                if (slot == &s_rearUploads[s_rearUploadNext]) s_rearUploadNext = (s_rearUploadNext + 1) % 8;
-                slot->addr = up;
-                std::memcpy(slot->data, s_auxB, sizeof slot->data);
-                std::memcpy(slot->side, s_auxBSide, sizeof slot->side);
-                std::memcpy(slot->back, s_auxBBack, sizeof slot->back);
-            }
-            if (const u8* q = mem(down, 2 * kN * 4)) {
-                const RearUpload* known = nullptr;
-                for (const RearUpload& u : s_rearUploads)
-                    if (u.addr == down) known = &u;
-                for (int c = 0; c < 2; c++)
-                    for (int i = 0; i < kN; i++) {
-                        const s32 x = be32s(q + (c * kN + i) * 4);
-                        s_main[c][i] += c == L ? x : -x;
-                        s_outRear[c][i] += x;
-                        if (known && known->data[c][i] == x) {  // (the 7.1 split went up with it)
-                            s_outSide[c][i] += known->side[c][i];
-                            s_outBack[c][i] += known->back[c][i];
-                        } else {
-                            s_outSide[c][i] += float(x);
-                        }
-                    }
-            }
-            s_listDpl2 = true;
-            addr += 2 * 5;
+            proLogicRear(addr, arg32);
             break;
         }
         case 18:  // compressor: not applied
             addr += 2 * 5;
             break;
         case 14: {  // OUTPUT: S up for the next frame's fold, 16-bit stereo to the AI buffer
-            if (u8* surr = mem(arg32(0), kN * 4))
-                for (int i = 0; i < kN; i++) put32(surr + i * 4, s_main[S][i]);
-            const u32 lr = arg32(2);
-            if (u8* d = mem(lr, kN * 4)) {
-                DiscreteBlock& blk = s_blocks[s_blockNext];
-                s_blockNext = (s_blockNext + 1) % 8;
-                blk.addr = lr;
-                for (int i = 0; i < kN; i++) {
-                    const s16 l = clamp16(s_main[L][i]), r = clamp16(s_main[R][i]);
-                    d[i * 4 + 0] = u8(u16(l) >> 8);
-                    d[i * 4 + 1] = u8(l);
-                    d[i * 4 + 2] = u8(u16(r) >> 8);
-                    d[i * 4 + 3] = u8(r);
-                    // discrete: the front without the rear encoded into it, the rear on its own
-                    const s32 rl = s_outRear[L][i], rr = s_outRear[R][i];
-                    s16* ch = blk.ch[i];
-                    ch[0] = clamp16(s64(s_main[L][i]) - rl);
-                    ch[1] = clamp16(s64(s_main[R][i]) + rr);
-                    ch[2] = clamp16(rl);  // 5.1: all of the rear
-                    ch[3] = clamp16(rr);
-                    ch[4] = clamp16(std::lround(s_outBack[L][i]));  // 7.1: back and side pairs
-                    ch[5] = clamp16(std::lround(s_outBack[R][i]));
-                    ch[6] = clamp16(std::lround(s_outSide[L][i]));
-                    ch[7] = clamp16(std::lround(s_outSide[R][i]));
-                }
-                std::memcpy(blk.stereo, d, sizeof blk.stereo);
-                // MGSTT_SURROUND_LOG=1: levels every quarter second (Lt, Rt, the rear, the front without it)
-                static const bool slog = envFlag("MGSTT_SURROUND_LOG");
-                if (slog) {
-                    static double e[6];
-                    static int frames = 0;
-                    for (int i = 0; i < kN; i++) {
-                        const double v[6] = {double(s_main[L][i]),    double(s_main[R][i]), double(s_outRear[L][i]),
-                                             double(s_outRear[R][i]), double(blk.ch[i][0]), double(blk.ch[i][1])};
-                        for (int k = 0; k < 6; k++) e[k] += v[k] * v[k];
-                    }
-                    if (++frames == 50) {
-                        auto dbv = [](double x) {
-                            return x > 0 ? 10.0 * std::log10(x / (50.0 * kN) / (32768.0 * 32768.0)) : -120.0;
-                        };
-                        logf("ax", "surround: Lt %.1f Rt %.1f rearL %.1f rearR %.1f FL %.1f FR %.1f dB", dbv(e[0]),
-                             dbv(e[1]), dbv(e[2]), dbv(e[3]), dbv(e[4]), dbv(e[5]));
-                        frames = 0;
-                        std::memset(e, 0, sizeof e);
-                    }
-                }
-            }
-            watchHost(lr, kN * 4, "DSP output");
-            aiTraceEvent('M', lr);
-            addr += 2 * 5;
+            output(addr, arg32);
             break;
         }
         case 15:  // END

@@ -1,4 +1,5 @@
 // The LOAD and SAVE lists with ten lines to a page: the port's own lines in the game's screen.
+#include <optional>
 #include "hle_memory_card_internal.h"
 
 namespace rt {
@@ -294,46 +295,10 @@ bool tenRedraw(const Ctx& c, u32 L, u32 D, int count) {
     cardGuestCall(c, gameSym("CardNumber"), {rd32(L + 0x68), u32((entries + 9) / 10), rd32(L + 0x38), rd32(L + 0x3C)});
     return true;
 }
-bool tenSetup(const Ctx& c, u32 a, u32 L, u32 D, int count) {
-    auto& t = s_ten;
-    static u32 nodes[kTenMaxNodes], hdr[kTenMaxNodes * 2];
-    t = CardTen{};
-    t.actor = a;
-    const u32 malloc_ = gameSym("CardMalloc"), elFree = gameSym("CardElFree"), nop = gameSym("CardNop");
-    if (!malloc_ || !gameSym("CardFree") || !elFree || !nop || !lookupFn(malloc_))
-        return tenFail("no heap functions", malloc_, elFree);
-    const u32 base7 = rd32(L + 0x8C + 0x24 * 7);
-    if (!base7 || !m1(base7, 0x40)) return tenFail("row 8 has no root", base7, 0);
-    const u32 parent = rd32(base7), prev7 = rd32(base7 + 8);
-    if (!m1(parent, 0x40) || rd32(parent + 4) != base7 || rd32(base7 + 0xC))
-        return tenFail("row 8 is not the frame's last child", parent, m1(parent, 8) ? rd32(parent + 4) : 0);
-    u32 low = 0xFFFFFFFFu, end = 0, heap = 0, nh = 0;
-    for (int k = 0; k < 8; k++) {
-        const u32 r = rd32(L + 0x8C + 0x24 * u32(k));
-        if (!r || !m1(r, 0x40) || rd32(r) != parent) return tenFail("a native row is not under the frame", u32(k), r);
-        low = std::min(low, r);
-        for (int w = 0; w < 9; w++) t.set[k][w] = rd32(L + 0x8C + 0x24 * u32(k) + 4 * u32(w));
-    }
-    const unsigned n = tenNodes(base7, nodes, kTenMaxNodes);
-    if (n < 8) return tenFail("row 8's nodes", n, base7);
-    bool rootFirst = true;
-    for (unsigned i = 0; i < n; i++) {
-        const u32 h = nodes[i] - 0x20;
-        if (!m1(h, 0x40)) return tenFail("a node has no heap header", nodes[i], h);
-        const u32 sz = rd32(h + 0x1C);
-        if (rd32(h + 0x10) != kHeapMagic || (sz & 0x80000000u) || sz < 0x40 || sz > 0x4000 || (sz & 0x1F) || !m1(h, sz))
-            return tenFail("a node outside the run", nodes[i], sz);
-        if (!heap) heap = rd32(h + 0x14);
-        if (rd32(h + 0x14) != heap) return tenFail("two heaps", heap, rd32(h + 0x14));
-        if (nodes[i] < base7) rootFirst = false;
-        end = std::max(end, h + sz);
-    }
-    // one run from row 8's root to its last node's end; else the nodes grouped in runs. (
-    // otherwise the list stayed at 7 a page) with the heap
-    // fragmented, joining two nodes across the live blocks between them took in other rows' blocks, and the pointer
-    // check refused the copy when row 8 pointed into another row. A second try takes row 8's
-    // own nodes only, each its own run (adjacent ones joined) - nothing of anyone else's in the copy.
-    u32 badP = 0, badW = 0;
+namespace {
+std::optional<bool> tenBuildRows(u32 L, CardTen& t, u32 (&nodes)[192], u32 (&hdr)[384], u32 base7, u32 parent,
+                                 u32 prev7, u32 low, u32 end, u32 heap, u32& nh, unsigned int n, bool rootFirst,
+                                 u32& badP, u32& badW) {
     for (int attempt = 0; attempt < 2; attempt++) {
         const bool joinGaps = attempt == 0;
         t.nruns = 0;
@@ -411,30 +376,10 @@ bool tenSetup(const Ctx& c, u32 a, u32 L, u32 D, int count) {
             logf("card", "ten a page: row 8 points at another row (%08X %08X) with the gaps joined: its own nodes only",
                  badP, badW);
     }
-    if (badP) return tenFail("row 8 points at another row", badP, badW);
-    for (int w = 0; w < 9; w++)
-        if (t.set[7][w] && !tenInside(t.set[7][w])) return tenFail("a row 8 part outside the run", u32(w), t.set[7][w]);
-    const TenRun& last = t.runs[t.nruns - 1];
-    t.ext = last.off + last.hi - last.lo;
-    const u32 size = 3 * t.ext + 0x40;
-    const u32 block = cardGuestCall(c, malloc_, {size});
-    if (!block || (block & 0x1F) || !m1(block, size)) return tenFail("malloc", block, size);
-    if (rd32(block - 0x10) != kHeapMagic || (rd32(block - 4) & 0x7FFFFFFFu) < size + 0x20)
-        return tenFail("malloc gave no heap block", block, rd32(block - 4));
-    t.block = block, t.base7 = base7, t.parent = parent, t.dummy = block + 3 * t.ext;
-    for (u32 p = 0; p < 0x40; p += 4) wr32(t.dummy + p, 0);
-    for (int k = 0; k < 3; k++) {
-        const u32 dst = block + u32(k) * t.ext;
-        for (unsigned r = 0; r < t.nruns; r++)
-            for (u32 p = t.runs[r].lo; p < t.runs[r].hi; p += 4) {
-                const u32 w = rd32(p);
-                const int end = !tenInside(w) && tenHeaderAt(w, heap) ? tenEndOf(w) : -1;
-                wr32(tenReloc(p, dst), end >= 0 ? dst + t.runs[end].off + (w - t.runs[end].lo) : tenReloc(w, dst));
-            }
-        for (unsigned i = 0; i < n; i++)
-            if (rd32(tenReloc(nodes[i], dst) + 0x10) == elFree) wr32(tenReloc(nodes[i], dst) + 0x10, nop);
-        for (int w = 0; w < 9; w++) t.set[8 + k][w] = t.set[7][w] ? tenReloc(t.set[7][w], dst) : 0;
-    }
+    return std::nullopt;
+}
+
+void tenRecordPositions(u32 L, CardTen& t) {
     {  // the native rows' record positions
         const u32 vars = gameSym("CardVars") ? rd32(gameSym("CardVars")) : 0;
         const u32 tblAt = vars ? vars - 0x1C410 + 0x66C20 : 0;
@@ -499,6 +444,75 @@ bool tenSetup(const Ctx& c, u32 a, u32 L, u32 D, int count) {
         logf("card", "ten a page: record positions found for %u of 8 native rows (scene %08X, %u records)%s", found,
              obj, cnt, t.posAll ? "" : "; no page slide");
     }
+}
+}  // namespace
+
+bool tenSetup(const Ctx& c, u32 a, u32 L, u32 D, int count) {
+    auto& t = s_ten;
+    static u32 nodes[kTenMaxNodes], hdr[kTenMaxNodes * 2];
+    t = CardTen{};
+    t.actor = a;
+    const u32 malloc_ = gameSym("CardMalloc"), elFree = gameSym("CardElFree"), nop = gameSym("CardNop");
+    if (!malloc_ || !gameSym("CardFree") || !elFree || !nop || !lookupFn(malloc_))
+        return tenFail("no heap functions", malloc_, elFree);
+    const u32 base7 = rd32(L + 0x8C + 0x24 * 7);
+    if (!base7 || !m1(base7, 0x40)) return tenFail("row 8 has no root", base7, 0);
+    const u32 parent = rd32(base7), prev7 = rd32(base7 + 8);
+    if (!m1(parent, 0x40) || rd32(parent + 4) != base7 || rd32(base7 + 0xC))
+        return tenFail("row 8 is not the frame's last child", parent, m1(parent, 8) ? rd32(parent + 4) : 0);
+    u32 low = 0xFFFFFFFFu, end = 0, heap = 0, nh = 0;
+    for (int k = 0; k < 8; k++) {
+        const u32 r = rd32(L + 0x8C + 0x24 * u32(k));
+        if (!r || !m1(r, 0x40) || rd32(r) != parent) return tenFail("a native row is not under the frame", u32(k), r);
+        low = std::min(low, r);
+        for (int w = 0; w < 9; w++) t.set[k][w] = rd32(L + 0x8C + 0x24 * u32(k) + 4 * u32(w));
+    }
+    const unsigned n = tenNodes(base7, nodes, kTenMaxNodes);
+    if (n < 8) return tenFail("row 8's nodes", n, base7);
+    bool rootFirst = true;
+    for (unsigned i = 0; i < n; i++) {
+        const u32 h = nodes[i] - 0x20;
+        if (!m1(h, 0x40)) return tenFail("a node has no heap header", nodes[i], h);
+        const u32 sz = rd32(h + 0x1C);
+        if (rd32(h + 0x10) != kHeapMagic || (sz & 0x80000000u) || sz < 0x40 || sz > 0x4000 || (sz & 0x1F) || !m1(h, sz))
+            return tenFail("a node outside the run", nodes[i], sz);
+        if (!heap) heap = rd32(h + 0x14);
+        if (rd32(h + 0x14) != heap) return tenFail("two heaps", heap, rd32(h + 0x14));
+        if (nodes[i] < base7) rootFirst = false;
+        end = std::max(end, h + sz);
+    }
+    // one run from row 8's root to its last node's end; else the nodes grouped in runs. (
+    // otherwise the list stayed at 7 a page) with the heap
+    // fragmented, joining two nodes across the live blocks between them took in other rows' blocks, and the pointer
+    // check refused the copy when row 8 pointed into another row. A second try takes row 8's
+    // own nodes only, each its own run (adjacent ones joined) - nothing of anyone else's in the copy.
+    u32 badP = 0, badW = 0;
+    if (auto done = tenBuildRows(L, t, nodes, hdr, base7, parent, prev7, low, end, heap, nh, n, rootFirst, badP, badW)) return *done;
+    if (badP) return tenFail("row 8 points at another row", badP, badW);
+    for (int w = 0; w < 9; w++)
+        if (t.set[7][w] && !tenInside(t.set[7][w])) return tenFail("a row 8 part outside the run", u32(w), t.set[7][w]);
+    const TenRun& last = t.runs[t.nruns - 1];
+    t.ext = last.off + last.hi - last.lo;
+    const u32 size = 3 * t.ext + 0x40;
+    const u32 block = cardGuestCall(c, malloc_, {size});
+    if (!block || (block & 0x1F) || !m1(block, size)) return tenFail("malloc", block, size);
+    if (rd32(block - 0x10) != kHeapMagic || (rd32(block - 4) & 0x7FFFFFFFu) < size + 0x20)
+        return tenFail("malloc gave no heap block", block, rd32(block - 4));
+    t.block = block, t.base7 = base7, t.parent = parent, t.dummy = block + 3 * t.ext;
+    for (u32 p = 0; p < 0x40; p += 4) wr32(t.dummy + p, 0);
+    for (int k = 0; k < 3; k++) {
+        const u32 dst = block + u32(k) * t.ext;
+        for (unsigned r = 0; r < t.nruns; r++)
+            for (u32 p = t.runs[r].lo; p < t.runs[r].hi; p += 4) {
+                const u32 w = rd32(p);
+                const int end = !tenInside(w) && tenHeaderAt(w, heap) ? tenEndOf(w) : -1;
+                wr32(tenReloc(p, dst), end >= 0 ? dst + t.runs[end].off + (w - t.runs[end].lo) : tenReloc(w, dst));
+            }
+        for (unsigned i = 0; i < n; i++)
+            if (rd32(tenReloc(nodes[i], dst) + 0x10) == elFree) wr32(tenReloc(nodes[i], dst) + 0x10, nop);
+        for (int w = 0; w < 9; w++) t.set[8 + k][w] = t.set[7][w] ? tenReloc(t.set[7][w], dst) : 0;
+    }
+    tenRecordPositions(L, t);
     for (int k = 0; k < 3; k++)
         for (int w = 0; w < 9; w++) t.orig[k][w] = rd32(L + 0x8C + 0x24 * u32(8 + k) + 4 * u32(w));
     {  // the two drawn copies after row 8; the third stays alone

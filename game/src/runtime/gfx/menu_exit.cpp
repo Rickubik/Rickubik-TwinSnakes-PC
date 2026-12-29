@@ -184,12 +184,9 @@ bool drawExit() {
     return true;
 }
 
-// returns false when the menu closed
-bool drawMenu(settings::Settings& s, float t) {
-    // input first: B closes, LB / RB switch tabs, up / down move the selection
-    const bool rebinding = rebindingNow();
-    pollNav(!rebinding && !s_textEditing);  // (typing: the text field takes the keys)
-    menuNavSounds();  // the game's menu sounds on every action
+namespace {
+// the menu's keys; true: the menu has nothing else to draw
+std::optional<bool> navigate(settings::Settings& s, float t) {
     if (s_pause && !s_launcher) {  // the pause menu
         s_changed = false;
         const bool up = drawPause(s, t);
@@ -233,10 +230,10 @@ bool drawMenu(settings::Settings& s, float t) {
         secretSelect(SecretPage(page));
         s_footSel = -1;
     }
-    // footer: down from the last row (up from the first) reaches
-    // its strips, < > choose among them, up / down go back to the rows
-    const bool foot = footerMode() && !(s_browsing && s_section == s_browseSection);
-    if (!foot) s_footSel = -1;
+    return std::nullopt;
+}
+
+void moveInFooter(bool foot) {
     {
         const int count = s_rowCount[s_section];
         int& sel = s_rowSel[s_section];
@@ -256,51 +253,9 @@ bool drawMenu(settings::Settings& s, float t) {
             }
         }
     }
-    s_in = {};
-    s_in.dx = (s_nav[NavRight] ? 1 : 0) - (s_nav[NavLeft] ? 1 : 0);
-    s_in.dxFirst = (s_navFirst[NavRight] ? 1 : 0) - (s_navFirst[NavLeft] ? 1 : 0);
-    s_in.accept = s_nav[NavAccept];
-    s_in.clear = s_nav[NavClear];
-    bool footAct = false;
-    if (s_footSel >= 0) {  // (the rows take nothing meanwhile)
-        if (s_in.dxFirst) {
-            s_footSel = s_secret ? (s_footSel == 1 ? 2 : 1) : (s_footSel + (s_in.dxFirst < 0 ? 2 : 1)) % 3;
-            s_footConfirm = -1;
-        }
-        footAct = s_in.accept;
-        s_in = {};
-    }
+}
 
-    const ImGuiIO& io = ImGui::GetIO();
-    const ImVec2 disp = io.DisplaySize;
-    const float boost = touchUiBoost(disp);
-    s_ui = std::clamp(disp.y / 1080.f, 0.6f, 3.f) * boost;
-    // with the game at 4:3 the panel (1.62 wide) went over the sides
-    // (bars, bezel art): now the whole panel scaled down, same layout, inside the 4:3 picture. MGSTT_MENU_43=0: as before.
-    static const bool fit43 = !rt::envGet("MGSTT_MENU_43") || atoi(rt::envGet("MGSTT_MENU_43")) != 0;
-    float fit = 1.f;
-    if (fit43 && !s_launcher && !s_install && settings::get().aspect == settings::Aspect::R4_3) {
-        const float full = std::min(disp.x * 0.91f, disp.y * 1.62f),
-                    pic = std::min(disp.x, disp.y * 4.f / 3.f) * 0.965f;
-        if (pic < full) fit = pic / full;
-    }
-    s_ui *= fit;
-    ImDrawList* bg = ImGui::GetBackgroundDrawList();
-
-    // the game behind steps back (the launcher: nothing behind yet)
-    // over the game's own
-    // Options screen the glass is not a window on the game but a menu on a menu: opaque then. MGSTT_OPT_COVER_GLASS=1: as before.
-    // the glass and the fox again by default: the
-    // native Options labels under it are left out by the GX bridge (nativeOptionsLayer). MGSTT_OPT_COVER_GLASS=0: opaque.
-    static const bool coverGlass =
-        !rt::envGet("MGSTT_OPT_COVER_GLASS") || atoi(rt::envGet("MGSTT_OPT_COVER_GLASS")) != 0;
-    const bool translucent = !s_launcher && !s_secret && (coverGlass || !s_coverNativeOptions);
-    bg->AddRectFilled(ImVec2(0, 0), disp, IM_COL32(0, 5, 8, s_launcher ? 255 : translucent ? 60 : 204));
-    if (s_launcher) radarBackdrop(bg, disp, t);
-
-    // the panel: deep teal, a thin frame, a cyan rule along the top
-    const float w = std::min(disp.x * 0.91f, disp.y * 1.62f) * fit, h = disp.y * 0.905f * fit;
-    const ImVec2 a((disp.x - w) * 0.5f, (disp.y - h) * 0.5f), b(a.x + w, a.y + h);
+void drawPanel(float t, ImDrawList* bg, bool translucent, float w, float h, const ImVec2& a, const ImVec2& b) {
     if (s_secret) {  // the secret menu: the alert's red, a pulse on the frame, a sweep
         const float pulse = settings::get().menuFlashes ? 0.5f + 0.5f * std::sin(t * 4.f) : 0.5f;
         bg->AddRectFilled(a, b, IM_COL32(16, 3, 5, 240));
@@ -354,20 +309,9 @@ bool drawMenu(settings::Settings& s, float t) {
                                   ImVec2(std::max(x, x + sx * cw), std::max(y, y + sy * L)), red);
             }
     }
+}
 
-    // the title, and the preset as a badge on the right
-    const float pad = 40.f * s_ui;
-    const float titlePx = 42.f * s_ui;
-    const float titleY = a.y + 26.f * s_ui;
-    if (s_secret)
-        drawText(bg, s_fontBig, titlePx, ImVec2(a.x + pad, titleY), IM_COL32(255, 90, 90, 255), lang::t("SECRET CODES"),
-                 3.f * s_ui, IM_COL32(255, 30, 30, 60));
-    else
-        drawText(bg, s_fontBig, titlePx, ImVec2(a.x + pad, titleY), IM_COL32(214, 240, 242, 255),
-                 s_install    ? lang::t("INSTALL TWIN SNAKES")
-                 : s_launcher ? lang::t("TWIN SNAKES")
-                              : lang::t("SETTINGS"),
-                 3.f * s_ui, alpha(kHolo, 30));
+void drawPresetBadge(settings::Settings& s, ImDrawList* bg, const ImVec2& b, float pad, float titleY) {
     {
         // (the installer: the preset is chosen on its page - no badge)
         const std::string badge = s_install || s_secret ? std::string()
@@ -389,59 +333,55 @@ bool drawMenu(settings::Settings& s, float t) {
                  ImVec2(b.x - pad - textWidth(s_font, vpx, ver.c_str(), 1.f * s_ui), bb.y + 8.f * s_ui),
                  news ? kAlert : alpha(kDim, 170), ver.c_str(), 1.f * s_ui);
     }
-    const float headerBottom = titleY + titlePx * 0.9f + 30.f * s_ui;
+}
 
-    // footer: a rule, the selected row's description, then the controls. with its
-    // The footer strips (RESTORE DEFAULTS, SAVE, BACK) at its own places: its 1280x720 canvas laid on this panel (its
-    // panel: 56,34 1168x652), the controls under the panel as there
-    const float kc = w / 1168.f;
-    const ImVec2 oc(a.x - 56.f * kc, b.y - 686.f * kc);
-    const float footY = foot ? oc.y + 703.f * kc : b.y - 30.f * s_ui;
-    const float helpY = foot ? oc.y + 632.f * kc - 90.f * s_ui : footY - 86.f * s_ui;
-    bg->AddLine(ImVec2(a.x + pad, helpY - 16.f * s_ui), ImVec2(b.x - pad, helpY - 16.f * s_ui), kLine, 1.f);
-    if (foot) {
-        const bool rb = restartBound();
-        bool click = false;
-        for (int i = s_secret ? 1 : 0; i < 3; i++) {
-            const char* label = i == 0   ? (s_footConfirm == 0 ? lang::t("A: CONFIRM") : lang::t("RESTORE DEFAULTS"))
-                                : i == 1 ? (rb ? lang::t("SAVE AND RESTART") : lang::t("SAVE"))
-                                         : lang::t("BACK");
-            const float bx = s_secret ? 336.f + float(i - 1) * 320.f : 176.f + float(i) * 320.f;
-            const ImVec2 sa(oc.x + bx * kc, oc.y + 632.f * kc), sb(oc.x + (bx + 288.f) * kc, oc.y + 670.f * kc);
-            if (!s_prompt && ImGui::IsMouseHoveringRect(sa, sb, false)) {
-                if ((io.MouseDelta.x != 0.f || io.MouseDelta.y != 0.f) && s_footSel != i) {
-                    s_footSel = i;
-                    s_footConfirm = -1;
-                }
-                if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-                    s_footSel = i;
-                    click = true;
-                }
+std::optional<bool> drawFooterButtons(settings::Settings& s, bool footAct, const ImGuiIO& io, ImDrawList* bg,
+                                      float kc, const ImVec2& oc) {
+    const bool rb = restartBound();
+    bool click = false;
+    for (int i = s_secret ? 1 : 0; i < 3; i++) {
+        const char* label = i == 0   ? (s_footConfirm == 0 ? lang::t("A: CONFIRM") : lang::t("RESTORE DEFAULTS"))
+                            : i == 1 ? (rb ? lang::t("SAVE AND RESTART") : lang::t("SAVE"))
+                                     : lang::t("BACK");
+        const float bx = s_secret ? 336.f + float(i - 1) * 320.f : 176.f + float(i) * 320.f;
+        const ImVec2 sa(oc.x + bx * kc, oc.y + 632.f * kc), sb(oc.x + (bx + 288.f) * kc, oc.y + 670.f * kc);
+        if (!s_prompt && ImGui::IsMouseHoveringRect(sa, sb, false)) {
+            if ((io.MouseDelta.x != 0.f || io.MouseDelta.y != 0.f) && s_footSel != i) {
+                s_footSel = i;
+                s_footConfirm = -1;
             }
-            const bool on = s_footSel == i;
-            if (on) bg->AddRectFilled(sa, sb, s_secret ? IM_COL32(255, 65, 65, 56) : IM_COL32(100, 204, 211, 56));
-            bg->AddRect(sa, sb,
-                        s_secret ? IM_COL32(255, 100, 100, on ? 230 : 89) : IM_COL32(135, 226, 235, on ? 230 : 89), 0.f,
-                        0, std::max(1.f, kc));
-            const float lw = oldWidth(19.f, label), fit = lw > 264.f ? 264.f / lw : 1.f;
-            oldText(bg, kc, oc, bx + 144.f - lw * fit * 0.5f, 641.f, 19.f, label,
-                    on ? IM_COL32(232, 248, 250, 255) : IM_COL32(177, 231, 239, 255), fit);
+            if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+                s_footSel = i;
+                click = true;
+            }
         }
-        if ((footAct || click) && s_footSel >= 0) {
-            if (s_footSel == 0) {
-                if (s_footConfirm != 0) s_footConfirm = 0;  // (a second press restores)
-                else settingsDefaults(s);
-            } else if (s_footSel == 1) {
-                settingsSaveNow(s);
-            } else if (settingsMayLeave(false)) {
-                if (!s_fromPause) return false;
-                s_pause = true;
-                s_secret = false;
-                if (s_section >= SectionCount) s_section = Graphics;
-            }
+        const bool on = s_footSel == i;
+        if (on) bg->AddRectFilled(sa, sb, s_secret ? IM_COL32(255, 65, 65, 56) : IM_COL32(100, 204, 211, 56));
+        bg->AddRect(sa, sb,
+                    s_secret ? IM_COL32(255, 100, 100, on ? 230 : 89) : IM_COL32(135, 226, 235, on ? 230 : 89), 0.f,
+                    0, std::max(1.f, kc));
+        const float lw = oldWidth(19.f, label), fit = lw > 264.f ? 264.f / lw : 1.f;
+        oldText(bg, kc, oc, bx + 144.f - lw * fit * 0.5f, 641.f, 19.f, label,
+                on ? IM_COL32(232, 248, 250, 255) : IM_COL32(177, 231, 239, 255), fit);
+    }
+    if ((footAct || click) && s_footSel >= 0) {
+        if (s_footSel == 0) {
+            if (s_footConfirm != 0) s_footConfirm = 0;  // (a second press restores)
+            else settingsDefaults(s);
+        } else if (s_footSel == 1) {
+            settingsSaveNow(s);
+        } else if (settingsMayLeave(false)) {
+            if (!s_fromPause) return false;
+            s_pause = true;
+            s_secret = false;
+            if (s_section >= SectionCount) s_section = Graphics;
         }
     }
-    // (a PlayStation controller's buttons by their names: cross, circle, square, L1 / R1, ...)
+    return std::nullopt;
+}
+
+// (a PlayStation controller's buttons by their names: cross, circle, square, L1 / R1, ...)
+void drawControlsHint(bool foot, ImDrawList* bg, float w, const ImVec2& a, const ImVec2& b, float pad, float footY) {
     const std::string accept = padName("A", lang::t("CROSS")), back = padName("B", lang::t("CIRCLE")),
                       clear = padName("X", lang::t("SQUARE"));
     std::string hint = s_usingPad
@@ -477,6 +417,230 @@ bool drawMenu(settings::Settings& s, float t) {
                  1.f * s_ui);
         if (status) drawText(bg, s_font, spx, ImVec2(b.x - pad - sw, footY - spx * 0.5f), kAlert, status, 1.f * s_ui);
     }
+}
+
+// (a child's font scale multiplies its parent's: this window keeps 1, the page sets it)
+void drawPageWindow(settings::Settings& s, float t, bool foot) {
+    if (s_font) ImGui::PushFont(s_font);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(14.f * s_ui, 7.f * s_ui));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(12.f * s_ui, 10.f * s_ui));
+
+    if (s_install) {
+    }  // (the installer: one page, no tabs)
+    else if (!s_secret)
+        tabBar();
+    else secretBar(t);
+
+    ImGui::BeginChild("##page", ImVec2(0.f, 0.f), ImGuiChildFlags_None);
+    bodyFont(24.f * s_ui);
+    s_valueX = ImGui::GetContentRegionAvail().x * 0.56f;  // (the columns: labels, then the values)
+    s_changed = s_display = false;
+    s_row = 0;
+    if (s_install) {
+        if (s_browsing) pageBrowse(s);
+        else pageInstall(s);
+    } else {
+        if (s_section != Achievements) s_achResetStep = 0;
+        switch (s_section) {
+        case Graphics: pageGraphics(s); break;
+        case Subtitles: pageSubtitles(s); break;
+        case Game: pageGame(s); break;
+        case Display: pageDisplay(s); break;
+        case Audio: pageAudio(s); break;
+        case Controls: pageControls(); break;
+        case Cheats: pageSecret(s); break;
+        case Achievements: pageAchievements(s); break;
+        case Mods: pageMods(s); break;
+        }
+    }
+    ImGui::Dummy(ImVec2(0, 8.f * s_ui));
+    if (!s_browseLeft) {  // (left the folder browser mid-page: keep the MODS row to return to)
+        s_rowCount[s_section] = s_row;
+        if (s_row > 0) s_rowSel[s_section] = std::clamp(s_rowSel[s_section], 0, s_row - 1);
+    }
+    s_browseLeft = false;
+    if (s_touchScroll != 0.f) {  // a finger dragging the page (touch.cpp): it follows the finger
+        ImGui::SetScrollY(std::clamp(ImGui::GetScrollY() - s_touchScroll, 0.f, ImGui::GetScrollMaxY()));
+        s_touchScroll = 0.f;
+    }
+    ImGui::EndChild();
+
+    ImGui::PopStyleVar(2);
+    if (s_font) ImGui::PopFont();
+    if (s_changed) {
+        // (kept until the footer's SAVE, or the question; what is as it was when the menu opened is not a change, nor is
+        // the preset's name, which its row finds out from the others)
+        if (foot || s_secret) {
+            const bool was = s_unsaved;
+            settings::Settings before = s_snap;
+            before.preset = s.preset;
+            s_unsaved = !(s == before);
+            if (automatedRun() && s_unsaved && !was) logf("menu", "changed: %s %d", kSectionNames[s_section], s_rowSel[s_section]);
+        }
+        else settings::save();
+    }
+    if (s_display) applyDisplaySettings();
+}
+
+// on up to four lines of 17, smaller only where it needs more. Japanese and Korean letters are dense and their
+// texts short: as large as that room takes
+void drawHelp(ImDrawList* bg, float w, const ImVec2& a, float pad, float helpY) {
+    const float avail = w - 2.f * pad, tr = 0.5f * s_ui, base = 17.f * s_ui;
+    static std::string text;
+    static float forWidth = 0.f, px = 0.f;
+    static std::vector<std::string> lines;
+    if (text != s_help || forWidth != avail) {
+        text = s_help, forWidth = avail;
+        const bool asian = std::any_of(text.begin(), text.end(), [](char c) { return static_cast<unsigned char>(c) >= 0xE3; });
+        lines = wrapText(text, px = asian ? 26.f * s_ui : base, avail, tr);
+        while (px > base && float(lines.size()) * px > 4.f * base)
+            lines = wrapText(text, px = std::max(base, px * 0.96f), avail, tr);
+        while (lines.size() > 4 && px > 11.f * s_ui) lines = wrapText(text, px *= 0.92f, avail, tr);
+    }
+    const float lh = px * 1.15f, room = 4.f * 1.15f * std::min(px, base),
+                top = helpY - 8.f * s_ui + (room - float(std::min<size_t>(lines.size(), 4)) * lh) * 0.5f;
+    for (size_t k = 0; k < lines.size() && k < 4; k++)
+        drawText(bg, s_font, px, ImVec2(a.x + pad, top + float(k) * lh),
+                 s_secret ? IM_COL32(255, 205, 205, 255) : IM_COL32(177, 231, 239, 255), lines[k].c_str(), tr);
+}
+
+std::optional<bool> drawPrompt(settings::Settings& s, const ImGuiIO& io, const ImVec2& disp) {
+    const float k = std::min(disp.x / 1280.f, disp.y / 720.f);
+    const ImVec2 o((disp.x - 1280.f * k) * 0.5f, (disp.y - 720.f * k) * 0.5f);
+    auto P = [&](float x, float y) { return ImVec2(o.x + x * k, o.y + y * k); };
+    ImDrawList* fg = ImGui::GetForegroundDrawList();
+    fg->AddRectFilled(ImVec2(0, 0), disp, IM_COL32(0, 0, 0, 191));
+    fg->AddRectFilled(P(290.f, 236.f), P(990.f, 450.f), IM_COL32(0, 10, 14, 255));
+    fg->AddRectFilled(P(290.f, 236.f), P(990.f, 239.f), IM_COL32(100, 204, 211, 230));
+    fg->AddRect(P(290.f, 236.f), P(990.f, 450.f), IM_COL32(163, 215, 232, 240), 0.f, 0, std::max(1.f, k));
+    const char* l1 = lang::t("UNSAVED SETTINGS.");
+    const char* l2 = lang::t(restartBound() ? "SAVE AND RESTART" : "SAVE THEM?");
+    float h1 = 22.f, h2 = 22.f;
+    if (oldWidth(h1, l1) > 636.f) h1 *= 636.f / oldWidth(h1, l1);
+    if (oldWidth(h2, l2) > 636.f) h2 *= 636.f / oldWidth(h2, l2);
+    oldText(fg, k, o, 640.f - oldWidth(h1, l1) * 0.5f, 276.f, h1, l1, IM_COL32(214, 240, 242, 255));
+    oldText(fg, k, o, 640.f - oldWidth(h2, l2) * 0.5f, 318.f, h2, l2, IM_COL32(177, 231, 239, 255));
+    const char* ys = lang::t("YES");
+    const char* no = lang::t("NO");
+    const float yw = oldWidth(24.f, ys), nw = oldWidth(24.f, no), yx = 640.f - 90.f - yw * 0.5f,
+                nx = 640.f + 90.f - nw * 0.5f;
+    const ImVec2 ya = P(yx - 14.f, 376.f), yb = P(yx + yw + 14.f, 414.f), na = P(nx - 14.f, 376.f),
+                 nb = P(nx + nw + 14.f, 414.f);
+    bool clicked = false;
+    for (int c = 1; c <= 2; c++) {
+        const ImVec2 &ca = c == 1 ? ya : na, &cb = c == 1 ? yb : nb;
+        if (!ImGui::IsMouseHoveringRect(ca, cb, false)) continue;
+        if (io.MouseDelta.x != 0.f || io.MouseDelta.y != 0.f) s_prompt = c;
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+            s_prompt = c;
+            clicked = true;
+        }
+    }
+    const bool yes = s_prompt == 1;
+    fg->AddRectFilled(yes ? ya : na, yes ? yb : nb, IM_COL32(100, 204, 211, 61));
+    fg->AddRect(yes ? ya : na, yes ? yb : nb, IM_COL32(135, 226, 235, 204), 0.f, 0, std::max(1.f, k));
+    oldText(fg, k, o, yx, 382.f, 24.f, ys, yes ? IM_COL32(232, 248, 250, 255) : IM_COL32(95, 132, 137, 255));
+    oldText(fg, k, o, nx, 382.f, 24.f, no, !yes ? IM_COL32(232, 248, 250, 255) : IM_COL32(95, 132, 137, 255));
+    // (a window over the menu: its rows take no mouse under the question)
+    ImGui::SetNextWindowPos(ImVec2(0.f, 0.f), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(disp, ImGuiCond_Always);
+    ImGui::SetNextWindowFocus();
+    ImGui::Begin("##rickubik_twinsnakes_prompt", nullptr,
+                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoSavedSettings |
+                     ImGuiWindowFlags_NoMove);
+    ImGui::End();
+    if (clicked && !promptAnswer(s)) return false;
+    return std::nullopt;
+}
+}  // namespace
+
+// returns false when the menu closed
+bool drawMenu(settings::Settings& s, float t) {
+    // input first: B closes, LB / RB switch tabs, up / down move the selection
+    const bool rebinding = rebindingNow();
+    pollNav(!rebinding && !s_textEditing);  // (typing: the text field takes the keys)
+    menuNavSounds();  // the game's menu sounds on every action
+    if (auto done = navigate(s, t)) return *done;
+    // footer: down from the last row (up from the first) reaches
+    // its strips, < > choose among them, up / down go back to the rows
+    const bool foot = footerMode() && !(s_browsing && s_section == s_browseSection);
+    if (!foot) s_footSel = -1;
+    moveInFooter(foot);
+    s_in = {};
+    s_in.dx = (s_nav[NavRight] ? 1 : 0) - (s_nav[NavLeft] ? 1 : 0);
+    s_in.dxFirst = (s_navFirst[NavRight] ? 1 : 0) - (s_navFirst[NavLeft] ? 1 : 0);
+    s_in.accept = s_nav[NavAccept];
+    s_in.clear = s_nav[NavClear];
+    bool footAct = false;
+    if (s_footSel >= 0) {  // (the rows take nothing meanwhile)
+        if (s_in.dxFirst) {
+            s_footSel = s_secret ? (s_footSel == 1 ? 2 : 1) : (s_footSel + (s_in.dxFirst < 0 ? 2 : 1)) % 3;
+            s_footConfirm = -1;
+        }
+        footAct = s_in.accept;
+        s_in = {};
+    }
+
+    const ImGuiIO& io = ImGui::GetIO();
+    const ImVec2 disp = io.DisplaySize;
+    const float boost = touchUiBoost(disp);
+    s_ui = std::clamp(disp.y / 1080.f, 0.6f, 3.f) * boost;
+    // with the game at 4:3 the panel (1.62 wide) went over the sides
+    // (bars, bezel art): now the whole panel scaled down, same layout, inside the 4:3 picture. MGSTT_MENU_43=0: as before.
+    static const bool fit43 = !rt::envGet("MGSTT_MENU_43") || atoi(rt::envGet("MGSTT_MENU_43")) != 0;
+    float fit = 1.f;
+    if (fit43 && !s_launcher && !s_install && settings::get().aspect == settings::Aspect::R4_3) {
+        const float full = std::min(disp.x * 0.91f, disp.y * 1.62f),
+                    pic = std::min(disp.x, disp.y * 4.f / 3.f) * 0.965f;
+        if (pic < full) fit = pic / full;
+    }
+    s_ui *= fit;
+    ImDrawList* bg = ImGui::GetBackgroundDrawList();
+
+    // the game behind steps back (the launcher: nothing behind yet)
+    // over the game's own
+    // Options screen the glass is not a window on the game but a menu on a menu: opaque then. MGSTT_OPT_COVER_GLASS=1: as before.
+    // the glass and the fox again by default: the
+    // native Options labels under it are left out by the GX bridge (nativeOptionsLayer). MGSTT_OPT_COVER_GLASS=0: opaque.
+    static const bool coverGlass =
+        !rt::envGet("MGSTT_OPT_COVER_GLASS") || atoi(rt::envGet("MGSTT_OPT_COVER_GLASS")) != 0;
+    const bool translucent = !s_launcher && !s_secret && (coverGlass || !s_coverNativeOptions);
+    bg->AddRectFilled(ImVec2(0, 0), disp, IM_COL32(0, 5, 8, s_launcher ? 255 : translucent ? 60 : 204));
+    if (s_launcher) radarBackdrop(bg, disp, t);
+
+    // the panel: deep teal, a thin frame, a cyan rule along the top
+    const float w = std::min(disp.x * 0.91f, disp.y * 1.62f) * fit, h = disp.y * 0.905f * fit;
+    const ImVec2 a((disp.x - w) * 0.5f, (disp.y - h) * 0.5f), b(a.x + w, a.y + h);
+    drawPanel(t, bg, translucent, w, h, a, b);
+
+    // the title, and the preset as a badge on the right
+    const float pad = 40.f * s_ui;
+    const float titlePx = 42.f * s_ui;
+    const float titleY = a.y + 26.f * s_ui;
+    if (s_secret)
+        drawText(bg, s_fontBig, titlePx, ImVec2(a.x + pad, titleY), IM_COL32(255, 90, 90, 255), lang::t("SECRET CODES"),
+                 3.f * s_ui, IM_COL32(255, 30, 30, 60));
+    else
+        drawText(bg, s_fontBig, titlePx, ImVec2(a.x + pad, titleY), IM_COL32(214, 240, 242, 255),
+                 s_install    ? lang::t("INSTALL TWIN SNAKES")
+                 : s_launcher ? lang::t("TWIN SNAKES")
+                              : lang::t("SETTINGS"),
+                 3.f * s_ui, alpha(kHolo, 30));
+    drawPresetBadge(s, bg, b, pad, titleY);
+    const float headerBottom = titleY + titlePx * 0.9f + 30.f * s_ui;
+
+    // footer: a rule, the selected row's description, then the controls. with its
+    // The footer strips (RESTORE DEFAULTS, SAVE, BACK) at its own places: its 1280x720 canvas laid on this panel (its
+    // panel: 56,34 1168x652), the controls under the panel as there
+    const float kc = w / 1168.f;
+    const ImVec2 oc(a.x - 56.f * kc, b.y - 686.f * kc);
+    const float footY = foot ? oc.y + 703.f * kc : b.y - 30.f * s_ui;
+    const float helpY = foot ? oc.y + 632.f * kc - 90.f * s_ui : footY - 86.f * s_ui;
+    bg->AddLine(ImVec2(a.x + pad, helpY - 16.f * s_ui), ImVec2(b.x - pad, helpY - 16.f * s_ui), kLine, 1.f);
+    if (foot) {
+        if (auto done = drawFooterButtons(s, footAct, io, bg, kc, oc)) return *done;
+    }
+    drawControlsHint(foot, bg, w, a, b, pad, footY);
 
     // the interactive part: an invisible window over the panel body
     const float top = headerBottom;
@@ -488,136 +652,15 @@ bool drawMenu(settings::Settings& s, float t) {
                                        ImGuiWindowFlags_NoScrollWithMouse;
     s_help = nullptr;
     if (ImGui::Begin("##rickubik_twinsnakes_menu", nullptr, flags)) {
-        // (a child's font scale multiplies its parent's: this window keeps 1, the page sets it)
-        if (s_font) ImGui::PushFont(s_font);
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(14.f * s_ui, 7.f * s_ui));
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(12.f * s_ui, 10.f * s_ui));
-
-        if (s_install) {
-        }  // (the installer: one page, no tabs)
-        else if (!s_secret)
-            tabBar();
-        else secretBar(t);
-
-        ImGui::BeginChild("##page", ImVec2(0.f, 0.f), ImGuiChildFlags_None);
-        bodyFont(24.f * s_ui);
-        s_valueX = ImGui::GetContentRegionAvail().x * 0.56f;  // (the columns: labels, then the values)
-        s_changed = s_display = false;
-        s_row = 0;
-        if (s_install) {
-            if (s_browsing) pageBrowse(s);
-            else pageInstall(s);
-        } else {
-            if (s_section != Achievements) s_achResetStep = 0;
-            switch (s_section) {
-            case Graphics: pageGraphics(s); break;
-            case Subtitles: pageSubtitles(s); break;
-            case Game: pageGame(s); break;
-            case Display: pageDisplay(s); break;
-            case Audio: pageAudio(s); break;
-            case Controls: pageControls(); break;
-            case Cheats: pageSecret(s); break;
-            case Achievements: pageAchievements(s); break;
-            case Mods: pageMods(s); break;
-            }
-        }
-        ImGui::Dummy(ImVec2(0, 8.f * s_ui));
-        if (!s_browseLeft) {  // (left the folder browser mid-page: keep the MODS row to return to)
-            s_rowCount[s_section] = s_row;
-            if (s_row > 0) s_rowSel[s_section] = std::clamp(s_rowSel[s_section], 0, s_row - 1);
-        }
-        s_browseLeft = false;
-        if (s_touchScroll != 0.f) {  // a finger dragging the page (touch.cpp): it follows the finger
-            ImGui::SetScrollY(std::clamp(ImGui::GetScrollY() - s_touchScroll, 0.f, ImGui::GetScrollMaxY()));
-            s_touchScroll = 0.f;
-        }
-        ImGui::EndChild();
-
-        ImGui::PopStyleVar(2);
-        if (s_font) ImGui::PopFont();
-        if (s_changed) {
-            // (kept until the footer's SAVE, or the question; what is as it was when the menu opened is not a change, nor is
-            // the preset's name, which its row finds out from the others)
-            if (foot || s_secret) {
-                const bool was = s_unsaved;
-                settings::Settings before = s_snap;
-                before.preset = s.preset;
-                s_unsaved = !(s == before);
-                if (automatedRun() && s_unsaved && !was) logf("menu", "changed: %s %d", kSectionNames[s_section], s_rowSel[s_section]);
-            }
-            else settings::save();
-        }
-        if (s_display) applyDisplaySettings();
+        drawPageWindow(s, t, foot);
     }
     ImGui::End();
     if (foot && s_footSel >= 0) s_help = footerHelp();
     if (s_help) {
-        // on up to four lines of 17, smaller only where it needs more. Japanese and Korean letters are dense and their
-        // texts short: as large as that room takes
-        const float avail = w - 2.f * pad, tr = 0.5f * s_ui, base = 17.f * s_ui;
-        static std::string text;
-        static float forWidth = 0.f, px = 0.f;
-        static std::vector<std::string> lines;
-        if (text != s_help || forWidth != avail) {
-            text = s_help, forWidth = avail;
-            const bool asian = std::any_of(text.begin(), text.end(), [](char c) { return static_cast<unsigned char>(c) >= 0xE3; });
-            lines = wrapText(text, px = asian ? 26.f * s_ui : base, avail, tr);
-            while (px > base && float(lines.size()) * px > 4.f * base)
-                lines = wrapText(text, px = std::max(base, px * 0.96f), avail, tr);
-            while (lines.size() > 4 && px > 11.f * s_ui) lines = wrapText(text, px *= 0.92f, avail, tr);
-        }
-        const float lh = px * 1.15f, room = 4.f * 1.15f * std::min(px, base),
-                    top = helpY - 8.f * s_ui + (room - float(std::min<size_t>(lines.size(), 4)) * lh) * 0.5f;
-        for (size_t k = 0; k < lines.size() && k < 4; k++)
-            drawText(bg, s_font, px, ImVec2(a.x + pad, top + float(k) * lh),
-                     s_secret ? IM_COL32(255, 205, 205, 255) : IM_COL32(177, 231, 239, 255), lines[k].c_str(), tr);
+        drawHelp(bg, w, a, pad, helpY);
     }
     if (s_prompt) {  // question, on its 1280x720 canvas, 1:1
-        const float k = std::min(disp.x / 1280.f, disp.y / 720.f);
-        const ImVec2 o((disp.x - 1280.f * k) * 0.5f, (disp.y - 720.f * k) * 0.5f);
-        auto P = [&](float x, float y) { return ImVec2(o.x + x * k, o.y + y * k); };
-        ImDrawList* fg = ImGui::GetForegroundDrawList();
-        fg->AddRectFilled(ImVec2(0, 0), disp, IM_COL32(0, 0, 0, 191));
-        fg->AddRectFilled(P(290.f, 236.f), P(990.f, 450.f), IM_COL32(0, 10, 14, 255));
-        fg->AddRectFilled(P(290.f, 236.f), P(990.f, 239.f), IM_COL32(100, 204, 211, 230));
-        fg->AddRect(P(290.f, 236.f), P(990.f, 450.f), IM_COL32(163, 215, 232, 240), 0.f, 0, std::max(1.f, k));
-        const char* l1 = lang::t("UNSAVED SETTINGS.");
-        const char* l2 = lang::t(restartBound() ? "SAVE AND RESTART" : "SAVE THEM?");
-        float h1 = 22.f, h2 = 22.f;
-        if (oldWidth(h1, l1) > 636.f) h1 *= 636.f / oldWidth(h1, l1);
-        if (oldWidth(h2, l2) > 636.f) h2 *= 636.f / oldWidth(h2, l2);
-        oldText(fg, k, o, 640.f - oldWidth(h1, l1) * 0.5f, 276.f, h1, l1, IM_COL32(214, 240, 242, 255));
-        oldText(fg, k, o, 640.f - oldWidth(h2, l2) * 0.5f, 318.f, h2, l2, IM_COL32(177, 231, 239, 255));
-        const char* ys = lang::t("YES");
-        const char* no = lang::t("NO");
-        const float yw = oldWidth(24.f, ys), nw = oldWidth(24.f, no), yx = 640.f - 90.f - yw * 0.5f,
-                    nx = 640.f + 90.f - nw * 0.5f;
-        const ImVec2 ya = P(yx - 14.f, 376.f), yb = P(yx + yw + 14.f, 414.f), na = P(nx - 14.f, 376.f),
-                     nb = P(nx + nw + 14.f, 414.f);
-        bool clicked = false;
-        for (int c = 1; c <= 2; c++) {
-            const ImVec2 &ca = c == 1 ? ya : na, &cb = c == 1 ? yb : nb;
-            if (!ImGui::IsMouseHoveringRect(ca, cb, false)) continue;
-            if (io.MouseDelta.x != 0.f || io.MouseDelta.y != 0.f) s_prompt = c;
-            if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-                s_prompt = c;
-                clicked = true;
-            }
-        }
-        const bool yes = s_prompt == 1;
-        fg->AddRectFilled(yes ? ya : na, yes ? yb : nb, IM_COL32(100, 204, 211, 61));
-        fg->AddRect(yes ? ya : na, yes ? yb : nb, IM_COL32(135, 226, 235, 204), 0.f, 0, std::max(1.f, k));
-        oldText(fg, k, o, yx, 382.f, 24.f, ys, yes ? IM_COL32(232, 248, 250, 255) : IM_COL32(95, 132, 137, 255));
-        oldText(fg, k, o, nx, 382.f, 24.f, no, !yes ? IM_COL32(232, 248, 250, 255) : IM_COL32(95, 132, 137, 255));
-        // (a window over the menu: its rows take no mouse under the question)
-        ImGui::SetNextWindowPos(ImVec2(0.f, 0.f), ImGuiCond_Always);
-        ImGui::SetNextWindowSize(disp, ImGuiCond_Always);
-        ImGui::SetNextWindowFocus();
-        ImGui::Begin("##rickubik_twinsnakes_prompt", nullptr,
-                     ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoSavedSettings |
-                         ImGuiWindowFlags_NoMove);
-        ImGui::End();
-        if (clicked && !promptAnswer(s)) return false;
+        if (auto done = drawPrompt(s, io, disp)) return *done;
     }
     s_focus = false;
     if (s_captureRow < 0 && s_navBackTb && tbNow() >= s_navBackTb) s_navBackTb = 0;

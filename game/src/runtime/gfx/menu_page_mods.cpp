@@ -200,6 +200,44 @@ void cinemaModRows() {
     }
 }
 
+namespace {
+// the mods folder's other mods (none of ours: shown only when there are)
+void otherMods() {
+    {
+        filemods::refresh();  // (before the game starts: folders added since)
+        const auto fm = filemods::list();
+        bool headed = false;
+        for (size_t i = 0; i < fm.size(); i++) {
+            const filemods::Mod& m = fm[i];
+            {  // shown elsewhere: the dubs and the PSX voices (AUDIO)
+                std::string l = m.name;
+                for (char& ch : l) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+                if (l.rfind("voice-", 0) == 0 || l.rfind("ps1-codec-", 0) == 0 || l == "ps1-ninja-voices") continue;
+
+                // a language's mod follows GAME > Language; the named mods have their rows above
+                if (l.rfind("lang-", 0) == 0 || ourModLabel(m.name)) continue;
+            }
+            if (!headed) heading(lang::t("OTHER MODS")), headed = true;
+            ImGui::PushID(int(20000 + i));
+            std::string help = std::to_string(m.files) + (m.files == 1 ? lang::t(" file") : lang::t(" files")) + " (" +
+                               gigabytes(m.bytes) + ")";
+            if (m.replacing) help += ", " + std::to_string(m.replacing) + lang::t(" of them in place of the disc's");
+            help += lang::t(". In the mods folder: ") + m.name + ".";
+            if (filemods::changedSinceStart() || !s_launcher)
+                help += lang::t(" Switching it takes effect the next time the game starts.");
+            bool v = m.on;
+            const char* label = ourModLabel(m.name);  // (our mods by name)
+            if (toggleRow(label ? lang::t(label) : m.name.c_str(), v, help.c_str())) filemods::setOn(m.name, v);
+            ImGui::PopID();
+        }
+        if (filemods::changedSinceStart())
+            ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(kAmber), "%s",
+                               lang::t("Restart the game to play with the mods as switched."));
+        // no Mods folder button (OPEN): the package's own mods
+    }
+}
+}  // namespace
+
 void pageMods(settings::Settings& s) {
     modsPoll();
     if (s_browsing && s_browseMode == BrowseMode::Textures) {
@@ -335,39 +373,7 @@ void pageMods(settings::Settings& s) {
                   lang::t("The PlayStation game's 300 VR Missions, in the title menu, with Snake, Gray Fox, Ocelot and Psycho "
                           "Mantis. Off: the title menu without them."));
     }
-    // the mods folder's other mods (none of ours: shown only when there are)
-    {
-        filemods::refresh();  // (before the game starts: folders added since)
-        const auto fm = filemods::list();
-        bool headed = false;
-        for (size_t i = 0; i < fm.size(); i++) {
-            const filemods::Mod& m = fm[i];
-            {  // shown elsewhere: the dubs and the PSX voices (AUDIO)
-                std::string l = m.name;
-                for (char& ch : l) ch = char(std::tolower(static_cast<unsigned char>(ch)));
-                if (l.rfind("voice-", 0) == 0 || l.rfind("ps1-codec-", 0) == 0 || l == "ps1-ninja-voices") continue;
-
-                // a language's mod follows GAME > Language; the named mods have their rows above
-                if (l.rfind("lang-", 0) == 0 || ourModLabel(m.name)) continue;
-            }
-            if (!headed) heading(lang::t("OTHER MODS")), headed = true;
-            ImGui::PushID(int(20000 + i));
-            std::string help = std::to_string(m.files) + (m.files == 1 ? lang::t(" file") : lang::t(" files")) + " (" +
-                               gigabytes(m.bytes) + ")";
-            if (m.replacing) help += ", " + std::to_string(m.replacing) + lang::t(" of them in place of the disc's");
-            help += lang::t(". In the mods folder: ") + m.name + ".";
-            if (filemods::changedSinceStart() || !s_launcher)
-                help += lang::t(" Switching it takes effect the next time the game starts.");
-            bool v = m.on;
-            const char* label = ourModLabel(m.name);  // (our mods by name)
-            if (toggleRow(label ? lang::t(label) : m.name.c_str(), v, help.c_str())) filemods::setOn(m.name, v);
-            ImGui::PopID();
-        }
-        if (filemods::changedSinceStart())
-            ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(kAmber), "%s",
-                               lang::t("Restart the game to play with the mods as switched."));
-        // no Mods folder button (OPEN): the package's own mods
-    }
+    otherMods();
 
     status();
 }

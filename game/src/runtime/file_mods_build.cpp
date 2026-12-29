@@ -315,6 +315,128 @@ u64 signatureNow() {
     return h;
 }
 
+namespace {
+// what decides, for a disc, which of a mod's files are not used (modRules, leftOut)
+struct ModRules {
+    bool pairOn, ninjaOn, demoAny, modStage, langDemo;
+    u64 langMovie, discDemoSize;
+};
+
+ModRules modRules(int number, const std::vector<u8>& fst, const std::map<std::string, u32>& entries) {
+    // vox.dat is one
+    // file for the Codec voices and the Ninja's: the first mod's whole file was used, so Codec + Ninja could not be
+    // told from Codec alone. A Codec mod (ps1-codec-*) carries vox.ninja.dat next to its vox.dat (the same with the
+    // Ninja's blocks): used while ps1-ninja-voices is on too. MGSTT_VOX_NINJA_PAIR=0: as before.
+    static const bool pairOn = !rt::envGet("MGSTT_VOX_NINJA_PAIR") || atoi(rt::envGet("MGSTT_VOX_NINJA_PAIR")) != 0;
+    bool ninjaOn = false;
+    for (const auto& m : s_mods) ninjaOn = ninjaOn || (m.on && lower(m.name) == "ps1-ninja-voices");
+    // A cutscene is asked for by its first sector in demo.dat, and the sectors are the edition's own: the European
+    // demo.dat (426,387,456 bytes on disc 1) and the American / Japanese one (493,955,072) hold the same scenes at
+    // other places. A mod's demo.dat made from another edition's (the PSX Spanish dub, voice-es, is the European
+    // disc's) with this disc's own stage.dat in play sent each cutscene to another scene's bytes. Such a demo.dat is
+    // left out: the disc's cutscenes stay (the mod's other files are used). With a mod's stage.dat (lang-pt-br: both
+    // from the European disc) it is used. MGSTT_MOD_DEMO_ANY=1: as before.
+    static const bool demoAny = envFlag("MGSTT_MOD_DEMO_ANY");
+    bool modStage = false;
+    for (const auto& m : s_mods)
+        if (m.on && (m.discFiles[number & 1].count("stage.dat") || m.files.count("stage.dat"))) modStage = true;
+    // A dub that has the cutscenes' lines in a pack (sceneSoundDub) does without its own demo.dat where a translation has
+    // one: the translation's stays, with its captions, its scenes at the places its stage.dat names and its 60 poses, and
+    // the dub's lines are heard over it. MGSTT_DUB_DEMO=0: the dub's demo.dat is always left out, 1: never
+    static const char* const dubDemo = rt::envGet("MGSTT_DUB_DEMO");
+    bool langDemo = dubDemo && !strcmp(dubDemo, "0");
+    for (const auto& m : s_mods)
+        langDemo = langDemo || (m.on && lower(m.name).rfind("lang-", 0) == 0 &&
+                                (m.discFiles[number & 1].count("demo.dat") || m.files.count("demo.dat")));
+    if (dubDemo && !strcmp(dubDemo, "1")) langDemo = false;
+    // A translation's movie.dat may end with a movie of its own, which its stage.dat asks for at the boot: under a dub's
+    // shorter movie.dat (a pack made without that translation) the read went past the end of the file and the game stopped.
+    u64 langMovie = 0;
+    for (const auto& m : s_mods)
+        if (m.on && lower(m.name).rfind("lang-", 0) == 0)
+            for (const auto* files : {&m.files, &m.discFiles[number & 1]})  // (this disc's own counts)
+                if (const auto f = files->find("shared/movie.dat"); f != files->end()) {
+                    std::error_code mec;
+                    if (const u64 n = fs::file_size(f->second, mec); !mec) langMovie = n;
+                }
+    const auto discDemo = entries.find("demo.dat");
+    const u64 discDemoSize = discDemo == entries.end() ? 0 : be32(&fst[discDemo->second * 12 + 8]);
+    return {pairOn, ninjaOn, demoAny, modStage, langDemo, langMovie, discDemoSize};
+}
+
+// a mod's file that stays out under these rules; file: its vox.dat may be another one of the mod's
+bool leftOut(const ModFolder& m, const std::string& rel, fs::path& file, const ModRules& rules) {
+    const auto& [pairOn, ninjaOn, demoAny, modStage, langDemo, langMovie, discDemoSize] = rules;
+    if (rel.size() >= 13 && rel.compare(rel.size() - 13, 13, "vox.ninja.dat") == 0)
+        return true;  // (the pair's other half)
+    if (rel == "demo.dat" && langDemo && m.scenes) {
+        logf("mods", "%s: its demo.dat is left out: its lines are heard over the cutscenes of the disc or of the translation",
+             m.name.c_str());
+        return true;
+    }
+    if (rel == "demo.dat" && !modStage && !demoAny && discDemoSize) {
+        std::error_code dec;
+        const u64 size = fs::file_size(file, dec);
+        if (!dec && size != discDemoSize) {
+            logf("mods",
+                 "%s: its demo.dat (%llu bytes) is another edition's (the disc's: %llu), with the disc's "
+                 "stage.dat: left out, the disc's cutscenes stay",
+                 m.name.c_str(), (unsigned long long)size, (unsigned long long)discDemoSize);
+            return true;
+        }
+    }
+    if (rel == "shared/movie.dat" && langMovie) {
+        std::error_code mec;
+        const u64 size = fs::file_size(file, mec);
+        if (!mec && size < langMovie) {
+            logf("mods", "%s: its movie.dat (%llu bytes) has not every movie of the translation's (%llu): left out",
+                 m.name.c_str(), (unsigned long long)size, (unsigned long long)langMovie);
+            return true;
+        }
+    }
+    if (pairOn && ninjaOn && rel == "shared/vox.dat" && lower(m.name).rfind("ps1-codec-", 0) == 0) {
+        std::error_code pec;
+        const fs::path withNinja = file.parent_path() / "vox.ninja.dat";
+        if (fs::is_regular_file(withNinja, pec)) {
+            file = withNinja;
+            logf("mods", "%s: vox.dat with the Ninja's voices too (ps1-ninja-voices on)", m.name.c_str());
+        }
+    }
+    return false;
+}
+}  // namespace
+
+namespace {
+// Frame rate 30: the cutscenes as on the disc - the pt-br CG60 demo.dat (60 poses) left out
+void mountCut60(Overlay& o, int number, u8 (&hdr)[1088], std::vector<u8>& fst, std::map<std::string, u32>& entries,
+                u64 voff) {
+    if (number >= 0 && number < 2 && !memcmp(hdr, "GGSPA4", 6) && settings::get().language == "pt-br" &&
+        settings::get().fps != 30) {
+        const char* payload = rt::envGet(number == 0 ? "MGSTT_CUT60_DISC1" : "MGSTT_CUT60_DISC2");
+        const auto it = o.byPath.find("demo.dat");
+        if (payload && *payload && it != o.byPath.end()) {
+            const auto old = o.files[it->second];
+            std::error_code ec;
+            const auto file = pathOf(payload);
+            const u64 size = fs::file_size(file, ec);
+            const u64 originalSize = number == 0 ? 493799424ull : 517115904ull;
+            const u64 expected = number == 0 ? 1689950208ull : 1449195520ull;
+            if (!ec && old.size == originalSize && size == expected && voff + size <= 0xffffffffull) {
+                auto e = &fst[entries.at("demo.dat") * 12];
+                put32(e + 4, u32(voff));
+                put32(e + 8, u32(size));
+                o.byPath["demo.dat"] = o.files.size();
+                o.files.push_back({voff, size, file, old.path, old.mod});
+                cut60Mount(number, voff, true);
+                s_cut60Disc = number;
+                s_cut60Base = voff;
+                s_cut60Mounted = true;  // (cut60PreIntroOriginal)
+            } else logf("cut60", "overlay refused; all original mods retained");
+        }
+    }
+}
+}  // namespace
+
 // the disc's FST with the mods' files in it (the drive's lock is held)
 void build(Overlay& o, disc::Image& img, int number) {
     std::lock_guard lk(s_mutex);
@@ -375,85 +497,14 @@ void build(Overlay& o, disc::Image& img, int number) {
     std::vector<size_t> perMod(s_mods.size(), 0);
     s_death[number & 1].clear();
     s_draw.mod = -1;  // (a disc's FST: drawn again once in memory)
-    // vox.dat is one
-    // file for the Codec voices and the Ninja's: the first mod's whole file was used, so Codec + Ninja could not be
-    // told from Codec alone. A Codec mod (ps1-codec-*) carries vox.ninja.dat next to its vox.dat (the same with the
-    // Ninja's blocks): used while ps1-ninja-voices is on too. MGSTT_VOX_NINJA_PAIR=0: as before.
-    static const bool pairOn = !rt::envGet("MGSTT_VOX_NINJA_PAIR") || atoi(rt::envGet("MGSTT_VOX_NINJA_PAIR")) != 0;
-    bool ninjaOn = false;
-    for (const auto& m : s_mods) ninjaOn = ninjaOn || (m.on && lower(m.name) == "ps1-ninja-voices");
-    // A cutscene is asked for by its first sector in demo.dat, and the sectors are the edition's own: the European
-    // demo.dat (426,387,456 bytes on disc 1) and the American / Japanese one (493,955,072) hold the same scenes at
-    // other places. A mod's demo.dat made from another edition's (the PSX Spanish dub, voice-es, is the European
-    // disc's) with this disc's own stage.dat in play sent each cutscene to another scene's bytes. Such a demo.dat is
-    // left out: the disc's cutscenes stay (the mod's other files are used). With a mod's stage.dat (lang-pt-br: both
-    // from the European disc) it is used. MGSTT_MOD_DEMO_ANY=1: as before.
-    static const bool demoAny = envFlag("MGSTT_MOD_DEMO_ANY");
-    bool modStage = false;
-    for (const auto& m : s_mods)
-        if (m.on && (m.discFiles[number & 1].count("stage.dat") || m.files.count("stage.dat"))) modStage = true;
-    // A dub that has the cutscenes' lines in a pack (sceneSoundDub) does without its own demo.dat where a translation has
-    // one: the translation's stays, with its captions, its scenes at the places its stage.dat names and its 60 poses, and
-    // the dub's lines are heard over it. MGSTT_DUB_DEMO=0: the dub's demo.dat is always left out, 1: never
-    static const char* const dubDemo = rt::envGet("MGSTT_DUB_DEMO");
-    bool langDemo = dubDemo && !strcmp(dubDemo, "0");
-    for (const auto& m : s_mods)
-        langDemo = langDemo || (m.on && lower(m.name).rfind("lang-", 0) == 0 &&
-                                (m.discFiles[number & 1].count("demo.dat") || m.files.count("demo.dat")));
-    if (dubDemo && !strcmp(dubDemo, "1")) langDemo = false;
-    // A translation's movie.dat may end with a movie of its own, which its stage.dat asks for at the boot: under a dub's
-    // shorter movie.dat (a pack made without that translation) the read went past the end of the file and the game stopped.
-    u64 langMovie = 0;
-    for (const auto& m : s_mods)
-        if (m.on && lower(m.name).rfind("lang-", 0) == 0)
-            for (const auto* files : {&m.files, &m.discFiles[number & 1]})  // (this disc's own counts)
-                if (const auto f = files->find("shared/movie.dat"); f != files->end()) {
-                    std::error_code mec;
-                    if (const u64 n = fs::file_size(f->second, mec); !mec) langMovie = n;
-                }
-    const auto discDemo = entries.find("demo.dat");
-    const u64 discDemoSize = discDemo == entries.end() ? 0 : be32(&fst[discDemo->second * 12 + 8]);
+    const ModRules rules = modRules(number, fst, entries);
     for (size_t k = 0; k < s_mods.size(); k++) {
         const ModFolder& m = s_mods[k];
         if (!m.on) continue;
         std::map<std::string, fs::path> mine = m.discFiles[number & 1];  // this disc's own first
         for (const auto& [rel, file] : m.files) mine.emplace(rel, file);
         for (auto [rel, file] : mine) {
-            if (rel.size() >= 13 && rel.compare(rel.size() - 13, 13, "vox.ninja.dat") == 0)
-                continue;  // (the pair's other half)
-            if (rel == "demo.dat" && langDemo && m.scenes) {
-                logf("mods", "%s: its demo.dat is left out: its lines are heard over the cutscenes of the disc or of the translation",
-                     m.name.c_str());
-                continue;
-            }
-            if (rel == "demo.dat" && !modStage && !demoAny && discDemoSize) {
-                std::error_code dec;
-                const u64 size = fs::file_size(file, dec);
-                if (!dec && size != discDemoSize) {
-                    logf("mods",
-                         "%s: its demo.dat (%llu bytes) is another edition's (the disc's: %llu), with the disc's "
-                         "stage.dat: left out, the disc's cutscenes stay",
-                         m.name.c_str(), (unsigned long long)size, (unsigned long long)discDemoSize);
-                    continue;
-                }
-            }
-            if (rel == "shared/movie.dat" && langMovie) {
-                std::error_code mec;
-                const u64 size = fs::file_size(file, mec);
-                if (!mec && size < langMovie) {
-                    logf("mods", "%s: its movie.dat (%llu bytes) has not every movie of the translation's (%llu): left out",
-                         m.name.c_str(), (unsigned long long)size, (unsigned long long)langMovie);
-                    continue;
-                }
-            }
-            if (pairOn && ninjaOn && rel == "shared/vox.dat" && lower(m.name).rfind("ps1-codec-", 0) == 0) {
-                std::error_code pec;
-                const fs::path withNinja = file.parent_path() / "vox.ninja.dat";
-                if (fs::is_regular_file(withNinja, pec)) {
-                    file = withNinja;
-                    logf("mods", "%s: vox.dat with the Ninja's voices too (ps1-ninja-voices on)", m.name.c_str());
-                }
-            }
+            if (leftOut(m, rel, file, rules)) continue;
             const auto it = entries.find(rel);
             if (it == entries.end()) {
                 left++;
@@ -486,31 +537,7 @@ void build(Overlay& o, disc::Image& img, int number) {
             if (vr::loaded() && rel == "stage.dat") vrAt = voff, voff += (kVrRooms + kAlign - 1) / kAlign * kAlign;
         }
     }
-    // Frame rate 30: the cutscenes as on the disc - the pt-br CG60 demo.dat (60 poses) left out
-    if (number >= 0 && number < 2 && !memcmp(hdr, "GGSPA4", 6) && settings::get().language == "pt-br" &&
-        settings::get().fps != 30) {
-        const char* payload = rt::envGet(number == 0 ? "MGSTT_CUT60_DISC1" : "MGSTT_CUT60_DISC2");
-        const auto it = o.byPath.find("demo.dat");
-        if (payload && *payload && it != o.byPath.end()) {
-            const auto old = o.files[it->second];
-            std::error_code ec;
-            const auto file = pathOf(payload);
-            const u64 size = fs::file_size(file, ec);
-            const u64 originalSize = number == 0 ? 493799424ull : 517115904ull;
-            const u64 expected = number == 0 ? 1689950208ull : 1449195520ull;
-            if (!ec && old.size == originalSize && size == expected && voff + size <= 0xffffffffull) {
-                auto e = &fst[entries.at("demo.dat") * 12];
-                put32(e + 4, u32(voff));
-                put32(e + 8, u32(size));
-                o.byPath["demo.dat"] = o.files.size();
-                o.files.push_back({voff, size, file, old.path, old.mod});
-                cut60Mount(number, voff, true);
-                s_cut60Disc = number;
-                s_cut60Base = voff;
-                s_cut60Mounted = true;  // (cut60PreIntroOriginal)
-            } else logf("cut60", "overlay refused; all original mods retained");
-        }
-    }
+    mountCut60(o, number, hdr, fst, entries, voff);
     const size_t fromMods = o.files.size();
     if (const auto stage = entries.find("stage.dat"); who != characters::kSnake && stage != entries.end())
         putCharacter(o, img, &fst[stage->second * 12], madeAt, who);

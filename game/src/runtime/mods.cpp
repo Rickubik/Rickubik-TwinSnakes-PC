@@ -237,26 +237,12 @@ void tickTexAnims() {
     }
 }
 
-void loadTexMods() {
-    s_hudAccentsReady = false;
-    for (auto& g : s_texMods) aurora::texture::unregister_replacements(g);
-    s_texMods.clear();
-    unloadTexAnims();
-    if (!s_aurora) return;
-    const settings::Settings& st = settings::get();
-    struct Mod {
-        const char* folder;
-        bool on;
-    };
-    const Mod mods[] = {{"pliskin-face", st.pliskinFace}, {"snake-1998", st.skin1998}};
-    const std::string u = userDir();
-
-    // they looked in the user folder's texmods only - the package keeps them in Data/texmods (MGSTT_TEXMODS_DIR, as the
-    // language mods below): a Pliskin HD texture lookup failed under the PAL profile,
-    // neither ever loaded. Now the same folder as the language mods (the user folder's when it is not set).
-    const char* texmodsEnv = rt::envGet("MGSTT_TEXMODS_DIR");
-    const fs::path texmods = texmodsEnv && *texmodsEnv ? u8(texmodsEnv) : u8(u) / "texmods";
-    for (const Mod& m : mods) {
+struct FolderSwitch {
+    const char* folder;
+    bool on;
+};
+void ownTexMods(const settings::Settings& st, const FolderSwitch (&mods)[2], const fs::path& texmods) {
+    for (const FolderSwitch& m : mods) {
         if (!m.on) continue;
         std::error_code ec;
         const fs::path dir = texmods / m.folder / (st.customTextures ? "hd" : "native");
@@ -301,6 +287,24 @@ void loadTexMods() {
             s_texMods.push_back(std::move(g));
         }
     }
+}
+
+void loadTexMods() {
+    s_hudAccentsReady = false;
+    for (auto& g : s_texMods) aurora::texture::unregister_replacements(g);
+    s_texMods.clear();
+    unloadTexAnims();
+    if (!s_aurora) return;
+    const settings::Settings& st = settings::get();
+    const FolderSwitch mods[] = {{"pliskin-face", st.pliskinFace}, {"snake-1998", st.skin1998}};
+    const std::string u = userDir();
+
+    // they looked in the user folder's texmods only - the package keeps them in Data/texmods (MGSTT_TEXMODS_DIR, as the
+    // language mods below): a Pliskin HD texture lookup failed under the PAL profile,
+    // neither ever loaded. Now the same folder as the language mods (the user folder's when it is not set).
+    const char* texmodsEnv = rt::envGet("MGSTT_TEXMODS_DIR");
+    const fs::path texmods = texmodsEnv && *texmodsEnv ? u8(texmodsEnv) : u8(u) / "texmods";
+    ownTexMods(st, mods, texmods);
     // a language's texture mod: texmods/lang-<code>/hd (its native/ with the HD
     // packs off, if it has one), on while that language is chosen - pictures with words in them that the
     // disc only has in English (the memory card list's area names: lang-pt-br, from

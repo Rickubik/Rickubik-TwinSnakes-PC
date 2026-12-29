@@ -538,15 +538,115 @@ bool hudPiece() {
 bool codecLayerHidden() {
     return s_codecLayerFrame == s_frames && realtimeCodecHidden() && !gamesOwnDraw() && !hudPiece();
 }
-bool codecLayerClip(const u8* p, u32 len) {
-    static const bool clip = !(rt::envGet("MGSTT_CODEC_LIVE_CLIP") && rt::envGet("MGSTT_CODEC_LIVE_CLIP")[0] == '0');
-    static const bool hudWords =
-        !(rt::envGet("MGSTT_CODEC_LIVE_TEXT") && rt::envGet("MGSTT_CODEC_LIVE_TEXT")[0] == '0');
-    if (!clip || s_codecLayerFrame != s_frames || !realtimeCodecHudLayout() || !projectionKnown() || s_xfProj[6] == 0 ||
-        samplesCodecSnapshot() || gamesOwnDraw())
-        return false;  // (the frozen picture itself, before the first voice: as it is)
-    auto& sp = s_codecSpeaker;
-    if (sp.frame != ~0ull && s_frames - sp.frame > 30) sp = CodecSpeaker{};  // (another call: no one has spoken yet)
+// the strip's pieces on the codec's own screen: the meter, the frequency, PTT
+constexpr CodecRect kMeter{-0.293f, 0.208f, -0.105f, 0.604f}, kDigits{-0.074f, 0.375f, 0.324f, 0.448f},
+    kPtt{-0.277f, 0.729f, -0.027f, 0.771f};
+
+// the live call's card, where the call is this frame (codecCard): the face, the strip under it and its pieces, in NDC
+struct CodecCard {
+    bool fill;
+    float aspect, K;  // the frame's width over its height, and over the 4:3 screen's
+    int side;
+    CodecRect face, pic;  // on the codec's screen: the face with its frame, what is shown of it
+    float s, pad, padY, cardW, stripH, boxCentre, left, bottom, stripY0, stripY1, faceY0, top;
+    float m, d, dY, digitsX, digitsY, pt, pttX, pttY;  // the strip's pieces: their scales and places
+};
+
+CodecCard codecCard(const CodecSpeaker& sp) {
+    const auto& l = codecLayout();
+    // (laid out in the 4:3 screen's units, the card met Aurora's HUD anchoring - pieces near the 4:3 edges
+    // pushed out to the screen's, a whole-screen quad stretched - and its ground came out half again as wide as the
+    // card, the face narrower than its frame) the card's pieces go to Aurora as screen space (the frame's whole width
+    // is NDC -1..1, no 4:3 layout, no anchoring), placed in frame fractions; across, a piece is scaled 1/K of down so
+    // it keeps its own aspect (K: the frame's width over the 4:3 screen's)
+    const float aspect = [] {
+        const float a = settings::aspectValue(settings::get().aspect);
+        if (a > 0) return std::min(a, settings::kMaxAspect);
+        const auto [w, h] = aurora::vi::configured_fb_size();
+        return h ? std::min(float(w) / float(h), settings::kMaxAspect) : 16.f / 9.f;
+    }();
+    const float K = aspect / (4.f / 3.f);
+    const auto X = [](float fx) { return 2.f * fx - 1.f; };  // frame fraction -> NDC (the whole frame)
+    const auto Y = [](float fy) { return 1.f - 2.f * fy; };
+    // Preserve the original face aspect ratio and use the available card area efficiently.
+    // The card is measured on the native Codec screen (draw order):
+    // order): the face 104x178 with its own frame around it (x -0.773..-0.430, y 0.068..0.828; Snake's mirrored), its
+    // dark band; the strip's pieces - the meter 48x77, PTT (64x8), the digits (180x12) and their point - each placed
+    // in a low strip under the face (the meter on the left, PTT over the frequency on the right); the codec's dark veil
+    // (its first 8x8 over the whole screen) is the card's ground; the rest - its outer lines, MEM. / TUNE, the panel's
+    // glow, the fades - stays out. Every piece keeps its own aspect.
+    // MGSTT_CODEC_LIVE_FORCE_SIDE=0|1: the card on that side whoever speaks (Snake's card without a line of his)
+    static const int forceSide =
+        rt::envGet("MGSTT_CODEC_LIVE_FORCE_SIDE") ? atoi(rt::envGet("MGSTT_CODEC_LIVE_FORCE_SIDE")) : -1;
+    const int side = forceSide == 0 || forceSide == 1 ? forceSide : sp.side < 0 ? 0 : sp.side;
+    const CodecRect& face = side ? l.src[1] : l.src[0];
+    // Fill the card interior with the native face texture while preserving its proportions.
+    // The face (104x178, native frame: x -0.758..-0.445, y 0.089..0.802; Snake's
+    // mirrored) fills the card's inside; the codec's frame around it (its 8x8 pieces) stays out - the card's line is
+    // its frame. MGSTT_CODEC_LIVE_FILL=0: the face in the codec's frame, as before
+    static const bool fill = !rt::envGet("MGSTT_CODEC_LIVE_FILL") || atoi(rt::envGet("MGSTT_CODEC_LIVE_FILL")) != 0;
+    const CodecRect pic = !fill  ? face
+                          : side ? CodecRect{0.445f, 0.089f, 0.758f, 0.802f}
+                                 : CodecRect{-0.758f, 0.089f, -0.445f, 0.802f};
+    const float faceHeight = fill ? l.faceH : 0.33f;
+    const float s = 2.f * faceHeight / (pic.y1 - pic.y0);  // the face's scale (down; across s / K)
+    const float faceW = s / K * (pic.x1 - pic.x0);  // NDC across
+    const float pad = faceW * (fill ? 0.025f : 0.07f), padY = pad * aspect;  // (the same on the screen across and down)
+    const float cardW = faceW + 2.f * pad;
+    // the strip as tall as 0.44 of
+    // the card's width on the screen, its pieces filling it
+    const float stripH = cardW * aspect * (fill ? 0.44f : 0.38f);
+    // (the card slides in from its edge over 10 frames when it comes - the call's start, the other side speaking)
+    const float slideT = std::min(1.f, float(s_frames - sp.switchedAt) / 10.f);
+    const float slide = sp.side < 0 && forceSide < 0
+                            ? 1.f  // (no one has spoken yet)
+                            : std::max(1.f - (1.f - (1.f - slideT) * (1.f - slideT) * (1.f - slideT)),  // (1 .. 0, eased)
+                                       sp.away * sp.away * (3.f - 2.f * sp.away));
+    const float out = cardW + 2.f * l.margin + 0.05f;  // (far enough to be off the frame)
+    // the card centred over the
+    // item box on its side (the weapon's on Snake's): measured at 16:9 with the HUD at the edges, the box is
+    // 0.244 of the frame's height wide and starts 0.0203 of its width in; without the HUD at the edges it sits in the
+    // 4:3 screen, 2.7% of its width in
+    const float boxW = 0.244f / aspect;
+    const float boxLeft = settings::get().hudEdges ? 0.0203f : (1.f - 1.f / K) * 0.5f + 0.027f / K;
+    const float boxCentre = boxLeft + boxW * 0.5f;
+    const float left =
+        side ? X(1.f - boxCentre) - cardW * 0.5f + slide * out : X(boxCentre) - cardW * 0.5f - slide * out;
+    const float bottom = Y(l.bottom);
+    const float stripY0 = bottom + padY, stripY1 = stripY0 + stripH;
+    const float faceY0 = stripY1 + padY;
+    const float top = faceY0 + s * (pic.y1 - pic.y0) + padY;
+    // Scale PTT and frequency digits to the available strip area: the meter
+    // on the left, the frequency as wide as the rest along the bottom, PTT large in the top of the rest
+    const float m = stripH * (fill ? 0.88f : 0.80f) / (kMeter.y1 - kMeter.y0);
+    const float meterW = m / K * (kMeter.x1 - kMeter.x0);
+    const float avail = cardW - 2.5f * pad - meterW;
+    float d = std::min(avail * K / (kDigits.x1 - kDigits.x0), stripH * 0.50f / (kDigits.y1 - kDigits.y0));
+    float digitsX = left + cardW - pad - d / K * (kDigits.x1 - kDigits.x0);
+    float digitsY = stripY0 + stripH * 0.12f;
+    float dY = d;  // (the digits' scale down: taller than across only when filling)
+    float pt = std::min(d * 1.6f, avail * 0.62f * K / (kPtt.x1 - kPtt.x0));
+    float pttX = left + 1.5f * pad + meterW, pttY = stripY1 - stripH * 0.12f - pt * (kPtt.y1 - kPtt.y0);
+    if (fill) {
+        // PTT across the whole rest at the top (at most 0.28 of the strip tall), the frequency across the whole rest
+        // under it, as tall as the space left (its 7-segment digits drawn up to 1.8 times their width's scale, as the
+        // codec itself draws them taller than its texels)
+        const float ax0 = left + 2.f * pad + meterW, aw = left + cardW - pad - ax0;
+        pt = std::min(aw * K / (kPtt.x1 - kPtt.x0), stripH * 0.28f / (kPtt.y1 - kPtt.y0));
+        pttX = ax0;
+        pttY = stripY1 - stripH * 0.08f - pt * (kPtt.y1 - kPtt.y0);
+        d = aw * K / (kDigits.x1 - kDigits.x0);
+        const float b0 = stripY0 + stripH * 0.08f, b1 = pttY - stripH * 0.06f;
+        dY = std::min((b1 - b0) / (kDigits.y1 - kDigits.y0), d * 1.8f);
+        digitsX = ax0;
+        digitsY = b0 + (b1 - b0 - dY * (kDigits.y1 - kDigits.y0)) * 0.5f;
+    }
+    return {fill, aspect, K, side, face, pic, s, pad, padY, cardW, stripH, boxCentre, left,
+            bottom, stripY0, stripY1, faceY0, top, m, d, dY, digitsX, digitsY, pt, pttX, pttY};
+}
+
+namespace {
+void speakerOfTheFrame(CodecSpeaker& sp) {
     if (sp.frame != s_frames) {  // (a new frame of the codec's screen: who spoke in the last one)
         for (int i = 0; i < 2; ++i) {
             if (sp.mouth[i] && sp.mouth[i] != sp.lastMouth[i]) {
@@ -592,6 +692,19 @@ bool codecLayerClip(const u8* p, u32 len) {
         sp.away = std::clamp(sp.away + (hudWindowSide() == (sp.side ? 1 : -1) ? 0.125f : -0.125f), 0.f, 1.f);
         sp.frame = s_frames;
     }
+}
+}  // namespace
+
+bool codecLayerClip(const u8* p, u32 len) {
+    static const bool clip = !(rt::envGet("MGSTT_CODEC_LIVE_CLIP") && rt::envGet("MGSTT_CODEC_LIVE_CLIP")[0] == '0');
+    static const bool hudWords =
+        !(rt::envGet("MGSTT_CODEC_LIVE_TEXT") && rt::envGet("MGSTT_CODEC_LIVE_TEXT")[0] == '0');
+    if (!clip || s_codecLayerFrame != s_frames || !realtimeCodecHudLayout() || !projectionKnown() || s_xfProj[6] == 0 ||
+        samplesCodecSnapshot() || gamesOwnDraw())
+        return false;  // (the frozen picture itself, before the first voice: as it is)
+    auto& sp = s_codecSpeaker;
+    if (sp.frame != ~0ull && s_frames - sp.frame > 30) sp = CodecSpeaker{};  // (another call: no one has spoken yet)
+    speakerOfTheFrame(sp);
     float x0, x1, y0, y1;
     OrthoAdjustment a;
     int k = -1;
@@ -650,70 +763,11 @@ bool codecLayerClip(const u8* p, u32 len) {
         }
     }
     const auto& l = codecLayout();
-    // (laid out in the 4:3 screen's units, the card met Aurora's HUD anchoring - pieces near the 4:3 edges
-    // pushed out to the screen's, a whole-screen quad stretched - and its ground came out half again as wide as the
-    // card, the face narrower than its frame) the card's pieces go to Aurora as screen space (the frame's whole width
-    // is NDC -1..1, no 4:3 layout, no anchoring), placed in frame fractions; across, a piece is scaled 1/K of down so
-    // it keeps its own aspect (K: the frame's width over the 4:3 screen's)
-    const float aspect = [] {
-        const float a = settings::aspectValue(settings::get().aspect);
-        if (a > 0) return std::min(a, settings::kMaxAspect);
-        const auto [w, h] = aurora::vi::configured_fb_size();
-        return h ? std::min(float(w) / float(h), settings::kMaxAspect) : 16.f / 9.f;
-    }();
-    const float K = aspect / (4.f / 3.f);
+    const CodecCard card = codecCard(sp);
+    const auto& [fill, aspect, K, side, face, pic, s, pad, padY, cardW, stripH, boxCentre, left, bottom,
+                 stripY0, stripY1, faceY0, top, m, d, dY, digitsX, digitsY, pt, pttX, pttY] = card;
     const auto X = [](float fx) { return 2.f * fx - 1.f; };  // frame fraction -> NDC (the whole frame)
     const auto Y = [](float fy) { return 1.f - 2.f * fy; };
-    // Preserve the original face aspect ratio and use the available card area efficiently.
-    // The card is measured on the native Codec screen (draw order):
-    // order): the face 104x178 with its own frame around it (x -0.773..-0.430, y 0.068..0.828; Snake's mirrored), its
-    // dark band; the strip's pieces - the meter 48x77, PTT (64x8), the digits (180x12) and their point - each placed
-    // in a low strip under the face (the meter on the left, PTT over the frequency on the right); the codec's dark veil
-    // (its first 8x8 over the whole screen) is the card's ground; the rest - its outer lines, MEM. / TUNE, the panel's
-    // glow, the fades - stays out. Every piece keeps its own aspect.
-    // MGSTT_CODEC_LIVE_FORCE_SIDE=0|1: the card on that side whoever speaks (Snake's card without a line of his)
-    static const int forceSide =
-        rt::envGet("MGSTT_CODEC_LIVE_FORCE_SIDE") ? atoi(rt::envGet("MGSTT_CODEC_LIVE_FORCE_SIDE")) : -1;
-    const int side = forceSide == 0 || forceSide == 1 ? forceSide : sp.side < 0 ? 0 : sp.side;
-    const CodecRect& face = side ? l.src[1] : l.src[0];
-    constexpr CodecRect kMeter{-0.293f, 0.208f, -0.105f, 0.604f}, kDigits{-0.074f, 0.375f, 0.324f, 0.448f},
-        kPtt{-0.277f, 0.729f, -0.027f, 0.771f};
-    // Fill the card interior with the native face texture while preserving its proportions.
-    // The face (104x178, native frame: x -0.758..-0.445, y 0.089..0.802; Snake's
-    // mirrored) fills the card's inside; the codec's frame around it (its 8x8 pieces) stays out - the card's line is
-    // its frame. MGSTT_CODEC_LIVE_FILL=0: the face in the codec's frame, as before
-    static const bool fill = !rt::envGet("MGSTT_CODEC_LIVE_FILL") || atoi(rt::envGet("MGSTT_CODEC_LIVE_FILL")) != 0;
-    const CodecRect pic = !fill  ? face
-                          : side ? CodecRect{0.445f, 0.089f, 0.758f, 0.802f}
-                                 : CodecRect{-0.758f, 0.089f, -0.445f, 0.802f};
-    const float faceHeight = fill ? l.faceH : 0.33f;
-    const float s = 2.f * faceHeight / (pic.y1 - pic.y0);  // the face's scale (down; across s / K)
-    const float faceW = s / K * (pic.x1 - pic.x0);  // NDC across
-    const float pad = faceW * (fill ? 0.025f : 0.07f), padY = pad * aspect;  // (the same on the screen across and down)
-    const float cardW = faceW + 2.f * pad;
-    // the strip as tall as 0.44 of
-    // the card's width on the screen, its pieces filling it
-    const float stripH = cardW * aspect * (fill ? 0.44f : 0.38f);
-    // (the card slides in from its edge over 10 frames when it comes - the call's start, the other side speaking)
-    const float slideT = std::min(1.f, float(s_frames - sp.switchedAt) / 10.f);
-    const float slide = sp.side < 0 && forceSide < 0
-                            ? 1.f  // (no one has spoken yet)
-                            : std::max(1.f - (1.f - (1.f - slideT) * (1.f - slideT) * (1.f - slideT)),  // (1 .. 0, eased)
-                                       sp.away * sp.away * (3.f - 2.f * sp.away));
-    const float out = cardW + 2.f * l.margin + 0.05f;  // (far enough to be off the frame)
-    // the card centred over the
-    // item box on its side (the weapon's on Snake's): measured at 16:9 with the HUD at the edges, the box is
-    // 0.244 of the frame's height wide and starts 0.0203 of its width in; without the HUD at the edges it sits in the
-    // 4:3 screen, 2.7% of its width in
-    const float boxW = 0.244f / aspect;
-    const float boxLeft = settings::get().hudEdges ? 0.0203f : (1.f - 1.f / K) * 0.5f + 0.027f / K;
-    const float boxCentre = boxLeft + boxW * 0.5f;
-    const float left =
-        side ? X(1.f - boxCentre) - cardW * 0.5f + slide * out : X(boxCentre) - cardW * 0.5f - slide * out;
-    const float bottom = Y(l.bottom);
-    const float stripY0 = bottom + padY, stripY1 = stripY0 + stripH;
-    const float faceY0 = stripY1 + padY;
-    const float top = faceY0 + s * (pic.y1 - pic.y0) + padY;
     const auto inside = [&](const CodecRect& r, float t) {
         return x0 >= r.x0 - t && x1 <= r.x1 + t && y0 >= r.y0 - t && y1 <= r.y1 + t;
     };
@@ -726,31 +780,6 @@ bool codecLayerClip(const u8* p, u32 len) {
     const bool extent = hasExtent && x1 > x0;
     const u32 blend = s_bp[0x41] & 0xFFFF;
     static u64 groundFrame = ~0ull;
-    // Scale PTT and frequency digits to the available strip area: the meter
-    // on the left, the frequency as wide as the rest along the bottom, PTT large in the top of the rest
-    const float m = stripH * (fill ? 0.88f : 0.80f) / (kMeter.y1 - kMeter.y0);
-    const float meterW = m / K * (kMeter.x1 - kMeter.x0);
-    const float avail = cardW - 2.5f * pad - meterW;
-    float d = std::min(avail * K / (kDigits.x1 - kDigits.x0), stripH * 0.50f / (kDigits.y1 - kDigits.y0));
-    float digitsX = left + cardW - pad - d / K * (kDigits.x1 - kDigits.x0);
-    float digitsY = stripY0 + stripH * 0.12f;
-    float dY = d;  // (the digits' scale down: taller than across only when filling)
-    float pt = std::min(d * 1.6f, avail * 0.62f * K / (kPtt.x1 - kPtt.x0));
-    float pttX = left + 1.5f * pad + meterW, pttY = stripY1 - stripH * 0.12f - pt * (kPtt.y1 - kPtt.y0);
-    if (fill) {
-        // PTT across the whole rest at the top (at most 0.28 of the strip tall), the frequency across the whole rest
-        // under it, as tall as the space left (its 7-segment digits drawn up to 1.8 times their width's scale, as the
-        // codec itself draws them taller than its texels)
-        const float ax0 = left + 2.f * pad + meterW, aw = left + cardW - pad - ax0;
-        pt = std::min(aw * K / (kPtt.x1 - kPtt.x0), stripH * 0.28f / (kPtt.y1 - kPtt.y0));
-        pttX = ax0;
-        pttY = stripY1 - stripH * 0.08f - pt * (kPtt.y1 - kPtt.y0);
-        d = aw * K / (kDigits.x1 - kDigits.x0);
-        const float b0 = stripY0 + stripH * 0.08f, b1 = pttY - stripH * 0.06f;
-        dY = std::min((b1 - b0) / (kDigits.y1 - kDigits.y0), d * 1.8f);
-        digitsX = ax0;
-        digitsY = b0 + (b1 - b0 - dY * (kDigits.y1 - kDigits.y0)) * 0.5f;
-    }
     bool shown = true, faceHere = false;
     // (between the call's last face and its end - 46 frames - the strip and the ground stood as an empty
     // card) the card's other pieces only while a face is on it: they come and go with it. MGSTT_CODEC_LIVE_WITH_FACE=0: as before

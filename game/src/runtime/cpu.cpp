@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <optional>
 #include <vector>
 
 #include "runtime.h"
@@ -224,6 +225,45 @@ void titleEndNow(const Ctx& c, u32 actor) {
     g_funcTable[s_destroyIndex].fn(t);
     s_destroyNow = false;
 }
+namespace {
+std::optional<bool> glassDrawPass(Ctx& c, u32 addr, u32 index, u8 f) {
+    if ((f & 16) && addr == kGlassDraw && cardGlassProbe() && cardTitleLoadActive()) {
+        const u32 actor = c.r[3];
+        // Leaving the translucent LOAD with B, the title runs its state 8: its scene faded back in from 0 over 8
+        // pictures, the snakes going dark and coming back. The return holds the title at full: its fade starts at 1 and
+        // ends at once (state 5, as after the ramp). MGSTT_CARD_RETURN_FULL=0: as before (counter-proof).
+        static const bool returnFull =
+            !rt::envGet("MGSTT_CARD_RETURN_FULL") || atoi(rt::envGet("MGSTT_CARD_RETURN_FULL")) != 0;
+        if (returnFull && cardGlassReturning() && isMem1(actor + 0x490) && rd32(actor + 0x280) == 8 &&
+            rd32(actor + 0x2FC) != 0x3F800000u)
+            wr32(actor + 0x2FC, 0x3F800000u);
+        if (isMem1(actor) && isMem1(actor + 0x490) && rd32(actor + 0x34) &&
+            (rd32(actor + 0x280) == 7 || (envFlag("MGSTT_SAVE_MENU_SCENE") && rd32(actor + 0x280) == 6) ||
+             cardGlassReturning())) {
+            titleHeldTick(c, actor);  // (the diary's snakes animated)
+            const u32 state = rd32(actor + 0x280), alpha = rd32(actor + 0x2FC);
+            g_fnFlags[index] &= u8(~16u);
+            wr32(actor + 0x280, 6);
+            // Main-menu background at full native opacity; only during this draw.
+            wr32(actor + 0x2FC, 0x3F800000u);
+            g_funcTable[index].fn(c);
+            wr32(actor + 0x2FC, alpha);
+            wr32(actor + 0x280, state);
+            g_fnFlags[index] |= 16;
+            static unsigned frames = 0;
+            if ([] {
+                    static const bool t = envFlag("MGSTT_CARD_GLASS_TRACE");
+                    return t;
+                }() &&
+                frames++ < 24)
+                logf("card", "glass: original title draw callback continued in LOAD, VI=%u", viRetraceCount());
+            return true;
+        }
+    }
+    return std::nullopt;
+}
+}  // namespace
+
 bool fnEntry(Ctx& c, u32 addr, u32 index) {
     const u8 f = g_fnFlags[index];
     if (f & kFnTraced) traceEnter(c, addr);
@@ -333,39 +373,7 @@ bool fnEntry(Ctx& c, u32 addr, u32 index) {
         n++;
         last = st;
     }
-    if ((f & 16) && addr == kGlassDraw && cardGlassProbe() && cardTitleLoadActive()) {
-        const u32 actor = c.r[3];
-        // Leaving the translucent LOAD with B, the title runs its state 8: its scene faded back in from 0 over 8
-        // pictures, the snakes going dark and coming back. The return holds the title at full: its fade starts at 1 and
-        // ends at once (state 5, as after the ramp). MGSTT_CARD_RETURN_FULL=0: as before (counter-proof).
-        static const bool returnFull =
-            !rt::envGet("MGSTT_CARD_RETURN_FULL") || atoi(rt::envGet("MGSTT_CARD_RETURN_FULL")) != 0;
-        if (returnFull && cardGlassReturning() && isMem1(actor + 0x490) && rd32(actor + 0x280) == 8 &&
-            rd32(actor + 0x2FC) != 0x3F800000u)
-            wr32(actor + 0x2FC, 0x3F800000u);
-        if (isMem1(actor) && isMem1(actor + 0x490) && rd32(actor + 0x34) &&
-            (rd32(actor + 0x280) == 7 || (envFlag("MGSTT_SAVE_MENU_SCENE") && rd32(actor + 0x280) == 6) ||
-             cardGlassReturning())) {
-            titleHeldTick(c, actor);  // (the diary's snakes animated)
-            const u32 state = rd32(actor + 0x280), alpha = rd32(actor + 0x2FC);
-            g_fnFlags[index] &= u8(~16u);
-            wr32(actor + 0x280, 6);
-            // Main-menu background at full native opacity; only during this draw.
-            wr32(actor + 0x2FC, 0x3F800000u);
-            g_funcTable[index].fn(c);
-            wr32(actor + 0x2FC, alpha);
-            wr32(actor + 0x280, state);
-            g_fnFlags[index] |= 16;
-            static unsigned frames = 0;
-            if ([] {
-                    static const bool t = envFlag("MGSTT_CARD_GLASS_TRACE");
-                    return t;
-                }() &&
-                frames++ < 24)
-                logf("card", "glass: original title draw callback continued in LOAD, VI=%u", viRetraceCount());
-            return true;
-        }
-    }
+    if (auto done = glassDrawPass(c, addr, index, f)) return *done;
     if (f & kFnCodecProbe) {
         if (realtimeCodecObject(addr, c)) return false;
         if (addr == kStrandTick) {

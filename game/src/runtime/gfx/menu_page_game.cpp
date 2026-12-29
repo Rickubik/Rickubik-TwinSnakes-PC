@@ -402,29 +402,8 @@ void pageScenes(settings::Settings& s) {
     }
 }
 
-void pageGame(settings::Settings& s) {
-    if (discBrowserShown()) {
-        pageBrowse(s);
-        return;
-    }
-    if (discPageShown()) {
-        pageDisc();
-        return;
-    }
-    if (contentPageShown()) {
-        pageContent();
-        return;
-    }
-    if (scenePageShown()) {
-        pageScenes(s);
-        return;
-    }
-    updateSection();
-    // During gameplay, session actions belong to the pause panel: in the game
-    // the page has no Return to the game / Reset game / Back to launcher / Quit to desktop rows any more: the pause panel
-    // (Select) has its own. MGSTT_MENU_SESSION_ROWS=1: as before.
-    static const bool sessionRows = envFlag("MGSTT_MENU_SESSION_ROWS");
-    if (s_launcher || sessionRows) heading(lang::t("GAME"));
+namespace {
+void launcherRows(bool sessionRows) {
     if (s_launcher) {
         if (buttonRow(
                 lang::t("Start game"), discReady() ? lang::t("LAUNCH") : lang::t("CHOOSE THE DISC FIRST"),
@@ -459,89 +438,10 @@ void pageGame(settings::Settings& s) {
             resetGame(true);
         }
     }
-    // the discs, the language, the launcher, updates: in the launcher here; in the pause
-    // menu at the end of the page (SYSTEM), after what is changed while playing
-    const auto systemRows = [&] {
-        if (buttonRow(
-                lang::t("Game discs"), discRowText().c_str(),
-                s_launcher
-                    ? lang::t("Your Twin Snakes disc images, disc 1 and disc 2: where they are, or choose others. They "
-                              "can be in different folders.")
-                    : lang::t(
-                          "Your Twin Snakes disc images, disc 1 and disc 2: where they are, or choose others (disc 1 "
-                          "from the next start, disc 2 at once)."),
-                discReady() && discSecondFound() ? kText : kAmber))
-            discPageOpen();
-        if (content::here() &&
-            buttonRow(lang::t("Extra content"), content::anyInstalled() ? lang::t("CHANGE") : lang::t("CHOOSE"),
-                      lang::t("HD textures, translations, the PS1 extras and the art: downloaded from the project's "
-                              "server, as the Windows installer does.")))
-            contentPageOpen();
-        {
-            const bool found = discSecondFound();
-            const bool sel = rowBegin(
-                lang::t("Disc at start"),
-                found ? lang::t("The disc the game starts from, from the next start. A save made on the other "
-                                "disc still loads: the game asks for that disc and it goes in by itself.")
-                      : lang::t("The disc the game starts from, from the next start. Disc 2 has not been found "
-                                "(GAME > Game discs): until it is, the game starts from disc 1."));
-            const int cur = s.startDisc == 2 ? 1 : 0;
-            const char* text = cur == 0 ? lang::t("DISC 1") : found ? lang::t("DISC 2") : lang::t("DISC 2 (NOT FOUND)");
-            const int next = choiceStep(cur, 2, selector("startdisc", text, cur > 0, cur < 1, sel), sel);
-            if (next != cur) {
-                s.startDisc = next + 1;
-                s_changed = true;
-            }
-        }
-        if (toggleRow(
-                lang::t("Show launcher at start"), s.launcher,
-                s_launcher
-                    ? lang::t("Off: from the next start MGSTT goes straight into the game. The launcher comes back "
-                              "with this switch in the in-game menu (F1 or the controller's Back).")
-                    : lang::t("On: MGSTT opens the launcher before the game starts. Off: straight into the game.")))
-            s_changed = true;
-        if (update::releaseBuild()) {  // (a Linux AppImage: it updates itself from GitHub)
-            if (toggleRow(lang::t("Updates"), s.checkUpdates,
-                          lang::t("On: at each start MGSTT looks on GitHub for a newer version and offers it here. "
-                                  "Off: it never asks."))) {
-                s_changed = true;
-                if (s.checkUpdates) update::check();
-            }
-        } else {
-            s.checkUpdates = false;
-            infoRow(lang::t("Updates"), "MGSTT 2.1 / LOCAL",
-                    lang::t("Updates are installed manually from verified MGSTT packages."), kText);
-        }
-        {
-            const std::string help =
-                std::string(lang::t(
-                    "Shows on your Discord profile that you are playing MGSTT, the area Snake is in and for how long. Needs the Discord app open on this PC; nothing else is sent. ")) +
-                lang::t(presence::statusText());
-            if (toggleRow(lang::t("Discord Rich Presence"), s.discordPresence, help.c_str())) s_changed = true;
-        }
-    };
-    if (s_launcher) {
-        systemRows();
-        if (confirmRow(
-                lang::t("Quit to desktop"), lang::t("QUIT"), lang::t("PRESS AGAIN: QUIT"), s_confirmQuit,
-                lang::t(
-                    "Close MGSTT. What the game saved to its memory card and your save states are kept; progress since the "
-                    "last save is not."))) {
-            logf("menu", "quit to desktop");
-            quitToDesktop();
-        }
-    } else if (sessionRows) {
-        if (confirmRow(
-                lang::t("Quit to desktop"), lang::t("QUIT"), lang::t("PRESS AGAIN: QUIT"), s_confirmQuit,
-                lang::t(
-                    "Close MGSTT. What the game saved to its memory card and your save states are kept; progress since the "
-                    "last save is not."))) {
-            logf("menu", "quit to desktop");
-            quitToDesktop();
-        }
-    }
-    heading(lang::t("GAMEPLAY"));
-    // (settings codec_live; realtime_codec.cpp, its pictures codec_hud.cpp) read as each call opens, and under one
+}
+
+// (settings codec_live; realtime_codec.cpp, its pictures codec_hud.cpp) read as each call opens, and under one
+void gameplayRows(settings::Settings& s) {
     {
         const bool sel = rowBegin(
             lang::t("Codec"),
@@ -637,6 +537,116 @@ void pageGame(settings::Settings& s) {
             else s_artFocus = true;
         }
     }
+}
+}  // namespace
+
+void pageGame(settings::Settings& s) {
+    if (discBrowserShown()) {
+        pageBrowse(s);
+        return;
+    }
+    if (discPageShown()) {
+        pageDisc();
+        return;
+    }
+    if (contentPageShown()) {
+        pageContent();
+        return;
+    }
+    if (scenePageShown()) {
+        pageScenes(s);
+        return;
+    }
+    updateSection();
+    // During gameplay, session actions belong to the pause panel: in the game
+    // the page has no Return to the game / Reset game / Back to launcher / Quit to desktop rows any more: the pause panel
+    // (Select) has its own. MGSTT_MENU_SESSION_ROWS=1: as before.
+    static const bool sessionRows = envFlag("MGSTT_MENU_SESSION_ROWS");
+    if (s_launcher || sessionRows) heading(lang::t("GAME"));
+    launcherRows(sessionRows);
+    // the discs, the language, the launcher, updates: in the launcher here; in the pause
+    // menu at the end of the page (SYSTEM), after what is changed while playing
+    const auto systemRows = [&] {
+        if (buttonRow(
+                lang::t("Game discs"), discRowText().c_str(),
+                s_launcher
+                    ? lang::t("Your Twin Snakes disc images, disc 1 and disc 2: where they are, or choose others. They "
+                              "can be in different folders.")
+                    : lang::t(
+                          "Your Twin Snakes disc images, disc 1 and disc 2: where they are, or choose others (disc 1 "
+                          "from the next start, disc 2 at once)."),
+                discReady() && discSecondFound() ? kText : kAmber))
+            discPageOpen();
+        if (content::here() &&
+            buttonRow(lang::t("Extra content"), content::anyInstalled() ? lang::t("CHANGE") : lang::t("CHOOSE"),
+                      lang::t("HD textures, translations, the PS1 extras and the art: downloaded from the project's "
+                              "server, as the Windows installer does.")))
+            contentPageOpen();
+        {
+            const bool found = discSecondFound();
+            const bool sel = rowBegin(
+                lang::t("Disc at start"),
+                found ? lang::t("The disc the game starts from, from the next start. A save made on the other "
+                                "disc still loads: the game asks for that disc and it goes in by itself.")
+                      : lang::t("The disc the game starts from, from the next start. Disc 2 has not been found "
+                                "(GAME > Game discs): until it is, the game starts from disc 1."));
+            const int cur = s.startDisc == 2 ? 1 : 0;
+            const char* text = cur == 0 ? lang::t("DISC 1") : found ? lang::t("DISC 2") : lang::t("DISC 2 (NOT FOUND)");
+            const int next = choiceStep(cur, 2, selector("startdisc", text, cur > 0, cur < 1, sel), sel);
+            if (next != cur) {
+                s.startDisc = next + 1;
+                s_changed = true;
+            }
+        }
+        if (toggleRow(
+                lang::t("Show launcher at start"), s.launcher,
+                s_launcher
+                    ? lang::t("Off: from the next start MGSTT goes straight into the game. The launcher comes back "
+                              "with this switch in the in-game menu (F1 or the controller's Back).")
+                    : lang::t("On: MGSTT opens the launcher before the game starts. Off: straight into the game.")))
+            s_changed = true;
+        if (update::releaseBuild()) {  // (a Linux AppImage: it updates itself from GitHub)
+            if (toggleRow(lang::t("Updates"), s.checkUpdates,
+                          lang::t("On: at each start MGSTT looks on GitHub for a newer version and offers it here. "
+                                  "Off: it never asks."))) {
+                s_changed = true;
+                if (s.checkUpdates) update::check();
+            }
+        } else {
+            s.checkUpdates = false;
+            infoRow(lang::t("Updates"), "MGSTT 2.1 / LOCAL",
+                    lang::t("Updates are installed manually from verified MGSTT packages."), kText);
+        }
+        {
+            const std::string help =
+                std::string(lang::t(
+                    "Shows on your Discord profile that you are playing MGSTT, the area Snake is in and for how long. Needs the Discord app open on this PC; nothing else is sent. ")) +
+                lang::t(presence::statusText());
+            if (toggleRow(lang::t("Discord Rich Presence"), s.discordPresence, help.c_str())) s_changed = true;
+        }
+    };
+    if (s_launcher) {
+        systemRows();
+        if (confirmRow(
+                lang::t("Quit to desktop"), lang::t("QUIT"), lang::t("PRESS AGAIN: QUIT"), s_confirmQuit,
+                lang::t(
+                    "Close MGSTT. What the game saved to its memory card and your save states are kept; progress since the "
+                    "last save is not."))) {
+            logf("menu", "quit to desktop");
+            quitToDesktop();
+        }
+    } else if (sessionRows) {
+        if (confirmRow(
+                lang::t("Quit to desktop"), lang::t("QUIT"), lang::t("PRESS AGAIN: QUIT"), s_confirmQuit,
+                lang::t(
+                    "Close MGSTT. What the game saved to its memory card and your save states are kept; progress since the "
+                    "last save is not."))) {
+            logf("menu", "quit to desktop");
+            quitToDesktop();
+        }
+    }
+    heading(lang::t("GAMEPLAY"));
+    gameplayRows(s);
     playRows(s);
     savesRows(s);
     heading(lang::t("CINEMATICS"));

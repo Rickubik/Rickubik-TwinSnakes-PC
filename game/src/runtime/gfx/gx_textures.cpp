@@ -159,6 +159,64 @@ void textureIdentity(u32 addr, u32 image0, bool mips, u32 levels, const u8* host
     version = t.version;
 }
 
+namespace {
+void bakedPrompts(u32 tlutReg, u32 fmt, u32 addr, u32 w, u32 h) {
+    {  // prompts baked into textures (button_icons.cpp, prompt_text.cpp; they only look at a few sizes)
+        const u32 bytes0 = textureBytes(fmt, w, h, 1);
+        buttonIconsNoteTexture(fmt, w, h, physPtr(addr, bytes0), bytes0);
+        const bool codecPanel =
+            (fmt == 8 || fmt == 9 || fmt == 14) && codecShown() &&
+            ((w == 48 && h == 77) || (w == 180 && h == 12) || (w == 64 && h == 8) || (w == 152 && h == 22));
+        if (codecPanel) {  // the strip's pieces: 4x with the texture packs (subtitles_hd.cpp)
+            const auto it = isPalette(fmt) ? s_tlutLoads.find(tlutReg & 0x3FF) : s_tlutLoads.end();
+            const bool pal = it != s_tlutLoads.end();
+            codecPanelNoteTexture(fmt, w, h, physPtr(addr, bytes0), (tlutReg >> 10) & 3,
+                                  pal ? physPtr(it->second.addr, it->second.entries * 2) : nullptr,
+                                  pal ? it->second.entries : 0);
+        }
+        if ((fmt == 8 && w == 222 && h == 14) || (fmt == 9 && w == 224 && h == 12)) {
+            const auto it = s_tlutLoads.find(tlutReg & 0x3FF);
+            if (it != s_tlutLoads.end())
+                promptTextNoteTexture(fmt, w, h, physPtr(addr, bytes0), bytes0, (tlutReg >> 10) & 3,
+                                      physPtr(it->second.addr, it->second.entries * 2), it->second.entries);
+        } else if (fmt == 14 && ((w == 330 && h == 14) || (w == 170 && h == 42))) {  // the call, the torture
+            promptTextNoteTexture(fmt, w, h, physPtr(addr, bytes0), bytes0, 0, nullptr, 0);
+            if (w == 330) realtimeCodecIncomingPrompt();  // (a mission call rings - it goes live)
+        } else if ((fmt == 8 || fmt == 9) && h % 14 == 0 && h <= 84 &&
+                   w <= 640) {  // menu labels (menu_labels.cpp; C8 too)
+            const auto it = s_tlutLoads.find(tlutReg & 0x3FF);
+            if (it != s_tlutLoads.end()) {
+                const u8* tlutAt = physPtr(it->second.addr, it->second.entries * 2);
+                if (fmt == 8 && w == 342 && h == 14)  // the call as a translation of the discs has it
+                    promptTextNoteTexture(fmt, w, h, physPtr(addr, bytes0), bytes0, (tlutReg >> 10) & 3, tlutAt,
+                                          it->second.entries);
+                menuLabelsNoteTexture(fmt, w, h, physPtr(addr, bytes0), bytes0, (tlutReg >> 10) & 3, tlutAt,
+                                      it->second.entries);
+            }
+        } else if (fmt == 14 && h % 14 == 0 && h <= 84 && w >= 8 &&
+                   w <= 640) {  // the European disc's labels (menu_labels.cpp; all of them, for their translation)
+            menuLabelsNoteTexture(fmt, w, h, physPtr(addr, bytes0), bytes0, 0, nullptr, 0);
+        } else if (fmt == 1 && w == 512 && h == 320) {  // the boot intro movie's luma: its 4K remake (intro4k.cpp)
+            intro4kNoteTexture(physPtr(addr, bytes0), bytes0);
+        } else if (fmt == 14 && w == 512 && h == 448) {  // a boot logo: covered when the PSX boot shows it
+            bootLogoNoteTexture(physPtr(addr, bytes0), bytes0);
+        } else if (fmt == 9 && w == 402 &&
+                   h == 104) {  // the disc change screen's logo: covered around our animation
+            discScreenNoteTexture(physPtr(addr, bytes0), bytes0);
+        } else if (fmt == 14 && ((w == 104 && h == 178) || (codecShown() && w >= 16 && w < 104 && h >= 16 &&
+                                                            h < 120 && codecOverlayTexture(addr)))) {
+            // the codec's faces and their overlays: 4x with the texture packs (subtitles_hd.cpp)
+            if (w == 104 && h == 178) s_codecFaceTexAt = addr;
+            codecFaceNoteTexture(fmt, w, h, physPtr(addr, bytes0), bytes0);
+        } else if ((fmt == 0 && ((w == 504 && h == 80) || (w == 576 && h == 64))) ||
+                   (fmt == 3 && w == 536 && h == 168)) {
+            // a subtitle line, an area name: HD; the PT-BR translation's area name cards: their size (subtitles_hd.cpp)
+            subtitlesNoteTexture(fmt, w, h, physPtr(addr, bytes0), bytes0);
+        }
+    }
+}
+}  // namespace
+
 void prepareTextures() {
     for (u32 m = 0; m < 8; m++) {
         TexMap& t = s_tex[m];
@@ -242,59 +300,7 @@ void prepareTextures() {
                  addr, w, h, fmt, tlut, int(mips), mode0, mode1, w, h, mips ? "_m" : "", (unsigned long long)h64,
                  isPalette(fmt) ? "_<tlut>" : "", fmt);
         }
-        {  // prompts baked into textures (button_icons.cpp, prompt_text.cpp; they only look at a few sizes)
-            const u32 bytes0 = textureBytes(fmt, w, h, 1);
-            buttonIconsNoteTexture(fmt, w, h, physPtr(addr, bytes0), bytes0);
-            const bool codecPanel =
-                (fmt == 8 || fmt == 9 || fmt == 14) && codecShown() &&
-                ((w == 48 && h == 77) || (w == 180 && h == 12) || (w == 64 && h == 8) || (w == 152 && h == 22));
-            if (codecPanel) {  // the strip's pieces: 4x with the texture packs (subtitles_hd.cpp)
-                const auto it = isPalette(fmt) ? s_tlutLoads.find(tlutReg & 0x3FF) : s_tlutLoads.end();
-                const bool pal = it != s_tlutLoads.end();
-                codecPanelNoteTexture(fmt, w, h, physPtr(addr, bytes0), (tlutReg >> 10) & 3,
-                                      pal ? physPtr(it->second.addr, it->second.entries * 2) : nullptr,
-                                      pal ? it->second.entries : 0);
-            }
-            if ((fmt == 8 && w == 222 && h == 14) || (fmt == 9 && w == 224 && h == 12)) {
-                const auto it = s_tlutLoads.find(tlutReg & 0x3FF);
-                if (it != s_tlutLoads.end())
-                    promptTextNoteTexture(fmt, w, h, physPtr(addr, bytes0), bytes0, (tlutReg >> 10) & 3,
-                                          physPtr(it->second.addr, it->second.entries * 2), it->second.entries);
-            } else if (fmt == 14 && ((w == 330 && h == 14) || (w == 170 && h == 42))) {  // the call, the torture
-                promptTextNoteTexture(fmt, w, h, physPtr(addr, bytes0), bytes0, 0, nullptr, 0);
-                if (w == 330) realtimeCodecIncomingPrompt();  // (a mission call rings - it goes live)
-            } else if ((fmt == 8 || fmt == 9) && h % 14 == 0 && h <= 84 &&
-                       w <= 640) {  // menu labels (menu_labels.cpp; C8 too)
-                const auto it = s_tlutLoads.find(tlutReg & 0x3FF);
-                if (it != s_tlutLoads.end()) {
-                    const u8* tlutAt = physPtr(it->second.addr, it->second.entries * 2);
-                    if (fmt == 8 && w == 342 && h == 14)  // the call as a translation of the discs has it
-                        promptTextNoteTexture(fmt, w, h, physPtr(addr, bytes0), bytes0, (tlutReg >> 10) & 3, tlutAt,
-                                              it->second.entries);
-                    menuLabelsNoteTexture(fmt, w, h, physPtr(addr, bytes0), bytes0, (tlutReg >> 10) & 3, tlutAt,
-                                          it->second.entries);
-                }
-            } else if (fmt == 14 && h % 14 == 0 && h <= 84 && w >= 8 &&
-                       w <= 640) {  // the European disc's labels (menu_labels.cpp; all of them, for their translation)
-                menuLabelsNoteTexture(fmt, w, h, physPtr(addr, bytes0), bytes0, 0, nullptr, 0);
-            } else if (fmt == 1 && w == 512 && h == 320) {  // the boot intro movie's luma: its 4K remake (intro4k.cpp)
-                intro4kNoteTexture(physPtr(addr, bytes0), bytes0);
-            } else if (fmt == 14 && w == 512 && h == 448) {  // a boot logo: covered when the PSX boot shows it
-                bootLogoNoteTexture(physPtr(addr, bytes0), bytes0);
-            } else if (fmt == 9 && w == 402 &&
-                       h == 104) {  // the disc change screen's logo: covered around our animation
-                discScreenNoteTexture(physPtr(addr, bytes0), bytes0);
-            } else if (fmt == 14 && ((w == 104 && h == 178) || (codecShown() && w >= 16 && w < 104 && h >= 16 &&
-                                                                h < 120 && codecOverlayTexture(addr)))) {
-                // the codec's faces and their overlays: 4x with the texture packs (subtitles_hd.cpp)
-                if (w == 104 && h == 178) s_codecFaceTexAt = addr;
-                codecFaceNoteTexture(fmt, w, h, physPtr(addr, bytes0), bytes0);
-            } else if ((fmt == 0 && ((w == 504 && h == 80) || (w == 576 && h == 64))) ||
-                       (fmt == 3 && w == 536 && h == 168)) {
-                // a subtitle line, an area name: HD; the PT-BR translation's area name cards: their size (subtitles_hd.cpp)
-                subtitlesNoteTexture(fmt, w, h, physPtr(addr, bytes0), bytes0);
-            }
-        }
+        bakedPrompts(tlutReg, fmt, addr, w, h);
         // diagnostic: capture candidate font bindings specifically while HUD inventory is open.
         // No modification to texture pixels, caches or native drawing in this probe.
         if (envFlag("MGSTT_HUD_ATLAS_TRACE") && w >= 64 && w <= 1024 && h >= 8 && h <= 256 &&

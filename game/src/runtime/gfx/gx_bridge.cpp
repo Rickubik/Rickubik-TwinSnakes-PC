@@ -215,6 +215,27 @@ void logCallback(AuroraLogLevel level, const char* module, const char* message, 
 
 void msaaCheckCleanExit() { msaaCheckEnd(); }
 
+namespace {
+// smaller screens (the Steam Deck's 1280x800 desktop): a 4:3 window that fits its usable area
+void windowSize(AuroraConfig& cfg) {
+    if (SDL_InitSubSystem(SDL_INIT_VIDEO)) {
+        SDL_Rect usable{};
+        if (SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &usable) && usable.h > 0 && usable.h < 1000) {
+            const int h = std::max(480, usable.h - 60), w = h * 4 / 3;
+            cfg.windowWidth = u32(std::min(w, std::max(640, usable.w)));
+            cfg.windowHeight = u32(h);
+        }
+    }
+    if (const char* ws = rt::envGet("MGSTT_WINDOW")) {  // MGSTT_WINDOW=<w>x<h> (screenshots)
+        unsigned w = 0, h = 0;
+        if (sscanf(ws, "%ux%u", &w, &h) == 2 && w >= 320 && h >= 240) {
+            cfg.windowWidth = w;
+            cfg.windowHeight = h;
+        }
+    }
+}
+}  // namespace
+
 bool init(int argc, char** argv, std::string& disc, const std::string& discNote) {
     AuroraConfig cfg{};
     cfg.appName = "MGSTT 2.1";
@@ -277,22 +298,7 @@ bool init(int argc, char** argv, std::string& disc, const std::string& discNote)
     cfg.windowHeight = 960;
     // (other platform desktops match the window to MGSTT.desktop - the other platform's - by this id)
     SDL_SetHint(SDL_HINT_APP_ID, "MGSTT");
-    // smaller screens (the Steam Deck's 1280x800 desktop): a 4:3 window that fits its usable area
-    if (SDL_InitSubSystem(SDL_INIT_VIDEO)) {
-        SDL_Rect usable{};
-        if (SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &usable) && usable.h > 0 && usable.h < 1000) {
-            const int h = std::max(480, usable.h - 60), w = h * 4 / 3;
-            cfg.windowWidth = u32(std::min(w, std::max(640, usable.w)));
-            cfg.windowHeight = u32(h);
-        }
-    }
-    if (const char* ws = rt::envGet("MGSTT_WINDOW")) {  // MGSTT_WINDOW=<w>x<h> (screenshots)
-        unsigned w = 0, h = 0;
-        if (sscanf(ws, "%ux%u", &w, &h) == 2 && w >= 320 && h >= 240) {
-            cfg.windowWidth = w;
-            cfg.windowHeight = h;
-        }
-    }
+    windowSize(cfg);
     cfg.windowPosX = -1;
     cfg.windowPosY = -1;
     cfg.logCallback = logCallback;

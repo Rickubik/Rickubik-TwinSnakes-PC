@@ -250,6 +250,52 @@ u16 aimWithMouse(bool rmb, bool lmb, bool active) {
 }  // namespace
 
 void kbmBind(int action, int code);
+namespace {
+void kbmPlay(PADStatus& p, const Settings& st, auto& key, bool lmb, bool rmb, auto& held, bool play, bool codec,
+             bool pause, bool pausePressed, bool codecPressed, u16& b) {
+    if (play) {
+        if (held(KbmCrawl)) b |= PAD_BUTTON_X;
+        if (held(KbmPunch)) b |= PAD_BUTTON_B;
+        if (held(KbmUse)) b |= PAD_BUTTON_Y;
+        if (st.aimMouse) b |= aimWithMouse(rmb, lmb, s_kbmActive);
+        else if (held(KbmWeapon)) b |= PAD_BUTTON_A;
+        if (held(KbmFirst)) b |= PAD_TRIGGER_Z;
+        if (held(KbmItems)) {
+            b |= PAD_TRIGGER_L;
+            p.triggerLeft = 200;
+        }
+        if (held(KbmWeapons)) {
+            b |= PAD_TRIGGER_R;
+            p.triggerRight = 200;
+        }
+        if (vr::inPlay()) {
+            if (pause) b |= PAD_BUTTON_START;  // (a mission's own pause)
+        } else if (pausePressed) {
+            startPulse(PAD_BUTTON_START, PAD_BUTTON_B, "pause key: pause");
+        }
+        if (codecPressed) codecPress();
+    } else {
+        const bool enter = key(SDL_SCANCODE_RETURN) || key(SDL_SCANCODE_KP_ENTER), title = gameInTitle();
+        static bool enterWas = false;
+        static int titleEnter = -1;  // frames into the title's Enter: Start 0-3, A 6-12
+        if (title && enter && !enterWas && titleEnter < 0) titleEnter = 0;
+        enterWas = enter;
+        if (titleEnter >= 0) {
+            if (titleEnter < 4) b |= PAD_BUTTON_START;
+            else if (titleEnter >= 6) b |= PAD_BUTTON_A;
+            if (++titleEnter > 12) titleEnter = -1;
+        }
+        if (key(SDL_SCANCODE_H) || (enter && !title)) b |= PAD_BUTTON_A;
+        if (key(SDL_SCANCODE_SPACE) || key(SDL_SCANCODE_BACKSPACE)) b |= PAD_BUTTON_B;
+        if (codec) {
+            if (pausePressed || codecPressed) startPulse(PAD_BUTTON_START, PAD_BUTTON_A, "close the codec");
+        } else if (pause) {
+            b |= PAD_BUTTON_START;
+        }
+    }
+}
+}  // namespace
+
 // port 1 from the keyboard and mouse; padActive: the controller was used this poll
 void kbmApply(PADStatus& p, bool muted, bool padActive) {
     const auto& st = settings::get();
@@ -391,46 +437,7 @@ void kbmApply(PADStatus& p, bool muted, bool padActive) {
     }
     if (muted) return;
     u16 b = 0;
-    if (play) {
-        if (held(KbmCrawl)) b |= PAD_BUTTON_X;
-        if (held(KbmPunch)) b |= PAD_BUTTON_B;
-        if (held(KbmUse)) b |= PAD_BUTTON_Y;
-        if (st.aimMouse) b |= aimWithMouse(rmb, lmb, s_kbmActive);
-        else if (held(KbmWeapon)) b |= PAD_BUTTON_A;
-        if (held(KbmFirst)) b |= PAD_TRIGGER_Z;
-        if (held(KbmItems)) {
-            b |= PAD_TRIGGER_L;
-            p.triggerLeft = 200;
-        }
-        if (held(KbmWeapons)) {
-            b |= PAD_TRIGGER_R;
-            p.triggerRight = 200;
-        }
-        if (vr::inPlay()) {
-            if (pause) b |= PAD_BUTTON_START;  // (a mission's own pause)
-        } else if (pausePressed) {
-            startPulse(PAD_BUTTON_START, PAD_BUTTON_B, "pause key: pause");
-        }
-        if (codecPressed) codecPress();
-    } else {
-        const bool enter = key(SDL_SCANCODE_RETURN) || key(SDL_SCANCODE_KP_ENTER), title = gameInTitle();
-        static bool enterWas = false;
-        static int titleEnter = -1;  // frames into the title's Enter: Start 0-3, A 6-12
-        if (title && enter && !enterWas && titleEnter < 0) titleEnter = 0;
-        enterWas = enter;
-        if (titleEnter >= 0) {
-            if (titleEnter < 4) b |= PAD_BUTTON_START;
-            else if (titleEnter >= 6) b |= PAD_BUTTON_A;
-            if (++titleEnter > 12) titleEnter = -1;
-        }
-        if (key(SDL_SCANCODE_H) || (enter && !title)) b |= PAD_BUTTON_A;
-        if (key(SDL_SCANCODE_SPACE) || key(SDL_SCANCODE_BACKSPACE)) b |= PAD_BUTTON_B;
-        if (codec) {
-            if (pausePressed || codecPressed) startPulse(PAD_BUTTON_START, PAD_BUTTON_A, "close the codec");
-        } else if (pause) {
-            b |= PAD_BUTTON_START;
-        }
-    }
+    kbmPlay(p, st, key, lmb, rmb, held, play, codec, pause, pausePressed, codecPressed, b);
     p.button |= b;
 }
 namespace {

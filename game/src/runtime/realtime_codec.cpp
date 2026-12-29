@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cstdlib>
 #include <mutex>
+#include <optional>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -516,6 +517,95 @@ void realtimeCodecRing(const Ctx& c) {
     cardGuestCall(c, gameSym("MenuSe"), {0, 0x3F, 0x58});
 }
 
+namespace {
+void watchLiveCall() {
+    if (livePhase.load() == 3 && activeCall.load() && showOnHud.load() && !s_hold.load()) {
+        const int style = dangerStyle();
+        const int alert = alertUnderCall();
+        if (style == 2 && dangerPhase(alert)) {
+            s_hold.store(true);
+            s_alertPaused.store(false);
+            logf("codec", "live: %s under the call: the game waits for the call's end (the original pause) vi=%u",
+                 phaseName(alert), viRetraceCount());
+        } else if (style == 1 && !s_alertPaused.load() && chasePhase(alert)) {
+            s_alertPaused.store(true);
+            logf("codec", "live: %s under the call: the call freezes and leaves the screen, the game goes on vi=%u",
+                 phaseName(alert), viRetraceCount());
+        } else if (s_alertPaused.load() && !chasePhase(alert)) {
+            static const bool rings =
+                !(rt::envGet("MGSTT_CODEC_LIVE_RING") && rt::envGet("MGSTT_CODEC_LIVE_RING")[0] == '0');
+            const u32 now = viRetraceCount();
+            if (rings && !s_ringSince.load()) {
+                s_answered.store(false);
+                s_ringSince.store(now | 1u);
+                logf("codec", "live: the chase is over (%s): the call rings again, %s vi=%u", phaseName(alert),
+                     s_playersCall.load() ? "for him to answer" : "an order: it is answered in a moment", now);
+            }
+            if (!rings || (s_playersCall.load() ? s_answered.load() : now - s_ringSince.load() + 1 >= kRingOnce)) {
+                s_alertPaused.store(false);
+                s_liveAt = now;  // (the lines' end watched again from here: no face while it waited)
+                logf("codec", "live: the call comes back live where it stopped vi=%u", now);
+            }
+        }
+        if (!s_alertPaused.load() || chasePhase(alert)) s_ringSince.store(0);
+    }
+    // Snake down under a live call: the game's
+    // death and Game Over do not run with the codec's actor alive over them - the original codec for the rest of the
+    // call (its pause, as the original game), then the death goes on. MGSTT_CODEC_LIVE_DEATH_HOLD=0: as before
+    if (livePhase.load() == 3 && activeCall.load() && !s_hold.load()) {
+        static const bool deathHold =
+            !(rt::envGet("MGSTT_CODEC_LIVE_DEATH_HOLD") && rt::envGet("MGSTT_CODEC_LIVE_DEATH_HOLD")[0] == '0');
+        static int lastLife = -9999;  // (the life the death watch sees, logged when it changes)
+        if (const int life = snakeLifeNow(); life != lastLife) {
+            logf("codec", "live: Snake's life %d (was %d) vi=%u", life, lastLife, viRetraceCount());
+            lastLife = life;
+        }
+        if (deathHold && snakeLifeNow() <= 0) {
+            s_hold.store(true);
+            s_alertPaused.store(false);
+            logf("codec", "live: Snake is down under the call: the original codec for the rest of it vi=%u",
+                 viRetraceCount());
+        }
+    }
+}
+
+// Another pause of the game's own under the call (the item and weapon windows, the pause screen: the game master
+// opens them in the game's passes): with the scheduler's passes run here, the game's actors keep to it as they do in
+// play (the window's own actor runs and closes it, the levels it stops stay stopped) and the call goes on in the game.
+// (Before, the actors waited for the call's end with the window open, and the call went to the original codec.)
+// MGSTT_CODEC_LIVE_PLAYMASK=0: as before.
+std::optional<bool> otherPause(u32 mask) {
+    if (mask != kRadioPause) {
+        static u32 lastOther = 0;
+        const bool kept = (mask & kRadioPause) && livePasses();
+        if (mask != lastOther)
+            logf("codec", "live: another pause owner (mask %08X): %s vi=%u", mask,
+                 kept ? "the game's actors keep to it as in play, the call goes on" : "the actors wait", viRetraceCount());
+        lastOther = mask;
+        if (kept) {
+            s_otherPauseAt = 0;
+        } else if (!(mask & kRadioPause) || gamePaused() || gfx::menuOpen()) {  // (the pause screen: the call waits live)
+            s_otherPauseAt = 0;
+            return false;
+        } else {
+            if (!s_otherPauseAt) {
+                s_otherPauseAt = viRetraceCount() | 1u;
+            } else if (viRetraceCount() - s_otherPauseAt >= 6) {
+                s_hold.store(true);
+                s_alertPaused.store(false);
+                logf("codec",
+                     "live: the game holds its own pause under the call: the original codec for the rest of it vi=%u",
+                     viRetraceCount());
+            }
+            return false;
+        }
+    } else {
+        s_otherPauseAt = 0;
+    }
+    return std::nullopt;
+}
+}  // namespace
+
 // The scheduler's pass with the radio's bit off its levels' pause words - only for the pass: the mask itself stays, so
 // the script, the codec, its audio and its exit see the radio's pause as the original does. Other pause owners (the
 // pause menu, a cinematic...) win: any other bit in the mask and nothing changes. MGSTT_CODEC_LIVE_SCHEDULER=0: the call
@@ -584,54 +674,7 @@ bool realtimeCodecSchedulerBegin(u32 address) {
                  loading ? "a stage load" : "the stage changes", s_callStage.c_str(), stage.c_str(), viRetraceCount());
         }
     }
-    if (livePhase.load() == 3 && activeCall.load() && showOnHud.load() && !s_hold.load()) {
-        const int style = dangerStyle();
-        const int alert = alertUnderCall();
-        if (style == 2 && dangerPhase(alert)) {
-            s_hold.store(true);
-            s_alertPaused.store(false);
-            logf("codec", "live: %s under the call: the game waits for the call's end (the original pause) vi=%u",
-                 phaseName(alert), viRetraceCount());
-        } else if (style == 1 && !s_alertPaused.load() && chasePhase(alert)) {
-            s_alertPaused.store(true);
-            logf("codec", "live: %s under the call: the call freezes and leaves the screen, the game goes on vi=%u",
-                 phaseName(alert), viRetraceCount());
-        } else if (s_alertPaused.load() && !chasePhase(alert)) {
-            static const bool rings =
-                !(rt::envGet("MGSTT_CODEC_LIVE_RING") && rt::envGet("MGSTT_CODEC_LIVE_RING")[0] == '0');
-            const u32 now = viRetraceCount();
-            if (rings && !s_ringSince.load()) {
-                s_answered.store(false);
-                s_ringSince.store(now | 1u);
-                logf("codec", "live: the chase is over (%s): the call rings again, %s vi=%u", phaseName(alert),
-                     s_playersCall.load() ? "for him to answer" : "an order: it is answered in a moment", now);
-            }
-            if (!rings || (s_playersCall.load() ? s_answered.load() : now - s_ringSince.load() + 1 >= kRingOnce)) {
-                s_alertPaused.store(false);
-                s_liveAt = now;  // (the lines' end watched again from here: no face while it waited)
-                logf("codec", "live: the call comes back live where it stopped vi=%u", now);
-            }
-        }
-        if (!s_alertPaused.load() || chasePhase(alert)) s_ringSince.store(0);
-    }
-    // Snake down under a live call: the game's
-    // death and Game Over do not run with the codec's actor alive over them - the original codec for the rest of the
-    // call (its pause, as the original game), then the death goes on. MGSTT_CODEC_LIVE_DEATH_HOLD=0: as before
-    if (livePhase.load() == 3 && activeCall.load() && !s_hold.load()) {
-        static const bool deathHold =
-            !(rt::envGet("MGSTT_CODEC_LIVE_DEATH_HOLD") && rt::envGet("MGSTT_CODEC_LIVE_DEATH_HOLD")[0] == '0');
-        static int lastLife = -9999;  // (the life the death watch sees, logged when it changes)
-        if (const int life = snakeLifeNow(); life != lastLife) {
-            logf("codec", "live: Snake's life %d (was %d) vi=%u", life, lastLife, viRetraceCount());
-            lastLife = life;
-        }
-        if (deathHold && snakeLifeNow() <= 0) {
-            s_hold.store(true);
-            s_alertPaused.store(false);
-            logf("codec", "live: Snake is down under the call: the original codec for the rest of it vi=%u",
-                 viRetraceCount());
-        }
-    }
+    watchLiveCall();
     // (the exit trigger) the call's lines are over and the codec is back on its tuner (the player's codec: Snake may
     // call another frequency or leave) - its screen has no faces any more: the original codec again, paused, for its
     // own exit. A call the game opened closes itself a moment later (pauseClear, realtimeCodecClosed).
@@ -686,38 +729,7 @@ bool realtimeCodecSchedulerBegin(u32 address) {
                  playMaskOn() ? "its code is not as expected: the radio's bit seen by every actor" : "PLAYMASK=0");
     }
     const u32 mask = rd32(A.pauseMask);
-    // Another pause of the game's own under the call (the item and weapon windows, the pause screen: the game master
-    // opens them in the game's passes): with the scheduler's passes run here, the game's actors keep to it as they do in
-    // play (the window's own actor runs and closes it, the levels it stops stay stopped) and the call goes on in the game.
-    // (Before, the actors waited for the call's end with the window open, and the call went to the original codec.)
-    // MGSTT_CODEC_LIVE_PLAYMASK=0: as before.
-    if (mask != kRadioPause) {
-        static u32 lastOther = 0;
-        const bool kept = (mask & kRadioPause) && livePasses();
-        if (mask != lastOther)
-            logf("codec", "live: another pause owner (mask %08X): %s vi=%u", mask,
-                 kept ? "the game's actors keep to it as in play, the call goes on" : "the actors wait", viRetraceCount());
-        lastOther = mask;
-        if (kept) {
-            s_otherPauseAt = 0;
-        } else if (!(mask & kRadioPause) || gamePaused() || gfx::menuOpen()) {  // (the pause screen: the call waits live)
-            s_otherPauseAt = 0;
-            return false;
-        } else {
-            if (!s_otherPauseAt) {
-                s_otherPauseAt = viRetraceCount() | 1u;
-            } else if (viRetraceCount() - s_otherPauseAt >= 6) {
-                s_hold.store(true);
-                s_alertPaused.store(false);
-                logf("codec",
-                     "live: the game holds its own pause under the call: the original codec for the rest of it vi=%u",
-                     viRetraceCount());
-            }
-            return false;
-        }
-    } else {
-        s_otherPauseAt = 0;
-    }
+    if (auto done = otherPause(mask)) return *done;
     static u32 passes = 0;
     // MGSTT_CODEC_LIVE_QLOG=<n> (diagnosis, PAL): the renderer's object queue count (80583994) every n passes
     static const u32 qlog = envU32("MGSTT_CODEC_LIVE_QLOG", 0);

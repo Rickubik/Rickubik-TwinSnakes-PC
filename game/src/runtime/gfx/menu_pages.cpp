@@ -766,53 +766,12 @@ void psxVoiceRows(settings::Settings& s, bool dub) {
     }
 }
 
-// The game's own life, O2 and ammo kept at their most while in play (hle_game.cpp cheatsTick).
-void pageCheats(settings::Settings& s) {
-    heading(lang::t("CHEATS"));
-    if (toggleRow(
-            lang::t("Pass the torture"), s.passTorture,
-            lang::t("Ocelot's torture: Snake's life stays full, so he holds out to the end of each round without a "
-                    "button pressed (do not submit). It keeps his life full in every scene and fight while on.")))
-        s_changed = true;
-    if (toggleRow(lang::t("Infinite O2"), s.infiniteO2, lang::t("The O2 gauge stays full underwater and in gas.")))
-        s_changed = true;
-    if (toggleRow(lang::t("Infinite grip"), s.infiniteGrip,
-                  lang::t("Hanging from a ledge or a railing, Snake's grip never runs out.")))
-        s_changed = true;
-    if (toggleRow(lang::t("No reload"), s.noReload, lang::t("The magazine of the weapon in hand stays full.")))
-        s_changed = true;
-    if (toggleRow(
-            lang::t("Max grip level"), s.maxGrip,
-            lang::t("Snake's grip is at its highest level (as after all the pull-ups): he hangs on the longest.")))
-        s_changed = true;
-    if (toggleRow(lang::t("Radar in alert mode"), s.radarAlert,
-                  lang::t("The radar keeps showing the map during an alert, evasion and caution. The alert itself runs "
-                          "as usual (the enemies, the music, the alert count). A jammed radar stays jammed.")))
-        s_changed = true;
-    // Dolphin's codes for this game, built in (cheat_list.h; hle_game.cpp cheatsTick)
-    const auto bitRow = [](const char* label, auto& bits, size_t i, const char* help) {
-        using T = std::remove_reference_t<decltype(bits)>;
-        bool on = (bits >> i) & 1;
-        if (toggleRow(label, on, help)) {
-            bits = on ? T(bits | (T(1) << i)) : T(bits & ~(T(1) << i));
-            s_changed = true;
-        }
-    };
-    const auto allRow = [](const char* label, auto& bits, size_t n, const char* help) {
-        using T = std::remove_reference_t<decltype(bits)>;
-        const T all = n >= sizeof(T) * 8 ? T(~T(0)) : T((T(1) << n) - 1);
-        const bool full = (bits & all) == all;
-        if (buttonRow(label, full ? lang::t("ALL OFF") : lang::t("ALL ON"), help)) {
-            bits = full ? T(0) : all;
-            s_changed = true;
-        }
-    };
-    char help[320];
-    heading(lang::t("WEAPONS"));
-    // A weapon the story gives later can start its fight early and leave the game stuck: the PSG1
-    // before Meryl is shot starts Sniper Wolf's fight at once, and the passage stays shut until she
-    // is beaten. Turning on the PSG1, the PSG1-T or every weapon takes
-    // a second press, with the warning shown under the row meanwhile; moving off the row cancels.
+namespace {
+// A weapon the story gives later can start its fight early and leave the game stuck: the PSG1
+// before Meryl is shot starts Sniper Wolf's fight at once, and the passage stays shut until she
+// is beaten. Turning on the PSG1, the PSG1-T or every weapon takes
+// a second press, with the warning shown under the row meanwhile; moving off the row cancels.
+void weaponCheats(settings::Settings& s, auto& bitRow, char (&help)[320]) {
     {
         static int s_softlockArmed = -1;  // the row waiting for its second press: a weapon's index, or -2 Every weapon
         static const char* const kSoftlockWarning =
@@ -888,6 +847,53 @@ void pageCheats(settings::Settings& s) {
             if (s_softlockArmed == int(i)) warnLine();
         }
     }
+}
+}  // namespace
+
+// The game's own life, O2 and ammo kept at their most while in play (hle_game.cpp cheatsTick).
+void pageCheats(settings::Settings& s) {
+    heading(lang::t("CHEATS"));
+    if (toggleRow(
+            lang::t("Pass the torture"), s.passTorture,
+            lang::t("Ocelot's torture: Snake's life stays full, so he holds out to the end of each round without a "
+                    "button pressed (do not submit). It keeps his life full in every scene and fight while on.")))
+        s_changed = true;
+    if (toggleRow(lang::t("Infinite O2"), s.infiniteO2, lang::t("The O2 gauge stays full underwater and in gas.")))
+        s_changed = true;
+    if (toggleRow(lang::t("Infinite grip"), s.infiniteGrip,
+                  lang::t("Hanging from a ledge or a railing, Snake's grip never runs out.")))
+        s_changed = true;
+    if (toggleRow(lang::t("No reload"), s.noReload, lang::t("The magazine of the weapon in hand stays full.")))
+        s_changed = true;
+    if (toggleRow(
+            lang::t("Max grip level"), s.maxGrip,
+            lang::t("Snake's grip is at its highest level (as after all the pull-ups): he hangs on the longest.")))
+        s_changed = true;
+    if (toggleRow(lang::t("Radar in alert mode"), s.radarAlert,
+                  lang::t("The radar keeps showing the map during an alert, evasion and caution. The alert itself runs "
+                          "as usual (the enemies, the music, the alert count). A jammed radar stays jammed.")))
+        s_changed = true;
+    // Dolphin's codes for this game, built in (cheat_list.h; hle_game.cpp cheatsTick)
+    const auto bitRow = [](const char* label, auto& bits, size_t i, const char* help) {
+        using T = std::remove_reference_t<decltype(bits)>;
+        bool on = (bits >> i) & 1;
+        if (toggleRow(label, on, help)) {
+            bits = on ? T(bits | (T(1) << i)) : T(bits & ~(T(1) << i));
+            s_changed = true;
+        }
+    };
+    const auto allRow = [](const char* label, auto& bits, size_t n, const char* help) {
+        using T = std::remove_reference_t<decltype(bits)>;
+        const T all = n >= sizeof(T) * 8 ? T(~T(0)) : T((T(1) << n) - 1);
+        const bool full = (bits & all) == all;
+        if (buttonRow(label, full ? lang::t("ALL OFF") : lang::t("ALL ON"), help)) {
+            bits = full ? T(0) : all;
+            s_changed = true;
+        }
+    };
+    char help[320];
+    heading(lang::t("WEAPONS"));
+    weaponCheats(s, bitRow, help);
     heading(lang::t("ITEMS"));
     allRow(lang::t("Every item"), s.cheatItems, std::size(cheats::kItems),
            lang::t("Turns every item below on or off."));

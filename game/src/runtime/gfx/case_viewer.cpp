@@ -319,11 +319,8 @@ void caseViewerOpen() {
 }
 bool caseViewerActive() { return caseview::s_caseShown || caseWebActive(); }
 
-// the viewer, over everything (menuDraw calls it while it is open, instead of the menu)
-void caseViewerDraw() {
-    using namespace caseview;
-    const ImGuiIO& io = ImGui::GetIO();
-    const ImVec2 D = io.DisplaySize;
+namespace caseview {
+bool caseWebTick(const ImVec2& D) {
     if (caseWebActive()) {  // (the collection's own window is over the game: a veil under it while it comes and goes)
         // (the page's colour faded in / out over the menu, a spinner while it loads - no black cut)
         float spin = 0.f;
@@ -338,16 +335,12 @@ void caseViewerDraw() {
             dl->PathStroke(IM_COL32(70, 255, 192, int(210.f * spin * veil)), 0, th);
         }
         caseWebFrame();
-        return;
+        return true;
     }
-    const float ui = std::clamp(D.y / 1080.f, 0.6f, 3.f);
-    const u64 now = SDL_GetTicks();
-    const float dt = s_lastTick ? std::min(0.1f, float(now - s_lastTick) / 1000.f) : 0.f;
-    s_lastTick = now;
+    return false;
+}
 
-    // --- input: the controllers, the keyboard, the mouse ---
-    u32 pad = 0;
-    float lx = 0.f, ly = 0.f, rx = 0.f, ry = 0.f, lt = 0.f, rt = 0.f;
+void turnByStick(u32& pad, float& lx, float& ly, float& rx, float& ry, float& lt, float& rt) {
     if (input::JoystickAccess joy; joy) {
         int n = 0;
         if (SDL_JoystickID* ids = SDL_GetGamepads(&n)) {
@@ -368,95 +361,9 @@ void caseViewerDraw() {
             SDL_free(ids);
         }
     }
-    if (s_padWas == ~0u) s_padWas = pad;
-    const u32 pressed = pad & ~s_padWas;
-    s_padWas = pad;
-    auto key = [](ImGuiKey k) { return ImGui::IsKeyPressed(k, false); };
-    auto held = [](ImGuiKey k) { return ImGui::IsKeyDown(k); };
-    bool doLid = (pressed & (1u << SDL_GAMEPAD_BUTTON_SOUTH)) || key(ImGuiKey_Enter) || key(ImGuiKey_Space);
-    bool doTray = (pressed & (1u << SDL_GAMEPAD_BUTTON_WEST)) || key(ImGuiKey_D);
-    bool doTurn = (pressed & (1u << SDL_GAMEPAD_BUTTON_NORTH)) || key(ImGuiKey_T);
-    bool doBack = (pressed & ((1u << SDL_GAMEPAD_BUTTON_EAST) | (1u << SDL_GAMEPAD_BUTTON_BACK))) ||
-                  key(ImGuiKey_Escape) || key(ImGuiKey_Backspace);
-    const float turn = 2.4f * dt;
-    s_yawTo +=
-        (lx + rx) * turn + ((held(ImGuiKey_RightArrow) ? 1.f : 0.f) - (held(ImGuiKey_LeftArrow) ? 1.f : 0.f)) * turn;
-    s_pitchTo +=
-        (ly + ry) * turn + ((held(ImGuiKey_DownArrow) ? 1.f : 0.f) - (held(ImGuiKey_UpArrow) ? 1.f : 0.f)) * turn;
-    s_zoomTo *= std::pow(2.f, (rt - lt) * dt * 1.6f);
-    if (held(ImGuiKey_Equal) || held(ImGuiKey_KeypadAdd) || (pad & (1u << SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)))
-        s_zoomTo *= std::pow(2.f, dt * 1.6f);
-    if (held(ImGuiKey_Minus) || held(ImGuiKey_KeypadSubtract) || (pad & (1u << SDL_GAMEPAD_BUTTON_LEFT_SHOULDER)))
-        s_zoomTo /= std::pow(2.f, dt * 1.6f);
-    if (io.MouseWheel != 0.f) s_zoomTo *= std::pow(1.15f, io.MouseWheel);
+}
 
-    // --- the screen: a full panel in our menu's colours, the title, the case, the buttons under it ---
-    ImDrawList* dl = ImGui::GetForegroundDrawList();
-    dl->AddRectFilledMultiColor(ImVec2(0, 0), D, IM_COL32(2, 14, 18, 255), IM_COL32(2, 14, 18, 255),
-                                IM_COL32(1, 6, 9, 255), IM_COL32(1, 6, 9, 255));
-    const float m = 0.035f * D.y;
-    dl->AddRect(ImVec2(m, m), ImVec2(D.x - m, D.y - m), kLine, 0.f, 0, 1.5f * ui);
-    dl->AddLine(ImVec2(m, m), ImVec2(D.x - m, m), kHolo, 2.f * ui);
-    const char* title = "THE GAME CASE";
-    const float tpx = 40.f * ui;
-    drawText(dl, s_fontBig ? s_fontBig : s_font, tpx,
-             ImVec2((D.x - textWidth(s_fontBig, tpx, title, 3.f * ui)) * 0.5f, m + 18.f * ui), kGold, title, 3.f * ui);
-    // the buttons: what each does, with this controller's / the keyboard's names; a click does it too
-    struct Btn {
-        const char* pad;
-        const char* keys;
-        const char* what;
-        bool* act;
-    };
-    const char* lidWhat = s_lidTo > 0.5f ? "CLOSE" : "OPEN";
-    const char* trayWhat = s_trayTo > 0.5f ? "TRAY BACK" : "THE DISCS";
-    Btn btns[] = {{padName("A", "CROSS"), "ENTER", lidWhat, &doLid},
-                  {padName("X", "SQUARE"), "D", trayWhat, &doTray},
-                  {padName("Y", "TRIANGLE"), "T", "TURN OVER", &doTurn},
-                  {padName("LT / RT", "L2 / R2"), "WHEEL", "ZOOM", nullptr},
-                  {padName("B", "CIRCLE"), "ESC", "BACK", &doBack}};
-    const bool kb = !SDL_HasGamepad() || input::kbmPromptsInUse();
-    float bpx = 24.f * ui, gap = 34.f * ui, padIn = 14.f * ui;
-    const float bh = 46.f * ui, by = D.y - m - 26.f * ui - bh;
-    float total = 0.f;
-    float widths[std::size(btns)];
-    for (int fit = 0; fit < 2; fit++) {  // (narrower than the frame: the text made smaller to fit)
-        total = 0.f;
-        for (size_t i = 0; i < std::size(btns); i++) {
-            const char* name = kb ? btns[i].keys : btns[i].pad;
-            widths[i] = textWidth(s_font, bpx, name, 1.2f * ui) + bpx * 0.6f +
-                        textWidth(s_font, bpx, btns[i].what, 1.2f * ui) + padIn * 2.f;
-            total += widths[i] + (i ? gap : 0.f);
-        }
-        const float room = D.x - 4.f * m;
-        if (total <= room || fit) break;
-        const float k = room / total;
-        bpx *= k, gap *= k, padIn *= k;
-    }
-    float bx = (D.x - total) * 0.5f;
-    const ImVec2 mouse = io.MousePos;
-    bool overButton = false;
-    for (size_t i = 0; i < std::size(btns); i++) {
-        const ImVec2 a(bx, by), b(bx + widths[i], by + bh);
-        const bool over = mouse.x >= a.x && mouse.x < b.x && mouse.y >= a.y && mouse.y < b.y;
-        overButton |= over;
-        dl->AddRectFilled(a, b, over ? IM_COL32(20, 64, 72, 235) : IM_COL32(6, 26, 32, 235), 3.f * ui);
-        dl->AddRect(a, b, over ? kAmber : kLine, 3.f * ui, 0, 1.5f * ui);
-        const char* name = kb ? btns[i].keys : btns[i].pad;
-        drawText(dl, s_font, bpx, ImVec2(a.x + padIn, a.y + (bh - bpx) * 0.5f), kAmber, name, 1.2f * ui);
-        const float nw = textWidth(s_font, bpx, name, 1.2f * ui) + bpx * 0.6f;
-        drawText(dl, s_font, bpx, ImVec2(a.x + padIn + nw, a.y + (bh - bpx) * 0.5f), kText, btns[i].what, 1.2f * ui);
-        if (over && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && btns[i].act) *btns[i].act = true;
-        bx += widths[i] + gap;
-    }
-    // the mouse: drag to turn
-    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !overButton) s_mouseDrag = true, s_mouseAt = mouse;
-    if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) s_mouseDrag = false;
-    if (s_mouseDrag) {
-        s_yawTo += (mouse.x - s_mouseAt.x) * 0.008f;
-        s_pitchTo += (mouse.y - s_mouseAt.y) * 0.008f;
-        s_mouseAt = mouse;
-    }
+void caseDemo(u64 now, float dt, bool& doLid, bool& doTray, bool& doTurn, bool& doBack) {
     if (static const bool demo = rt::envGet("MGSTT_CASE_AT") != nullptr; demo) {  // (test: the viewer plays by itself)
         static int stepDone = 0;
         const float at = float(now - s_openedTick) / 1000.f;
@@ -477,30 +384,10 @@ void caseViewerDraw() {
             }
         if (at < 2.f) s_yawTo += dt * 0.6f;
     }
-    if (doLid) s_lidTo = s_lidTo > 0.5f ? 0.f : 1.f;
-    if (doTray) {
-        if (s_trayTo < 0.5f) s_lidTo = 1.f;  // (the discs: the lid opens first)
-        s_trayTo = s_trayTo > 0.5f ? 0.f : 1.f;
-    }
-    if (doTurn) s_yawTo += 3.14159265f;
-    s_pitchTo = std::clamp(s_pitchTo, -1.35f, 1.35f);
-    s_zoomTo = std::clamp(s_zoomTo, 0.6f, 6.f);
-    const float k = 1.f - std::exp(-dt * 9.f);
-    s_yaw += (s_yawTo - s_yaw) * k, s_pitch += (s_pitchTo - s_pitch) * k, s_zoom += (s_zoomTo - s_zoom) * k;
-    auto step = [dt](float& v, float to, float secs) {
-        const float d = dt / std::max(0.05f, secs);
-        v = to > v ? std::min(to, v + d) : std::max(to, v - d);
-    };
-    float lidSecs = 1.f, traySecs = 1.f;
-    for (const Anim& a : s_model.anims) (lidAnim(a) ? lidSecs : traySecs) = a.secs;
-    // the tray goes back before the lid closes
-    if (s_lidTo < 0.5f && s_tray > 0.f) step(s_tray, 0.f, traySecs);
-    else step(s_lid, s_lidTo, lidSecs);
-    if (s_lid >= 0.999f || s_trayTo < s_tray) step(s_tray, s_trayTo, traySecs);
+}
 
-    // --- the case ---
-    const ImVec2 v0(m * 2.f, m + 80.f * ui), v1(D.x - m * 2.f, by - 20.f * ui);
-    const float vw = v1.x - v0.x, vh = v1.y - v0.y;
+void drawCaseModel(const ImGuiIO& io, float ui, ImDrawList* dl, const ImVec2& v0, const ImVec2& v1, float vw,
+                   float vh) {
     if (s_model.ok && vw > 10.f && vh > 10.f) {
         const auto w = world(s_lid, s_tray);
         const float fov =
@@ -621,6 +508,139 @@ void caseViewerDraw() {
         drawText(dl, s_font, 28.f * ui, ImVec2(v0.x + 20.f * ui, v0.y + 20.f * ui), kAlert,
                  "The case could not be read.", 1.f);
     }
+}
+}  // namespace caseview
+
+// the viewer, over everything (menuDraw calls it while it is open, instead of the menu)
+void caseViewerDraw() {
+    using namespace caseview;
+    const ImGuiIO& io = ImGui::GetIO();
+    const ImVec2 D = io.DisplaySize;
+    if (caseWebTick(D)) return;
+    const float ui = std::clamp(D.y / 1080.f, 0.6f, 3.f);
+    const u64 now = SDL_GetTicks();
+    const float dt = s_lastTick ? std::min(0.1f, float(now - s_lastTick) / 1000.f) : 0.f;
+    s_lastTick = now;
+
+    // --- input: the controllers, the keyboard, the mouse ---
+    u32 pad = 0;
+    float lx = 0.f, ly = 0.f, rx = 0.f, ry = 0.f, lt = 0.f, rt = 0.f;
+    turnByStick(pad, lx, ly, rx, ry, lt, rt);
+    if (s_padWas == ~0u) s_padWas = pad;
+    const u32 pressed = pad & ~s_padWas;
+    s_padWas = pad;
+    auto key = [](ImGuiKey k) { return ImGui::IsKeyPressed(k, false); };
+    auto held = [](ImGuiKey k) { return ImGui::IsKeyDown(k); };
+    bool doLid = (pressed & (1u << SDL_GAMEPAD_BUTTON_SOUTH)) || key(ImGuiKey_Enter) || key(ImGuiKey_Space);
+    bool doTray = (pressed & (1u << SDL_GAMEPAD_BUTTON_WEST)) || key(ImGuiKey_D);
+    bool doTurn = (pressed & (1u << SDL_GAMEPAD_BUTTON_NORTH)) || key(ImGuiKey_T);
+    bool doBack = (pressed & ((1u << SDL_GAMEPAD_BUTTON_EAST) | (1u << SDL_GAMEPAD_BUTTON_BACK))) ||
+                  key(ImGuiKey_Escape) || key(ImGuiKey_Backspace);
+    const float turn = 2.4f * dt;
+    s_yawTo +=
+        (lx + rx) * turn + ((held(ImGuiKey_RightArrow) ? 1.f : 0.f) - (held(ImGuiKey_LeftArrow) ? 1.f : 0.f)) * turn;
+    s_pitchTo +=
+        (ly + ry) * turn + ((held(ImGuiKey_DownArrow) ? 1.f : 0.f) - (held(ImGuiKey_UpArrow) ? 1.f : 0.f)) * turn;
+    s_zoomTo *= std::pow(2.f, (rt - lt) * dt * 1.6f);
+    if (held(ImGuiKey_Equal) || held(ImGuiKey_KeypadAdd) || (pad & (1u << SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)))
+        s_zoomTo *= std::pow(2.f, dt * 1.6f);
+    if (held(ImGuiKey_Minus) || held(ImGuiKey_KeypadSubtract) || (pad & (1u << SDL_GAMEPAD_BUTTON_LEFT_SHOULDER)))
+        s_zoomTo /= std::pow(2.f, dt * 1.6f);
+    if (io.MouseWheel != 0.f) s_zoomTo *= std::pow(1.15f, io.MouseWheel);
+
+    // --- the screen: a full panel in our menu's colours, the title, the case, the buttons under it ---
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    dl->AddRectFilledMultiColor(ImVec2(0, 0), D, IM_COL32(2, 14, 18, 255), IM_COL32(2, 14, 18, 255),
+                                IM_COL32(1, 6, 9, 255), IM_COL32(1, 6, 9, 255));
+    const float m = 0.035f * D.y;
+    dl->AddRect(ImVec2(m, m), ImVec2(D.x - m, D.y - m), kLine, 0.f, 0, 1.5f * ui);
+    dl->AddLine(ImVec2(m, m), ImVec2(D.x - m, m), kHolo, 2.f * ui);
+    const char* title = "THE GAME CASE";
+    const float tpx = 40.f * ui;
+    drawText(dl, s_fontBig ? s_fontBig : s_font, tpx,
+             ImVec2((D.x - textWidth(s_fontBig, tpx, title, 3.f * ui)) * 0.5f, m + 18.f * ui), kGold, title, 3.f * ui);
+    // the buttons: what each does, with this controller's / the keyboard's names; a click does it too
+    struct Btn {
+        const char* pad;
+        const char* keys;
+        const char* what;
+        bool* act;
+    };
+    const char* lidWhat = s_lidTo > 0.5f ? "CLOSE" : "OPEN";
+    const char* trayWhat = s_trayTo > 0.5f ? "TRAY BACK" : "THE DISCS";
+    Btn btns[] = {{padName("A", "CROSS"), "ENTER", lidWhat, &doLid},
+                  {padName("X", "SQUARE"), "D", trayWhat, &doTray},
+                  {padName("Y", "TRIANGLE"), "T", "TURN OVER", &doTurn},
+                  {padName("LT / RT", "L2 / R2"), "WHEEL", "ZOOM", nullptr},
+                  {padName("B", "CIRCLE"), "ESC", "BACK", &doBack}};
+    const bool kb = !SDL_HasGamepad() || input::kbmPromptsInUse();
+    float bpx = 24.f * ui, gap = 34.f * ui, padIn = 14.f * ui;
+    const float bh = 46.f * ui, by = D.y - m - 26.f * ui - bh;
+    float total = 0.f;
+    float widths[std::size(btns)];
+    for (int fit = 0; fit < 2; fit++) {  // (narrower than the frame: the text made smaller to fit)
+        total = 0.f;
+        for (size_t i = 0; i < std::size(btns); i++) {
+            const char* name = kb ? btns[i].keys : btns[i].pad;
+            widths[i] = textWidth(s_font, bpx, name, 1.2f * ui) + bpx * 0.6f +
+                        textWidth(s_font, bpx, btns[i].what, 1.2f * ui) + padIn * 2.f;
+            total += widths[i] + (i ? gap : 0.f);
+        }
+        const float room = D.x - 4.f * m;
+        if (total <= room || fit) break;
+        const float k = room / total;
+        bpx *= k, gap *= k, padIn *= k;
+    }
+    float bx = (D.x - total) * 0.5f;
+    const ImVec2 mouse = io.MousePos;
+    bool overButton = false;
+    for (size_t i = 0; i < std::size(btns); i++) {
+        const ImVec2 a(bx, by), b(bx + widths[i], by + bh);
+        const bool over = mouse.x >= a.x && mouse.x < b.x && mouse.y >= a.y && mouse.y < b.y;
+        overButton |= over;
+        dl->AddRectFilled(a, b, over ? IM_COL32(20, 64, 72, 235) : IM_COL32(6, 26, 32, 235), 3.f * ui);
+        dl->AddRect(a, b, over ? kAmber : kLine, 3.f * ui, 0, 1.5f * ui);
+        const char* name = kb ? btns[i].keys : btns[i].pad;
+        drawText(dl, s_font, bpx, ImVec2(a.x + padIn, a.y + (bh - bpx) * 0.5f), kAmber, name, 1.2f * ui);
+        const float nw = textWidth(s_font, bpx, name, 1.2f * ui) + bpx * 0.6f;
+        drawText(dl, s_font, bpx, ImVec2(a.x + padIn + nw, a.y + (bh - bpx) * 0.5f), kText, btns[i].what, 1.2f * ui);
+        if (over && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && btns[i].act) *btns[i].act = true;
+        bx += widths[i] + gap;
+    }
+    // the mouse: drag to turn
+    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !overButton) s_mouseDrag = true, s_mouseAt = mouse;
+    if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) s_mouseDrag = false;
+    if (s_mouseDrag) {
+        s_yawTo += (mouse.x - s_mouseAt.x) * 0.008f;
+        s_pitchTo += (mouse.y - s_mouseAt.y) * 0.008f;
+        s_mouseAt = mouse;
+    }
+    caseDemo(now, dt, doLid, doTray, doTurn, doBack);
+    if (doLid) s_lidTo = s_lidTo > 0.5f ? 0.f : 1.f;
+    if (doTray) {
+        if (s_trayTo < 0.5f) s_lidTo = 1.f;  // (the discs: the lid opens first)
+        s_trayTo = s_trayTo > 0.5f ? 0.f : 1.f;
+    }
+    if (doTurn) s_yawTo += 3.14159265f;
+    s_pitchTo = std::clamp(s_pitchTo, -1.35f, 1.35f);
+    s_zoomTo = std::clamp(s_zoomTo, 0.6f, 6.f);
+    const float k = 1.f - std::exp(-dt * 9.f);
+    s_yaw += (s_yawTo - s_yaw) * k, s_pitch += (s_pitchTo - s_pitch) * k, s_zoom += (s_zoomTo - s_zoom) * k;
+    auto step = [dt](float& v, float to, float secs) {
+        const float d = dt / std::max(0.05f, secs);
+        v = to > v ? std::min(to, v + d) : std::max(to, v - d);
+    };
+    float lidSecs = 1.f, traySecs = 1.f;
+    for (const Anim& a : s_model.anims) (lidAnim(a) ? lidSecs : traySecs) = a.secs;
+    // the tray goes back before the lid closes
+    if (s_lidTo < 0.5f && s_tray > 0.f) step(s_tray, 0.f, traySecs);
+    else step(s_lid, s_lidTo, lidSecs);
+    if (s_lid >= 0.999f || s_trayTo < s_tray) step(s_tray, s_trayTo, traySecs);
+
+    // --- the case ---
+    const ImVec2 v0(m * 2.f, m + 80.f * ui), v1(D.x - m * 2.f, by - 20.f * ui);
+    const float vw = v1.x - v0.x, vh = v1.y - v0.y;
+    drawCaseModel(io, ui, dl, v0, v1, vw, vh);
     if (doBack) {
         s_caseShown = false;
         // the FPS counter's window starts again: the game stood still under the case, and its
