@@ -15,6 +15,9 @@ typedef uint32_t Words __attribute__((vector_size(16)));
 typedef float Singles __attribute__((vector_size(16)));
 typedef double Doubles __attribute__((vector_size(32)));
 
+// (without AVX a Doubles goes between functions in another way than with it, and clang says so: here none is ever called)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wpsabi"
 #define MGSTT_GMATH [[gnu::always_inline]] inline
 MGSTT_GMATH Words turned(Words w) {
     const Bytes b = Bytes(w);
@@ -164,3 +167,4 @@ inline bool boxOf(const uint8_t* points, uint32_t count, bool widen, float margi
 #undef MGSTT_GMATH
 
 }  // namespace rt::gmath
+#pragma clang diagnostic pop
