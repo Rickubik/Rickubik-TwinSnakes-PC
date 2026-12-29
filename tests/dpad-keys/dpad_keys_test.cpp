@@ -31,6 +31,38 @@ static Sum run(D& d, uint32_t dirs, int held, D::Where w, D::How h, const At& at
     return s;
 }
 
+// anything at all, in any context: one answer a press at most, never two owners at once, nothing when nothing is down
+static void anything(D& d, D::How h) {
+    srand(3);
+    uint32_t down = 0;
+    D::Where w;
+    int answers[4] = {};
+    bool good = true;
+    int quiet = 0;
+    for (long i = 0; i < 6000000 && good; i++) {
+        const uint32_t was = down;
+        if (rand() % 9 == 0) down ^= 1u << rand() % 4;
+        if (rand() % 40 == 0) w.play = rand() & 1;
+        if (rand() % 40 == 0) w.window = rand() % 4 == 0;
+        if (rand() % 40 == 0) w.talk = rand() % 3 == 0;
+        if (rand() % 40 == 0) w.shoulder = rand() & 1;
+        if (rand() % 60 == 0) w.muted = rand() % 5 == 0;
+        if (rand() % 200 == 0) h.on = rand() % 4 != 0, h.wheel = rand() & 1, h.downSwitches = rand() & 1, h.does[0] = D::Does(rand() % D::kDoesCount);
+        for (int k = 0; k < 4; k++)
+            if ((down & ~was) >> k & 1) answers[k] = 0;
+        const auto o = d.update(down, w, h);
+        const int once = o.codec + o.camera + o.shoulder + o.cover + o.map + o.view;
+        if (o.view && (o.codec || (o.native & D::kDown))) good = false;
+        if (o.view && !w.talk) good = false;
+        if (o.wheel && (o.weapons || o.quick)) good = false;
+        if (h.on && w.play && !w.window && o.native) good = false;
+        if (once > 1 + (down & ~was ? 3 : 0)) good = false;
+        quiet = down ? 0 : quiet + 1;
+        if (quiet > 12 && (once || o.native || o.items || o.weapons || o.wheel || o.quick)) good = false;
+    }
+    want(good, "random contexts and buttons");
+}
+
 int main() {
     D d;
     D::Where play;
@@ -153,36 +185,7 @@ int main() {
     s = {};
     for (int t = 0; t < 60; t++) add(s, d.update(t < 6 ? D::kUp : 0, over, on));
     want(s.shoulder == 1 && s.all() == 1, "and pressed again it is a press");
-    // anything at all, in any context: one answer a press at most, never two owners at once, nothing when nothing is down
-    srand(3);
-    uint32_t down = 0;
-    D::Where w;
-    D::How h = sw;
-    int answers[4] = {};
-    bool good = true;
-    int quiet = 0;
-    for (long i = 0; i < 6000000 && good; i++) {
-        const uint32_t was = down;
-        if (rand() % 9 == 0) down ^= 1u << rand() % 4;
-        if (rand() % 40 == 0) w.play = rand() & 1;
-        if (rand() % 40 == 0) w.window = rand() % 4 == 0;
-        if (rand() % 40 == 0) w.talk = rand() % 3 == 0;
-        if (rand() % 40 == 0) w.shoulder = rand() & 1;
-        if (rand() % 60 == 0) w.muted = rand() % 5 == 0;
-        if (rand() % 200 == 0) h.on = rand() % 4 != 0, h.wheel = rand() & 1, h.downSwitches = rand() & 1, h.does[0] = D::Does(rand() % D::kDoesCount);
-        for (int k = 0; k < 4; k++)
-            if ((down & ~was) >> k & 1) answers[k] = 0;
-        const auto o = d.update(down, w, h);
-        const int once = o.codec + o.camera + o.shoulder + o.cover + o.map + o.view;
-        if (o.view && (o.codec || (o.native & D::kDown))) good = false;
-        if (o.view && !w.talk) good = false;
-        if (o.wheel && (o.weapons || o.quick)) good = false;
-        if (h.on && w.play && !w.window && o.native) good = false;
-        if (once > 1 + (down & ~was ? 3 : 0)) good = false;
-        quiet = down ? 0 : quiet + 1;
-        if (quiet > 12 && (once || o.native || o.items || o.weapons || o.wheel || o.quick)) good = false;
-    }
-    want(good, "random contexts and buttons");
+    anything(d, sw);
     printf("%d checks, %d fail\n", done, bad);
     return bad != 0;
 }

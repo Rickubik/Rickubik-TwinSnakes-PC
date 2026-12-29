@@ -224,6 +224,269 @@ static class ContentTest
         }
     }
 
+    // what the steps below share: the packs of the list, the installation at hand, how it was
+    static Pack kept, tex, mods, config, voices, end, art;
+    static Pack[] editions;
+    static DataManifest full;
+    static Home h;
+    static string before, why;
+
+    // only https
+    static void OnlyHttps(Server s)
+    {
+        h = new Home();
+        h.Wants(s, full);
+        before = h.Shot();
+        Is(h.Check() == null && Why(() => h.Apply()) != "nothing" && s.Asked.Count == 0 && h.Shot() == before, "plain http is refused");
+        Environment.SetEnvironmentVariable("MGSTT_UPDATE_ALLOW_FILE", "1");
+    }
+
+    // the whole path, in each edition
+    static void EachEdition(Server s)
+    {
+        foreach (string region in Core.Regions)
+        {
+            h = new Home(region);
+            Is(h.Check() == null && s.Asked.Count == 0, "no descriptor: nothing is asked");
+            h.Wants(s, full);
+            before = h.Shot();
+            var own = editions.Single(p => p.region == region);
+            var plan = h.Check();
+            Is(plan != null && plan.Download == Weight(mods, config, voices, end, own) && !plan.Optional && !plan.AskOptional &&
+                   plan.LeftOut.Count == 0 && plan.Old.Single() == "Data\\mods\\a\\old\\gone.bin" && plan.Mine.Count == 0,
+               region + ": what there is to download: " + plan?.Download);
+            Is(s.Took().StartsWith("dados-") && h.Shot() == before, region + ": looking changes nothing");
+            var stamp = File.GetCreationTimeUtc(h.Mod("a\\one.bin"));
+            var pr = new Progress();
+            plan = h.Apply(null, pr);
+            Is(s.Took() == "config end mods only-" + region + " voices", region + ": only the packs with something new");
+            Is(h.Has("a\\two.bin", two2) && h.Has("a\\three.bin", two1) && h.Has("v\\1.bin", voice) && h.Has("v\\deep\\er\\2.bin", two1) &&
+                   h.Has("r\\" + region + ".bin", Bytes(region, 3000)) && h.Has("j\\x.bin", joined) && !File.Exists(h.Mod("j\\x.tail")),
+               region + ": the new files");
+            Is(h.Has("a\\one.bin", same) && File.GetCreationTimeUtc(h.Mod("a\\one.bin")) == stamp, region + ": an equal file is not touched");
+            Is(!Directory.Exists(h.Mod("a\\old")) && !Directory.Exists(h.At("rt\\case3d")) && Directory.GetFiles(h.Mod("r")).Length == 1,
+               region + ": gone what is no longer ours; no art, no other edition's");
+            Is(File.ReadAllBytes(h.At("Data\\Config\\gamecontrollerdb.saved.txt")).SequenceEqual(map2) &&
+                   File.ReadAllBytes(h.At("Data\\Config\\pad.txt")).SequenceEqual(Bytes("the player's buttons", 40)),
+               region + ": our mappings are the new ones, the player's stay");
+            foreach (string line in before.Split('\n').Where(x => x.StartsWith("Profile") || x.StartsWith("Discs") || x.Contains("mine\\") || x.Contains("note.txt") || x.StartsWith("MGSTT") || x.StartsWith("bin")))
+                Is(h.Shot().Contains(line), region + ": untouched: " + line);
+            Is(h.Recorded().SequenceEqual(new[] { "MGSTT.exe", "bin\\MGSTT.exe", "Data\\Config\\gamecontrollerdb.saved.txt", "Data\\Config\\pad.txt",
+                                                  "Data\\mods\\a\\one.bin", "Data\\mods\\a\\three.bin", "Data\\mods\\a\\two.bin", "Data\\mods\\j\\x.bin",
+                                                  "Data\\mods\\r\\" + region + ".bin", "Data\\mods\\v\\1.bin", "Data\\mods\\v\\deep\\er\\2.bin",
+                                                  "Data\\textures\\t.rkz" }), region + ": the record");
+            Is(Directory.GetFileSystemEntries(h.At("update")).Select(Path.GetFileName).OrderBy(x => x, StringComparer.Ordinal).SequenceEqual(
+                   new[] { "content-log.txt", "content-manifest.json", "content.json" }), region + ": nothing is left behind");
+            Is(h.Check() == null && h.Check(true) == null && s.Asked.Count == 0, region + ": up to date, and without the network");
+        }
+    }
+
+    // a damaged file, a missing one: only its pack, and what the player had changed is kept
+    static void Damaged(Server s)
+    {
+        var wrong = (byte[])same.Clone();
+        wrong[7] ^= 1;
+        File.WriteAllBytes(h.Mod("a\\one.bin"), wrong);
+        Is(h.Check() == null, "looking for what is missing reads nothing");
+        var found = h.Check(true);
+        Is(found != null && found.Put.Single() == "Data\\mods\\a\\one.bin" && found.Mine.Count == 1 && found.Download == Weight(kept), "a changed file is found");
+        found = h.Apply();
+        Is(s.Took() == "kept" && h.Has("a\\one.bin", same) && File.ReadAllBytes(h.At(found.Kept + "\\rt\\mods\\a\\one.bin")).SequenceEqual(wrong),
+           "it is right again, and the changed one is kept: " + found.Kept);
+        File.Delete(h.Mod("a\\three.bin"));
+        Is(h.Check()?.Put.Single() == "Data\\mods\\a\\three.bin", "a missing file is found");
+        Is(h.Apply().Kept == null && s.Took() == "mods" && h.Has("a\\three.bin", two1) && h.Check(true) == null, "it is there again");
+        File.Delete(h.Mod("j\\x.bin"));
+        h.Apply();
+        Is(s.Took() == "end" && h.Has("j\\x.bin", joined) && h.Has("a\\one.bin", same), "one made from a file that is here: only its end is asked for");
+    }
+
+    // the network goes in the middle; then the player stops it; then it goes on, and no byte is asked for twice
+    static void NetworkCut(Server s)
+    {
+        h = new Home();
+        h.Wants(s, full);
+        before = h.Shot();
+        s.Sent = 0;
+        s.Left = 1500000;
+        why = Why(() => h.Apply());
+        Is(why.StartsWith("E903") && h.Shot() == before && File.Exists(h.At("installation.json")), "no network: nothing changed: " + why);
+        Is(!Directory.GetDirectories(h.At("update"), "content.stage-*").Any() && Directory.Exists(h.At("update\\content.baixando")), "what came is kept");
+        s.Left = long.MaxValue;
+        long left = h.Check().Download;
+        Is(left > 0 && left < Weight(mods, config, voices, end, editions[1]), "and is not counted again: " + left);
+        using (var stop = new CancellationTokenSource())
+        {
+            stop.Cancel();
+            Is(Why(() => h.Apply(null, null, stop.Token)) == "stopped" && h.Shot() == before, "stopped: nothing changed");
+        }
+        h.Apply();
+        long names = s.Files.Where(f => f.Key.StartsWith("dados-")).Select(f => (long)f.Value.Length).Max();
+        Is(h.Has("v\\1.bin", voice) && s.Sent <= Weight(mods, config, voices, end, editions[1]) + names + 3 * 65536 && s.Asked.Any(a => a.from > 0),
+           "it goes on from there: " + s.Sent);
+        Is(!Directory.Exists(h.At("update\\content.baixando")) && h.Check(true) == null, "and ends");
+        s.Took();
+    }
+
+    // a part and a list that arrive different
+    static void Different(Server s)
+    {
+        h = new Home();
+        h.Wants(s, full);
+        before = h.Shot();
+        s.Bad = voices.parts[1].file;
+        why = Why(() => h.Apply());
+        Is(why.StartsWith("E2") && h.Shot() == before, "a part that is not the listed one: " + why);
+        s.Bad = null;
+        var listed = s.Files.Keys.Where(k => k.StartsWith("dados-")).ToDictionary(k => k, k => s.Files[k]);
+        Directory.Delete(h.At("update"), true);
+        foreach (string k in listed.Keys) s.Files[k] = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(listed[k]) + " ");
+        why = Why(() => h.Apply());
+        Is(h.Check() == null && why.StartsWith("E209") && why.Contains(Lang.S(ContentUpdater.OtherList)) && h.Shot() == before, "a list that is not this version's: " + why);
+        foreach (string k in listed.Keys) s.Files[k] = listed[k];
+
+        // a file in use when it is to change place: everything back
+        using (File.Open(h.Mod("a\\two.bin"), FileMode.Open, FileAccess.Read, FileShare.Read)) why = Why(() => h.Apply());
+        Is(why != "nothing" && h.Shot() == before && h.Check() != null, "a file in use: undone: " + why);
+    }
+
+    // the power goes at every step, the undoing's too
+    static void PowerCuts(Server s)
+    {
+        s.Took();
+        int cuts = 0;
+        for (ContentUpdater.StopAt = 0;; ContentUpdater.StopAt++)
+        {
+            try
+            {
+                h.Apply();
+                break;  // (there was no such step: it went to its end)
+            }
+            catch (ContentUpdater.PowerCut)
+            {
+                cuts++;
+            }
+            int at = ContentUpdater.StopAt;
+            if (at > 3) Is(h.Shot() != before, "in the middle: " + at);
+            ContentUpdater.StopAt = at / 2;
+            try
+            {
+                ContentUpdater.Recover(h.Root);
+            }
+            catch (ContentUpdater.PowerCut)
+            {
+            }
+            ContentUpdater.StopAt = -1;
+            if (at % 2 == 0)
+                ContentUpdater.Recover(h.Root);
+            else
+                using (ContentUpdater.ForGame(h.Root)) Is(!File.Exists(h.At("update\\content-undo.json")), "the game does not start over half of it");
+            Is(h.Shot() == before && !Directory.Exists(h.At("update\\content.backup")), "the power went at step " + at);
+            ContentUpdater.StopAt = at;
+        }
+        ContentUpdater.StopAt = -1;
+        Is(cuts == 2 * 10 && s.Took() == "" && h.Check(true) == null, "and then to its end, with what was downloaded the first time: " + cuts);
+
+        // the list of what was moving cannot be read: what was here comes back all the same
+        h = new Home();
+        h.Wants(s, full);
+        before = h.Shot();
+        ContentUpdater.StopAt = 13;
+        Is(Why(() => h.Apply()) != "nothing", "cut");
+        ContentUpdater.StopAt = -1;
+        File.WriteAllText(h.At("update\\content-undo.json"), "{");
+        Is(ContentUpdater.Recover(h.Root) && before.Split('\n').All(h.Shot().Contains) && Core.VerifyLayout(h.Root) != null, "a list that cannot be read");
+    }
+
+    // the game open: it waits, and the game does not start in the middle
+    static void GameOpen(Server s)
+    {
+        File.Copy(Path.Combine(Environment.SystemDirectory, "PING.EXE"), h.At("bin\\MGSTT.exe"), true);
+        var game = Process.Start(new ProcessStartInfo(h.At("bin\\MGSTT.exe"), "-n 90 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true });
+        before = h.Shot();
+        var bar = new Progress();
+        var run = Task.Run(() => h.Apply(null, bar));
+        for (int i = 0; i < 300 && bar.Phase != ContentUpdater.CloseGame && !run.IsCompleted; i++) Thread.Sleep(50);
+        Thread.Sleep(300);
+        Is(!run.IsCompleted && bar.Phase == ContentUpdater.CloseGame && h.Shot() == before, "with the game open: " + bar.Phase);
+        game.Kill();
+        Is(run.Wait(20000) && h.Has("a\\two.bin", two2), "closed: it ends");
+        using (new FileStream(h.At("update\\content.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+            Is(Why(() => ContentUpdater.ForGame(h.Root)).StartsWith("E207"), "the game waits for the files");
+        using (ContentUpdater.ForGame(h.Root)) {}
+    }
+
+    // packs that only the player can have: said, not asked for, and nothing older goes; from the player's folder, in
+    static void LocalPacks(Server s)
+    {
+        s.Took();
+        voices.local = true;
+        voices.label = "PS1 voices";
+        h = new Home();
+        h.Wants(s, full);
+        var some = h.Check();
+        Is(some.LeftOut.Single() == "PS1 voices" && some.Old.Count == 0 && some.Download == Weight(mods, config, end, editions[1]), "a pack that is not given away");
+        h.Apply();
+        Is(!s.Took().Contains("voices") && !File.Exists(h.Mod("v\\1.bin")) && File.Exists(h.Mod("a\\old\\gone.bin")) &&
+               h.Recorded().Contains("Data\\mods\\a\\old\\gone.bin") && h.Check() == null && h.Check(true) == null, "it is not asked for, and what was here stays");
+        Directory.CreateDirectory(h.At("pacotes"));
+        foreach (var p in voices.parts) File.WriteAllBytes(h.At("pacotes\\" + p.file), s.Files[p.file]);
+        Is(h.Check()?.Download == 0, "the player has it");
+        h.Apply();
+        Is(s.Took() == "" && h.Has("v\\1.bin", voice) && !File.Exists(h.Mod("a\\old\\gone.bin")) && h.Check(true) == null, "from the player's own folder");
+        voices.local = false;
+    }
+
+    // the optional art: refused once, never offered; nobody asked: offered, and the answer stays
+    static void OptionalArt(Server s)
+    {
+        h = new Home("PAL", false);
+        h.Wants(s, full);
+        var some = h.Check();
+        Is(some.AskOptional && some.Optional && some.Download == Weight(tex, mods, config, voices, end, art, editions[1]), "nobody asked this player");
+        voices.local = true;  // (as the list of 2.1.11: little to download, the rest only the player's)
+        h.Wants(s, Set(kept, voices));
+        voices.local = false;
+        Is(h.Check() == null && File.Exists(h.At("update\\content.json")) && !h.Has("a\\three.bin", two1), "a list with less: nothing to bring");
+        h.Wants(s, full);
+        Is(h.Check().AskOptional, "still to be asked");
+        s.Took();
+        h.Apply(false);
+        Is(!s.Took().Contains("arte") && !Directory.Exists(h.At("rt\\case3d")) && h.Check() == null && h.Check(true) == null, "refused");
+        Is(h.Check(true, true)?.Download == Weight(art), "and wanted after all");
+        h.Apply(true);
+        Is(s.Took() == "arte" && File.Exists(h.At("rt\\case3d\\cover.png")) && h.Check(true) == null, "the art");
+        File.Delete(h.At("rt\\case3d\\cover.png"));
+        Is(h.Check()?.Download == Weight(art), "the answer is remembered");
+    }
+
+    // no room, no tool: told before anything is downloaded
+    static void NoRoom(Server s)
+    {
+        h = new Home();
+        mods.unpacked = 1L << 60;
+        h.Wants(s, full);
+        before = h.Shot();
+        why = Why(() => h.Apply());
+        Is(why.StartsWith("E203") && s.Took().StartsWith("dados-") && h.Shot() == before, "no room: " + why);
+        mods.unpacked = two2.Length + two1.Length;
+        mods.codec = "zstd";
+        h.Wants(s, full);
+        h.Put("bin\\tools\\zstd.exe", two1);
+        why = Why(() => h.Apply());
+        Is(why.StartsWith("E402") && why.Contains("zstd.exe") && !s.Took().Contains("mods") && !File.Exists(h.At("bin\\tools\\zstd.exe")), "a tool that is not the listed one: " + why);
+        mods.codec = "none";
+
+        // a new install is at its own list from the start
+        h.Wants(s, full);
+        h.Apply();
+        var d = Core.Read<ContentDescriptor>(h.At(ContentUpdater.DescriptorFile));
+        Directory.Delete(h.At("update"), true);
+        ContentUpdater.Fresh(h.Root, d.manifest, s.Files[d.manifest], false);
+        s.Took();
+        Is(h.Check() == null && s.Asked.Count == 0, "a new install");
+    }
+
     static int Main(string[] args)
     {
         work = args[0];
@@ -231,246 +494,32 @@ static class ContentTest
         Lang.Code = "pt-br";
         using (var s = new Server())
         {
-            Pack kept = Make(s, "kept", ("mods/a/one.bin", same)), tex = Make(s, "hd", ("textures/t.rkz", hd)),
-                 mods = Make(s, "mods", ("mods/a/two.bin", two2), ("mods/a/three.bin", two1)),
-                 config = Make(s, "config", ("Config/gamecontrollerdb.saved.txt", map2), ("Config/pad.txt", map2)),
-                 voices = Cut(s, "voices", 2, ("mods/v/1.bin", voice), ("mods/v/deep/er/2.bin", two1)),
-                 end = Make(s, "end", ("mods/j/x.tail", tail)), art = Make(s, "arte", ("caixa3d/cover.png", two1));
-            var editions = Core.Regions.Select(r =>
+            kept = Make(s, "kept", ("mods/a/one.bin", same));
+            tex = Make(s, "hd", ("textures/t.rkz", hd));
+            mods = Make(s, "mods", ("mods/a/two.bin", two2), ("mods/a/three.bin", two1));
+            config = Make(s, "config", ("Config/gamecontrollerdb.saved.txt", map2), ("Config/pad.txt", map2));
+            voices = Cut(s, "voices", 2, ("mods/v/1.bin", voice), ("mods/v/deep/er/2.bin", two1));
+            end = Make(s, "end", ("mods/j/x.tail", tail));
+            art = Make(s, "arte", ("caixa3d/cover.png", two1));
+            editions = Core.Regions.Select(r =>
                                                {
                                                    var p = Make(s, "only-" + r, ("mods/r/" + r + ".bin", Bytes(r, 3000)));
                                                    p.region = r;
                                                    return p;
                                                }).ToArray();
-            var full = Set(new[] { kept, tex, mods, config, voices, end, art }.Concat(editions).ToArray());
+            full = Set(new[] { kept, tex, mods, config, voices, end, art }.Concat(editions).ToArray());
             full.joins = new List<JoinEntry> { new JoinEntry { path = "mods/j/x.bin", prefix = "mods/a/one.bin", prefix_bytes = 100000,
                                                                tail = "mods/j/x.tail", bytes = joined.Length, sha256 = Sha(joined) } };
-
-            // only https
-            var h = new Home();
-            h.Wants(s, full);
-            string before = h.Shot();
-            Is(h.Check() == null && Why(() => h.Apply()) != "nothing" && s.Asked.Count == 0 && h.Shot() == before, "plain http is refused");
-            Environment.SetEnvironmentVariable("MGSTT_UPDATE_ALLOW_FILE", "1");
-
-            // the whole path, in each edition
-            foreach (string region in Core.Regions)
-            {
-                h = new Home(region);
-                Is(h.Check() == null && s.Asked.Count == 0, "no descriptor: nothing is asked");
-                h.Wants(s, full);
-                before = h.Shot();
-                var own = editions.Single(p => p.region == region);
-                var plan = h.Check();
-                Is(plan != null && plan.Download == Weight(mods, config, voices, end, own) && !plan.Optional && !plan.AskOptional &&
-                       plan.LeftOut.Count == 0 && plan.Old.Single() == "Data\\mods\\a\\old\\gone.bin" && plan.Mine.Count == 0,
-                   region + ": what there is to download: " + plan?.Download);
-                Is(s.Took().StartsWith("dados-") && h.Shot() == before, region + ": looking changes nothing");
-                var stamp = File.GetCreationTimeUtc(h.Mod("a\\one.bin"));
-                var pr = new Progress();
-                plan = h.Apply(null, pr);
-                Is(s.Took() == "config end mods only-" + region + " voices", region + ": only the packs with something new");
-                Is(h.Has("a\\two.bin", two2) && h.Has("a\\three.bin", two1) && h.Has("v\\1.bin", voice) && h.Has("v\\deep\\er\\2.bin", two1) &&
-                       h.Has("r\\" + region + ".bin", Bytes(region, 3000)) && h.Has("j\\x.bin", joined) && !File.Exists(h.Mod("j\\x.tail")),
-                   region + ": the new files");
-                Is(h.Has("a\\one.bin", same) && File.GetCreationTimeUtc(h.Mod("a\\one.bin")) == stamp, region + ": an equal file is not touched");
-                Is(!Directory.Exists(h.Mod("a\\old")) && !Directory.Exists(h.At("rt\\case3d")) && Directory.GetFiles(h.Mod("r")).Length == 1,
-                   region + ": gone what is no longer ours; no art, no other edition's");
-                Is(File.ReadAllBytes(h.At("Data\\Config\\gamecontrollerdb.saved.txt")).SequenceEqual(map2) &&
-                       File.ReadAllBytes(h.At("Data\\Config\\pad.txt")).SequenceEqual(Bytes("the player's buttons", 40)),
-                   region + ": our mappings are the new ones, the player's stay");
-                foreach (string line in before.Split('\n').Where(x => x.StartsWith("Profile") || x.StartsWith("Discs") || x.Contains("mine\\") || x.Contains("note.txt") || x.StartsWith("MGSTT") || x.StartsWith("bin")))
-                    Is(h.Shot().Contains(line), region + ": untouched: " + line);
-                Is(h.Recorded().SequenceEqual(new[] { "MGSTT.exe", "bin\\MGSTT.exe", "Data\\Config\\gamecontrollerdb.saved.txt", "Data\\Config\\pad.txt",
-                                                      "Data\\mods\\a\\one.bin", "Data\\mods\\a\\three.bin", "Data\\mods\\a\\two.bin", "Data\\mods\\j\\x.bin",
-                                                      "Data\\mods\\r\\" + region + ".bin", "Data\\mods\\v\\1.bin", "Data\\mods\\v\\deep\\er\\2.bin",
-                                                      "Data\\textures\\t.rkz" }), region + ": the record");
-                Is(Directory.GetFileSystemEntries(h.At("update")).Select(Path.GetFileName).OrderBy(x => x, StringComparer.Ordinal).SequenceEqual(
-                       new[] { "content-log.txt", "content-manifest.json", "content.json" }), region + ": nothing is left behind");
-                Is(h.Check() == null && h.Check(true) == null && s.Asked.Count == 0, region + ": up to date, and without the network");
-            }
-
-            // a damaged file, a missing one: only its pack, and what the player had changed is kept
-            var wrong = (byte[])same.Clone();
-            wrong[7] ^= 1;
-            File.WriteAllBytes(h.Mod("a\\one.bin"), wrong);
-            Is(h.Check() == null, "looking for what is missing reads nothing");
-            var found = h.Check(true);
-            Is(found != null && found.Put.Single() == "Data\\mods\\a\\one.bin" && found.Mine.Count == 1 && found.Download == Weight(kept), "a changed file is found");
-            found = h.Apply();
-            Is(s.Took() == "kept" && h.Has("a\\one.bin", same) && File.ReadAllBytes(h.At(found.Kept + "\\rt\\mods\\a\\one.bin")).SequenceEqual(wrong),
-               "it is right again, and the changed one is kept: " + found.Kept);
-            File.Delete(h.Mod("a\\three.bin"));
-            Is(h.Check()?.Put.Single() == "Data\\mods\\a\\three.bin", "a missing file is found");
-            Is(h.Apply().Kept == null && s.Took() == "mods" && h.Has("a\\three.bin", two1) && h.Check(true) == null, "it is there again");
-            File.Delete(h.Mod("j\\x.bin"));
-            h.Apply();
-            Is(s.Took() == "end" && h.Has("j\\x.bin", joined) && h.Has("a\\one.bin", same), "one made from a file that is here: only its end is asked for");
-
-            // the network goes in the middle; then the player stops it; then it goes on, and no byte is asked for twice
-            h = new Home();
-            h.Wants(s, full);
-            before = h.Shot();
-            s.Sent = 0;
-            s.Left = 1500000;
-            string why = Why(() => h.Apply());
-            Is(why.StartsWith("E903") && h.Shot() == before && File.Exists(h.At("installation.json")), "no network: nothing changed: " + why);
-            Is(!Directory.GetDirectories(h.At("update"), "content.stage-*").Any() && Directory.Exists(h.At("update\\content.baixando")), "what came is kept");
-            s.Left = long.MaxValue;
-            long left = h.Check().Download;
-            Is(left > 0 && left < Weight(mods, config, voices, end, editions[1]), "and is not counted again: " + left);
-            using (var stop = new CancellationTokenSource())
-            {
-                stop.Cancel();
-                Is(Why(() => h.Apply(null, null, stop.Token)) == "stopped" && h.Shot() == before, "stopped: nothing changed");
-            }
-            h.Apply();
-            long names = s.Files.Where(f => f.Key.StartsWith("dados-")).Select(f => (long)f.Value.Length).Max();
-            Is(h.Has("v\\1.bin", voice) && s.Sent <= Weight(mods, config, voices, end, editions[1]) + names + 3 * 65536 && s.Asked.Any(a => a.from > 0),
-               "it goes on from there: " + s.Sent);
-            Is(!Directory.Exists(h.At("update\\content.baixando")) && h.Check(true) == null, "and ends");
-            s.Took();
-
-            // a part and a list that arrive different
-            h = new Home();
-            h.Wants(s, full);
-            before = h.Shot();
-            s.Bad = voices.parts[1].file;
-            why = Why(() => h.Apply());
-            Is(why.StartsWith("E2") && h.Shot() == before, "a part that is not the listed one: " + why);
-            s.Bad = null;
-            var listed = s.Files.Keys.Where(k => k.StartsWith("dados-")).ToDictionary(k => k, k => s.Files[k]);
-            Directory.Delete(h.At("update"), true);
-            foreach (string k in listed.Keys) s.Files[k] = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(listed[k]) + " ");
-            why = Why(() => h.Apply());
-            Is(h.Check() == null && why.StartsWith("E209") && why.Contains(Lang.S(ContentUpdater.OtherList)) && h.Shot() == before, "a list that is not this version's: " + why);
-            foreach (string k in listed.Keys) s.Files[k] = listed[k];
-
-            // a file in use when it is to change place: everything back
-            using (File.Open(h.Mod("a\\two.bin"), FileMode.Open, FileAccess.Read, FileShare.Read)) why = Why(() => h.Apply());
-            Is(why != "nothing" && h.Shot() == before && h.Check() != null, "a file in use: undone: " + why);
-
-            // the power goes at every step, the undoing's too
-            s.Took();
-            int cuts = 0;
-            for (ContentUpdater.StopAt = 0;; ContentUpdater.StopAt++)
-            {
-                try
-                {
-                    h.Apply();
-                    break;  // (there was no such step: it went to its end)
-                }
-                catch (ContentUpdater.PowerCut)
-                {
-                    cuts++;
-                }
-                int at = ContentUpdater.StopAt;
-                if (at > 3) Is(h.Shot() != before, "in the middle: " + at);
-                ContentUpdater.StopAt = at / 2;
-                try
-                {
-                    ContentUpdater.Recover(h.Root);
-                }
-                catch (ContentUpdater.PowerCut)
-                {
-                }
-                ContentUpdater.StopAt = -1;
-                if (at % 2 == 0)
-                    ContentUpdater.Recover(h.Root);
-                else
-                    using (ContentUpdater.ForGame(h.Root)) Is(!File.Exists(h.At("update\\content-undo.json")), "the game does not start over half of it");
-                Is(h.Shot() == before && !Directory.Exists(h.At("update\\content.backup")), "the power went at step " + at);
-                ContentUpdater.StopAt = at;
-            }
-            ContentUpdater.StopAt = -1;
-            Is(cuts == 2 * 10 && s.Took() == "" && h.Check(true) == null, "and then to its end, with what was downloaded the first time: " + cuts);
-
-            // the list of what was moving cannot be read: what was here comes back all the same
-            h = new Home();
-            h.Wants(s, full);
-            before = h.Shot();
-            ContentUpdater.StopAt = 13;
-            Is(Why(() => h.Apply()) != "nothing", "cut");
-            ContentUpdater.StopAt = -1;
-            File.WriteAllText(h.At("update\\content-undo.json"), "{");
-            Is(ContentUpdater.Recover(h.Root) && before.Split('\n').All(h.Shot().Contains) && Core.VerifyLayout(h.Root) != null, "a list that cannot be read");
-
-            // the game open: it waits, and the game does not start in the middle
-            File.Copy(Path.Combine(Environment.SystemDirectory, "PING.EXE"), h.At("bin\\MGSTT.exe"), true);
-            var game = Process.Start(new ProcessStartInfo(h.At("bin\\MGSTT.exe"), "-n 90 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true });
-            before = h.Shot();
-            var bar = new Progress();
-            var run = Task.Run(() => h.Apply(null, bar));
-            for (int i = 0; i < 300 && bar.Phase != ContentUpdater.CloseGame && !run.IsCompleted; i++) Thread.Sleep(50);
-            Thread.Sleep(300);
-            Is(!run.IsCompleted && bar.Phase == ContentUpdater.CloseGame && h.Shot() == before, "with the game open: " + bar.Phase);
-            game.Kill();
-            Is(run.Wait(20000) && h.Has("a\\two.bin", two2), "closed: it ends");
-            using (new FileStream(h.At("update\\content.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
-                Is(Why(() => ContentUpdater.ForGame(h.Root)).StartsWith("E207"), "the game waits for the files");
-            using (ContentUpdater.ForGame(h.Root)) {}
-
-            // packs that only the player can have: said, not asked for, and nothing older goes; from the player's folder, in
-            s.Took();
-            voices.local = true;
-            voices.label = "PS1 voices";
-            h = new Home();
-            h.Wants(s, full);
-            var some = h.Check();
-            Is(some.LeftOut.Single() == "PS1 voices" && some.Old.Count == 0 && some.Download == Weight(mods, config, end, editions[1]), "a pack that is not given away");
-            h.Apply();
-            Is(!s.Took().Contains("voices") && !File.Exists(h.Mod("v\\1.bin")) && File.Exists(h.Mod("a\\old\\gone.bin")) &&
-                   h.Recorded().Contains("Data\\mods\\a\\old\\gone.bin") && h.Check() == null && h.Check(true) == null, "it is not asked for, and what was here stays");
-            Directory.CreateDirectory(h.At("pacotes"));
-            foreach (var p in voices.parts) File.WriteAllBytes(h.At("pacotes\\" + p.file), s.Files[p.file]);
-            Is(h.Check()?.Download == 0, "the player has it");
-            h.Apply();
-            Is(s.Took() == "" && h.Has("v\\1.bin", voice) && !File.Exists(h.Mod("a\\old\\gone.bin")) && h.Check(true) == null, "from the player's own folder");
-            voices.local = false;
-
-            // the optional art: refused once, never offered; nobody asked: offered, and the answer stays
-            h = new Home("PAL", false);
-            h.Wants(s, full);
-            some = h.Check();
-            Is(some.AskOptional && some.Optional && some.Download == Weight(tex, mods, config, voices, end, art, editions[1]), "nobody asked this player");
-            voices.local = true;  // (as the list of 2.1.11: little to download, the rest only the player's)
-            h.Wants(s, Set(kept, voices));
-            voices.local = false;
-            Is(h.Check() == null && File.Exists(h.At("update\\content.json")) && !h.Has("a\\three.bin", two1), "a list with less: nothing to bring");
-            h.Wants(s, full);
-            Is(h.Check().AskOptional, "still to be asked");
-            s.Took();
-            h.Apply(false);
-            Is(!s.Took().Contains("arte") && !Directory.Exists(h.At("rt\\case3d")) && h.Check() == null && h.Check(true) == null, "refused");
-            Is(h.Check(true, true)?.Download == Weight(art), "and wanted after all");
-            h.Apply(true);
-            Is(s.Took() == "arte" && File.Exists(h.At("rt\\case3d\\cover.png")) && h.Check(true) == null, "the art");
-            File.Delete(h.At("rt\\case3d\\cover.png"));
-            Is(h.Check()?.Download == Weight(art), "the answer is remembered");
-
-            // no room, no tool: told before anything is downloaded
-            h = new Home();
-            mods.unpacked = 1L << 60;
-            h.Wants(s, full);
-            before = h.Shot();
-            why = Why(() => h.Apply());
-            Is(why.StartsWith("E203") && s.Took().StartsWith("dados-") && h.Shot() == before, "no room: " + why);
-            mods.unpacked = two2.Length + two1.Length;
-            mods.codec = "zstd";
-            h.Wants(s, full);
-            h.Put("bin\\tools\\zstd.exe", two1);
-            why = Why(() => h.Apply());
-            Is(why.StartsWith("E402") && why.Contains("zstd.exe") && !s.Took().Contains("mods") && !File.Exists(h.At("bin\\tools\\zstd.exe")), "a tool that is not the listed one: " + why);
-            mods.codec = "none";
-
-            // a new install is at its own list from the start
-            h.Wants(s, full);
-            h.Apply();
-            var d = Core.Read<ContentDescriptor>(h.At(ContentUpdater.DescriptorFile));
-            Directory.Delete(h.At("update"), true);
-            ContentUpdater.Fresh(h.Root, d.manifest, s.Files[d.manifest], false);
-            s.Took();
-            Is(h.Check() == null && s.Asked.Count == 0, "a new install");
+            OnlyHttps(s);
+            EachEdition(s);
+            Damaged(s);
+            NetworkCut(s);
+            Different(s);
+            PowerCuts(s);
+            GameOpen(s);
+            LocalPacks(s);
+            OptionalArt(s);
+            NoRoom(s);
         }
 
         foreach (string code in Lang.Codes)
