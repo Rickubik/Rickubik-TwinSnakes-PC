@@ -946,7 +946,7 @@ bool sendToSite(std::string& message) {
         j.type = req.content_type ? req.content_type : "";
         rc_api_destroy_request(&req);
         const uint32_t aid = id;
-        j.done = [aid](bool ok, int status, std::string body) {
+        j.done = [aid](bool ok, int status, const std::string& body) {
             // sent: the site took it, or already had it
             const bool took =
                 ok && status == 200 &&
@@ -1152,7 +1152,7 @@ void* image(const std::string& url) {
             std::weak_ptr<Image> weak = slot;
             Job j;
             j.url = url;
-            j.done = [weak](bool ok, int status, std::string body) {
+            j.done = [weak](bool ok, int status, const std::string& body) {
                 auto im = weak.lock();
                 if (!im) return;
                 Image decoded;

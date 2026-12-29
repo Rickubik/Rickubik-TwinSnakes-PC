@@ -57,6 +57,7 @@ constexpr u32 kPitchStart = addr::kCameraModPitch;  // its pitch's sine and cosi
 
 struct V3 {
     float x = 0.f, y = 0.f, z = 0.f;
+    bool operator==(const V3&) const = default;
 };
 V3 operator+(V3 a, V3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
 V3 operator-(V3 a, V3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
@@ -259,8 +260,7 @@ void modLook(Ctx& c) {
     auto& st = *slot;
     st.calls++;
     // (called more than once a picture: the same points give the same answer)
-    if (st.valid && retrace == st.retrace && !memcmp(&eye, &st.rawEye, sizeof eye) &&
-        !memcmp(&target, &st.rawTarget, sizeof target)) {
+    if (st.valid && retrace == st.retrace && eye == st.rawEye && target == st.rawTarget) {
         wrv(kEye, st.outEye), wrv(kTarget, st.outTarget);
         return;
     }

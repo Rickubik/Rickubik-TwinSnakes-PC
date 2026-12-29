@@ -55,7 +55,7 @@ static inline int mgs_caption_layout(const uint32_t* src,unsigned sw,unsigned sh
     if(lit){last=xx;x1=xx+1;}else if(xx-last>=9u)break;}
    unsigned at=x0;
    while(at<x1){unsigned ww=x1-at;if(ww>maxw)ww=maxw;
-    if(dx&&dx+ww>maxw){if(dx>usedw)usedw=dx;dy+=lh+6u;dx=0;++lines;line_used=0;}
+    if(dx&&dx+ww>maxw){if(dx>usedw)usedw=dx;dy+=lh+6u;dx=0;++lines;}
     if(dy+lh>MGS_CAPTION_H||dx+ww>MGS_CAPTION_W)return 0;
     for(unsigned yy=0;yy<lh;++yy)for(unsigned xx=0;xx<ww;++xx){uint32_t a=src[(y0+yy)*sw+at+xx]&0xFF000000u;dst[(dy+yy)*MGS_CAPTION_W+dx+xx]=a|0xFFFFFFu;}
     dx+=ww;at+=ww;line_used=1;++words;

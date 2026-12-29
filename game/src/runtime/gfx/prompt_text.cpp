@@ -712,7 +712,8 @@ std::vector<u8> composePack(const Prompt& p, const std::vector<u8>& d, int style
         else if ((dxgi >= 82 && dxgi <= 84) || (dxgi >= 94 && dxgi <= 96)) block = 16;  // BC5, BC6H
         else if (dxgi >= 97 && dxgi <= 99) block = 16, bc7 = true;  // BC7
     }
-    if (!block || !bw || !bh || bw % p.w || bh % p.h || (bw / p.w) % 4 || bh % 4 || (hasIcon(p, style) && !bc7))
+    if (!block || !bw || !bh || !p.w || !p.h || bw % p.w || bh % p.h || (bw / p.w) % 4 || bh % 4 ||
+        (hasIcon(p, style) && !bc7))
         return {};
     const u32 s = bw / p.w, per = s / 4;  // pixels and block columns per original column
     const u32 cols = bw / 4, rows = bh / 4;

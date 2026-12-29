@@ -165,7 +165,7 @@ bool join(const Bytes& here, const Bytes& there, const Bytes& base, Bytes& out, 
     int taken = 0, removed = 0, both = 0;
     for (const std::string& id : ids) {
         const Save *m = find(mine, id), *t = find(theirs, id), *b = find(before, id);
-        const Save* pick = m;
+        const Save* pick;
         if (sameSave(m, t) || sameSave(t, b)) pick = m;
         else if (sameSave(m, b)) pick = t;
         else if (!m || !t) pick = m ? m : t;  // (deleted on one side, played on the other: it stays)

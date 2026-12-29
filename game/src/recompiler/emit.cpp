@@ -671,7 +671,8 @@ bool Emitter::op31Arithmetic(u32 w, std::string& o) const {
 bool Emitter::op31Memory(u32 w, std::string& o) const {
     const u32 D = rD(w), A = rA(w), B = rB(w);
     auto line = [&](const std::string& s) { o += "    " + s + "\n"; };
-    const std::string rd = R(D), ra = R(A), rb = R(B), rs = rd;
+    const std::string rd = R(D), ra = R(A), rb = R(B);
+    const std::string& rs = rd;
     switch (xo10(w)) {
     case 20: line(fmt("{ u32 ea = %s; c.resvAddr = ea; %s = rd32(ea); }", eaX(w).c_str(), rd.c_str())); return true;
     case 150:
@@ -1041,6 +1042,7 @@ void Emitter::function(const Function& f, std::string& o, const std::string& nam
 
 bool Emitter::write(const std::string& outDir, int files) {
     std::vector<const Function*> list;
+    list.reserve(an_.funcs.size());
     for (auto& [e, f] : an_.funcs) list.push_back(&f);
 
     // header

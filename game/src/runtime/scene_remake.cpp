@@ -142,6 +142,7 @@ void sceneRemakeFound(const std::string& folder) {
     if (!loadCaptions(pathOf(folder))) logf("scenes", "scenes98.cap is damaged: no captions of the translations' own");
     if (!loadEffects(pathOf(folder))) logf("scenes", "scenes98.pic is damaged: no effects on the whole picture");
     std::vector<u32> streams;  // (one may stand for two discs' scenes)
+    streams.reserve(s_scenes.size());
     for (const Scene& s : s_scenes) streams.push_back(s.at);
     std::sort(streams.begin(), streams.end());
     streams.erase(std::unique(streams.begin(), streams.end()), streams.end());

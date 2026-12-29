@@ -261,6 +261,7 @@ bool fetchPart(const Part& part, std::string& why) {
 
 bool unpack(const Pack& pack, const fs::path& patchFolder, std::vector<std::string>& placed, std::string& why) {
     std::vector<fs::path> parts;
+    parts.reserve(pack.parts.size());
     for (const auto& p : pack.parts) parts.push_back(downloads() / u8p(p.file));
     PackReader reader(openParts(parts, pack.codec, downloads()));
     if (!reader.begin()) {

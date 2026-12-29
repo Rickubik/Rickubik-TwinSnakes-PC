@@ -291,7 +291,7 @@ struct Reader {
 };
 #endif
 
-void decoder(std::filesystem::path file) {
+void decoder(const std::filesystem::path& file) {
     Reader r;
     bool ok = r.open(file);
     if (ok && (r.w != s_cw || r.h != s_ch)) {

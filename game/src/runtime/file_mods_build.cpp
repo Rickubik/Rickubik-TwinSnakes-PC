@@ -556,6 +556,7 @@ void build(Overlay& o, disc::Image& img, int number) {
     }
     if (o.files.size() > fromMods) {  // (read finds a file by its place)
         std::vector<u64> places;
+        places.reserve(o.byPath.size());
         for (const auto& [path, i] : o.byPath) places.push_back(o.files[i].voff);
         std::sort(o.files.begin(), o.files.end(), [](const Replaced& a, const Replaced& b) { return a.voff < b.voff; });
         size_t k = 0;

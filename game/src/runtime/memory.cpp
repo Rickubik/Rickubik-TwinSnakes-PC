@@ -60,7 +60,6 @@ static void faultDump(const Ctx& c) {
         p = e;
         u32 a = reg >= 0 && reg < 32 ? c.r[reg] : 0;
         bool ok = true;
-        std::string path = "r" + std::to_string(reg);
         while (*p == '+' || *p == '*') {
             if (*p == '+') {
                 a += u32(strtoul(p + 1, &e, 16));

@@ -85,16 +85,13 @@ int tenAdopt(u32 L, u32 w, u32 heap, u32* hdr, u32& nh, u32& total) {
         }
     }
     u32 h = 0;
-    bool header = true;
-    for (u32 back = 0x20; back <= 0x1000 && !h && header; back += 0x20) {
+    for (u32 back = 0x20; back <= 0x1000 && !h; back += 0x20) {
         const u32 c = (w & ~0x1Fu) - back;
         if (!m1(c, 0x20) || rd32(c + 0x10) != kHeapMagic) continue;
         const u32 sz = rd32(c + 0x1C);
         if (rd32(c + 0x14) != heap || (sz & 0x80000000u) || sz < 0x20 || sz > 0x2000 || (sz & 0x1F) || w >= c + sz ||
-            !m1(c, sz)) {
-            header = false;
+            !m1(c, sz))
             break;
-        }
         h = c;
     }
     if (!h) return shared ? 2 : 0;  // (no block of that heap holds it: not the row's)

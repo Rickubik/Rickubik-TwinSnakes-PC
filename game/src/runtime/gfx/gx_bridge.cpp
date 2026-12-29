@@ -648,6 +648,7 @@ void bridgeSaveState(state::Writer& w) {
     w.pod(s_xfMem);
     w.pod(s_xfBlock);
     std::vector<TlutRec> tluts;
+    tluts.reserve(s_tlutLoads.size());
     for (const auto& [tmem, ld] : s_tlutLoads) tluts.push_back({tmem, ld.addr, ld.entries});
     w.vec(tluts);
     w.pod(s_screenSpaceWindow);

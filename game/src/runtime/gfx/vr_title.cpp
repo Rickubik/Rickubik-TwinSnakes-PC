@@ -66,7 +66,7 @@ void intoTheDark(Tex& t) {
         }
 }
 
-void loader(std::string folder) {
+void loader(const std::string& folder) {
     auto art = std::make_unique<Art>();
     const auto dir = path(folder) / "title-hd";
     for (int i = 0; i < kPics; i++) {

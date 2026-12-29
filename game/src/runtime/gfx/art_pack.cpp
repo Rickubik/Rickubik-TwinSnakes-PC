@@ -386,7 +386,7 @@ bool facesComplete() {
     return n >= 241;
 }
 
-void worker(const std::string only) {
+void worker(const std::string& only) {
     const char* env = rt::envGet("MGSTT_ART_URL");
     const std::string url = env && *env ? std::string(env) : std::string(kArtUrl);
     std::string why;

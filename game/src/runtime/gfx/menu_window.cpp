@@ -307,7 +307,7 @@ struct SoundBank {
     }
 };
 
-void alertLoad(std::string path) {
+void alertLoad(const std::string& path) {
     std::string err;
     SoundBank bank;
     if (!bank.open(path, err)) {
@@ -427,7 +427,7 @@ MenuSePcm s_menuSe[SeCount];
 std::atomic<int> s_menuSeState{0};  // 0 not loaded, 1 loading, 2 ready, 3 not there
 SDL_AudioStream* s_menuSeStream = nullptr;
 
-void menuSeLoad(std::string path) {
+void menuSeLoad(const std::string& path) {
     std::string err;
     SoundBank bank;
     if (!bank.open(path, err)) {
@@ -1084,7 +1084,7 @@ struct CaseMusic {
     bool wasActive = false;
 } s_caseMusic;
 
-void caseMusicLoad(std::string path) {
+void caseMusicLoad(const std::string& path) {
     std::string err, raw;
     auto img = disc::open(path, err);
     std::vector<int16_t> pcm[2];

@@ -6,6 +6,11 @@
 #   throwing-static-initialization                                             a program without memory at its start ends either way
 #   switch-missing-default-case                                                the compiler tells the case that is missing
 #   inc-dec-in-conditions, assignment-in-if-condition, float-loop-counter      the parsers and what draws read better so
+#   signed-char-misuse, misplaced-widening-cast                                 the game's signed bytes; and numbers of a few units
+#   exception-escape                                                           a program without memory ends, wherever that is
+#   Stream, ArrayBound                                                         a file is read until nothing comes; what a tree of six bits
+#                                                                              gives is under 64 (the sanitizers' tests look at both)
+#   inefficient-string-concatenation                                           a menu's few letters
 #   branch-clone                                                               two cases that do the same, each for its own reason
 #   casting-through-void, multi-level-implicit-pointer-conversion, no-int-to-ptr    Windows' own way: GetProcAddress, COM, ids in a pointer
 #   Padding, DeprecatedOrUnsafeBufferHandling                                  a few bytes; and functions only one compiler has
@@ -18,8 +23,9 @@ Checks: >
   -bugprone-inc-dec-in-conditions,-bugprone-assignment-in-if-condition,-bugprone-float-loop-counter,
   -clang-analyzer-security.FloatLoopCounter,-bugprone-branch-clone,
   -bugprone-casting-through-void,-bugprone-multi-level-implicit-pointer-conversion,-performance-no-int-to-ptr,
+  -bugprone-signed-char-misuse,-bugprone-misplaced-widening-cast,-bugprone-exception-escape,
+  -clang-analyzer-unix.Stream,-clang-analyzer-security.ArrayBound,-performance-inefficient-string-concatenation,
   -clang-analyzer-optin.performance.Padding,-clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling
 WarningsAsErrors: '*'
 CheckOptions:
   bugprone-suspicious-string-compare.WarnOnImplicitComparison: false
-  bugprone-exception-escape.CheckMain: false

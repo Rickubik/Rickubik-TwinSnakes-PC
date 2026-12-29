@@ -250,7 +250,7 @@ u32 fingerprint(u64 at) {
     return 0;
 }
 
-void prepare(std::shared_ptr<Run> run, u64 at) {
+void prepare(const std::shared_ptr<Run>& run, u64 at) {
     const u32 crc = fingerprint(at);
     const auto it = run->pack->byCrc.find(crc);
     if (it == run->pack->byCrc.end()) {

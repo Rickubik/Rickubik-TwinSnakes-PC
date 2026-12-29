@@ -219,7 +219,7 @@ static bool copyInstallItem(const InstallItem& item, std::vector<char>& buffer, 
     return ok;
 }
 
-void installWork(std::filesystem::path src, std::filesystem::path dst) {
+void installWork(const std::filesystem::path& src, const std::filesystem::path& dst) {
     namespace fs = std::filesystem;
     std::error_code ec;
     logf("menu", "installer: %s -> %s, preset %d", u8str(src).c_str(), u8str(dst).c_str(), s_inst.preset);

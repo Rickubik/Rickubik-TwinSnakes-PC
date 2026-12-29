@@ -341,7 +341,8 @@ void theaterPage(float t) {
     const auto place = [&](int i) {  // the row's top in the list, its height
         if (i == kWhole) return ImVec2(0.f, kBar);
         if (i == kMake) return ImVec2(kBar + kGap, kBar);
-        return ImVec2(head + float(i / cols) * step, card);
+        const int row = i / cols;
+        return ImVec2(head + float(row) * step, card);
     };
     const float view = bottom - top, most = std::max(0.f, content - view);
     {

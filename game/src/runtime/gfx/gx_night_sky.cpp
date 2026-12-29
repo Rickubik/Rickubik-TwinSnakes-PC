@@ -10,6 +10,8 @@
 // and vertical field of view (+0xC0, the projection), the horizontal one following the picture's
 // width (widescreen). Not in cutscenes or with the codec, nor when the camera record does not
 // hold a rotation (another region's layout).
+#include <algorithm>
+
 #include "gx_bridge_internal.h"
 #include "gfx/pass_draw.h"
 
@@ -266,7 +268,7 @@ void skyAfterDraw(const u8* p, u32 len) {
         sp.scis[0] = lf / W, sp.scis[1] = tp / H, sp.scis[2] = rt / W, sp.scis[3] = bm / H;
         static int said = 0;
         static float last[4] = {-1, -1, -1, -1};
-        if (said < 12 && memcmp(last, sp.scis, sizeof last)) {
+        if (said < 12 && !std::equal(last, last + 4, sp.scis)) {
             said++;
             memcpy(last, sp.scis, sizeof last);
             logf("gfx", "night sky: scissor %.0f %.0f - %.0f %.0f of %.0fx%.0f (box offset %d %d, draw %u)", lf, tp, rt,

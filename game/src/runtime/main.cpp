@@ -435,7 +435,7 @@ std::string findDisc(int number) {
         dirs.push_back(fs::path(std::u8string(u.begin(), u.end())));
     return rt::scanDiscDirectories(dirs, [number](const fs::path& candidate) -> std::string {
         const auto utf8 = candidate.u8string();
-        const std::string path(utf8.begin(), utf8.end());
+        std::string path(utf8.begin(), utf8.end());
         std::string err;
         auto img = disc::open(path, err);
         char id[8]{};

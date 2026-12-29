@@ -166,7 +166,7 @@ void discFindSecond() {
 // The config a Twin Snakes image (revision 0) was made for, "" for anything else
 static std::string discConfigName(disc::Image& image, const u8* hdr) {
     if (hdr[7] != 0) return {};
-    const std::string id(reinterpret_cast<const char*>(hdr), 6);
+    std::string id(reinterpret_cast<const char*>(hdr), 6);
     if (id == "GGSEA4" || id == "GGSPA4") return id;
     if (id != "GGSJA4") return {};
     std::string dol, err;

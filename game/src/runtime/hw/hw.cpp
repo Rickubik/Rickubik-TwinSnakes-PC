@@ -427,7 +427,7 @@ u32 ioRead(u32 a, int size) {
     }
     const u32 off = a & 0xFFFF;
     u32 v = 0;
-    const char* dev = "?";
+    const char* dev;
     switch (off >> 12) {
     case 0x0:
         v = read16dev(cpRead, off & 0xFFF, size);
@@ -484,7 +484,7 @@ void ioWrite(u32 a, u32 v, int size) {
         return;
     }
     const u32 off = a & 0xFFFF;
-    const char* dev = "?";
+    const char* dev;
     switch (off >> 12) {
     case 0x0:
         write16dev(cpWrite, cpRead, off & 0xFFF, v, size);

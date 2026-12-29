@@ -328,7 +328,9 @@ Style s_style = Style::Xbox;
 bool s_on = false;
 
 const std::vector<u8>& pixels(Style style, const Face& f) {
-    auto& p = s_pixels[int(style)][size_t(&f - kFaces[int(style)])];
+    size_t at = 0;
+    while (&kFaces[int(style)][at] != &f) at++;
+    auto& p = s_pixels[int(style)][at];
     if (p.empty()) p = drawButton(f, style);
     return p;
 }

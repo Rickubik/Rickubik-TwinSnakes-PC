@@ -4,6 +4,7 @@
   tidy.py <build folder> [--jobs N] [--part K/N] [--only TEXT]     the folder has CMake's compile_commands.json
                                                                     (tests/program.py makes one without a disc)
 Aurora and the generated code are not looked at. CLANG_TIDY: which one to run.
+A file with three defects of its own is looked at first, with the same rules: a tool that lets one pass proves nothing.
 """
 import argparse
 import concurrent.futures as futures
@@ -13,11 +14,30 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SAID = re.compile(r"^(\S.*?):(\d+):(\d+): (?:warning|error): (.*) \[([\w.,-]+)\]$", re.M)
+
+# the rule each of them must be told by
+KNOWN = {
+    "performance-unnecessary-value-param": "unsigned long long all(std::vector<int> v) { return v.size(); }",
+    "bugprone-use-after-move": "size_t left(std::string s) { std::string t = std::move(s); return t.size() + s.size(); }",
+    "clang-analyzer-core.NullDereference": "int first(int* p) { if (p) return 1; return *p; }",
+}
+
+
+def blind(tidy):
+    """the known defects it does not tell"""
+    with tempfile.TemporaryDirectory(prefix="tidy ") as d:
+        f = Path(d) / "known.cpp"
+        f.write_text("#include <string>\n#include <utility>\n#include <vector>\n" + "\n".join(KNOWN.values()) + "\n", encoding="utf-8")
+        r = subprocess.run([tidy, "--quiet", "--config-file=" + str(ROOT / ".clang-tidy"), str(f), "--", "-std=c++20"], capture_output=True,
+                           text=True, encoding="utf-8", errors="replace")
+        said = {rule for m in SAID.finditer(r.stdout) for rule in m[5].split(",")}
+        return [k for k in KNOWN if k not in said]
 
 
 def ours(path, root=ROOT):
@@ -35,6 +55,8 @@ def main():
     ap.add_argument("--only", default="")
     o = ap.parse_args()
     tidy = os.environ.get("CLANG_TIDY") or shutil.which("clang-tidy") or r"C:\Program Files\LLVM\bin\clang-tidy.exe"
+    if missed := blind(tidy):
+        sys.exit("the analyzer does not tell the defects put there for it: " + ", ".join(missed))
     commands = json.loads((o.build / "compile_commands.json").read_text(encoding="utf-8"))
     files = sorted({f for c in commands for f in [os.path.join(c["directory"], c["file"])] if ours(f) and o.only in ours(f)})
     k, n = map(int, o.part.split("/"))
@@ -43,7 +65,8 @@ def main():
         sys.exit("no file of the game's in " + str(o.build))
 
     def one(f):
-        r = subprocess.run([tidy, "-p", str(o.build), "--quiet", "--config-file=" + str(ROOT / ".clang-tidy"), "--header-filter=.*[/\\\\]game[/\\\\]src[/\\\\].*", f],
+        r = subprocess.run([tidy, "-p", str(o.build), "--quiet", "--config-file=" + str(ROOT / ".clang-tidy"), "--header-filter=.*[/\\\\]game[/\\\\]src[/\\\\].*",
+                            "--extra-arg=-DSDL_DISABLE_ANALYZE_MACROS", f],      # (under an analyzer SDL gives its functions other names)
                            capture_output=True, text=True, encoding="utf-8", errors="replace")
         return f, r.returncode, r.stdout + r.stderr
     with futures.ThreadPoolExecutor(o.jobs) as pool:
