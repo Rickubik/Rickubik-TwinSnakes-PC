@@ -49,7 +49,7 @@ bool sceneRemakeHasPicture(u32 stream);  // the pack has any of it for this scen
 
 // The scenes one by one (the setting exaggerated_scenes=3, each one's in scene_modes): their name in the settings file is
 // the same whatever the disc, the region and the pack. A scene has up to four streams: its versions (armed or not, Meryl's
-// story or Otacon's) or its parts, each at its place in the American (and Japanese) demo.dat and in the European one.
+// story or Otacon's) or its parts, each at its place in the European demo.dat and in the American (and Japanese) one.
 enum SceneMode : int { kSceneVanilla, kSceneReduced, kScenePs1, kSceneCustom };  // (the values of exaggerated_scenes)
 struct SceneChoice {
     const char* key;
@@ -58,12 +58,14 @@ struct SceneChoice {
     const char* parts;  // the cards of the DEMO THEATER it is in (scene_parts.inc)
     struct Piece {
         const char* name;  // as the pack calls it
-        u32 american, european;
+        u32 european, american;
     } pieces[4];
 };
 constexpr int kSceneChoices = 12;
 extern const SceneChoice kSceneList[kSceneChoices];
 bool sceneHas(int scene, int mode);  // there is that way of it here (reduced: a stretch to leave out; 1998: the pack's)
+bool sceneFits(int scene);  // its disc has the scenes the pack was made for (true until that disc has been looked at)
+std::string sceneSays(u32 stream);  // for the log: what was asked for this scene, what plays, and why if that is not it
 int sceneModeOf(int scene);  // as the settings have it now, one of the first three
 // The DEMO THEATER's own choice, made on its page: one way for all that is seen there until the game is closed, and the
 // settings, the story's, are left as they are. -1: none made, the theater follows the settings

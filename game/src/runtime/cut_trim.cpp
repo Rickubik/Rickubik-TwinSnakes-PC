@@ -139,6 +139,7 @@ void cutTrimEvent(u32 kind, u32 subject, u32 value) {
             const u32 plays = s_play.plays = sceneRemakePick(value);  // (hooks.txt: the stream the player is given)
             logf("trim", "demo %08x picked in stage %s%s", value, s_play.stage.c_str(),
                  plays != value ? ": the one with the PlayStation game's direction plays" : "");
+            if (const std::string says = sceneSays(value); !says.empty()) logf("trim", "%s", says.c_str());
             {
                 char t[64];
                 snprintf(t, sizeof t, "%s_%08x", s_play.stage.c_str(), value);

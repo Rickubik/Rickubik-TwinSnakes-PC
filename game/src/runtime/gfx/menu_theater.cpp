@@ -332,6 +332,16 @@ void theaterChosen(const std::vector<const LibPart*>& parts, int n, int kWhole, 
 }  // namespace
 
 // The page. Cards: what the game's theater plays between two of its own pages; the first row is the whole chapter
+static void labEnter(bool shown) {  // (the lab: when the key it pressed came)
+    static const bool lab = envFlag("MGSTT_CUT_TRIM_LOG") && automatedRun();
+    static bool was = false;
+    if (!lab) return;
+    const ImGuiKeyData* e = ImGui::GetKeyData(ImGuiKey_Enter);
+    if (e->Down != was)
+        logf("scenes", "lab: Enter %d (%.3f), accept %d, frame %d, shown %d", e->Down, e->DownDuration,
+             s_nav[NavAccept], ImGui::GetFrameCount(), shown);
+    was = e->Down;
+}
 void theaterPage(float t) {
     if (!sceneLibPageOpen()) {
         s_pageUp = false;
@@ -352,14 +362,7 @@ void theaterPage(float t) {
     pollNav(input);
     if (input) menuNavSounds();
     const ImGuiIO& io = ImGui::GetIO();
-    if (static const bool lab = envFlag("MGSTT_CUT_TRIM_LOG") && automatedRun(); lab) {
-        const ImGuiKeyData* e = ImGui::GetKeyData(ImGuiKey_Enter);
-        static bool was = false;
-        if (e->Down != was)
-            logf("scenes", "lab: Enter %d (%.3f), accept %d, frame %d, shown %d", e->Down, e->DownDuration,
-                 s_nav[NavAccept], ImGui::GetFrameCount(), input);
-        was = e->Down;
-    }
+    labEnter(input);
     const ImVec2 disp = io.DisplaySize;
     const float k = std::min(disp.x / 640.f, disp.y / 360.f);
     const float W = disp.x / k, H = disp.y / k;

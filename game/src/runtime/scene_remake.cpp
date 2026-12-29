@@ -37,6 +37,7 @@ struct Swap {
     std::string name;
 };
 std::vector<Swap> s_swaps[2];  // per disc
+bool s_looked[2] = {};  // its demo.dat was held against the pack
 
 // A caption record of a translation: where it goes in scenes98.bin, and its bytes in s_words
 struct Words {
@@ -160,6 +161,7 @@ std::string sceneRemakeMount(int disc, u32 sectors, const std::function<bool(u64
     std::lock_guard lock(s_mutex);
     std::vector<Swap>& swaps = s_swaps[disc & 1];
     swaps.clear();
+    s_looked[disc & 1] = true;
     std::vector<u8> there(kChecked);
     for (const Scene& s : s_scenes) {
         if (u64(s.sector) * kSector + kChecked > u64(sectors) * kSector) continue;
@@ -247,6 +249,16 @@ bool sceneHas(int scene, int mode) {
     });
 }
 
+bool sceneFits(int scene) {
+    const SceneChoice& c = kSceneList[scene];
+    std::lock_guard lock(s_mutex);
+    if (s_scenes.empty() || !s_looked[c.disc]) return true;
+    return std::any_of(s_swaps[c.disc].begin(), s_swaps[c.disc].end(), [&](const Swap& s) {
+        return std::any_of(std::begin(c.pieces), std::end(c.pieces),
+                           [&](const auto& p) { return p.name && s.name == p.name; });
+    });
+}
+
 namespace {
 std::atomic<int> s_theater{-1};
 // the way all the scenes have (kSceneCustom: each its own): the theater's choice where it plays, else the settings'
@@ -278,6 +290,33 @@ int sceneModeOfStream(u32 stream, const char** piece) {
                 }
     if (piece) *piece = nullptr;
     return kSceneVanilla;
+}
+
+std::string sceneSays(u32 stream) {
+    static constexpr const char* kNames[] = {"VANILLA", "REDUCED", "1998"};
+    const char* piece = nullptr;
+    const int gets = sceneModeOfStream(stream, &piece), all = modeOfAll();
+    if (!piece)
+        return all == kSceneVanilla                ? ""
+               : sceneRemakePick(stream) != stream ? "a scene the list does not know: the pack's plays"
+                                                   : "no other version of this scene: the game's plays";
+    const int scene = int(std::find_if(std::begin(kSceneList), std::end(kSceneList),
+                                       [&](const SceneChoice& c) {
+                                           return std::any_of(std::begin(c.pieces), std::end(c.pieces),
+                                                              [&](const auto& p) { return p.name == piece; });
+                                       }) -
+                          std::begin(kSceneList));
+    const int asked = all == kSceneCustom ? std::clamp(settings::get().sceneModes[scene], 0, int(kScenePs1)) : all;
+    std::string says = std::string(kSceneList[scene].key) + "/" + piece + ": " + kNames[asked] + " asked" +
+                       (s_theater.load() >= 0 && demoTheaterOn() ? " (on the theater's page)"
+                        : all == kSceneCustom                    ? " (its own choice)"
+                                                                 : " (for all the scenes)");
+    if (asked == gets && (asked != kScenePs1 || sceneRemakePick(stream) != stream)) return says;
+    return says + ", the game's plays: " +
+           (asked == kSceneReduced    ? "nothing of it is left out"
+            : !sceneRemakeInstalled() ? "the scenes-1998 pack is not here"
+            : asked != gets           ? "the pack does not have this scene"
+                                      : "the pack's is for another demo.dat than this disc's");
 }
 
 u32 sceneRemakePick(u32 stream) {

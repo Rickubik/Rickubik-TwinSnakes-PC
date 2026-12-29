@@ -353,7 +353,10 @@ void sceneRows(settings::Settings& s) {
             "over-the-top seconds (the screen goes black while they pass). 1998: the scenes made again with the "
             "PlayStation game's direction. CUSTOM: each one as you choose below.")) +
         (ps1 ? ""
-             : lang::t(" The 1998 scenes are a pack of their own (scenes-1998 in the mods folder): it is not here."));
+             : lang::t(" The 1998 scenes are a pack of their own (scenes-1998 in the mods folder): it is not here.")) +
+        lang::t(
+            " Twelve scenes have other versions (CUSTOM lists them); all the others, the DARPA chief's among them, are the game's "
+            "own in every setting. It can be changed at any moment of the story: a scene already playing goes on as it began.");
     const int mode = std::clamp(s.exaggeratedScenes, 0, int(kSceneCustom)),
               next = sceneModeRow("cutscenes", lang::t("Cutscenes"), help.c_str(), mode, reduced, ps1, true);
     if (next != mode) s.exaggeratedScenes = next, s_changed = true;
@@ -401,10 +404,14 @@ void pageScenes(settings::Settings& s) {
             const SceneChoice& c = kSceneList[i];
             if (c.disc != disc) continue;
             const bool less = sceneHas(i, kSceneReduced), old = sceneHas(i, kScenePs1);
-            const std::string help = std::string(lang::t("VANILLA: The Twin Snakes' own.")) +
-                                     (less ? lang::t(" REDUCED: without its most over-the-top seconds.") : "") +
-                                     (old ? lang::t(" 1998: with the PlayStation game's direction.") : "") +
-                                     lang::t(" In the story and in the DEMO THEATER, from the next time it plays.");
+            const std::string help =
+                std::string(lang::t("VANILLA: The Twin Snakes' own.")) +
+                (less ? lang::t(" REDUCED: without its most over-the-top seconds.") : "") +
+                (old ? lang::t(" 1998: with the PlayStation game's direction.") : "") +
+                (old && !sceneFits(i)
+                     ? lang::t(" (The pack's version is for another edition of this disc: the game's own plays.)")
+                     : "") +
+                lang::t(" In the story and in the DEMO THEATER, from the next time it plays.");
             const int next = sceneModeRow(c.key, lang::t(c.title), help.c_str(), s.sceneModes[i], less, old, false);
             if (next != s.sceneModes[i]) s.sceneModes[i] = next, s_changed = true;
         }
