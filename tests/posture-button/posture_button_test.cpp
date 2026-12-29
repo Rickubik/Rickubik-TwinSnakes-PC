@@ -98,6 +98,7 @@ int main() {
         }
     }
     want(true, "random");
+    want(P::kHold * 1000 / 60 == 350, "a hold is 0.35 s");  // (the runs above count in kHold)
     printf("%d checks, %d fail\n", done, bad);
     return bad != 0;
 }

@@ -17,8 +17,9 @@
 
 namespace {
 
-int failures = 0;
+int failures = 0, checks = 0;
 void check(bool ok, const char* what) {
+    checks++;
     if (!ok) failures++;
     printf("%s %s\n", ok ? "ok  " : "FAIL", what);
 }
@@ -336,6 +337,6 @@ int main(int argc, char** argv) {
         printf("cut: generated against the new picture %.2f dB\n", pn);
         check(pn > 30, "a cut shows the new picture, not a mix");
     }
-    printf("%d failures\n", failures);
+    printf("%d checks, %d fail\n", checks, failures);
     return failures ? 1 : 0;
 }

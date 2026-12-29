@@ -109,6 +109,18 @@ static float standing(const Bytes& m) {
     return y[16] + float(lowest(m)) - getFloat(toes + 0x18);
 }
 
+// the drawing parts say each joint twice, from its parent and from the ground: how far the two are apart at the hips
+static float loose(const Bytes& m) {
+    const uint8_t* parts = &m[size_t(get(&m[0x5C])) + 0x1C];
+    float most = 0;
+    for (uint32_t i = 1, n = get(&m[8]); i < n; i++) {
+        const uint8_t* p = parts + i * 0x48;
+        if (p[0x32] || p[0x33]) continue;
+        most = std::max(most, std::abs(getFloat(p + 0x1C) - (getFloat(p + 0x28) - getFloat(parts + 0x28))));
+    }
+    return most;
+}
+
 struct Names {
     uint32_t model, shadow;
 };
@@ -179,6 +191,7 @@ static void checkStage(const characters::Reader& read, uint64_t size, const char
             if (!body || !his) continue;
             CHECK(get(&body->data[0x10]) == n.model && get(&body->data[0xC]) == 0xC4A7A1);
             CHECK(std::abs(standing(body->data) - standing(his->data)) < 1.5f);
+            CHECK(loose(body->data) < .01f);
             // the textures come before the models
             const auto place = [&](uint32_t id) {
                 return std::find_if(now.files.begin(), now.files.end(), [&](const File& f) { return f.id == id; }) - now.files.begin();

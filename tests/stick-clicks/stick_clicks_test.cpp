@@ -12,8 +12,9 @@ using rt::input::StickClicks;
 namespace {
 
 constexpr uint32_t L = 1, R = 2;
-int failures = 0;
+int failures = 0, checks = 0;
 void check(bool ok, const std::string& what) {
+    checks++;
     if (!ok) failures++;
     printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
 }
@@ -130,6 +131,6 @@ int main() {
     check(!bad && switches > 1000 && clicks > 1000,
           "8 million retraces at random: " + std::to_string(switches) + " switches, " + std::to_string(clicks) +
               " clicks, " + std::to_string(bad) + " of them a press used twice");
-    printf(failures ? "%d FAILED\n" : "all passed\n", failures);
+    printf("%d checks, %d fail\n", checks, failures);
     return failures != 0;
 }

@@ -29,7 +29,7 @@ int main() {
     check("no turn inside the share", turnToHim(450, 1800, .5f) == 0 && turnToHim(-900, 1800, .5f) == 0);
     for (float off = 700; off <= 2400; off += 100) {
         const float t = turnToHim(off, 1200, .5f), at = std::atan2(off, 1200.f) - t;
-        if (t <= 0.f || std::tan(at) > .501f && t < .784f || !near(turnToHim(-off, 1200, .5f), -t)) { check("turned, he is at the share", false); break; }
+        if (t <= 0.f || (std::tan(at) > .501f && t < .784f) || !near(turnToHim(-off, 1200, .5f), -t)) { check("turned, he is at the share", false); break; }
     }
     check("half a right angle at the most", near(turnToHim(5000, 5, .375f), .785f) && near(turnToHim(-5000, 5, .375f), -.785f));
     // below: over the shoulder with room (1087 over his place, 1746 behind; the point 650 over it) his chest is 7 degrees low

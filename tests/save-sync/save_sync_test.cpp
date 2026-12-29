@@ -2,6 +2,7 @@
 // folders, one shared folder, and what each start and each save must do.
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 
@@ -13,8 +14,9 @@ using namespace rt;
 using savesync::Result;
 using Bytes = std::vector<uint8_t>;
 
-static int failures = 0;
+static int failures = 0, checks = 0;
 static void check(bool ok, const char* what) {
+    checks++;
     if (!ok) failures++;
     printf("%s %s\n", ok ? "ok  " : "FAIL", what);
 }
@@ -108,6 +110,17 @@ int main(int argc, char** argv) {
           "every save is there, the newer of the one both changed");
     check(read(remote) == j && start(a) == Result::Received && read(a) == j, "and both sides end with that card");
 
+    // both played again: the folder's is the newer one this time, and a clock set back does not undo a save of one side
+    ca = read(a), cb = read(b);
+    put(ca, save("one", 900, 31));
+    put(cb, save("one", 800, 41));
+    put(cb, save("three", 50, 13));
+    write(a, ca), write(b, cb);
+    check(send(a) == Result::Sent && start(b) == Result::Joined, "both played again");
+    check(has(read(b), "one") == 31, "the newer save is the folder's");
+    check(has(read(b), "three") == 13, "what only this side changed stays, whatever its date");
+    start(a);
+
     // a save deleted on one side and left alone on the other goes; the two sides play on
     ca = read(a), cb = read(b);
     std::vector<Bytes> v;
@@ -152,6 +165,6 @@ int main(int argc, char** argv) {
     }
     check(count(shared / "MGSTT/history") == 10, "the history keeps the last ten");
     fs::remove_all(root);
-    printf("%d failures\n", failures);
+    printf("%d checks, %d fail\n", checks, failures);
     return failures ? 1 : 0;
 }

@@ -19,8 +19,9 @@
 
 namespace {
 
-int failures = 0;
+int failures = 0, checks = 0;
 void check(bool ok, const char* what) {
+    checks++;
     if (!ok) failures++;
     printf("%s %s\n", ok ? "ok  " : "FAIL", what);
 }
@@ -240,6 +241,6 @@ int main(int argc, char** argv) {
     check(worst(gpu.run(p, 320, 240, "fs_rcas", 0.f, 1.f), gpu.run(p, 320, 240, "fs_main", 0.f, 1.f)) <= 1,
           "the CRT gamma is applied as without FSR");
     hdrChecks(gpu);
-    printf("%d failures\n", failures);
+    printf("%d checks, %d fail\n", checks, failures);
     return failures ? 1 : 0;
 }

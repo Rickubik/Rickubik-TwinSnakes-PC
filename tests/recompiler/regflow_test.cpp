@@ -255,7 +255,7 @@ int main(int argc, char** argv) {
                 break;
             }
     }
-    printf("%u functions, %.1f%% of the hand-overs kept, %d failures\n", count, full ? 100.0 * double(kept) / double(full) : 0.0,
-           failures);
+    printf("%u functions, %.1f%% of the hand-overs kept\n%u checks, %d fail\n", count, full ? 100.0 * double(kept) / double(full) : 0.0,
+           count, failures);
     return failures ? 1 : 0;
 }

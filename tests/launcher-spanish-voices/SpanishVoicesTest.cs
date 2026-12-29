@@ -6,9 +6,10 @@ using System.Linq;
 
 static class SpanishVoicesTest
 {
-    static int failed;
+    static int failed, checks;
     static void Is(string what, object got, object want)
     {
+        checks++;
         if (Equals(got, want)) return;
         failed++;
         Console.WriteLine("FAIL " + what + ": " + got + ", expected " + want);
@@ -57,6 +58,7 @@ static class SpanishVoicesTest
             Is("done", SpanishVoices.Check(root, "PAL"), SpanishVoices.State.Done);
             Is("size", new FileInfo(demo).Length, new FileInfo(from).Length);
         }
+        Console.WriteLine(checks + " checks, " + failed + " fail");
         return failed;
     }
 }

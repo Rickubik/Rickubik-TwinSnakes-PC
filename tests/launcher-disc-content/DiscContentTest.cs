@@ -3,9 +3,10 @@ using System;
 
 static class DiscContentTest
 {
-    static int s_failed;
+    static int s_failed, s_checks;
     static void Is(string what, bool ok)
     {
+        s_checks++;
         if (ok) return;
         Console.Error.WriteLine("FAIL " + what);
         s_failed++;
@@ -32,6 +33,7 @@ static class DiscContentTest
         string other = new string('0', 64);
         Is("unknown", !DiscCheck.IsContent("KO", 1, other) && DiscCheck.RegionOf(other) == null &&
                           DiscCheck.KnownName(other) == null);
+        Console.WriteLine(s_checks + " checks, " + s_failed + " fail");
         return s_failed == 0 ? 0 : 1;
     }
 }

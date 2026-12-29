@@ -7,10 +7,11 @@ using System.Text;
 
 static class FanDubTest
 {
-    static int s_failed;
+    static int s_failed, s_checks;
     static string s_dir;
     static void Is(string what, object got, object want)
     {
+        s_checks++;
         if (Equals(got, want)) return;
         s_failed++;
         Console.WriteLine("FAIL " + what + ": " + got + ", expected " + want);
@@ -141,6 +142,7 @@ static class FanDubTest
             foreach (string s in new[] { FanDub.BadPackage, FanDub.OtherEdition, FanDub.NoFit, FanDub.Already, FanDub.NoBase })
                 if (code != "pt-br" && Lang.S(s) == s) Is(code + " text", s, "translated");
         }
+        Console.WriteLine(s_checks + " checks, " + s_failed + " fail");
         return s_failed == 0 ? 0 : 1;
     }
 }

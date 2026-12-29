@@ -1,4 +1,7 @@
 # Compiles the launcher's sources with each test in tests/launcher-* and runs it (the test's Main is the entry point).
+#   run-launcher.ps1 [-Only launcher-update]
+param([string]$Only = 'launcher-*')
+
 $ErrorActionPreference = 'Stop'
 
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
@@ -27,7 +30,7 @@ $launcher = @(Get-ChildItem (Join-Path $PSScriptRoot '..\launcher\src') -Filter 
 $out = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
 New-Item -ItemType Directory -Path $out | Out-Null
 try {
-    foreach ($dir in Get-ChildItem $PSScriptRoot -Directory -Filter 'launcher-*') {
+    foreach ($dir in Get-ChildItem $PSScriptRoot -Directory -Filter $Only) {
         $tests = @(Get-ChildItem $dir.FullName -Filter *.cs | ForEach-Object FullName)
         $main = [IO.Path]::GetFileNameWithoutExtension($tests[0])
         $exe = Join-Path $out "$($dir.Name).exe"
