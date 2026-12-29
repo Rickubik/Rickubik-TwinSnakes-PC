@@ -74,6 +74,9 @@ class Package:
 
     def program(self, path):
         data = path.read_bytes()
+        content = json.loads((self.root / "game/content.json").read_text(encoding="utf-8"))["sha256"]
+        if re.match(r"(lib)?mgstt_GGS", path.name) and content.encode() not in data:
+            raise Refused("%s asks the server for another list than game/content.json's" % path.name)
         if self.commit.encode() not in data or b"local changes" in data:
             raise Refused("%s was not made from %s" % (path.name, self.commit))
         return data

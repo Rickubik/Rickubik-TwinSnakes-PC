@@ -1020,5 +1020,75 @@
   "why": "the halves of a picture compared with each other",
   "from": "    void frameEnd() { pass_ = world_ = runs_ = 0, flat_ = false; }",
   "to": "    void frameEnd() { pass_ = 1, world_ = runs_ = 0, flat_ = false; }"
+ },
+ {
+  "test": "extra-content",
+  "file": "game/src/runtime/content/content.cpp",
+  "why": "what is here already is fetched again",
+  "from": "return !pack.files.empty(); }",
+  "to": "return false; }"
+ },
+ {
+  "test": "extra-content",
+  "file": "game/src/runtime/content/content.cpp",
+  "why": "what is here is taken as whole without being read",
+  "from": "if (shaOf(at) != f.sha) {",
+  "to": "if (at.empty()) {"
+ },
+ {
+  "test": "extra-content",
+  "file": "game/src/runtime/content/content.cpp",
+  "why": "a pack made anew is taken as the one that is here",
+  "from": "had.compare(at, kEach, p.sha, 0, kEach) != 0",
+  "to": "had.compare(at, 0, p.sha, 0, 0) != 0"
+ },
+ {
+  "test": "extra-content",
+  "file": "game/src/runtime/content/content.cpp",
+  "why": "the kept packs are left out of the record, and their files go",
+  "from": "placed.insert(placed.end(), files.begin(), files.end());",
+  "to": "placed.insert(placed.end(), files.begin(), files.begin());"
+ },
+ {
+  "test": "extra-content",
+  "file": "game/src/runtime/content/content.cpp",
+  "why": "the soundtrack comes without the pieces of both discs",
+  "from": "\"vr24-voice-es\", \"classic-ost-v14-shared-2115-r1\"}",
+  "to": "\"vr24-voice-es\"}"
+ },
+ {
+  "test": "extra-content",
+  "file": "game/src/runtime/content/content.cpp",
+  "why": "any list of the server is taken",
+  "from": "if (sha.hex() != kListSha ||",
+  "to": "if (!kListSha ||"
+ },
+ {
+  "test": "release",
+  "file": "tools/release/pack.py",
+  "why": "the installer keeps the last version's list of content",
+  "from": "**{\"payload/\" + n: t.encode() for n, t in self.pins.items()}",
+  "to": ""
+ },
+ {
+  "test": "release",
+  "file": "tools/release/pack.py",
+  "why": "the pins go into the installation",
+  "from": "new.update(more)",
+  "to": "new.update(more); changed.update({n: self.previous / LIST for n in self.pins})"
+ },
+ {
+  "test": "release",
+  "file": "tools/release/pack.py",
+  "why": "a program made for another list of content goes in",
+  "from": "if \"/mgstt_\" in path and want[\"sha256\"].encode() not in f.read_bytes():",
+  "to": "if want[\"sha256\"].encode() in b\"\":"
+ },
+ {
+  "test": "release",
+  "file": "tools/release/pack.py",
+  "why": "a pack the programs do not know goes by",
+  "from": "if unknown or gone:",
+  "to": "if gone and not unknown:"
  }
 ]

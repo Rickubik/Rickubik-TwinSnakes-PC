@@ -1,10 +1,12 @@
 # MGSTT — 2.1.15
 
-Not published yet
+29 December 2026
 
 ## English
 
 Mostly a maintenance version, with what players asked for since 2.1.14. Everything new that shows something on the screen is off until you turn it on.
+
+This is a beta. It went out after a shorter round of final tests than we had planned; the whole round goes with 2.1.16. What was not tested, and what we know is missing, is under **Known limits** below. Your saves and settings are not changed by the update, and [going back to 2.1.14](docs/INSTALL-FOLDER.md) is possible.
 
 ### Codec
 
@@ -40,7 +42,8 @@ Five aids, each on its own, the first four in MODS > GAMEPLAY AND INTERFACE:
 ### Sound
 
 - Some of the guards' cries among the PlayStation voices were other characters': "Huh?" was Ocelot's, "Hmm" was Meryl's, hurt, and "Take this!" Sniper Wolf's. The game's own are heard there until the pack of voices has the guards'.
-- **Music now**, under the Classic OST mod in SOUND: whether the music you are hearing is the PlayStation's or The Twin Snakes'. The pack we give has only a part of that mod, and the menu says so: the Cargo Dock, the alert and other places still play The Twin Snakes' music.
+- **Music now**, under the Classic OST mod in SOUND: whether the music you are hearing is the PlayStation's or The Twin Snakes'.
+- The **Classic OST** mod v1.4, by AfroJackX, comes whole. Its 27 pieces of music that both discs share were missing from our pack since the beginning, and the Cargo Dock, the alert and other places played The Twin Snakes' music with the mod on. It is 88 MB more to download: by the launcher on Windows, on the EXTRA CONTENT page elsewhere. A few places the mod has no music for still play the game's own.
 - With the VR Missions or another character installed, music and movies were read faster than the disc drive did. They are back at its speed.
 
 ### Performance
@@ -53,9 +56,18 @@ Five aids, each on its own, the first four in MODS > GAMEPLAY AND INTERFACE:
 - With **Light and shadows** on, parts of the life bar, the map and the item boxes could go dark for an instant when the camera turned: the shadows of the scene fell over them.
 - An update that was cut short (the computer turned off, the launcher closed) while the files were being changed could leave the launcher unable to update again. It is now finished, or undone, by itself the next time the launcher starts.
 - In four languages some of the launcher's texts were cut or ran over one another. All of them now fit.
-- Computers with a processor without AVX2 (most from before 2013, and some cheaper ones after) can run the game: the module for them comes with the package.
+- Computers with a processor without AVX2 (most from before 2013, and some cheaper ones after) can run the game: the launcher downloads the module made for them. We have no such computer: tell us if yours is one.
 - Linux and Android: disc images in WIA format open.
+- On the EXTRA CONTENT page (Linux, Steam Deck, Android, RecompLauncher) an update downloads only the packs that changed, and not the whole group again.
 - A damaged disc image is refused with a message, on every system, and a damaged memory card, mod or patch no longer takes the game down with it.
+
+### Known limits
+
+- The new aids (item lights, guides, outline, crawling), the camera while hanging, the weapon wheel's tap and the theater's versions were tested at length on the American disc, and most of them on the Japanese one. On the European one and with the Korean patch they had only a short test.
+- The pack of PlayStation voices with the guards' right cries is not on the server yet. Until it is, the game's own are heard in their place.
+- Only twelve scenes have a reduced or a 1998 version, the first of them Meryl's escape. The Dock's have none.
+- Nothing was tested on a ROG Ally or another handheld computer. Its own work is for 2.1.16.
+- Once, in one test, the picture was out of its place for a single frame when the camera was switched. We could not make it happen again.
 
 ### Behind it
 
@@ -65,6 +77,8 @@ Five aids, each on its own, the first four in MODS > GAMEPLAY AND INTERFACE:
 ## Português
 
 Uma versão principalmente de manutenção, com o que os jogadores pediram depois da 2.1.14. Tudo o que é novo e aparece na tela vem desligado.
+
+Esta é uma versão beta. Ela saiu depois de uma rodada final de testes menor do que a planejada; a rodada inteira fica para a 2.1.16. O que não foi testado, e o que sabemos que falta, está em **Limites conhecidos**, mais abaixo. A atualização não muda os seus saves nem os seus ajustes, e dá para [voltar à 2.1.14](docs/INSTALL-FOLDER.md).
 
 ### Codec
 
@@ -100,7 +114,8 @@ Cinco ajudas, cada uma por si, as quatro primeiras em MODS > GAMEPLAY E INTERFAC
 ### Som
 
 - Alguns gritos dos guardas entre as vozes do PlayStation eram de outros personagens: "Huh?" era do Ocelot, "Hmm" era da Meryl ferida e "Take this!" da Sniper Wolf. Ali se ouvem os do próprio jogo até o pacote de vozes ter os dos guardas.
-- **Música de agora**, embaixo do mod Classic OST em SOM: se a música que você está ouvindo é a do PlayStation ou a do The Twin Snakes. O pacote que distribuímos tem só uma parte desse mod, e o menu diz isso: a doca, o alerta e outros lugares ainda tocam a música do The Twin Snakes.
+- **Música de agora**, embaixo do mod Classic OST em SOM: se a música que você está ouvindo é a do PlayStation ou a do The Twin Snakes.
+- O mod **Classic OST** v1.4, de AfroJackX, vem inteiro. As 27 músicas dele que os dois discos dividem faltavam no nosso pacote desde o começo, e a doca, o alerta e outros lugares tocavam a música do The Twin Snakes com o mod ligado. São 88 MB a mais para baixar: pelo launcher no Windows, pela página CONTEÚDO EXTRA nos outros. Alguns lugares para os quais o mod não tem música continuam com a do próprio jogo.
 - Com as VR Missions ou outro personagem instalado, músicas e filmes eram lidos mais rápido do que o leitor de discos lia. Voltaram à velocidade dele.
 
 ### Desempenho
@@ -113,9 +128,18 @@ Cinco ajudas, cada uma por si, as quatro primeiras em MODS > GAMEPLAY E INTERFAC
 - Com **Luz e sombras** ligadas, partes da barra de vida, do mapa e das caixas de itens podiam escurecer por um instante quando a câmera girava: as sombras da cena caíam por cima deles.
 - Uma atualização interrompida (computador desligado, launcher fechado) durante a troca dos arquivos podia deixar o launcher sem conseguir atualizar de novo. Agora ela é terminada, ou desfeita, sozinha na próxima vez que o launcher abre.
 - Em quatro idiomas, alguns textos do launcher ficavam cortados ou uns por cima dos outros. Agora todos cabem.
-- Computadores com processador sem AVX2 (a maioria dos anteriores a 2013 e alguns mais simples depois) conseguem rodar o jogo: o módulo para eles vem no pacote.
+- Computadores com processador sem AVX2 (a maioria dos anteriores a 2013 e alguns mais simples depois) conseguem rodar o jogo: o launcher baixa o módulo feito para eles. Não temos um computador assim: avise se o seu for.
 - Linux e Android: imagens de disco no formato WIA abrem.
+- Na página CONTEÚDO EXTRA (Linux, Steam Deck, Android, RecompLauncher), uma atualização baixa só os pacotes que mudaram, e não o grupo inteiro de novo.
 - Uma imagem de disco estragada é recusada com um aviso, em todos os sistemas, e um memory card, mod ou patch estragado não derruba mais o jogo.
+
+### Limites conhecidos
+
+- As ajudas novas (luz nos itens, guias, contorno, rastejar), a câmera pendurado, o toque na roda de armas e as versões no teatro foram bem testados no disco americano, e a maioria deles no japonês. No europeu e com o patch coreano tiveram só um teste curto.
+- O pacote de vozes do PlayStation com os gritos certos dos guardas ainda não está no servidor. Até lá, no lugar deles se ouvem os do próprio jogo.
+- Só doze cenas têm versão reduzida ou de 1998, a primeira delas a fuga da Meryl. As da doca não têm.
+- Nada foi testado num ROG Ally nem em outro computador portátil. O trabalho próprio dele fica para a 2.1.16.
+- Uma vez, num teste, a imagem saiu do lugar por um único quadro na troca de câmera. Não conseguimos fazer acontecer de novo.
 
 ### Por trás
 

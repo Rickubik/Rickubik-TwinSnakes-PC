@@ -32,6 +32,7 @@ and prints. On Linux the tests of damaged files want zlib, zstd and xxhash (`zli
 | `codec-ring/` | a call the Codec gets: when Select answers it, when it is answered for the player, and never twice |
 | `dpad-keys/`, `stick-clicks/`, `posture-button/`, `wheel-core/`, `tap-or-hold/` | what a press comes to: the directions, L3 and R3 in a Codec call, crouching, the weapon wheel, a tap on its button |
 | `effect-sound/` | whose sound an effect gets, by the switches; an old pack's cries of other characters refused |
+| `extra-content/` | the game's own EXTRA CONTENT page, with a server made here: new, updated by what changed alone, damaged, removed (`extra-content/SDL3/`: the three of its headers it asks for) |
 | `guest-math/`, `vertex-indices/` | the game's matrix sums and the largest index of a draw done many numbers at a time, against doing them one by one |
 | `scene-end/` | when the 3D scene of a picture is complete, so that its shadows never fall over the HUD |
 | `handheld/` | which computers are handheld ones, by what their maker wrote in them |

@@ -32,10 +32,11 @@ namespace {
 
 namespace fs = std::filesystem;
 
-constexpr const char* kServer = "https://pub-10c9057c482d4cf6b14bb340a2b75caf.r2.dev";  // (the Windows installer's)
-// The list this version was made with, and its checksum: no other is taken, as in the launcher (Data/Config/content.json)
-constexpr const char* kList = "dados-2.1.11-vr24-rc1-full.json";
-constexpr const char* kListSha = "791e1225c69297bec6dbb30b95f26de5c8e53b455352520559c7169690add80a";
+// The list this version was made with, and its checksum: no other is taken, as in the launcher. All three are game/content.json's,
+// the file the Windows launcher and installer have in their packages (CMakeLists.txt)
+const char* const kServer = MGSTT_CONTENT_URL;
+const char* const kList = MGSTT_CONTENT_LIST;
+const char* const kListSha = MGSTT_CONTENT_SHA256;
 
 struct Part {
     std::string file, sha;
@@ -78,7 +79,8 @@ const std::vector<Choice>& choices() {
         {"mods",
          {"rc1-base", "rc1-ps1", "rc1-roupas", "rc1-videos", "vr24-scenes-1998", "vr24-vr-missions", cam, pt},
          true},
-        {"audio", {"vr24-soundtrack", "vr24-ps1-voices", "vr24-voice-es"}, false},
+        // (the soundtrack in two: the pieces of each disc, and the ones of both, which came in 2.1.15)
+        {"audio", {"vr24-soundtrack", "vr24-ps1-voices", "vr24-voice-es", "classic-ost-v14-shared-2115-r1"}, false},
         {"faces", {"codec-hd"}, false},
         {"art", {"arte"}, false}};
     return list;
@@ -87,6 +89,7 @@ const std::vector<Choice>& choices() {
 std::mutex s_mutex;
 Progress s_progress;
 std::map<std::string, Pack> s_packs;
+std::unordered_set<std::string> s_kept;  // the packs that are here already, of an item that has something newer
 std::vector<Patch> s_patches;
 std::map<std::string, bool> s_chosen;
 std::atomic<bool> s_busy{false}, s_stop{false};
@@ -142,6 +145,31 @@ std::string recorded(const std::string& id) {
     return first;
 }
 
+// A pack the item's last version brought and this one still has, with each of its files there. One with patches has none of
+// its own: what they make is made again.
+bool stillHere(const std::string& had, const Pack& pack) {
+    constexpr size_t kEach = 16;  // (version: so much of each part's checksum)
+    for (const auto& p : pack.parts) {
+        size_t at = 0;
+        while (at < had.size() && had.compare(at, kEach, p.sha, 0, kEach) != 0) at += kEach;
+        if (at >= had.size()) return false;
+    }
+    std::error_code ec;
+    for (const auto& [path, f] : pack.files)
+        if (fs::file_size(destination(path), ec) != f.bytes || ec) return false;
+    return !pack.files.empty();
+}
+// (with s_mutex held) looked at when the list comes and when something changed, not at every picture of the page
+void lookAtWhatIsHere() {
+    s_kept.clear();
+    for (const auto& c : choices()) {
+        const std::string had = recorded(c.id);
+        for (const auto& name : c.packs)
+            if (const auto it = s_packs.find(name); it != s_packs.end() && stillHere(had, it->second))
+                s_kept.insert(name);
+    }
+}
+
 void setProgress(State state, const std::string& doing = {}, const std::string& why = {}) {
     std::lock_guard lock(s_mutex);
     s_progress.state = state;
@@ -171,6 +199,8 @@ bool placeFile(const fs::path& from, const fs::path& to) {
 // --- the list ---------------------------------------------------------------------------------------------------
 
 bool readList(std::string& why) {
+    logf("content", "the list of this version: %s, %s", kList,
+         kListSha);  // (whole in the program: pack.py looks for it)
     http::Request rq;
     rq.url = server() + "/" + kList;
     rq.userAgent = "MGSTT";
@@ -209,6 +239,7 @@ bool readList(std::string& why) {
     s_patches = std::move(patches);
     for (const auto& c : choices())
         if (!s_chosen.count(c.id)) s_chosen[c.id] = true;  // (as the Windows installer: everything, unless unticked)
+    lookAtWhatIsHere();
     return true;
 }
 
@@ -257,6 +288,27 @@ bool fetchPart(const Part& part, std::string& why) {
     why = s_stop ? "Stopped." : "A download failed: check the internet connection and try again.";
     if (!s_stop) logf("content", "download of %s failed", part.file.c_str());
     return false;
+}
+
+// a pack that is here already: every file read, as a size says little of what is in it
+bool whole(const Pack& pack, std::vector<std::string>& placed) {
+    std::vector<std::string> files;
+    uint64_t read = 0;
+    for (const auto& [path, f] : pack.files) {
+        const fs::path at = destination(path);
+        if (s_stop) return false;
+        if (shaOf(at) != f.sha) {
+            logf("content", "pack %s: %s is not as it came: the pack is fetched again", pack.name.c_str(),
+                 path.c_str());
+            add(-int64_t(read));
+            return false;
+        }
+        files.push_back(inRecord(at));
+        add(int64_t(f.bytes));
+        read += f.bytes;
+    }
+    placed.insert(placed.end(), files.begin(), files.end());
+    return true;
 }
 
 bool unpack(const Pack& pack, const fs::path& patchFolder, std::vector<std::string>& placed, std::string& why) {
@@ -444,6 +496,12 @@ bool install(const Choice& c, std::string& why) {
             return false;
         }
         setProgress(State::Working, c.id);
+        if (s_kept.count(name)) {
+            if (whole(it->second, placed)) continue;
+            if (s_stop) return why = "Stopped.", false;
+            std::lock_guard lock(s_mutex);
+            for (const auto& part : it->second.parts) s_progress.total += part.bytes;
+        }
         for (const auto& part : it->second.parts)
             if (!fetchPart(part, why)) return false;
         if (!unpack(it->second, patchFolder, placed, why)) return false;
@@ -459,10 +517,11 @@ bool install(const Choice& c, std::string& why) {
     return bool(record);
 }
 
-uint64_t roomOf(const Choice& c) {
+uint64_t roomOf(const Choice& c, bool more = false) {  // more: without what is here already
     uint64_t room = 0;
     for (const auto& name : c.packs)
-        if (const auto it = s_packs.find(name); it != s_packs.end()) room += it->second.unpacked;
+        if (const auto it = s_packs.find(name); it != s_packs.end() && !(more && s_kept.count(name)))
+            room += it->second.unpacked;
     if (c.patches)
         for (const auto& p : s_patches) room += p.bytes;
     return room;
@@ -472,7 +531,7 @@ uint64_t downloadOf(const Choice& c) {
     uint64_t bytes = 0;
     std::error_code ec;
     for (const auto& name : c.packs)
-        if (const auto it = s_packs.find(name); it != s_packs.end())
+        if (const auto it = s_packs.find(name); it != s_packs.end() && !s_kept.count(name))
             for (const auto& p : it->second.parts)
                 if (fs::file_size(downloads() / u8p(p.file), ec) != p.bytes || ec) bytes += p.bytes;
     return bytes;
@@ -486,9 +545,9 @@ void work() {
         for (const auto& c : choices())
             if (s_chosen[c.id] && recorded(c.id) != version(c)) {
                 todo.push_back(&c);
-                need += downloadOf(c) + roomOf(c);
+                need += downloadOf(c) + roomOf(c, true);
                 for (const auto& name : c.packs)
-                    if (const auto it = s_packs.find(name); it != s_packs.end())
+                    if (const auto it = s_packs.find(name); it != s_packs.end() && !s_kept.count(name))
                         for (const auto& p : it->second.parts) total += p.bytes;
                 total += roomOf(c);
             }
@@ -510,6 +569,10 @@ void work() {
             std::lock_guard lock(s_mutex);
             s_progress.changed = true;
         }
+    }
+    {
+        std::lock_guard lock(s_mutex);
+        lookAtWhatIsHere();
     }
     if (why.empty()) {
         fs::remove_all(downloads(), ec);
@@ -564,6 +627,7 @@ std::vector<Item> items() {
         i.chosen = s_chosen[c.id];
         i.download = downloadOf(c);
         i.room = roomOf(c);
+        i.more = roomOf(c, true);
         out.push_back(i);
     }
     return out;
@@ -606,6 +670,7 @@ void remove(const std::string& id) {
     logf("content", "%s removed", id.c_str());
     std::lock_guard lock(s_mutex);
     s_progress.changed = true;
+    lookAtWhatIsHere();
 }
 
 Progress progress() {

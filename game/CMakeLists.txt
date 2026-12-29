@@ -496,6 +496,15 @@ string(REPLACE ";" "," MGSTT_VERSION_RC "${_mgstt_version_parts}")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/VERSION")
 set_source_files_properties(src/runtime/update.cpp src/unified/host.cpp src/unified/host_linux.cpp src/android/start.cpp
     PROPERTIES COMPILE_DEFINITIONS "MGSTT_VERSION=\"${MGSTT_VERSION}\"")
+# The content on the project's server that this version goes with: the list's name, its checksum and the server. The Windows
+# launcher and installer read the same file from their packages (tools/release/pack.py); what the game installs itself has it here
+file(READ "${CMAKE_SOURCE_DIR}/content.json" _mgstt_content)
+foreach(_k manifest sha256 url)
+    string(JSON _mgstt_content_${_k} GET "${_mgstt_content}" ${_k})
+endforeach()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/content.json")
+set_source_files_properties(src/runtime/content/content.cpp PROPERTIES COMPILE_DEFINITIONS
+    "MGSTT_CONTENT_LIST=\"${_mgstt_content_manifest}\";MGSTT_CONTENT_SHA256=\"${_mgstt_content_sha256}\";MGSTT_CONTENT_URL=\"${_mgstt_content_url}\"")
 # Discord Rich Presence (discord_presence.cpp): the MGSTT application's ID from Discord's developer
 # portal (empty: no Rich Presence) and the two buttons the profile shows
 set(MGSTT_DISCORD_APP_ID "" CACHE STRING "Discord application ID for Rich Presence (empty: none)")

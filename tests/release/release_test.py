@@ -68,11 +68,15 @@ class Place:
     """a source with one commit, the release before, what was built since, and release.json"""
     def __init__(self, work):
         self.work, self.root = work, work / "source"
+        self.list = json.dumps(dict(packs=[dict(name=n, region="") for n in ("hd", "ps1-music", "caixa3d")] + [dict(name="patch-cam-PAL", region="PAL"), dict(name="film", region="", local=True)])).encode()
+        self.content = json.dumps(dict(format=1, manifest="list-2.json", sha256=sha(self.list), url="https://server.invalid")).encode()
+        write(self.root / "game/content.json", self.content), write(work / "list-2.json", self.list)
+        write(self.root / "game/src/runtime/content/content.cpp", 'choices() {\n    {"textures", {"hd"}},\n    {"audio", {"ps1-music", "patch-cam-"}}\n}\n')
         write(self.root / "game/VERSION", "2.1.15\n"), write(self.root / platforms.NOTICES, "whose what is")
         for a in (["init", "-q", "-b", "main"], ["config", "user.name", "Test"], ["config", "user.email", "test@example.invalid"], ["config", "commit.gpgsign", "false"], ["config", "core.autocrlf", "false"], ["add", "-A"], ["commit", "-q", "-m", "all"]):
             subprocess.run(["git", "-C", str(self.root), *a], check=True, capture_output=True)
         self.commit = pack.git("rev-parse", "HEAD", root=self.root)
-        self.stamp = b"MZ program 2.1.15 (" + self.commit[:10].encode() + b") "
+        self.stamp = b"MZ program 2.1.15 (" + self.commit[:10].encode() + b") " + sha(self.list).encode() + b" "
         old = {"MGSTT.exe": b"MZ the launcher", "bin/MGSTT.exe": b"MZ the host", "bin/tools/zstd.exe": b"MZ zstd", "Data/Config/content.json": b"{}"}
         old.update({"bin/mgstt_%s.dll" % e: b"MZ " + e.encode() for e in pack.EDITIONS})
         art = {"bin/icons/1.png": b"\x89PNG one", "bin/sons/a.wav": b"RIFF a"}
@@ -86,14 +90,16 @@ class Place:
         write(before / pack.LIST, json.dumps(dict(version="2.1.14", notes="old", files=[
             dict(path=p, bytes=len(old[p]), sha256=sha(old[p]), url="https://x/v2.1.14/" + n, **({"region": pack.EDITIONS[p[10:-4]]} if "mgstt_" in p else {})) for p, n in names.items()])))
         write(before / "MGSTT-2.1.14-Instalador.zip", zipped({"MGSTT-2.1.14/Instalar-MGSTT.exe": b"MZ installer", "MGSTT-2.1.14/payload/manifest.json": manifest,
+                                                              "MGSTT-2.1.14/payload/dados-manifesto.txt": b"list-1.json\n" + b"0" * 64 + b"\n", "MGSTT-2.1.14/payload/dados-url.txt": b"https://old.invalid\n",
                                                               **{"MGSTT-2.1.14/payload/" + p: d for p, d in {**old, **art}.items()}}))
-        write(before / "MGSTT-2.1.14-RecompLauncher.zip", zipped({"bin/": b"", "manifest.json": manifest, "recomplauncher.json": b"{}", **old, **art}))
+        portable = {p: d for p, d in {**old, **art}.items() if p != pack.CONTENT}
+        write(before / "MGSTT-2.1.14-RecompLauncher.zip", zipped({"bin/": b"", "manifest.json": json.dumps(dict(version="2.1", files=[r for r in rows if r["path"] != pack.CONTENT], discs=[])), "recomplauncher.json": b"{}", **portable}))
         linux = {"MGSTT": b"\x7FELF host", "vr/changes.bin": b"old", "sons/a.wav": b"RIFF a", "LICENCAS/" + platforms.NOTICES: b"old", **{"mgstt_" + e: b"\x7FELF old" for e in pack.EDITIONS}}
         write(before / "MGSTT-2.1.14-Linux-x86_64.tar.gz", self.tar(linux, "MGSTT-2.1.14-Linux/"))
         if shutil.which("mksquashfs"):
             self.image(before / "MGSTT-2.1.14-x86_64.AppImage", linux)
         write(before / "SHA256SUMS.txt", "".join("%s  %s\n" % (sha(p.read_bytes()), p.name) for p in sorted(before.iterdir())))
-        self.new = {"MGSTT.exe": self.stamp + b"launcher", "bin/MGSTT.exe": self.stamp + b"host", **{"bin/mgstt_%s.dll" % e: self.stamp + e.encode() for e in pack.EDITIONS}, "bin/vr/changes.bin": b"changes"}
+        self.new = {"MGSTT.exe": self.stamp + b"launcher", "bin/MGSTT.exe": self.stamp + b"host", **{"bin/mgstt_%s.dll" % e: self.stamp + e.encode() for e in pack.EDITIONS}, "bin/vr/changes.bin": b"changes", pack.CONTENT: self.content}
         write(work / "launcher/MGSTT.exe", self.new["MGSTT.exe"]), write(work / "launcher/Instalar-MGSTT.exe", self.stamp + b"installer")
         write(work / "win/host/MGSTT.exe", self.new["bin/MGSTT.exe"]), write(work / "changes.bin", b"changes"), write(work / "notes.txt", "What is new.\n")
         for e in pack.EDITIONS:
@@ -161,7 +167,10 @@ def packages(p):
     for kind, inner in (("Instalador", "MGSTT-2.1.15/payload/"), ("RecompLauncher", "")):
         with zipfile.ZipFile(io.BytesIO(a["MGSTT-2.1.15-%s.zip" % kind])) as z:
             manifest = {f["path"]: f for f in json.loads(z.read(inner + "manifest.json"))["files"]}
-            check(set(manifest) == set(p.new) | {"bin/tools/zstd.exe", "Data/Config/content.json", "bin/icons/1.png", "bin/sons/a.wav"}, kind + ": the manifest's files")
+            check(set(manifest) == (set(p.new) if inner else set(p.new) - {pack.CONTENT}) | {"bin/tools/zstd.exe", "bin/icons/1.png", "bin/sons/a.wav"}, kind + ": the manifest's files")
+            pins = {n[len(inner):]: z.read(n).decode().split() for n in z.namelist() if n.rsplit("/", 1)[1:] and "dados-" in n}
+            check(pins == ({"dados-manifesto.txt": ["list-2.json", sha(p.list)], "dados-url.txt": ["https://server.invalid"]} if inner else {}), kind + ": the list of the game's content, beside the payload and nowhere else")
+            check(inner != "" or pack.CONTENT not in z.namelist(), kind + ": what only the launcher reads is not in it")
             for path, f in manifest.items():
                 check(sha(z.read(inner + path)) == f["sha256"] and (path not in p.new or z.read(inner + path) == p.new[path]), "%s: %s" % (kind, path))
             check(z.namelist() == sorted(z.namelist()) and not any("2.1.14" in n for n in z.namelist()), kind + ": in order, and nothing of the last version's name")
@@ -201,6 +210,21 @@ def refusals(p):
     with_(dll, b"MZ of another day", "a module that does not say its commit", "mgstt_GGSPA4.dll", p.commit[:10])
     with_(dll, good + b"(0123456789 + local changes)", "one made with changes not committed", "mgstt_GGSPA4.dll")
     with_(p.root / "game/VERSION", b"2.1.16\n", "a source with changes", "not committed")
+    with_(dll, good.replace(sha(p.list).encode(), b"0" * 64), "a module that asks for another list of content", "mgstt_GGSPA4.dll", "another list")
+    given = {pack.CONTENT: {"from": "given/content.json", "asset": "content.json"}, **p.config["files"]}
+    descriptor = write(p.work / "given/content.json", p.content)
+    check((p.make(files=given, content="list-2.json") / "content.json").read_bytes() == p.content, "a descriptor given beside is the one that goes, when it says the same")
+    with_(descriptor, p.content.replace(b"list-2", b"list-3"), "a descriptor that is not the source's", "another list", files=given)
+    pin = write(p.work / "given/dados-manifesto.txt", "list-1.json\n" + "0" * 64)
+    refused("a pin beside it that names another list", lambda: p.make(files=given), "different lists")
+    pin.unlink()
+    with_(p.work / "list-2.json", p.list + b" ", "a list that is not the one named", "not the list", content="list-2.json")
+    source, cpp = p.root / "game/src/runtime/content/content.cpp", "choices() {\n    {\"textures\", {\"hd\"}},\n    {\"audio\", {\"ps1-old\"}}\n}\n"
+    was = source.read_bytes()
+    source.write_text(cpp, encoding="utf-8", newline="\n")
+    r = pack.Release(write(p.work / "release.json", json.dumps({**p.config, "content": "list-2.json"})), p.work / "none", p.root)
+    refused("a program that does not know a pack", r.content, "does not know ps1-music", "ps1-old is not on it")
+    source.write_bytes(was)
     with_(p.work / "v2.1.14/zstd.exe", b"MZ zstq", "a last release with a bit changed", "zstd.exe")
     with_(dll, good + b"\0C:\\Users\\Someone\\source\\x.cpp\0", "a module with its maker's folder", "whoever built it")
     with_(dll, good + "D:\\Users\\Someone\\x.cpp\0".encode("utf-16-le"), "the same in Windows' letters", "whoever built it")
@@ -251,7 +275,9 @@ def linux(p):
     check((p.make() / one[0].name).read_bytes() == one[0].read_bytes(), "pack.py takes it")
     program = p.work / "linux/GGSJA4/mgstt_GGSJA4"
     program.write_bytes(b"\x7FELF of another day")
-    refused("a Linux program that does not say its commit", lambda: make("linux3"), "mgstt_GGSJA4", p.commit[:10])
+    refused("a Linux program that does not say its commit", lambda: make("linux3"), "mgstt_GGSJA4")
+    program.write_bytes(b"\x7FELF " + p.stamp.replace(sha(p.list).encode(), b"0" * 64))
+    refused("a Linux program that asks for another list of content", lambda: make("linux4"), "mgstt_GGSJA4", "another list")
 
 
 def contents():

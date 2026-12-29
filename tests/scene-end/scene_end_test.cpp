@@ -92,7 +92,7 @@ void cases() {
 }
 
 // a scene of a few parts, some of them out of view for a picture or more: never over the HUD, never before half the world
-void random() {
+void roll() {
     std::mt19937 r(5);
     auto in = [&](int a, int b) { return int(a + r() % unsigned(b - a + 1)); };
     for (int scene = 0; scene < 400; scene++) {
@@ -121,7 +121,7 @@ void random() {
 
 int main() {
     cases();
-    random();
+    roll();
     printf("%d checks, %d failures\n", checks, failures);
     return failures != 0;
 }

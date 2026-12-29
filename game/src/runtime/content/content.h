@@ -13,6 +13,7 @@ struct Item {
     std::string id;
     uint64_t download = 0;  // bytes still to download (parts already here do not count)
     uint64_t room = 0;  // bytes it takes on the disk
+    uint64_t more = 0;  // and of those, what is not here yet
     bool installed = false;  // this version is in place
     bool outdated = false;  // an older one is (the server has a newer)
     bool chosen = false;

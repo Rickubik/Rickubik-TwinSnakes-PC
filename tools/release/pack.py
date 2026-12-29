@@ -16,8 +16,10 @@ import forbidden
 
 ROOT = Path(__file__).resolve().parents[2]
 SITE = "https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/download/v%s/"
+WINDOWS_ONLY = {"caixa3d"}                   # a pack the programs that fetch their content themselves have no use for (a web page)
 EDITIONS = {"GGSEA4": "USA", "GGSPA4": "PAL", "GGSJA4": "JAP", "GGSJA4-KO": "KO"}
 LIST = "mgstt-update.json"
+CONTENT = "Data/Config/content.json"        # which list of the server this version goes with: game/content.json, in the Windows installation
 
 
 class Refused(Exception):
@@ -91,9 +93,36 @@ class Release:
                 raise Refused("%s was not made from %s" % (p.name, self.commit))
         for path, f in self.c.get("files", {}).items():
             self.changed[path] = (self.at(f["from"]), f["asset"], f.get("region", ""))
+        self.content()
         found, _ = forbidden.check([f for f, _, _ in [*self.changed.values(), *self.base.values()]], self.discs)
         if found:
             raise Refused("; ".join("%s: %s" % x for x in found))
+
+    def content(self):
+        """The list of the game's content on the server: one for the launcher, the installer and the programs that fetch it themselves (Linux, Android, the RecompLauncher's)"""
+        here = self.root / "game/content.json"
+        given = self.changed.setdefault(CONTENT, (here, "content.json", ""))[0]
+        want = json.loads(here.read_text(encoding="utf-8"))
+        if json.loads(given.read_text(encoding="utf-8")) != want:
+            raise Refused("%s is not the source's game/content.json: the programs ask for another list" % given)
+        self.pins = {"dados-manifesto.txt": "%s\n%s\n" % (want["manifest"], want["sha256"]), "dados-url.txt": want["url"] + "\n"}
+        for name, text in self.pins.items():
+            beside = given.parent / name
+            if given != here and beside.is_file() and beside.read_text(encoding="utf-8").split() != text.split():
+                raise Refused("%s and %s name different lists" % (beside, given.name))
+        for path, (f, _, _) in [*self.changed.items(), *self.base.items()]:
+            if "/mgstt_" in path and want["sha256"].encode() not in f.read_bytes():
+                raise Refused("%s asks the server for another list than game/content.json's" % f.name)
+        if "content" in self.c:         # the list itself: what is in it has to be known to the programs
+            data = self.at(self.c["content"]).read_bytes()
+            if hashlib.sha256(data).hexdigest() != want["sha256"]:
+                raise Refused("%s is not the list game/content.json names" % self.c["content"])
+            source = (self.root / "game/src/runtime/content/content.cpp").read_text(encoding="utf-8")
+            packs = {p["name"]: p for p in json.loads(data)["packs"]}
+            unknown = [n for n, p in packs.items() if '"%s"' % n not in source and not p.get("region") and not p.get("local") and n not in WINDOWS_ONLY]
+            gone = [n for n in re.findall(r'"([\w-]+)"', re.search(r"choices\(\) \{.*?\n\}", source, re.S)[0]) if "-" in n and not n.endswith("-") and n not in packs]
+            if unknown or gone:
+                raise Refused("content.cpp does not go with the list: " + "; ".join(["it does not know " + n for n in unknown] + [n + " is not on it" for n in gone]))
 
     # ---- what the launcher downloads
     def row(self, path, source, asset, region, was=None):
@@ -128,15 +157,16 @@ class Release:
             manifest = json.loads(was.read(names[inner + "manifest.json"]))
             rows = {f["path"]: f for f in manifest["files"]}
             blank = {k: "" for k in manifest["files"][0]}
-            new = {inner + p: f for p, (f, _, _) in self.changed.items()}
+            changed = {p: f for p, (f, _, _) in self.changed.items() if p != CONTENT or p in rows}      # (only the Windows launcher reads it)
+            new = {inner + p: f.read_bytes() for p, f in changed.items()}
             new.update(more)
-            for path, (f, _, _) in self.changed.items():
+            for path, f in changed.items():
                 rows[path] = {**rows.get(path, blank), "path": path, "sha256": sha256(f), "bytes": f.stat().st_size}
             manifest["files"] = sorted(rows.values(), key=lambda f: f["path"])
             to = self.out / ("MGSTT-%s-%s.zip" % (self.version, kind))
             with zipfile.ZipFile(to, "x") as z:
                 for name in sorted(set(names) | set(new)):
-                    data = compact(manifest) if name == inner + "manifest.json" else new[name].read_bytes() if name in new else was.read(names[name])
+                    data = compact(manifest) if name == inner + "manifest.json" else new[name] if name in new else was.read(names[name])
                     i = zipfile.ZipInfo(after + name, self.date)
                     i.compress_type, i.create_system, i.external_attr = zipfile.ZIP_DEFLATED, 0, 0
                     z.writestr(i, data, compresslevel=6)
@@ -175,7 +205,9 @@ class Release:
         self.gather()
         self.out.mkdir(parents=True)
         self.update()
-        made = [self.package("Instalador", "MGSTT-%s/", "payload/", {"Instalar-MGSTT.exe": self.at(self.c["launcher"]) / "Instalar-MGSTT.exe"}),
+        # (the pins are the installer's own, beside its payload: they are in no manifest, and nothing puts them in an installation)
+        own = {"Instalar-MGSTT.exe": (self.at(self.c["launcher"]) / "Instalar-MGSTT.exe").read_bytes(), **{"payload/" + n: t.encode() for n, t in self.pins.items()}}
+        made = [self.package("Instalador", "MGSTT-%s/", "payload/", own),
                 self.package("RecompLauncher", "%.0s", "", {})]
         return self.finish(made)
 

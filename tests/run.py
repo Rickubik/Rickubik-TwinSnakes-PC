@@ -42,6 +42,8 @@ CPP = {
     "damaged-states": (3800, ["tests/damaged/states_test.cpp", "tests/damaged/new.cpp", RUNTIME + "/state_file.cpp"], [], ["zstd"]),
     "dpad-keys": (39, ["tests/dpad-keys/dpad_keys_test.cpp"], [], []),
     "effect-sound": (900, ["tests/effect-sound/effect_sound_test.cpp"] + [RUNTIME + "/%s.cpp" % s for s in ("effect_sound", "pack_table")], [], []),
+    "extra-content": (60, ["tests/extra-content/extra_content_test.cpp", "game/src/common/disc_image.cpp"] + [
+        RUNTIME + "/content/%s.cpp" % s for s in ("content", "json", "pack_streams", "vcdiff", "xz_stream")], ["tests/extra-content"], ["z", "zstd"]),
     "guest-math": (700000, ["tests/guest-math/guest_math_test.cpp"], [], []),
     "handheld": (23, ["tests/handheld/handheld_test.cpp"], [], []),
     "posture-button": (70, ["tests/posture-button/posture_button_test.cpp"], [], []),
@@ -141,6 +143,8 @@ class Runner:
             if not (folder / "xxhash.h").is_file():
                 raise NotRun("needs xxhash")
             more = ["-DXXH_INLINE_ALL"] + (["-isystem", folder] if "MGSTT_XXHASH" in os.environ else [])
+        if name == "extra-content":  # (the list it goes by is made as it runs)
+            more = ["-include", ROOT / "tests/extra-content/given.h", '-DMGSTT_GAME_ID="GGSPA4"', "-pthread"]
         rounds = "1000" if self.sanitize or self.overlay else "4000"
         if name == "damaged-files":  # (.xz files, as Python's own lzma writes them)
             code, text = self.call([sys.executable, ROOT / "tests/damaged/samples.py", self.folder / "damaged-samples"])
@@ -148,6 +152,7 @@ class Runner:
                 raise Failed(text[-300:])
         given = {"damaged-discs": ["damaged-discs-work", rounds], "damaged-files": ["damaged-files-work", "damaged-samples", rounds],
                  "damaged-states": ["damaged-states-work", rounds],
+                 "extra-content": ["extra-content-work"],
                  "save-sync": [self.folder / "save-sync-work"], "settings": [self.source("settings.h"), self.source("settings_table.cpp")]}
         return self.run(self.build(name, sources, includes, libraries, more), least, given.get(name, []))
 

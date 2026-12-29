@@ -143,7 +143,7 @@ void pageContent() {
         if (item.installed) label += lang::t(" (installed)");
         else if (item.outdated) label += lang::t(" (new version)");
         if (toggleRow(label.c_str(), on, help.c_str())) content::choose(item.id, on);
-        if (on && !item.installed) download += item.download, room += item.room;
+        if (on && !item.installed) download += item.download, room += item.more;
         if (!on && (item.installed || item.outdated)) freed += item.room;
     }
     heading(lang::t("DOWNLOAD"));
