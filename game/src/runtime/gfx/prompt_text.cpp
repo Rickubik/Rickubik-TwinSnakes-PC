@@ -560,7 +560,7 @@ void boxIcons(std::vector<u8>& img, const Prompt& p, u32 s, int style) {
             }
 }
 
-bool boxBlockCleared(const Prompt& p, u32 s, u32 bx, u32 by) {
+bool boxBlockCleared(u32 s, u32 bx, u32 by) {
     for (const BoxRect& r : kBoxClear)
         if (bx * 4 < r.x1 * s && bx * 4 + 4 > r.x0 * s && by * 4 < r.y1 * s && by * 4 + 4 > r.y0 * s) return true;
     return false;
@@ -747,7 +747,7 @@ std::vector<u8> composePack(const Prompt& p, const std::vector<u8>& d, int style
         out[28] = 1, out[29] = out[30] = out[31] = 0;  // one level
         for (u32 by = 0; by < rows; by++)
             for (u32 bx = 0; bx < cols; bx++) {
-                if (!boxBlockCleared(p, s, bx, by)) continue;
+                if (!boxBlockCleared(s, bx, by)) continue;
                 u8 px[64];
                 for (u32 y = 0; y < 4; y++) memcpy(&px[y * 16], &img[((size_t(by) * 4 + y) * bw + bx * 4) * 4], 16);
                 bc7Rgba(px, &out[data + (size_t(by) * cols + bx) * block]);

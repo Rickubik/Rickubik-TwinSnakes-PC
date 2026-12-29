@@ -452,7 +452,7 @@ struct Handler final : IUnknown {
         if (!n) delete this;
         return ULONG(n);
     }
-    virtual HRESULT STDMETHODCALLTYPE Invoke(HRESULT hr, IUnknown* arg) {
+    HRESULT STDMETHODCALLTYPE Invoke(HRESULT hr, IUnknown* arg) {
         if (fn) fn(hr, arg);
         return S_OK;
     }
@@ -484,26 +484,26 @@ struct Options final : IUnknown {
         if (!n) delete this;
         return ULONG(n);
     }
-    virtual HRESULT STDMETHODCALLTYPE get_AdditionalBrowserArguments(LPWSTR* v) {
+    HRESULT STDMETHODCALLTYPE get_AdditionalBrowserArguments(LPWSTR* v) {
         *v = dupw(args);
         return S_OK;
     }
-    virtual HRESULT STDMETHODCALLTYPE put_AdditionalBrowserArguments(LPCWSTR) { return S_OK; }
-    virtual HRESULT STDMETHODCALLTYPE get_Language(LPWSTR* v) {
+    HRESULT STDMETHODCALLTYPE put_AdditionalBrowserArguments(LPCWSTR) { return S_OK; }
+    HRESULT STDMETHODCALLTYPE get_Language(LPWSTR* v) {
         *v = dupw(L"");
         return S_OK;
     }
-    virtual HRESULT STDMETHODCALLTYPE put_Language(LPCWSTR) { return S_OK; }
-    virtual HRESULT STDMETHODCALLTYPE get_TargetCompatibleBrowserVersion(LPWSTR* v) {
+    HRESULT STDMETHODCALLTYPE put_Language(LPCWSTR) { return S_OK; }
+    HRESULT STDMETHODCALLTYPE get_TargetCompatibleBrowserVersion(LPWSTR* v) {
         *v = dupw(L"86.0.616.0");
         return S_OK;
     }
-    virtual HRESULT STDMETHODCALLTYPE put_TargetCompatibleBrowserVersion(LPCWSTR) { return S_OK; }
-    virtual HRESULT STDMETHODCALLTYPE get_AllowSingleSignOnUsingOSPrimaryAccount(BOOL* v) {
+    HRESULT STDMETHODCALLTYPE put_TargetCompatibleBrowserVersion(LPCWSTR) { return S_OK; }
+    HRESULT STDMETHODCALLTYPE get_AllowSingleSignOnUsingOSPrimaryAccount(BOOL* v) {
         *v = FALSE;
         return S_OK;
     }
-    virtual HRESULT STDMETHODCALLTYPE put_AllowSingleSignOnUsingOSPrimaryAccount(BOOL) { return S_OK; }
+    HRESULT STDMETHODCALLTYPE put_AllowSingleSignOnUsingOSPrimaryAccount(BOOL) { return S_OK; }
 };
 
 // the newest WebView2 runtime: <root>\Microsoft\EdgeWebView\Application\<version>\EBWebView\x64\EmbeddedBrowserWebView.dll
@@ -795,7 +795,7 @@ void cxProof(const char* when) {
     struct Ctx {
         std::set<DWORD>* tree;
         int visible = 0;
-        std::string names;
+        std::string names{};
     } ctx{&tree};
     EnumWindows(
         [](HWND h, LPARAM l) -> BOOL {
@@ -812,7 +812,7 @@ void cxProof(const char* when) {
         LPARAM(&ctx));
     struct Kid {
         HWND game;
-        std::string what;
+        std::string what{};
     } kid{s_wv.parent};
     EnumChildWindows(
         s_wv.parent,

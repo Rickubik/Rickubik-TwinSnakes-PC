@@ -706,7 +706,6 @@ void pageMods(settings::Settings& s) {
         pageBrowse(s);
         return;
     }
-    const mods::CopyProgress& copy = mods::packCopy();
     // the last import's / folder choice's outcome (also when Dolphin is not there: the page ends early then)
     const auto status = [] {
         if (s_modsStatus.empty()) return;

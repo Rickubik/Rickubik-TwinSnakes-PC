@@ -138,7 +138,7 @@ struct Move {
     u32 sound;
 };
 constexpr Move kMoves[] = {{},
-                           {13, 1.5f},
+                           {13, 1.5f, 0, 0, 0, 0, 0, 0},
                            {12, 1.9f, 45, 160, 280, 360, 350, 210},
                            {11, 1.6f, 60, 230, 0, 0, 385, 210},
                            {3, 1.6f, 60, 330, 0, 0, 385, 210},
@@ -150,7 +150,7 @@ constexpr int kDeflects[] = {13, 14, 15};
 // each tick, on whatever is there (its ticks are two of these frames)
 constexpr float kDownPull = 24, kJumpOn = 48;
 constexpr int kJumpTop = 330, kJumpDown = 490;  // the motion's clock: he is as high as he goes, he is back on the floor
-constexpr u32 kSeized = 212, kTurnedAway = 211, kBurst = 208, kStep = 216;
+constexpr u32 kTurnedAway = 211, kBurst = 208;
 constexpr u32 kGhostsOn = kPeopleAt + 0x40;  // the game's own: his images left behind as he darts
 constexpr float kGrip[3] = {10, -75, 0}, kPoint[3] = {10, -75, -930};
 

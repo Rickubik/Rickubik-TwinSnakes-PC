@@ -53,7 +53,7 @@ struct Camera {
     float at[3] = {}, reach = 0;
     float shown = 0, lit = 0;
     u32 vi = 0, round = 0;
-    std::vector<Way> ways;
+    std::vector<Way> ways{};
 };
 std::vector<Camera> s_cameras;
 

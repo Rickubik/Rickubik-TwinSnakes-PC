@@ -977,7 +977,7 @@ void tenAnim() {
     if (done) t.animMs = 0;
 }
 // the list in state 5 with ten a page: true when it took the update (the 7-a-page code is skipped)
-bool tenUpdate(const Ctx& c, u32 a, u32 L, u32 D, u32 st, u32 prev, int req) {
+bool tenUpdate(const Ctx& c, u32 a, u32 L, u32 D, u32 prev, int req) {
     static const bool on = !rt::envGet("MGSTT_CARD_TEN") || atoi(rt::envGet("MGSTT_CARD_TEN")) != 0;
     auto& t = s_ten;
     if (!on) return false;
@@ -1244,7 +1244,7 @@ void cardListBefore(const Ctx& c) {
         input::cardUdTake();
         return;
     }
-    const bool ten = tenUpdate(c, a, L, D, st, s.prev, req);
+    const bool ten = tenUpdate(c, a, L, D, s.prev, req);
     if (s.devCount > 0) {
         const int count = s8(rd8(D + 0x4008));
         const int firstDev = count - s.devCount;
@@ -1674,7 +1674,7 @@ void hle_CardUpdate(Ctx& c) {
     if (lifecycle && in < 5 && out == 5 && rd32(a + 0x34) <= 2 && modernList(rd32(a + 0x34) != 0)) {
         const u32 L = a + 0x128, D = rd32(L);
         if (D == a + 0x340 && !rd32(a + 0x38) && !rd8(D + 0x400B) && s8(rd8(D + 0x4008)) > 0) {
-            const bool ready = tenUpdate(cardEntryContext, a, L, D, out, in, 0);
+            const bool ready = tenUpdate(cardEntryContext, a, L, D, in, 0);
             if (ready && s_ten.posAll && envFlag("MGSTT_SAVE_MENU_ENTRY_SLIDE") && cardGlassProbe() && rd32(a + 0x34) == 0) {
                 s_ten.animMs = SDL_GetTicks();
                 s_ten.animDir = 1;

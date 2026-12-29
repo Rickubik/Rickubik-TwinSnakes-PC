@@ -554,7 +554,7 @@ u32 bootSelfStart(u64 now) {
 // boot movie: the PSX boot plays before the game starts, right after the loading scene, so the game's own logos
 // (Silicon Knights, Kojima Productions, Dolby) follow it as on the European disc - the red KONAMI and the KCEJ screen it
 // already showed stay covered (bootLogoCover). MGSTT_BOOT_REMAKE_SELF=0: none.
-void intro4kPreBoot(void (*frame)()) {
+void intro4kPreBoot([[maybe_unused]] void (*frame)()) {
     static bool done = false;
     if (done) return;
     done = true;

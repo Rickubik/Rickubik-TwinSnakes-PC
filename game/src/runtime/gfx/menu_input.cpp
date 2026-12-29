@@ -239,7 +239,7 @@ void bindRow(const ControlRow& row, const aurora::binding::PhysicalInput& in) {
         // L / R on a controller's trigger: its click (the digital L / R) at the profile's trigger
         // threshold, as Aurora binds it by default - the binding's own 0.5 clicked at half travel
         // (input.cpp setUpControllers mends older rebinds)
-        Binding b{.input = in};
+        Binding b{.input = in, .held = {}};
         const auto* ax = in.control.get_if<PhysicalInput::GamepadAxis>();
         if (row.second && ax &&
             (ax->axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER || ax->axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)) {
@@ -264,7 +264,7 @@ void bindRow(const ControlRow& row, const aurora::binding::PhysicalInput& in) {
             }
             list.push_back(b);
         }
-        Binding nb{.input = in, .target = row.control};
+        Binding nb{.input = in, .target = row.control, .held = {}};
         nb.scale = float(row.sign);
         list.push_back(nb);
         aurora::pad::set_binding(target, row.control, std::move(list));

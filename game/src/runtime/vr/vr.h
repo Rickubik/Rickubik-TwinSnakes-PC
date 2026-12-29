@@ -20,8 +20,8 @@ struct PadState;
 bool inHand();
 }  // namespace rt
 namespace rt::state {
-class Writer;
-class Reader;
+struct Writer;
+struct Reader;
 }  // namespace rt::state
 
 namespace rt::vr {

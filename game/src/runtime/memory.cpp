@@ -38,11 +38,11 @@ static u8* s_stacks = nullptr;
 #if defined(__aarch64__)
 // Many ARM systems give a program 39 bits of address space (512 GiB)
 constexpr u64 kFixedGuestBase = 0x0000002000000000ull, kFixedStacks = 0x0000002800000000ull;
-constexpr u64 kOtherBases = 1ull << 34, kLastBase = 1ull << 38;
+[[maybe_unused]] constexpr u64 kOtherBases = 1ull << 34, kLastBase = 1ull << 38;
 #else
 constexpr u64 kFixedGuestBase = 0x0000020000000000ull;  // 2 TiB: free in practice
 constexpr u64 kFixedStacks = 0x0000021000000000ull;
-constexpr u64 kOtherBases = 1ull << 40, kLastBase = 1ull << 46;
+[[maybe_unused]] constexpr u64 kOtherBases = 1ull << 40, kLastBase = 1ull << 46;
 #endif
 
 // MGSTT_FAULT_DUMP="<spec>[;<spec>...]": on a guest access fault, log guest memory reached from the

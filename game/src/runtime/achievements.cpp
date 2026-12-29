@@ -67,8 +67,6 @@ bool s_busy = false;
 std::string s_message;
 std::vector<Popup> s_popups;
 
-double now() { return double(tbNow()) / double(kTbClock); }
-
 // kind: 0 the progress as
 // the game starts, 1 an unlock, 2 leaderboards, 3 the set complete, 4 the connection / login; each off in ra_toast_mask
 void popup(const std::string& title, const std::string& text, const std::string& badge = {}, int kind = 4,

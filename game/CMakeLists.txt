@@ -40,7 +40,7 @@ set(AURORA_ENABLE_CARD OFF CACHE BOOL "" FORCE)
 set(AURORA_ENABLE_RMLUI OFF CACHE BOOL "" FORCE)
 set(AURORA_ENABLE_TESTS OFF CACHE BOOL "" FORCE)
 set(AURORA_ENABLE_EXAMPLES OFF CACHE BOOL "" FORCE)
-add_subdirectory(extern/aurora EXCLUDE_FROM_ALL)
+add_subdirectory(extern/aurora EXCLUDE_FROM_ALL SYSTEM)  # (SYSTEM: its headers are not ours to warn about)
 
 # The game's own main.dol, or the user's disc image (ISO/GCM/RVZ/WIA) it is read from; never
 # committed. Defaults to the first that exists of the usual places.
@@ -59,6 +59,17 @@ set(MGSTT_GEN_JOBS 12 CACHE STRING "parallel compiles of generated code")
 set_property(GLOBAL APPEND PROPERTY JOB_POOLS mgstt_gen=${MGSTT_GEN_JOBS})
 
 
+# Our own sources (not the generated code, not extern/) must compile without a warning: what the public CI asks for
+option(MGSTT_STRICT "warnings in our own sources are errors" OFF)
+set(_mgstt_strict)
+if(MGSTT_STRICT)
+    if(MSVC)
+        set(_mgstt_strict /clang:-Wall /clang:-Wextra -Werror)
+    else()
+        set(_mgstt_strict -Wall -Wextra -Werror)
+    endif()
+endif()
+
 # --- recompiler -------------------------------------------------------------------------
 add_executable(mgsrecomp
     src/recompiler/main.cpp
@@ -68,6 +79,7 @@ add_executable(mgsrecomp
     src/recompiler/ppc.cpp
     src/common/disc_image.cpp)
 target_compile_definitions(mgsrecomp PRIVATE ${MGSTT_DEFS})
+target_compile_options(mgsrecomp PRIVATE ${_mgstt_strict})
 target_link_libraries(mgsrecomp PRIVATE zstd::libzstd ZLIB::ZLIB)
 if(WIN32)
     add_custom_command(TARGET mgsrecomp POST_BUILD
@@ -385,7 +397,8 @@ elseif(MGSTT_CONFIG_NAME STREQUAL "GGSEA4")
         target_link_libraries(${_t} PRIVATE shell32 user32)
     endforeach()
 endif()
-target_include_directories(mgstt_runtime PRIVATE src/runtime "${GEN_DIR}" extern/aurora/lib)
+target_include_directories(mgstt_runtime PRIVATE src/runtime "${GEN_DIR}")
+target_include_directories(mgstt_runtime SYSTEM PRIVATE extern/aurora/lib)
 # The resource packages' key (src/runtime/vfs_impl.inc): a private folder holding rkpak_key.inc
 set(MGSTT_RKPAK_KEY_DIR "" CACHE PATH "folder with the private rkpak_key.inc (empty: packages are not read)")
 if(MGSTT_RKPAK_KEY_DIR)
@@ -446,7 +459,7 @@ if(WIN32 AND MGSTT_ICON)
     endif()
 endif()
 target_compile_definitions(mgstt_runtime PRIVATE ${MGSTT_DEFS})
-target_compile_options(mgstt_runtime PRIVATE ${_mgstt_arch} ${_mgstt_fp})
+target_compile_options(mgstt_runtime PRIVATE ${_mgstt_arch} ${_mgstt_fp} ${_mgstt_strict})
 target_link_libraries(mgstt_runtime PRIVATE mgstt_game aurora::core aurora::gx aurora::vi aurora::pad xxHash::xxhash zstd::libzstd
     ZLIB::ZLIB rcheevos PNG::PNG nlohmann_json::nlohmann_json)
 if(WIN32)

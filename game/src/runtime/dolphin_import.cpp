@@ -54,7 +54,6 @@ std::string str(const fs::path& p) {
     const std::u8string s = p.u8string();
     return std::string(s.begin(), s.end());
 }
-std::string narrow(const std::wstring& w) { return str(fs::path(w)); }
 
 FILE* openFile(const fs::path& p, const char* mode) { return os::openFile(p, mode); }
 

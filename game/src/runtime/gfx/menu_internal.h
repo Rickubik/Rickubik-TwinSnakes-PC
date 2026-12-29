@@ -424,7 +424,7 @@ struct BrowseEntry {
     // the disc browser's image files: The Twin Snakes (USA) or not, and what it is / why not
     bool file = false, ok = false;
     int disc = -1;  // (ok: 0 disc 1, 1 disc 2)
-    std::string help;
+    std::string help{};
 };
 // what the browser picks: a texture pack folder (MODS) or a game disc image (DISPLAY's disc page)
 enum class BrowseMode { Textures, Disc };

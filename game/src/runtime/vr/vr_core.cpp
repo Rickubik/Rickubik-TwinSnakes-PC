@@ -513,7 +513,7 @@ void frame(Guest& g) {
 
 // Over the picture: the game empties its list of words as the frame starts and draws it before the actors are done, so
 // what is written here goes in right after the emptying
-void words(Guest& g) {
+void words() {
     const Mission* q = mission();
     const bool match = q && q->programmed() && now.script.goal.match;
     // in play, as on the disc: the limit and the time below, red in its last 14 seconds; how many are down on the right
@@ -803,7 +803,7 @@ bool entry(Ctx& c, u32 addr, u32 index) {
     if (index == s_textIx) {
         original(c, index);
         Guest g(c);
-        words(g);
+        words();
         return true;
     }
     if (index == s_menuIx) return menuInput(c, c.r[3]);

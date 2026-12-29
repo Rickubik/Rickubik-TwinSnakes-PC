@@ -98,12 +98,6 @@ bool isCodeAddr(u32 a) {
            (a >= 0x7F0080ECu && a < moduleTextEnd());
 }
 
-std::string hex8(u32 v) {
-    char b[12];
-    snprintf(b, sizeof b, "%08X", v);
-    return b;
-}
-
 // "XXXXXXXX YYYYYYYY" (spaces optional): false for anything else (encrypted AR codes, junk)
 bool parsePair(const std::string& line, u32& a, u32& b) {
     u32 words[2] = {};

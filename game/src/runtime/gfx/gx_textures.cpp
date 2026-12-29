@@ -251,7 +251,7 @@ void prepareTextures() {
             if (codecPanel) {  // the strip's pieces: 4x with the texture packs (subtitles_hd.cpp)
                 const auto it = isPalette(fmt) ? s_tlutLoads.find(tlutReg & 0x3FF) : s_tlutLoads.end();
                 const bool pal = it != s_tlutLoads.end();
-                codecPanelNoteTexture(fmt, w, h, physPtr(addr, bytes0), bytes0, (tlutReg >> 10) & 3,
+                codecPanelNoteTexture(fmt, w, h, physPtr(addr, bytes0), (tlutReg >> 10) & 3,
                                       pal ? physPtr(it->second.addr, it->second.entries * 2) : nullptr,
                                       pal ? it->second.entries : 0);
             }

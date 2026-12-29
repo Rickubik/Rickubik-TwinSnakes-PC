@@ -4,7 +4,7 @@
 // argc/argv: the C runtime's (mainCRTStartup, the same /MD CRT, UTF-8 by the manifest's code page), exactly
 // what the exe's mainCRTStartup gave main.cpp's main (on Windows SDL_main.h does not rename it).
 #include <cstdint>
-extern "C" int main(int argc, char** argv);  // main.cpp
+int main(int argc, char** argv);  // main.cpp
 
 #if defined(MGSTT_REGION_KOREAN)
 #define MGSTT_MODULE_CONFIG "GGSJA4-KO"

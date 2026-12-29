@@ -375,7 +375,7 @@ bool drawPtName(std::vector<u8>& out, u32 W, u32 H, const CardShape& c, const ch
     HDC dc = CreateCompatibleDC(nullptr);
     if (!dc) return false;
     BITMAPINFO bi{};
-    bi.bmiHeader = {sizeof(BITMAPINFOHEADER), LONG(W), -LONG(H), 1, 32, BI_RGB};
+    bi.bmiHeader = {sizeof(BITMAPINFOHEADER), LONG(W), -LONG(H), 1, 32, BI_RGB, 0, 0, 0, 0, 0};
     void* bits = nullptr;
     HBITMAP bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
     if (!bmp || !bits) {
@@ -437,7 +437,7 @@ std::vector<u8> textCoverage(const char* utf8, int em, int w, int h, int x, int 
     HDC dc = CreateCompatibleDC(nullptr);
     if (!dc) return cov;
     BITMAPINFO bi{};
-    bi.bmiHeader = {sizeof(BITMAPINFOHEADER), LONG(w), -LONG(h), 1, 32, BI_RGB};
+    bi.bmiHeader = {sizeof(BITMAPINFOHEADER), LONG(w), -LONG(h), 1, 32, BI_RGB, 0, 0, 0, 0, 0};
     void* bits = nullptr;
     HBITMAP bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
     if (bmp && bits) {
@@ -859,7 +859,7 @@ void faceNote(Kind& k, bool on, u32 fmt, u32 w, u32 h, const u8* data, u32 tlutF
 }  // namespace
 
 namespace gfx {
-void codecPanelNoteTexture(u32 fmt, u32 w, u32 h, const u8* data, u32 bytes, u32 tlutFmt, const u8* tlut, u32 entries) {
+void codecPanelNoteTexture(u32 fmt, u32 w, u32 h, const u8* data, u32 tlutFmt, const u8* tlut, u32 entries) {
     static const bool allowed = !(rt::envGet("MGSTT_CODEC_FACES_4K") && rt::envGet("MGSTT_CODEC_FACES_4K")[0] == '0');
     if (!data || !codecShown()) return;
     if ((fmt == 8 || fmt == 9) && !tlut) return;

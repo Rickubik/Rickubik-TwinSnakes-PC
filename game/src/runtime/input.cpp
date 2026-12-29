@@ -194,7 +194,7 @@ void defaultKeyboard() {
     const auto& c = aurora::pad::controls();
     std::vector<Binding> keys;
     auto key = [&](aurora::binding::ControlId target, SDL_Scancode k, float scale = 1.f) {
-        keys.push_back({.input = {.control = PhysicalInput::Key{k}}, .target = target, .scale = scale});
+        keys.push_back({.input = {.control = PhysicalInput::Key{k}}, .target = target, .held = {}, .scale = scale});
     };
     // Moving: WASD or the arrow keys; C-stick: IJKL.
     key(c.leftX, SDL_SCANCODE_A, -1.f);

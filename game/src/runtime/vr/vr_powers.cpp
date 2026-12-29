@@ -108,7 +108,7 @@ void bullet(Guest& g, const float* from, const float* way, u32 flags, u32 size, 
 }
 
 // --- Ocelot -----------------------------------------------------------------------------------
-constexpr int kHolster = 2, kAims = 5, kFires = 6, kLoads = 7;  // his own motions
+constexpr int kFires = 6, kLoads = 7;  // his own motions
 constexpr s32 kCylinder = 6, kBetween = 16, kLoading = 110, kDrawn = 100;
 constexpr u32 kShotSound = 1568, kRoundIn = 1569, kSpin = 1567, kRicochet = 40;
 constexpr u32 kSocom = 3, kLoudShot = 10;
@@ -212,7 +212,7 @@ void ocelotFrame(Guest& g) {
 }
 
 // --- walking as he crouches ------------------------------------------------------------------
-constexpr u32 kLowSlow = 57, kLowFast = 56;  // Snake's own, in his cardboard box
+constexpr u32 kLowSlow = 57;  // Snake's own, in his cardboard box
 void lowWalk(Guest& g, s32 frame) {
     const int way = stickWay();
     if (!frame) g.call(A.snakeAnim, {work(), kLowSlow, 0, 8}), pace(1.15f);

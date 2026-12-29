@@ -34,7 +34,8 @@ DiscSecond s_disc2;
 const DiscSecond& discSecond() {
     const std::string key = s_discPath + "|" + settings::get().disc2Path;
     if (s_disc2.key != key) {
-        s_disc2 = {key};
+        s_disc2 = {};
+        s_disc2.key = key;
         s_disc2.path = discFindSecondFor(s_discPath, &s_disc2.note);
         if (!s_disc2.path.empty()) discProblem(s_disc2.path, &s_disc2.what);
         s_disc2Edit = s_disc2.path;

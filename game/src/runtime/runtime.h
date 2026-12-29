@@ -373,7 +373,7 @@ void promptTextNoteTexture(u32 fmt, u32 w, u32 h, const u8* data, u32 bytes, u32
                            u32 tlutEntries);
 void subtitlesNoteTexture(u32 fmt, u32 w, u32 h, const u8* data, u32 bytes);
 void codecFaceNoteTexture(u32 fmt, u32 w, u32 h, const u8* data, u32 bytes);
-void codecPanelNoteTexture(u32 fmt, u32 w, u32 h, const u8* data, u32 bytes, u32 tlutFmt, const u8* tlut,
+void codecPanelNoteTexture(u32 fmt, u32 w, u32 h, const u8* data, u32 tlutFmt, const u8* tlut,
                            u32 entries);  // (the strip: 4x)  // gfx/subtitles_hd.cpp: the codec's faces 4x (packs on)
 bool subtitlesSubmit(const u8* data, float x, float y, float w, float h, u8 fade);
 void subtitlesDraw();
