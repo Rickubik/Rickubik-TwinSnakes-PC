@@ -1,6 +1,8 @@
 // GameCube disc images: ISO/GCM, RVZ/WIA and GCZ. The RVZ/WIA layout follows Dolphin's format
 // description (docs/WiaAndRvz.md); no Dolphin code. Only what a GameCube disc needs: no Wii
 // partitions, zstd or no compression (what Dolphin writes by default).
+// What a file says of itself is not believed: a size is held to what the file or a disc can have before memory is taken
+// for it, so that a damaged one is refused and does not end the program (tests/damaged).
 // GCZ (zlib blocks) from its header's layout (class Gcz).
 // CISO (class Ciso) and an extracted disc's folder (class Folder).
 #include "disc_image.h"
@@ -20,6 +22,7 @@
 #include <filesystem>
 #include <list>
 #include <string>
+#include <system_error>
 #include <unordered_map>
 #include <vector>
 
@@ -43,13 +46,19 @@ uint64_t fileSize(FILE* f) {
     _fseeki64(f, 0, SEEK_END);
     return uint64_t(_ftelli64(f));
 }
+// [off, off + len) lies in what has `size` bytes
+bool inside(uint64_t off, uint64_t len, uint64_t size) { return off <= size && len <= size - off; }
+
+constexpr uint64_t kMostDisc = 1ull << 32;  // (a disc's offsets are 32 bits; the pressed ones have 1.4 GB)
+constexpr uint32_t kMemory = 24u << 20;  // the console's: a program or a file table has to fit in it
+constexpr uint32_t kMostWhole = 256u << 20;  // a file read whole (the films and the voices, larger, never are)
 
 class Iso final : public Image {
 public:
     explicit Iso(FILE* f) : f_(f) { size_ = fileSize(f_); }
     ~Iso() override { fclose(f_); }
     bool read(uint64_t off, void* dst, uint32_t len) override {
-        return off + len <= size_ && seekRead(f_, off, dst, len);
+        return inside(off, len, size_) && seekRead(f_, off, dst, len);
     }
     uint64_t size() const override { return size_; }
     const char* kind() const override { return "ISO"; }
@@ -79,7 +88,7 @@ public:
             const size_t take = std::min(n, size_t(K * 4) - pos_);
             for (size_t i = 0; i < take; i++) {
                 const size_t p = pos_ + i;
-                out[i] = uint8_t(b_[p / 4] >> (24 - 8 * (p % 4)));
+                out[i] = uint8_t(b_[p / 4] >> kShift[p % 4]);
             }
             out += take;
             pos_ += take;
@@ -93,6 +102,7 @@ public:
 
 private:
     static constexpr int K = 521, J = 32;
+    static constexpr uint8_t kShift[4] = {24, 18, 8, 0};  // (18 it is, not 16)
     void forward() {
         for (int i = 0; i < J; i++) b_[i] ^= b_[i + K - J];
         for (int i = J; i < K; i++) b_[i] ^= b_[i - J];
@@ -111,15 +121,17 @@ public:
 
     bool init(FILE* f, std::string& error) {
         f_ = f;
+        fileSize_ = fileSize(f_);
         uint8_t h[0x48];
         if (!seekRead(f_, 0, h, sizeof h)) return fail(error, "short file");
         rvz_ = memcmp(h, "RVZ\x01", 4) == 0;
         if (!rvz_ && memcmp(h, "WIA\x01", 4) != 0) return fail(error, "not an RVZ/WIA file");
         const uint32_t discSize = be32(h + 0x0C);
         isoSize_ = be64(h + 0x24);
-        std::vector<uint8_t> d(discSize);
-        if (!seekRead(f_, 0x48, d.data(), discSize) || discSize < 16 + 0x80 + 16 + 20 + 33)
+        if (discSize < 16 + 0x80 + 16 + 20 + 33 || discSize > 0x10000 || isoSize_ > kMostDisc)
             return fail(error, "bad disc struct");
+        std::vector<uint8_t> d(discSize);
+        if (!seekRead(f_, 0x48, d.data(), discSize)) return fail(error, "bad disc struct");
         const uint32_t discType = be32(&d[0]);
         compr_ = be32(&d[4]);
         chunk_ = be32(&d[12]);
@@ -135,22 +147,25 @@ public:
         const uint32_t groupSize = be32(&d[o + 28]);
         if (discType != 1 || nPart) return fail(error, "only GameCube discs are supported");
         if (compr_ != 0 && compr_ != 5) return fail(error, "unsupported compression (zstd or none only)");
-        if (!chunk_) return fail(error, "bad chunk size");
+        if (chunk_ < kSector || chunk_ > (64u << 20)) return fail(error, "bad chunk size");
+        const size_t groupEntry = rvz_ ? 12 : 8;  // (RVZ: the packed size too)
         std::vector<uint8_t> raw, gt;
-        if (!table(rawOff, rawSize, size_t(nRaw) * 0x18, raw) || !table(groupOff, groupSize, size_t(nGroups) * 12, gt))
+        if (nRaw > 4096 || nGroups > kMostDisc / kSector + nRaw || !table(rawOff, rawSize, size_t(nRaw) * 0x18, raw) ||
+            !table(groupOff, groupSize, size_t(nGroups) * groupEntry, gt))
             return fail(error, "cannot read the tables");
         for (uint32_t i = 0; i < nRaw; i++) {
             const uint8_t* e = &raw[size_t(i) * 0x18];
             raw_.push_back({be64(e), be64(e + 8), be32(e + 16), be32(e + 20)});
         }
         for (uint32_t i = 0; i < nGroups; i++) {
-            const uint8_t* e = &gt[size_t(i) * 12];
-            groups_.push_back({be32(e), be32(e + 4), be32(e + 8)});
+            const uint8_t* e = &gt[size_t(i) * groupEntry];
+            groups_.push_back({be32(e), be32(e + 4), rvz_ ? be32(e + 8) : 0});
         }
         return true;
     }
 
     bool read(uint64_t off, void* dstv, uint32_t len) override {
+        if (!inside(off, len, isoSize_)) return false;
         auto* dst = static_cast<uint8_t*>(dstv);
         if (off < 0x80) {
             const uint32_t take = uint32_t(std::min<uint64_t>(len, 0x80 - off));
@@ -161,7 +176,7 @@ public:
         }
         while (len) {
             const RawRange* r = nullptr;
-            uint64_t base = 0, end = 0;
+            uint64_t base = 0, end = 0, next = off + len;
             for (const RawRange& x : raw_) {
                 base = x.off - x.off % kSector;
                 end = x.off + x.size;
@@ -169,16 +184,19 @@ public:
                     r = &x;
                     break;
                 }
+                if (base > off) next = std::min(next, base);
             }
-            if (!r) {  // outside every raw-data range
-                memset(dst, 0, len);
-                return true;
+            if (!r) {  // outside every raw-data range: zeros, up to the next one
+                const uint32_t gap = uint32_t(next - off);
+                memset(dst, 0, gap);
+                off += gap, dst += gap, len -= gap;
+                continue;
             }
             const uint64_t local = (off - base) / chunk_;
             const uint64_t gStart = base + local * chunk_;
             const uint32_t gBytes = uint32_t(std::min<uint64_t>(chunk_, end - gStart));
             const std::vector<uint8_t>* blob = group(r->group + uint32_t(local), gStart, gBytes);
-            if (!blob) return false;
+            if (!blob || blob->size() < gBytes) return false;  // (one group in two places of the disc: damaged)
             const uint32_t within = uint32_t(off - gStart);
             const uint32_t take = std::min(len, gBytes - within);
             memcpy(dst, blob->data() + within, take);
@@ -206,6 +224,7 @@ private:
     }
 
     bool table(uint64_t off, uint32_t size, size_t outSize, std::vector<uint8_t>& out) {
+        if (!inside(off, size, fileSize_)) return false;
         std::vector<uint8_t> data(size);
         if (!seekRead(f_, off, data.data(), size)) return false;
         if (compr_ == 5) {
@@ -228,6 +247,9 @@ private:
         if (size == 0) {
             out.assign(bytes, 0);
         } else {
+            // (packed: at most each byte of the group with a head of its own, and a seed)
+            if (!inside(uint64_t(g.off4) << 2, size, fileSize_) || g.packed > uint64_t(chunk_) * 2 + 0x10000)
+                return nullptr;
             std::vector<uint8_t> data(size);
             if (!seekRead(f_, uint64_t(g.off4) << 2, data.data(), size)) return nullptr;
             if (compressed) {
@@ -255,9 +277,10 @@ private:
         size_t p = 0;
         while (out.size() < want && p + 4 <= data.size()) {
             uint32_t n = be32(&data[p]);
+            const bool junk = n & 0x80000000u;
+            n = uint32_t(std::min<size_t>(n & 0x7FFFFFFFu, want - out.size()));
             p += 4;
-            if (n & 0x80000000u) {
-                n &= 0x7FFFFFFFu;
+            if (junk) {
                 if (p + 68 > data.size()) break;
                 Lfg lfg(&data[p]);
                 p += 68;
@@ -277,7 +300,7 @@ private:
     FILE* f_ = nullptr;
     bool rvz_ = false;
     uint32_t compr_ = 0, chunk_ = 0;
-    uint64_t isoSize_ = 0;
+    uint64_t isoSize_ = 0, fileSize_ = 0;
     uint8_t dhead_[0x80] = {};
     std::vector<RawRange> raw_;
     std::vector<Group> groups_;
@@ -306,7 +329,8 @@ public:
         size_ = le64(h + 16);
         block_ = le32(h + 24);
         const uint32_t n = le32(h + 28);
-        if (block_ == 0 || block_ > (16u << 20) || n == 0 || n > (1u << 26) || uint64_t(n) * block_ < size_)
+        if (block_ == 0 || block_ > (16u << 20) || n == 0 || uint64_t(n) * block_ < size_ || size_ > kMostDisc ||
+            !inside(sizeof h, uint64_t(n) * 12, fileSize(f_)))
             return fail(error, "damaged GCZ header");
         std::vector<uint8_t> t(size_t(n) * 8);
         if (!seekRead(f_, sizeof h, t.data(), t.size())) return fail(error, "cannot read the GCZ block table");
@@ -317,7 +341,7 @@ public:
     }
 
     bool read(uint64_t off, void* dst, uint32_t len) override {
-        if (off + len > size_) return false;
+        if (!inside(off, len, size_)) return false;
         auto* out = static_cast<uint8_t*>(dst);
         while (len) {
             const uint32_t at = uint32_t(off % block_), take = std::min<uint32_t>(len, block_ - at);
@@ -404,7 +428,7 @@ public:
         return true;
     }
     bool read(uint64_t off, void* dst, uint32_t len) override {
-        if (off + len > size_) return false;
+        if (!inside(off, len, size_)) return false;
         auto* out = static_cast<uint8_t*>(dst);
         while (len) {
             const uint64_t b = off / block_, in = off % block_;
@@ -497,7 +521,13 @@ public:
             const uint32_t nameOff = be32(e) & 0xFFFFFF;
             if (nameOff >= namesLen) continue;
             const std::string name(names + nameOff, strnlen(names + nameOff, namesLen - nameOff));
-            const fs::path p = dirs.back().second / fs::path(std::u8string(name.begin(), name.end()));
+            fs::path p = dirs.back().second;
+            try {
+                p /= fs::path(std::u8string(name.begin(), name.end()));
+            } catch (const std::system_error&) {  // (Windows, of a name that is not UTF-8)
+                missing++;
+                continue;
+            }
             if (e[0]) dirs.push_back({be32(e + 8), p});
             else if (be32(e + 8)) {
                 if (!fs::is_regular_file(p, ec)) missing++;
@@ -513,7 +543,7 @@ public:
         return true;
     }
     bool read(uint64_t off, void* dst, uint32_t len) override {
-        if (off + len > size_) return false;
+        if (!inside(off, len, size_)) return false;
         auto* out = static_cast<uint8_t*>(dst);
         memset(out, 0, len);
         // the parts that overlap [off, off + len): from the last one starting at or before off
@@ -680,13 +710,17 @@ bool readDol(Image& img, std::string& out, std::string& error) {
         error = "cannot read the DOL header";
         return false;
     }
-    uint32_t size = 0x100;
+    uint64_t size = 0x100;
     for (int i = 0; i < 18; i++) {
         const uint32_t o = be32(dh + 4 * i), s = be32(dh + 0x90 + 4 * i);
-        if (s) size = std::max(size, o + s);
+        if (s) size = std::max(size, uint64_t(o) + s);
     }
-    out.resize(size);
-    if (!img.read(dolOff, out.data(), size)) {
+    if (size > kMemory || !inside(dolOff, size, img.size())) {
+        error = "the DOL header is damaged";
+        return false;
+    }
+    out.resize(size_t(size));
+    if (!img.read(dolOff, out.data(), uint32_t(size))) {
         error = "cannot read the DOL";
         return false;
     }
@@ -700,8 +734,9 @@ bool findFile(Image& img, const std::string& path, uint64_t& offset, uint64_t& s
         return false;
     }
     const uint32_t fstOff = be32(hdr + 0x424), fstSize = be32(hdr + 0x428);
-    std::string fst(fstSize, '\0');
-    if (fstSize < 12 || !img.read(fstOff, fst.data(), fstSize)) {
+    const bool fits = fstSize >= 12 && fstSize <= kMemory && inside(fstOff, fstSize, img.size());
+    std::string fst(fits ? fstSize : 0, '\0');
+    if (!fits || !img.read(fstOff, fst.data(), fstSize)) {
         error = "cannot read the file table";
         return false;
     }
@@ -737,6 +772,10 @@ bool findFile(Image& img, const std::string& path, uint64_t& offset, uint64_t& s
 bool readFile(Image& img, const std::string& path, std::string& out, std::string& error) {
     uint64_t offset = 0, size = 0;
     if (!findFile(img, path, offset, size, error)) return false;
+    if (size > kMostWhole || !inside(offset, size, img.size())) {
+        error = path + ": the file table is damaged";
+        return false;
+    }
     out.resize(size_t(size));
     if (!img.read(offset, out.data(), uint32_t(size))) {
         error = "cannot read " + path;
