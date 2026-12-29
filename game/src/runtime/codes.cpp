@@ -11,6 +11,7 @@
 // of time: a function a code changes - or that the code's own PowerPC code patches - runs in the
 // interpreter instead, from the code in guest memory (code_patch.cpp). Types this engine does not
 // implement (C4, F2, F4, F6, ...) are listed as unsupported and never run.
+#include "../../config/addresses.h"
 #include "game_id.h"
 #include <algorithm>
 #include <cctype>
@@ -94,8 +95,8 @@ u32 moduleTextEnd() {
 }
 bool isCodeAddr(u32 a) {
     if (a >= 0xC0000000u && a < 0xC1800000u) a -= 0x40000000u;
-    return (a >= 0x80000100u && a < 0x80001800u) || (a >= 0x80003100u && a < 0x80062240u) ||
-           (a >= 0x7F0080ECu && a < moduleTextEnd());
+    return (a >= addr::kVectors && a < addr::kFreeLow) || (a >= addr::kMainText && a < addr::kMainTextEnd) ||
+           (a >= addr::kModuleText && a < moduleTextEnd());
 }
 
 // "XXXXXXXX YYYYYYYY" (spaces optional): false for anything else (encrypted AR codes, junk)
@@ -346,7 +347,7 @@ u32 geckoOp(u32 w0) {
 // (0x80001800-0x80003000, free memory in this game, within a branch's reach of all its code),
 // each block at an address of its own for as long as the program runs
 // (its top 256 bytes, 0x80002F00, hold the Options screen's PC SETTINGS help line: hle_game.cpp)
-constexpr u32 kAsmLo = 0x80001800u, kAsmHi = 0x80002F00u;
+constexpr u32 kAsmLo = addr::kFreeLow, kAsmHi = addr::kFreeText;
 struct AsmSlot {
     u32 addr, bytes;
 };

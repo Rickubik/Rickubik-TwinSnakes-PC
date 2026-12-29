@@ -7,6 +7,7 @@
 #include <optional>
 #include <vector>
 
+#include "../../config/addresses.h"
 #include "runtime.h"
 #include "realtime_codec.h"
 #include "table.h"
@@ -187,13 +188,7 @@ static const u32 kScheduler = gameSym("ActorScheduler");
 // a room of 3.5 MiB it never checks the end of; his own pack leaves about 300 KiB. A person whose textures are bigger
 // ran over the game's variables. With one, that room starts at the top of the 8 MiB the port maps after the console's
 // 24 (runtime.h kMem1Ext), which the game is not told about. The routine that sets the room up, and where it keeps the top.
-#if defined(MGSTT_REGION_PAL)
-constexpr u32 kResidentInit = 0x7F0FE528, kResidentTop = 0x805718A4, kStrandTick = 0x7F19B114;
-#elif defined(MGSTT_REGION_JAPAN)
-constexpr u32 kResidentInit = 0x7F3CA6D0, kResidentTop = 0x805ACC14, kStrandTick = 0x7F301EA0;
-#else
-constexpr u32 kResidentInit = 0x7F3CA528, kResidentTop = 0x805ACC04, kStrandTick = 0x7F301D2C;
-#endif
+using addr::kResidentInit, addr::kResidentTop, addr::kStrandTick;
 // The bandana's tails are actors of their own, tied to the player's body (+F8 whose, +158 shown): not for the others
 static const u32 kSnakeActor = gameSym("SnakeActorPtr");
 static void strandTick(u32 actor) {

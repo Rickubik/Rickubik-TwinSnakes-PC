@@ -1,4 +1,5 @@
 // The game module: the Options screen's PC SETTINGS and the HUD's words in the chosen language.
+#include "../../config/addresses.h"
 #include "hle_game_internal.h"
 #include "scene_sound.h"
 
@@ -13,7 +14,7 @@ namespace rt {
 // the cursor's row, message 17 for row 9, through MsgGet); MsgGet (message table id r3, index r4: the text).
 namespace hle {
 int s_optHelpRow = -1;  // the row OptionsHelp makes the help line of (-1: not in it)
-constexpr u32 kOptHelpBuf = 0x80002F00u;  // (codes.cpp leaves 0x80002F00-0x80003000 to it)
+constexpr u32 kOptHelpBuf = addr::kFreeText;  // (codes.cpp leaves 0x80002F00-0x80003000 to it)
 
 // The game's text: ASCII, a letter past it as 0x1F and its Mac Roman code - 0x7F (PT-BR's "instala\x1f\x0e\x1f\x0co":
 // instalação)
@@ -942,7 +943,7 @@ bool koFontLoad(const std::string& mod) {
     if (d.size() < 16 || memcmp(d.data(), "MGSKOFNT", 8) != 0) return false;
     const u32 at = ((u32(d[8]) << 24) | (u32(d[9]) << 16) | (u32(d[10]) << 8) | d[11]) - kKoShift,
               len = (u32(d[12]) << 24) | (u32(d[13]) << 16) | (u32(d[14]) << 8) | d[15];
-    if (len != d.size() - 16 || at < 0x80003100u || at + len > 0x80280000u) return false;
+    if (len != d.size() - 16 || at < addr::kMainText || at + len > addr::kMainDataEnd) return false;
     for (u32 i = 0; i < len; i++) wr8(at + i, d[16 + i]);
     logf("lang", "Korean letters: %u bytes at %08X (%s)", len, at, mod.c_str());
     return true;
@@ -1014,7 +1015,7 @@ void hle_GlyphAddr(Ctx& c) {
     if (!s_koFont) return;
     const s32 lead = s32(code) >> 8;
     if (lead < 0x81 || lead > 0x85) return;  // (the kanji: as the game has it)
-    constexpr u32 kBase = 0x801B7400u - kKoShift;
+    constexpr u32 kBase = addr::kKoreanLetters - kKoShift;
     const u32 index = lead == 0x81 ? code - 0x8101u : lead == 0x82 ? code - 0x81B0u : code - 0x825Cu;
     const u32 a = kBase + index * 144u;
     c.r[3] = a < kBase ? kBase : a;

@@ -1,4 +1,5 @@
 // The game module: the mod camera's ceilings, the PSX title and Game Over, the alert radar.
+#include "../../config/addresses.h"
 #include "hle_game_internal.h"
 #include "camera.h"
 #include "dev_saves.h"
@@ -43,8 +44,8 @@ bool roofOn() {
 bool modCameraDriving() {
     if (!s_inPlay || codecOpen()) return false;
     // the mod's own off / script switches (on its way back to the game's camera the picture is still not the game's)
-    if ((rd32(0x80004D8C) || rd32(0x80004D94)) && !cameraPassing()) return false;
-    const u32 core = 0x80004C20;
+    if ((rd32(addr::kCameraModMode) || rd32(addr::kCameraModAside)) && !cameraPassing()) return false;
+    const u32 core = addr::kCameraMod;
     // (+0x88: its field of view while it drives, 1.0 while not - 0.8 as it comes, camera_fov / aiming change it)
     if (rd32(core) != 0x4D475322u || !rd32(core + 0xC) || rd32(core + 0x88) == 0x3F800000u) return false;
     if (rd32(kRoof.view) == 0x22) return false;  // first person
@@ -167,7 +168,7 @@ void roofWiden() {
         const char* e = rt::envGet("MGSTT_CAM_FOV");
         return !(e && e[0] == '0' && !e[1]);
     }();
-    if (!on || ((rd32(0x80004D8C) || rd32(0x80004D94)) && !cameraPassing())) return;
+    if (!on || ((rd32(addr::kCameraModMode) || rd32(addr::kCameraModAside)) && !cameraPassing())) return;
     roofWidenSlot(kRoof.camRec, 0);
     roofWidenSlot(kRoof.camRec + 0x3B4, 1);
 }
@@ -229,8 +230,8 @@ void roofDump(u32 cam) {
     if (!isMem1(list) && !isVm(list)) return;
     const u32 n = rd32(list + 4), arr = rd32(list + 8);
     logf("roof", "camera list %08X: %u objects; gates core %08X +C %08X +88 %08X ADC %08X 3000 %08X D8C %08X D94 %08X",
-         list, n, rd32(0x80004C20), rd32(0x80004C2C), rd32(0x80004CA8), rd32(kRoof.view), rd32(kRoof.codec),
-         rd32(0x80004D8C), rd32(0x80004D94));
+         list, n, rd32(addr::kCameraMod), rd32(addr::kCameraMod + 0x0C), rd32(addr::kCameraMod + 0x88), rd32(kRoof.view), rd32(kRoof.codec),
+         rd32(addr::kCameraModMode), rd32(addr::kCameraModAside));
     {
         const u32 g = kRoof.cull, link = rd32(kRoof.link);
         logf(

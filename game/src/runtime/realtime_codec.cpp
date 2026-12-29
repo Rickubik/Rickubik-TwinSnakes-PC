@@ -1,3 +1,4 @@
+#include "../../config/addresses.h"
 #include "realtime_codec.h"
 
 #include <algorithm>
@@ -70,13 +71,7 @@ constexpr u32 kRadioPause = 1;
 // frame's messages over (only with no pause at all) and the routine an actor reads its own with (none under a pause)
 const u32 kMailDaemon = A.scheduler + 0xB50, kMailRead = A.scheduler + 0x195C;
 // the two boxes, in turn the one actors read and the one they write: 0x1010 bytes each, +0x800 how many messages
-#if defined(MGSTT_REGION_PAL)
-constexpr u32 kMailBoxes = 0x8056F570;
-#elif defined(MGSTT_REGION_JAPAN)
-constexpr u32 kMailBoxes = 0x805AA8E0;
-#else
-constexpr u32 kMailBoxes = 0x805AA8D0;
-#endif
+using addr::kMailBoxes;
 u32 mailToRead() { return kMailBoxes + (rd32(kMailBoxes - 0x10) & 1) * 0x1010 + 0x800; }
 int s_group = -1;  // the pass under way (realtimeCodecSchedulerGroup), -1 outside one
 constexpr u32 kLevels = 12, kLevelSize = 0x44;
@@ -84,11 +79,7 @@ constexpr u32 kLevels = 12, kLevelSize = 0x44;
 // The routine the scheduler's loop calls after each actor (a reset under way: the word it returns), in the game's main
 // program: four instructions, lis / addi / lwz / blr, the same in every edition (the module's code is not in the
 // game's memory, its main program's is). Anything else and the passes stay the game's own (realtimeCodecSchedulerPass).
-#if defined(MGSTT_REGION_PAL)
-constexpr u32 kResetRead = 0x8004E74C;
-#else
-constexpr u32 kResetRead = 0x8004DCDC;  // (USA, Japan and Korea)
-#endif
+using addr::kResetRead;
 struct SchedulerCode {
     u32 resetWord = 0;
     bool ok = false;
@@ -734,8 +725,8 @@ bool realtimeCodecSchedulerBegin(u32 address) {
     // MGSTT_CODEC_LIVE_QLOG=<n> (diagnosis, PAL): the renderer's object queue count (80583994) every n passes
     static const u32 qlog = envU32("MGSTT_CODEC_LIVE_QLOG", 0);
     if (qlog && passes % qlog == 0)
-        logf("codec", "live: queue %u objects, list %08X %08X vi=%u", peekGuest32(0x80583994), peekGuest32(0x80583990),
-             peekGuest32(0x80583998), viRetraceCount());
+        logf("codec", "live: queue %u objects, list %08X %08X vi=%u", peekGuest32(addr::kRenderList + 4), peekGuest32(addr::kRenderList),
+             peekGuest32(addr::kRenderList + 8), viRetraceCount());
     if (passes++ % 300 == 0) logf("codec", "live: scheduler pass %u vi=%u", passes, viRetraceCount());
     return true;
 }
@@ -1035,7 +1026,7 @@ void realtimeCodecIncomingPrompt() { s_incomingAt.store(viRetraceCount() | 1u); 
 struct DiffRange {
     u32 at, bytes;
 };
-constexpr DiffRange kDiff[] = {{0x80588000, 0x1000}, {0x80596CFC, 0x1290}, {0x80556C00, 0x200}};
+constexpr DiffRange kDiff[] = {{addr::kRenderWords, 0x1000}, {addr::kCameraRecord, 0x1290}, {addr::kStageWords, 0x200}};
 std::vector<u32> s_diffBefore;
 void diffTake(std::vector<u32>& out) {
     out.clear();
@@ -1084,13 +1075,7 @@ bool realtimeCodecSkipsFunction(u32 address, const Ctx& context) {
 // object of the codec's has bit 0x8000 in its flags (with the codec's screen up the game draws no others). The routine
 // that sets a draw up is called before each object, and once more after it: there the bridge is told whose draws follow
 // (kCodecObjectMagic). The sizes of the pictures alone took pieces of the life bar and of the map for the codec's.
-#if defined(MGSTT_REGION_PAL)
-constexpr u32 kObjectSetup = 0x7F2C84B8, kObjectBefore = 0x7F12AE88;
-#elif defined(MGSTT_REGION_JAPAN)
-constexpr u32 kObjectSetup = 0x7F1DEEA0, kObjectBefore = 0x7F3BA5A0;  // (Korea runs the same module)
-#else
-constexpr u32 kObjectSetup = 0x7F1DED48, kObjectBefore = 0x7F3BA3F8;
-#endif
+using addr::kObjectSetup, addr::kObjectBefore;
 constexpr u32 kObjectAfter = kObjectBefore + 0x1C;
 bool realtimeCodecObject(u32 address, const Ctx& c) {
     if (address != kObjectSetup) return false;
@@ -1133,7 +1118,7 @@ void realtimeCodecFunctionEntry(u32 address, const Ctx& context) {
     const u32 owner = context.r[3];
     if (address == A.codecActorTick) {
         // The audit verifies these loads. Log the words verbatim while tracing audio ownership.
-        if ((owner & 3u) || owner < 0x80000000u || owner > 0x81800000u - 0x224u) return;
+        if ((owner & 3u) || owner < 0x80000000u || owner > addr::kMem1End - 0x224u) return;
         const u32 track = peekGuest32(owner + 0x1D8u);
         const u32 phase = peekGuest32(owner + 0x1DCu);
         if (owner == s.actor && track == s.track && phase == s.actorPhase) return;

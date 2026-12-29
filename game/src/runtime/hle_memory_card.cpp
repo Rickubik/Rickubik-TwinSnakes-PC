@@ -1,4 +1,5 @@
 // The game module: the PSX menu colours and the memory card list.
+#include "../../config/addresses.h"
 #include "hle_memory_card_internal.h"
 
 namespace rt {
@@ -50,7 +51,7 @@ void gxCall(const Ctx& c, u32 addr, std::initializer_list<u32> args) {
 void gxColor(const Ctx& c, u32 index, u8 r, u8 g, u8 b, u8 a) {
     const u32 at = c.r[1] - 32;  // (below the caller's frame, above ours)
     wr8(at, r), wr8(at + 1, g), wr8(at + 2, b), wr8(at + 3, a);
-    gxCall(c, 0x800450B4u, {index, at});  // GXSetTevKColor
+    gxCall(c, addr::kGXSetTevKColor, {index, at});
 }
 void hueBegin(const Ctx& c) {
     const u32 actor = s_stripActor;
@@ -79,23 +80,23 @@ void hueBegin(const Ctx& c) {
     s_hueActive = true;
     const u32 alpha0 = s_hueSaved[5], texswap = (alpha0 >> 2) & 3u;
     gxColor(c, 0, e[0], e[1], e[2], 255);
-    gxCall(c, 0x80045228u, {1, 1, 2, 0, 3});  // GXSetTevSwapModeTable: GBR
-    gxCall(c, 0x80045228u, {2, 2, 0, 1, 3});  //                        BRG
-    gxCall(c, 0x80044E64u, {0, 15, 8, 14, 15});  // GXSetTevColorIn
-    gxCall(c, 0x80044EECu, {0, 0, 0, 0, 1, 0});  // GXSetTevColorOp
-    gxCall(c, 0x80045128u, {0, 0x10});  // GXSetTevKColorSel
-    gxCall(c, 0x800451E0u, {0, alpha0 & 3u, 1});  // GXSetTevSwapMode
+    gxCall(c, addr::kGXSetTevSwapModeTable, {1, 1, 2, 0, 3});  // GBR
+    gxCall(c, addr::kGXSetTevSwapModeTable, {2, 2, 0, 1, 3});  // BRG
+    gxCall(c, addr::kGXSetTevColorIn, {0, 15, 8, 14, 15});
+    gxCall(c, addr::kGXSetTevColorOp, {0, 0, 0, 0, 1, 0});
+    gxCall(c, addr::kGXSetTevKColorSel, {0, 0x10});
+    gxCall(c, addr::kGXSetTevSwapMode, {0, alpha0 & 3u, 1});
     for (u32 stage = 1; stage <= 2; stage++) {
-        gxCall(c, 0x80044C2Cu, {stage});
-        gxCall(c, 0x80045378u, {stage, 0, 0, 255});  // GXSetTevOrder
-        gxCall(c, 0x80044E64u, {stage, 15, 8, 14, 0});
-        gxCall(c, 0x80044EECu, {stage, (e[3] >> (stage - 1)) & 1u, 0, 0, stage == 2 ? 1u : 0u, 0});
-        gxCall(c, 0x80044EA8u, {stage, 7, 7, 7, 0});  // GXSetTevAlphaIn
-        gxCall(c, 0x80044F54u, {stage, 0, 0, 0, 1, 0});  // GXSetTevAlphaOp
-        gxCall(c, 0x80045128u, {stage, stage == 1 ? 0x14u : 0x18u});
-        gxCall(c, 0x800451E0u, {stage, 0, stage == 1 ? texswap : 2u});
+        gxCall(c, addr::kGXSetTevDirect, {stage});
+        gxCall(c, addr::kGXSetTevOrder, {stage, 0, 0, 255});
+        gxCall(c, addr::kGXSetTevColorIn, {stage, 15, 8, 14, 0});
+        gxCall(c, addr::kGXSetTevColorOp, {stage, (e[3] >> (stage - 1)) & 1u, 0, 0, stage == 2 ? 1u : 0u, 0});
+        gxCall(c, addr::kGXSetTevAlphaIn, {stage, 7, 7, 7, 0});
+        gxCall(c, addr::kGXSetTevAlphaOp, {stage, 0, 0, 0, 1, 0});
+        gxCall(c, addr::kGXSetTevKColorSel, {stage, stage == 1 ? 0x14u : 0x18u});
+        gxCall(c, addr::kGXSetTevSwapMode, {stage, 0, stage == 1 ? texswap : 2u});
     }
-    gxCall(c, 0x80045514u, {3});  // GXSetNumTevStages
+    gxCall(c, addr::kGXSetNumTevStages, {3});
 }
 void hueEnd(const Ctx& c) {
     if (!s_hueActive) return;
@@ -103,16 +104,16 @@ void hueEnd(const Ctx& c) {
     const u32 gp = s_hueGx;
     const unsigned strength = hue_envelope[s_huePhase];
     if (strength) {  // the five red glows, growing with the cycle
-        gxCall(c, 0x80045514u, {1});
-        gxCall(c, 0x80045128u, {0, 0x0D});
-        gxCall(c, 0x80045884u, {1, 1, 1, 3});  // GXSetBlendMode: additive
+        gxCall(c, addr::kGXSetNumTevStages, {1});
+        gxCall(c, addr::kGXSetTevKColorSel, {0, 0x0D});
+        gxCall(c, addr::kGXSetBlendMode, {1, 1, 1, 3});  // additive
         static const unsigned weights[] = {56, 46, 36, 26, 18};
         for (unsigned layer = 0; layer < 5; layer++) {
             const unsigned red = (weights[layer] * strength) >> 8;
             gxColor(c, 1, u8(red), u8(red >> 4), 0, 255);
             const unsigned w = 0x1000 + (((layer + 1) * s_hueRaw * 164) >> 10),
                            h = 0xE00 + (((layer + 1) * s_hueRaw * 143) >> 10);
-            gxCall(c, 0x80042458u, {0x80, 4, 4});  // GXBegin: quads, the strips' vertex format
+            gxCall(c, addr::kGXBegin, {0x80, 4, 4});  // quads, the strips' vertex format
             for (unsigned corner = 0; corner < 4; corner++) {
                 const bool right = corner == 1 || corner == 2, bottom = corner >= 2;
                 wr16(0xCC008000u, u16(right ? 0x1000 + w : 0x1000 - w));
@@ -121,7 +122,7 @@ void hueEnd(const Ctx& c) {
                 wr16(0xCC008000u, bottom ? 0x1000u : 0u);
             }
         }
-        gxCall(c, 0x80045884u, {2, 0, 0, 3});
+        gxCall(c, addr::kGXSetBlendMode, {2, 0, 0, 3});
     }
     for (int i = 0; i < 14; i++) {  // the strips' TEV back, as it was
         wr8(0xCC008000u, 0x61);
@@ -131,7 +132,7 @@ void hueEnd(const Ctx& c) {
     wr32(gp + 0x558, s_hueTm1), wr32(gp + 0x55C, s_hueTm2), wr32(gp + 0x598, s_hueTcenab);
     wr32(gp + 0x5AC, rd32(gp + 0x5AC) | 1u);
     wr8(gp + 2, 0), wr8(gp + 3, 0);
-    gxCall(c, 0x80045514u, {((s_hueGenmode >> 10) & 15u) + 1u});
+    gxCall(c, addr::kGXSetNumTevStages, {((s_hueGenmode >> 10) & 15u) + 1u});
 }
 
 }  // namespace hle

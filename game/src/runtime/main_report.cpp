@@ -1,4 +1,5 @@
 // For the log: the host's call stack, the game's threads, and the memory a test asks to see.
+#include "../../config/addresses.h"
 #include "main_internal.h"
 
 namespace rt {
@@ -143,7 +144,7 @@ u32 peekGuest32(u32 a) {
 void dumpThreads() {
     // OSThread: context 0x000, state u16 0x2C8, priority 0x2D0, queue 0x2DC, linkActive 0x2FC
     static const char* states[] = {"?", "ready", "running", "?", "waiting", "?", "?", "?", "moribund"};
-    u32 t = peekGuest32(0x800000DC);
+    u32 t = peekGuest32(addr::kThreadList);
     for (int n = 0; t && n < 32; n++) {
         const u32 state = peekGuest32(t + 0x2C8) >> 16;
         std::string chain;

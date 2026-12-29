@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <unordered_map>
 
+#include "../../config/addresses.h"
 #include "runtime.h"
 
 namespace rt {
@@ -127,7 +128,7 @@ void noteNewPage(Ctx& c) {
 bool sdkVmStubInstalled() {
     static const u32 stub = gameSym("VMDsiVector");
     if (!stub) return false;
-    const u32 w = rd32(0x80000300);
+    const u32 w = rd32(addr::kDsiVector);
     if ((w >> 26) != 18 || (w & 3)) return false;  // b (not bl / absolute)
     u32 off = w & 0x03FFFFFCu;
     if (off & 0x02000000u) off |= 0xFC000000u;

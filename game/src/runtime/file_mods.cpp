@@ -15,6 +15,7 @@
 // offsets and lengths from the FST at boot, so the draw rewrites their entries in the FST in the game's memory
 // (its address at 0x80000038) - the mod's place past the disc, or the file's own place on it - once no death
 // call has been read for four seconds (a call streams with gaps under two), before the next death opens them.
+#include "../../config/addresses.h"
 #include "file_mods_internal.h"
 
 // The 60 FPS cutscene routes (cut60_route.cpp) are linked into the PAL module only; elsewhere the two
@@ -74,7 +75,7 @@ namespace {
 void deathCallDraw(int number) {
     auto& calls = s_death[number & 1];
     if (calls.empty()) return;
-    const u32 fst = peekGuest32(0x80000038);
+    const u32 fst = peekGuest32(addr::kFileTable);
     if (fst < 0x80000000u || fst >= 0x82000000u) return;  // (not loaded yet; (VR Missions) the FST at 32 MiB)
     const int percent = std::clamp(settings::get().deathCallMix, 0, 100);
     DeathDraw& d = s_draw;
@@ -618,7 +619,7 @@ bool vrMissionsOn() { return vr::on(); }
 void vrStageAsked(const std::string& stage) {
     const bool ours = stage == vr::kStageNames[0] || stage == vr::kStageNames[1];
     std::lock_guard lk(s_mutex);
-    const u32 fst = peekGuest32(0x80000038);
+    const u32 fst = peekGuest32(addr::kFileTable);
     if (s_lent.empty() || fst < 0x80000000u || fst >= 0x82000000u) return;
     const u32 names = fst + peekGuest32(fst + 8) * 12;
     for (const Lent& l : s_lent) {

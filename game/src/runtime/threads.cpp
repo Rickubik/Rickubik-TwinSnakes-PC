@@ -24,6 +24,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "../../config/addresses.h"
 #include "runtime.h"
 #include "savestate.h"
 #include "table.h"
@@ -434,7 +435,7 @@ void deliverException(Ctx& c, u32 exc, u32 pc) { deliverExceptionTo(c, exc, pc, 
 // the registers into OSCurrentContext the same way and calls its fault handler with (context,
 // DAR) (vm.cpp). Either handler ends in OSLoadContext, which resumes the access here.
 void deliverExceptionTo(Ctx& c, u32 exc, u32 pc, u32 handlerFn, u32 arg) {
-    u32 ctx = rd32(0x800000D4);  // OSCurrentContext
+    u32 ctx = rd32(addr::kCurrentContext);  // OSCurrentContext
     if (!ctx) {
         // Rebel Strike took an external interrupt with OSCurrentContext = 0 (Red Three). Hardware's
         // exception prologue then saves the registers at the physical current context, 0 - over
@@ -472,14 +473,14 @@ void deliverExceptionTo(Ctx& c, u32 exc, u32 pc, u32 handlerFn, u32 arg) {
 
     if (s_log)
         logf("irq", "exception %u at %08X, context %08X, handler %08X, INTSR&MASK pending=%d", exc, pc, ctx,
-             rd32(0x80003000 + exc * 4), int(piPending()));
+             rd32(addr::kHandlers + exc * 4), int(piPending()));
     IrqFrame* fr = frameAlloc();
     fr->ctxAddr = ctx;
     fr->pc = pc;
     fr->snapshot = c;
     s_recs[ctx] = Rec{s_cur, Kind::Exc, nullptr, fr};
     if (rt_setjmp(&fr->jb) == 0) {
-        const u32 handler = handlerFn ? handlerFn : rd32(0x80003000 + exc * 4);
+        const u32 handler = handlerFn ? handlerFn : rd32(addr::kHandlers + exc * 4);
         if (!handler) fatal("exception %u at %08X with no handler installed", exc, pc);
         c.srr0 = pc;
         c.srr1 = c.msr;

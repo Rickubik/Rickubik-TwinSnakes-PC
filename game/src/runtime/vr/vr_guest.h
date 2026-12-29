@@ -7,7 +7,7 @@
 
 namespace rt::vr {
 
-#include "vr_addr.inc"
+#include "../../../config/vr_addresses.inc"
 
 // The status record, as its own scripts count it, starts a word before where the port finds it, but for the American disc
 #if defined(MGSTT_REGION_PAL) || defined(MGSTT_REGION_JAPAN)

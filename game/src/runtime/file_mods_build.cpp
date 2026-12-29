@@ -1,4 +1,5 @@
 // A disc with the mods over it: which files are replaced, and the table of files the game is given.
+#include "../../config/addresses.h"
 #include "file_mods_internal.h"
 
 namespace rt::filemods {
@@ -287,7 +288,7 @@ void followVoices(Overlay& o, bool inMemory) {
     if (!o.voices) return;
     if (o.voices->follow()) o.voices->writeTable(o.fst), o.voicesTold = false;
     if (!inMemory || o.voicesTold) return;
-    const u32 fst = peekGuest32(0x80000038);
+    const u32 fst = peekGuest32(addr::kFileTable);
     if (fst < 0x80000000u || fst >= 0x82000000u) return;  // (not loaded yet)
     o.voicesTold = true;
     size_t written = 0;

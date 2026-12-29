@@ -4,6 +4,7 @@
 //
 // Environment: MGSTT_IO_LOG=1 (every hardware register access), MGSTT_DVD_LOG=1, MGSTT_DSP_LOG=1,
 // MGSTT_ARAM_LOG=1, MGSTT_TRACE=1 (record guest function entries; ring dumped on fatal errors).
+#include "../../config/addresses.h"
 #include "main_internal.h"
 
 namespace rt {
@@ -298,8 +299,10 @@ static u32 bootDisc() {
     // (VR Missions) the VR Missions need more than 24 MiB (on the GameCube line, Dolphin's 48): with the mod on the
     // game is told 32 MiB, which the port maps anyway (runtime.h kMem1Mapped). MGSTT_VR_MEM32=0: 24 MiB.
     // With a playable character too, 27.5: the last 4.5 are theirs (cpu.cpp residentRoom).
-    const u32 memTop = !filemods::vrMissionsMem32() ? 0x81800000u : filemods::characterOn() ? 0x81B80000u : 0x82000000u;
-    if (memTop != 0x81800000u) logf("vr", "VR Missions: the game told %.1f MiB of memory", (memTop - 0x80000000u) / 1048576.);
+    const u32 memTop = !filemods::vrMissionsMem32() ? addr::kMem1End
+                       : filemods::characterOn()     ? addr::kMem1EndCharacter
+                                                     : addr::kMem1EndMissions;
+    if (memTop != addr::kMem1End) logf("vr", "VR Missions: the game told %.1f MiB of memory", (memTop - 0x80000000u) / 1048576.);
     u32 fstAddr = 0, bi2Addr = 0;
     if (!bootFstLayout(memTop, fstSize, fstMax, fstAddr, bi2Addr)) fatal("invalid FST memory layout");
 
@@ -323,21 +326,21 @@ static u32 bootDisc() {
     if (!discRead(0x440, hp(bi2Addr), 0x2000)) fatal("cannot read BI2");
 
     memcpy(hp(0x80000000), hdr, 0x20);  // disc ID
-    wr32(0x80000020, 0x0D15EA5E);  // boot magic
-    wr32(0x80000024, 1);
-    wr32(0x80000028, memTop - 0x80000000u);  // physical memory size
-    wr32(0x8000002C, 3);  // console type: retail
-    wr32(0x80000030, 0);  // arena low: from the linker symbol
-    wr32(0x80000034, bi2Addr);  // arena high: below bi2/FST
-    wr32(0x80000038, fstAddr);
-    wr32(0x8000003C, fstMax);
-    wr32(0x800000CC, 0);  // video mode: NTSC
-    wr32(0x800000D0, 0x01000000);  // ARAM size
-    wr32(0x800000EC, memTop);  // debug monitor top (none)
-    wr32(0x800000F0, memTop - 0x80000000u);  // simulated memory size
-    wr32(0x800000F4, bi2Addr);
-    wr32(0x800000F8, u32(kBusClock));
-    wr32(0x800000FC, u32(kCpuClock));
+    wr32(addr::kBootMagic, 0x0D15EA5E);  // boot magic
+    wr32(addr::kBootVersion, 1);
+    wr32(addr::kMemorySize, memTop - 0x80000000u);  // physical memory size
+    wr32(addr::kConsoleType, 3);  // console type: retail
+    wr32(addr::kArenaLow, 0);  // arena low: from the linker symbol
+    wr32(addr::kArenaHigh, bi2Addr);  // arena high: below bi2/FST
+    wr32(addr::kFileTable, fstAddr);
+    wr32(addr::kFileTableMax, fstMax);
+    wr32(addr::kVideoMode, 0);  // video mode: NTSC
+    wr32(addr::kAramSize, 0x01000000);  // ARAM size
+    wr32(addr::kDebugMonitor, memTop);  // debug monitor top (none)
+    wr32(addr::kSimulatedMemory, memTop - 0x80000000u);  // simulated memory size
+    wr32(addr::kBi2, bi2Addr);
+    wr32(addr::kBusClockWord, u32(kBusClock));
+    wr32(addr::kCpuClockWord, u32(kCpuClock));
     logf("boot", "DOL entry %08X, FST at %08X, arena high %08X", entry, fstAddr, bi2Addr);
     return entry;
 }

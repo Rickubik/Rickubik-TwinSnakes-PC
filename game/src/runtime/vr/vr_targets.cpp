@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "../../../config/addresses.h"
 #include "../gfx/world_paint.h"
 
 namespace rt::vr {
@@ -58,7 +59,7 @@ void targetDraw(Guest& g, int i, bool seen) {
 // The stage before may have left its list behind, in memory the game has given to others since: writing there spoiled its
 // actors, and the game stopped (155 and 167 one after the other). Ours is in the map in use: its header points into
 // itself, and the game's own data, below the heaps, points at it
-constexpr u32 kGameData = 0x80500000u, kHeaps = 0x80600000u;
+using addr::kGameData, addr::kHeaps;
 bool mapInUse(u32 base) {
     if (base < kHeaps || !inRam(base + 0x40) || rd32(base + 0x28) != base + 0x40) return false;
     for (u32 a = kGameData; a < kHeaps; a += 4)

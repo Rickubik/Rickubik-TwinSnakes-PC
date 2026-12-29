@@ -3,6 +3,7 @@
 #include <cstring>
 #include <string>
 
+#include "../../config/addresses.h"
 #include "runtime.h"
 
 namespace rt {
@@ -158,9 +159,9 @@ void hle_AISrcInit(Ctx&) {
 void hle_memcpy(Ctx& c) {
     const u32 dst = c.r[3], src = c.r[4], n = c.r[5];
     // (VR Missions, the game may be told 32 MiB, all of it mapped)
-    auto inMem1 = [](u32 a, u32 len) { return a >= 0x80000000u && a <= 0x82000000u && len <= 0x82000000u - a; };
+    auto inMem1 = [](u32 a, u32 len) { return a >= 0x80000000u && a <= addr::kMem1EndMissions && len <= addr::kMem1EndMissions - a; };
     if (g_watch || !inMem1(dst, n) || !inMem1(src, n)) {
-        static const GuestFn orig = lookupOrig(0x8000519Cu);
+        static const GuestFn orig = lookupOrig(addr::kMemcpy);
         if (!orig) fatal("hle_memcpy: memcpy is not hooked at 8000519C");
         orig(c);
         return;

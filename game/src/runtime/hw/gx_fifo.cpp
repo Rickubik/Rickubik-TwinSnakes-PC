@@ -14,6 +14,7 @@
 #include <cstring>
 #include <vector>
 
+#include "../../../config/addresses.h"
 #include "../runtime.h"
 
 namespace rt {
@@ -367,7 +368,7 @@ u32 gxPiRead(u32 off) {
     case 0x14:
         if (s_wrapLog || s_wrapTest) {
             const Ctx& c = curCtx();
-            const bool fifoSwitchWait = c.curFn == 0x800410FC && c.lr == 0x8004DC04;  // GXGetFifoPtrs from 8004DBCC
+            const bool fifoSwitchWait = c.curFn == addr::kGXGetFifoPtrs && c.lr == addr::kGXGetFifoPtrsCaller;
             static bool forced = false;
             if (s_wrapTest && fifoSwitchWait && !forced && !(s_piWp & s_piWrap)) {
                 forced = true;

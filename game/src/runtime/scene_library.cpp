@@ -1,4 +1,5 @@
 // The scene library: the parts of a DEMO THEATER chapter, one played alone (scene_library.h).
+#include "../../config/addresses.h"
 #include "scene_library.h"
 #include "cut_trim.h"
 #include "mods.h"
@@ -49,11 +50,7 @@ enum : u32 {
     kCommandSize = 0x5C,
 };
 constexpr u32 kTitleProc = 0x180720;  // (what every script of the theater gives with the title stage)
-#if defined(MGSTT_REGION_PAL)
-constexpr u32 kLoadCommand = 0x7F011878, kOtherDiscCommand = 0x7F011AD0, kLoadWord = 0x80556C90;
-#else
-constexpr u32 kLoadCommand = 0x7F0190E0, kOtherDiscCommand = 0x7F019338, kLoadWord = 0x80556CC0;
-#endif
+using addr::kLoadCommand, addr::kOtherDiscCommand, addr::kLoadWord;
 
 // What the title's script sets for a part. The status record (the Japanese, Korean and European ones have four bytes
 // more from 0xDC on) ...

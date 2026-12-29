@@ -32,6 +32,7 @@
 // between them and the turn is a small one, else at once (passOver); after it the player's camera looks as it did if Snake is
 // still about there, else from behind him (cameraBack); and a stick held through the change goes on taking him the same way
 // (cameraKeepWay). MGSTT_CAM_PASS_LOG=1: a line for each change.
+#include "../../config/addresses.h"
 #include "camera.h"
 #include "camera_native.h"
 #include "camera_frame.h"
@@ -46,13 +47,13 @@ extern void (*g_interpHookFn)(Ctx&);  // interp.cpp
 
 namespace {
 
-constexpr u32 kCore = 0x80004C20u;
+constexpr u32 kCore = addr::kCameraMod;
 constexpr u32 kEye = kCore + 0x30, kTarget = kCore + 0x40;
 constexpr u32 kYawX = kCore + 0x10, kYawZ = kCore + 0x14, kPitchSin = kCore + 0x18, kPitchCos = kCore + 0x2C;
 constexpr u32 kStickX = kCore + 0x20;
 constexpr u32 kFovNow = kCore + 0x88, kFovSet = kCore + 0x8C, kTurn = kCore + 0xBC;
-constexpr u32 kBranchBack = 0x800045DCu;  // the mod's b back into C_MTXLookAt
-constexpr u32 kPitchStart = 0x80003940u;  // its pitch's sine and cosine as it starts
+constexpr u32 kBranchBack = addr::kCameraModBack;  // the mod's b back into C_MTXLookAt
+constexpr u32 kPitchStart = addr::kCameraModPitch;  // its pitch's sine and cosine as it starts
 
 struct V3 {
     float x = 0.f, y = 0.f, z = 0.f;
@@ -568,7 +569,7 @@ void cameraPick(int camera, const char* why) {
 // standing in. Left to itself a 2 would never find its way back to 0.
 void cameraWordTick(bool standIn, bool foreign) {
     if (!input::cameraModOn()) return;
-    constexpr u32 kModeWord = 0x80004D8Cu, kStandIn = 2;
+    constexpr u32 kModeWord = addr::kCameraModMode, kStandIn = 2;
     static bool ours = false;
     static u32 last = 0;
     const u32 cur = rd32(kModeWord);

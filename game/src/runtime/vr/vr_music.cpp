@@ -5,6 +5,7 @@
 // ones (6 while they look for him), 3 failed, 4 done, 8 in the menu.
 #include "vr_core.h"
 
+#include "../../../config/addresses.h"
 #include "../hle_game_internal.h"
 
 namespace rt::vr {
@@ -23,7 +24,7 @@ struct Slot {
 
 u32 play(Guest& g, u32 song) {
     if (!song || song > s_songs.size() || !s_songs[song - 1].size[0]) return 0;
-    const u32 fst = rd32(0x80000038u);
+    const u32 fst = rd32(addr::kFileTable);
     if (!inRam(fst)) return 0;
     u32 e[2], was[4];
     for (u32 i = 0; i < 2; i++) {

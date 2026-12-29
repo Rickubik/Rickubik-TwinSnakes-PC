@@ -232,7 +232,7 @@ u64 cut60HoldFrame(u32 owner, u32 normal, u32 pts) {
     const u64 unchanged = (u64(normal) << 32) | pts;
     if (!active() || owner != s_play.owner || normal || !peekGuest32(owner + kPlayerRunning)) return unchanged;
     const u32 head = peekGuest32(owner + kPlayerHead);
-    if (head < 0x80000008u || !inMem1(head - 8u, 12u)) return unchanged;
+    if (head < 0x80000000u + 8u || !inMem1(head - 8u, 12u)) return unchanged;
     const u32 headPts = peekGuest32(head - 8u);
     if (s_visual > s_gate.route->lastFrame || headPts < s_visual) return unchanged;
     return (u64(1) << 32) | headPts;

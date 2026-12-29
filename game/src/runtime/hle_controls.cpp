@@ -1,4 +1,5 @@
 // The game module: mouse look, camera leases, widescreen views and the first-person view.
+#include "../../config/addresses.h"
 #include "guest_peek.h"
 
 #include <utility>
@@ -264,14 +265,14 @@ void cameraRetrace() {
         // scene. The area's own may do that in a wide room (5 m in the blast furnace), and the one of a fight looks halfway to
         // the enemy (16 m to the tank): the player's camera would come and go for no reason he can see. What is a scene the game
         // says itself (above), so for the area's own camera the limit is 25 m, and for one below the scenes' levels 100.
-        constexpr u32 kFarLimit = 0x80004DCCu, kSixMetres = 0x4C095440u /* 6000 squared */, kWide = 0x4E1502F9u /* 25000 squared */,
+        constexpr u32 kFarLimit = addr::kCameraModFar, kSixMetres = 0x4C095440u /* 6000 squared */, kWide = 0x4E1502F9u /* 25000 squared */,
                       kFight = 0x501502F9u /* 100000 squared */;
         const int level = cameraLevelNow();
         const u32 now = rd32(kFarLimit), want = level >= 6 ? kWide : level >= 2 ? kFight : kSixMetres;
         if ((now == kSixMetres || now == kWide || now == kFight) && now != want) wr32(kFarLimit, want);
         // And in the holding cells (area05a) it gives the picture to the game's when a wall leaves it less than a quarter of its
         // distance: to and fro with every few steps there. The walls are seen to here (camera_style.cpp keepInRoom).
-        constexpr u32 kCellShare = 0x80004E1Cu, kQuarter = 0x3E800000u;
+        constexpr u32 kCellShare = addr::kCameraModCells, kQuarter = 0x3E800000u;
         if (rd32(kCellShare) == kQuarter) wr32(kCellShare, 0);
     }
     cameraWordTick(s_nativeWhy.load() != 0, loaded);
@@ -672,7 +673,7 @@ void gameStateTick() {
                     snprintf(b, sizeof b, "%08X", rd32(actor + o));
                     hex += b;
                 }
-                logf("snake", "trace %08X mode %u part %u %s", actor, rd32(0x80004D8Cu), part, hex.c_str());
+                logf("snake", "trace %08X mode %u part %u %s", actor, rd32(addr::kCameraModMode), part, hex.c_str());
             }
         }
     }
