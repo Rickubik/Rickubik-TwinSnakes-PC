@@ -57,6 +57,11 @@ The result is `mgstt_<edition>.dll`, which `MGSTT.exe` (built with the USA editi
 takes memory: `-DMGSTT_GEN_JOBS=3` keeps it to three of the large files at a time. Without a disc,
 `python tests/program.py <folder> --edition GGSPA4` builds and links everything around a stand-in program, as CI does.
 
+## Releases
+
+`tools/release/` makes every package of a release from the last one and what changed, refuses what may not be published
+and sends it to GitHub as a draft first: `tools/release/README.md`.
+
 ## Environment keys
 
 The game reads its environment through one gate, `game/src/common/environment.h`. A player's install uses only the

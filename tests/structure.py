@@ -26,7 +26,7 @@ EXAMPLES = "Windows|Jogos|Games|Giochi|Jeux|Juegos|Spiele|MGS Twin Snakes|Progra
 PATH = re.compile(r"(?<![A-Za-z0-9_])(?:[A-Z]:(?:/|\\\\?)(?!%s|[0-3][0-7]{2})[A-Za-z0-9_.{]|/mnt/[a-z]/|/home/[a-z]|/Users/[A-Za-z])" % EXAMPLES)
 ADDRESS = re.compile(r"\b0x(?:8[01][0-9A-Fa-f]{6}|7[EF][0-9A-Fa-f]{6})[uU]?\b")
 # the tests of what a report leaves out are made of such paths
-ABOUT_PATHS = ("tests/launcher-security/", "tests/launcher-report/")
+ABOUT_PATHS = ("tests/launcher-security/", "tests/launcher-report/", "tests/release/")
 # numbers that only look like an address of the game's
 NOT_ADDRESS = {
     0x80000000: "where memory starts, and a sign bit", 0x81800000: "where it ends", 0x7FFFFFFF: "a mask", 0x7F800000: "a float's exponent", 0x7F7F7F7F: "a mask",

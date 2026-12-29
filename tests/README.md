@@ -30,6 +30,7 @@ and prints. On Linux the tests of damaged files want zlib, zstd and xxhash (`zli
 | `vr-awards/` | the VR Missions' own achievements: rules, words and pictures |
 | `framegen/`, `upscaler/` | the presentation's shaders: generated pictures, FSR 1, HDR |
 | `recomplauncher/` | `recomplauncher.json` against its schema and the game's settings |
+| `release/` | the packages of a release: the same twice, what is refused in them, and their way to GitHub as a draft first |
 | `launcher-update/`, `launcher-packs/`, `launcher-content/` | downloads over a bad connection: cut, resumed, spoiled, refused |
 | `launcher-decoders/` | the disc formats' decoders against the reference programs |
 | `launcher-disc-content/`, `launcher-security/` | which discs are known, which packages are refused |

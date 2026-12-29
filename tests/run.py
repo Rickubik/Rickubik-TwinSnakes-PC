@@ -212,6 +212,10 @@ class Runner:
             raise Failed(" | ".join([l for l in text.splitlines() if re.search("FAIL|rror|xception", l)][:3]) or text[-300:])
         return max((int(n) for n in re.findall(r"(\d+) (?:checks|rejection)|TOTAL (\d+)", text) for n in n if n), default=1)
 
+    def release(self):
+        """a release made, refused and published from made-up files: tests/release"""
+        return self.run(sys.executable, 80, [ROOT / "tests/release/release_test.py", self.folder / "release-work", *(["--instead", self.folder] if self.overlay else [])])
+
     def manifest(self):
         code, text = self.call([sys.executable, ROOT / "tests/recomplauncher/check.py", *(["--instead", self.folder] if self.overlay else [])])
         m = re.search(r"(\d+) settings, no errors", text)
@@ -225,6 +229,7 @@ def tests(runner):
     all_["environment"] = runner.environment
     all_["instructions"] = runner.instructions
     all_["recomplauncher"] = runner.manifest
+    all_["release"] = runner.release
     for d in sorted(d for d in (ROOT / "tests").glob("launcher-*") if d.is_dir()):
         all_[d.name] = (lambda n=d.name: runner.launcher(n)) if WINDOWS else not_here("the launcher is Windows' own")
     for n in SHADERS:

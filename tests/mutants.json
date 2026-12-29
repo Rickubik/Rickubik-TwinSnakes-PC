@@ -558,5 +558,54 @@
   "why": "the game starts with another value than the manifest says",
   "from": "bool fullscreen = false",
   "to": "bool fullscreen = true"
+ },
+ {
+  "test": "release",
+  "file": "tools/release/pack.py",
+  "why": "a program of another commit goes in",
+  "from": "if self.commit.encode() not in p.read_bytes() or b\"local changes\" in p.read_bytes():",
+  "to": "if b\"local changes\" in p.read_bytes():"
+ },
+ {
+  "test": "release",
+  "file": "tools/release/pack.py",
+  "why": "the packages have the hour they were made at",
+  "from": "i = zipfile.ZipInfo(after + name, self.date)",
+  "to": "i = zipfile.ZipInfo(after + name, __import__(\"time\").localtime()[:5] + (2 * (id(z) % 29),))"
+ },
+ {
+  "test": "release",
+  "file": "tools/release/pack.py",
+  "why": "packages made elsewhere are not looked at",
+  "from": "found, n = forbidden.check(made, self.discs, self.looked)",
+  "to": "found, n = forbidden.check(made[:2], self.discs, self.looked)"
+ },
+ {
+  "test": "release",
+  "file": "tools/release/forbidden.py",
+  "why": "a package inside a package is not opened",
+  "from": "yield from inside(name + \" > \" + i.filename, z.read(i))",
+  "to": "yield name + \" > \" + i.filename, z.read(i)"
+ },
+ {
+  "test": "release",
+  "file": "tools/release/forbidden.py",
+  "why": "a folder in Windows' letters is not seen",
+  "from": "((b\"\\\\\\0U\\0s\\0e\\0r\\0s\\0\\\\\",),",
+  "to": "((b\"no such letters\",),"
+ },
+ {
+  "test": "release",
+  "file": "tools/release/publish.py",
+  "why": "public without a check",
+  "from": "        if bad:\n            raise Refused(\"GitHub does not have what is here: \" + \", \".join(bad))\n",
+  "to": ""
+ },
+ {
+  "test": "release",
+  "file": "tools/release/publish.py",
+  "why": "public at once",
+  "from": "body=notes, draft=True)",
+  "to": "body=notes, draft=False)"
  }
 ]

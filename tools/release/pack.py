@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""Every package of a release, from the last one's and what changed (README.md).
+
+  pack.py <release.json> <new folder>
+"""
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import forbidden  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[2]
+SITE = "https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/download/v%s/"
+EDITIONS = {"GGSEA4": "USA", "GGSPA4": "PAL", "GGSJA4": "JAP", "GGSJA4-KO": "KO"}
+LIST = "mgstt-update.json"
+
+
+class Refused(Exception):
+    pass
+
+
+def sha256(path):
+    """of a file, read twice: memory that changes a bit on the way is found here and not by a player"""
+    sums = []
+    for _ in range(2):
+        h = hashlib.sha256()
+        with open(path, "rb") as f:
+            while block := f.read(1 << 20):
+                h.update(block)
+        sums.append(h.hexdigest())
+    if sums[0] != sums[1]:
+        raise Refused("%s was read differently twice" % path)
+    return sums[0]
+
+
+def git(*a, root=ROOT):
+    return subprocess.run(["git", "-C", str(root), *a], capture_output=True, text=True, check=True).stdout.strip()
+
+
+def number(version):
+    return tuple(int(n) for n in re.findall(r"\d+", version))
+
+
+def compact(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
+class Release:
+    def __init__(self, config, out, root=ROOT):
+        self.c = json.loads(Path(config).read_text(encoding="utf-8"))
+        self.here, self.out, self.root = Path(config).resolve().parent, Path(out), Path(root)
+        self.version = (self.root / "game/VERSION").read_text(encoding="utf-8").strip()
+        self.commit = git("rev-parse", "--short=10", "HEAD", root=self.root)
+        self.date = tuple(int(n) for n in git("log", "-1", "--format=%cd", "--date=format:%Y %m %d %H %M %S", root=self.root).split())
+        self.previous = self.at(self.c["previous"])
+        self.old = json.loads((self.previous / LIST).read_text(encoding="utf-8"))
+        self.discs = json.loads(self.at(self.c["discs"]).read_text(encoding="utf-8")) if "discs" in self.c else None
+        self.looked = set()         # what the last release already published is not looked at again
+        self.changed = {}           # its path in the installation: (the file, the name it is downloaded by, its edition)
+
+    def at(self, path):
+        return self.here / path
+
+    def gather(self):
+        if git("status", "--porcelain", "--untracked-files=no", root=self.root):
+            raise Refused("the source has changes that are not committed")
+        if number(self.version) <= number(self.old["version"]):
+            raise Refused("game/VERSION is %s, and %s is out already" % (self.version, self.old["version"]))
+        sums = dict(reversed(l.split()) for l in (self.previous / "SHA256SUMS.txt").read_text(encoding="utf-8").splitlines())
+        bad = [n for n, s in sums.items() if sha256(self.previous / n) != s]
+        if bad:
+            raise Refused("the last release is not what its SHA256SUMS.txt says: " + ", ".join(bad))
+        win, launcher = self.at(self.c["windows"]), self.at(self.c["launcher"])
+        self.changed["MGSTT.exe"] = (launcher / "MGSTT.exe", "MGSTT.exe", "")
+        self.changed["bin/MGSTT.exe"] = (win / "host/MGSTT.exe", "MGSTT-game.exe", "")
+        for e, region in EDITIONS.items():
+            self.changed["bin/mgstt_%s.dll" % e] = (win / e / ("mgstt_%s.dll" % e), "mgstt_%s.dll" % e, region)
+        for p in [launcher / "Instalar-MGSTT.exe"] + [f for f, _, _ in self.changed.values()]:
+            if self.commit.encode() not in p.read_bytes() or b"local changes" in p.read_bytes():
+                raise Refused("%s was not made from %s" % (p.name, self.commit))
+        for path, f in self.c.get("files", {}).items():
+            self.changed[path] = (self.at(f["from"]), f["asset"], f.get("region", ""))
+        found, _ = forbidden.check([f for f, _, _ in self.changed.values()], self.discs)
+        if found:
+            raise Refused("; ".join("%s: %s" % x for x in found))
+
+    # ---- what the launcher downloads
+    def update(self):
+        rows, old = [], {f["path"]: f for f in self.old["files"]}
+        for path in list(old) + [p for p in self.changed if p not in old]:
+            if path in self.changed:
+                source, asset, region = self.changed[path]
+            else:
+                asset, region = old[path]["url"].rsplit("/", 1)[1], old[path].get("region", "")
+                source = self.previous / asset
+            to = self.out / asset
+            to.write_bytes(source.read_bytes())
+            s = sha256(to)
+            if s != sha256(source) or (path not in self.changed and s != old[path]["sha256"]):
+                raise Refused("%s did not come out equal" % asset)
+            rows.append(dict(path=path, bytes=to.stat().st_size, sha256=s, url=SITE % self.version + asset, **({"region": region} if region else {})))
+        notes = self.at(self.c["notes"]).read_text(encoding="utf-8").strip()
+        (self.out / LIST).write_text(json.dumps(dict(version=self.version, notes=notes, files=rows), ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+
+    # ---- the packages: the last one's files, those that changed in their place
+    def package(self, kind, top, inner, more):
+        """top: the folder everything is in; inner: where the installation's files are in it; more: files of its own"""
+        with zipfile.ZipFile(self.previous / ("MGSTT-%s-%s.zip" % (self.old["version"], kind))) as was:
+            before, after = top % self.old["version"], top % self.version
+            names = {n[len(before):]: n for n in was.namelist()}
+            for i in was.infolist():
+                if not i.is_dir():
+                    self.looked.add(hashlib.sha256(was.read(i)).hexdigest())
+            manifest = json.loads(was.read(names[inner + "manifest.json"]))
+            rows = {f["path"]: f for f in manifest["files"]}
+            blank = {k: "" for k in manifest["files"][0]}
+            new = {inner + p: f for p, (f, _, _) in self.changed.items()}
+            new.update(more)
+            for path, (f, _, _) in self.changed.items():
+                rows[path] = {**rows.get(path, blank), "path": path, "sha256": sha256(f), "bytes": f.stat().st_size}
+            manifest["files"] = sorted(rows.values(), key=lambda f: f["path"])
+            to = self.out / ("MGSTT-%s-%s.zip" % (self.version, kind))
+            with zipfile.ZipFile(to, "x") as z:
+                for name in sorted(set(names) | set(new)):
+                    data = compact(manifest) if name == inner + "manifest.json" else new[name].read_bytes() if name in new else was.read(names[name])
+                    i = zipfile.ZipInfo(after + name, self.date)
+                    i.compress_type, i.create_system, i.external_attr = zipfile.ZIP_DEFLATED, 0, 0
+                    z.writestr(i, data, compresslevel=6)
+        with zipfile.ZipFile(to) as z:
+            for f in manifest["files"]:
+                data = z.read(after + inner + f["path"])
+                if len(data) != f["bytes"] or hashlib.sha256(data).hexdigest() != f["sha256"]:
+                    raise Refused("%s in %s is not what its manifest says" % (f["path"], to.name))
+        return to
+
+    def finish(self, made):
+        for name, source in self.c.get("also", {}).items():
+            to, source = self.out / name.format(version=self.version), self.at(source)
+            to.write_bytes(source.read_bytes())
+            if sha256(to) != sha256(source):
+                raise Refused("%s did not come out equal" % to.name)
+            made.append(to)
+        found, n = forbidden.check(made, self.discs, self.looked)
+        if found:
+            raise Refused("; ".join("%s: %s" % x for x in found[:9]))
+        files = sorted(p for p in self.out.iterdir())
+        said = dict(version=self.version, commit=git("rev-parse", "HEAD", root=self.root), date=git("log", "-1", "--format=%cI", root=self.root), before=self.old["version"],
+                    changed=sorted(self.changed), files={p.name: dict(bytes=p.stat().st_size, sha256=sha256(p)) for p in files}, **self.c.get("about", {}))
+        build = self.out / ("MGSTT-%s-build.json" % self.version)
+        build.write_text(json.dumps(said, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
+        (self.out / "SHA256SUMS.txt").write_text("".join("%s  %s\n" % (sha256(p), p.name) for p in sorted(files + [build])), encoding="utf-8", newline="\n")
+        return n
+
+    def make(self):
+        if self.out.exists():
+            raise Refused("%s is there already" % self.out)
+        self.gather()
+        self.out.mkdir(parents=True)
+        self.update()
+        made = [self.package("Instalador", "MGSTT-%s/", "payload/", {"Instalar-MGSTT.exe": self.at(self.c["launcher"]) / "Instalar-MGSTT.exe"}),
+                self.package("RecompLauncher", "%.0s", "", {})]
+        return self.finish(made)
+
+
+def main():
+    if len(sys.argv) != 3:
+        sys.exit(__doc__)
+    r = Release(sys.argv[1], sys.argv[2])
+    try:
+        n = r.make()
+    except Refused as e:
+        print("refused: %s" % e)
+        return 1
+    for p in sorted(r.out.iterdir()):
+        print("%12d  %s" % (p.stat().st_size, p.name))
+    print("%s from %s: %d files of its packages looked at, none that may not be published" % (r.version, r.commit, n))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,307 @@
+#!/usr/bin/env python3
+"""A release made from made-up files (tools/release): the same twice, everything in it as its lists say, and refused when it
+should be; then sent to a GitHub of its own, on this computer.
+
+  release_test.py <empty folder> [--instead <folder>]      a program of the same name there is tested in its place
+"""
+import hashlib
+import http.server
+import io
+import json
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tarfile
+import threading
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools/release"))
+if "--instead" in sys.argv:
+    sys.path.insert(0, sys.argv[sys.argv.index("--instead") + 1])
+import forbidden  # noqa: E402
+import publish  # noqa: E402
+import pack  # noqa: E402,I001 (last: it puts its own folder first)
+
+checks = failures = 0
+
+
+def check(ok, what):
+    global checks, failures
+    checks += 1
+    if not ok:
+        failures += 1
+        print("FAIL", what)
+
+
+def refused(what, f, *words):
+    try:
+        f()
+        check(False, what + ": was not refused")
+    except (pack.Refused, publish.Refused) as e:
+        check(all(w in str(e) for w in words), "%s: refused for something else: %s" % (what, e))
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def zipped(files):
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for n, d in files.items():
+            z.writestr(n, d)
+    return out.getvalue()
+
+
+def write(p, data):
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(data if isinstance(data, bytes) else data.encode())
+    return p
+
+
+class Place:
+    """a source with one commit, the release before, what was built since, and release.json"""
+    def __init__(self, work):
+        self.work, self.root = work, work / "source"
+        write(self.root / "game/VERSION", "2.1.15\n")
+        for a in (["init", "-q", "-b", "main"], ["config", "user.name", "Test"], ["config", "user.email", "test@example.invalid"], ["config", "commit.gpgsign", "false"], ["config", "core.autocrlf", "false"], ["add", "-A"], ["commit", "-q", "-m", "all"]):
+            subprocess.run(["git", "-C", str(self.root), *a], check=True, capture_output=True)
+        self.commit = pack.git("rev-parse", "HEAD", root=self.root)
+        self.stamp = b"MZ program 2.1.15 (" + self.commit[:10].encode() + b") "
+        old = {"MGSTT.exe": b"MZ the launcher", "bin/MGSTT.exe": b"MZ the host", "bin/tools/zstd.exe": b"MZ zstd", "Data/Config/content.json": b"{}"}
+        old.update({"bin/mgstt_%s.dll" % e: b"MZ " + e.encode() for e in pack.EDITIONS})
+        art = {"bin/icons/1.png": b"\x89PNG one", "bin/sons/a.wav": b"RIFF a"}
+        rows = [dict(path=p, sha256=sha(d), region="", bytes=len(d)) for p, d in sorted({**old, **art}.items())]
+        manifest = json.dumps(dict(version="2.1", files=rows, discs=[]))
+        names = {"MGSTT.exe": "MGSTT.exe", "bin/MGSTT.exe": "MGSTT-game.exe", "bin/tools/zstd.exe": "zstd.exe", "Data/Config/content.json": "content.json",
+                 **{"bin/mgstt_%s.dll" % e: "mgstt_%s.dll" % e for e in pack.EDITIONS}}
+        before = work / "v2.1.14"
+        for p, n in names.items():
+            write(before / n, old[p])
+        write(before / pack.LIST, json.dumps(dict(version="2.1.14", notes="old", files=[
+            dict(path=p, bytes=len(old[p]), sha256=sha(old[p]), url="https://x/v2.1.14/" + n, **({"region": pack.EDITIONS[p[10:-4]]} if "mgstt_" in p else {})) for p, n in names.items()])))
+        write(before / "MGSTT-2.1.14-Instalador.zip", zipped({"MGSTT-2.1.14/Instalar-MGSTT.exe": b"MZ installer", "MGSTT-2.1.14/payload/manifest.json": manifest,
+                                                              **{"MGSTT-2.1.14/payload/" + p: d for p, d in {**old, **art}.items()}}))
+        write(before / "MGSTT-2.1.14-RecompLauncher.zip", zipped({"bin/": b"", "manifest.json": manifest, "recomplauncher.json": b"{}", **old, **art}))
+        write(before / "SHA256SUMS.txt", "".join("%s  %s\n" % (sha(p.read_bytes()), p.name) for p in sorted(before.iterdir())))
+        self.new = {"MGSTT.exe": self.stamp + b"launcher", "bin/MGSTT.exe": self.stamp + b"host", **{"bin/mgstt_%s.dll" % e: self.stamp + e.encode() for e in pack.EDITIONS}, "bin/vr/changes.bin": b"changes"}
+        write(work / "launcher/MGSTT.exe", self.new["MGSTT.exe"]), write(work / "launcher/Instalar-MGSTT.exe", self.stamp + b"installer")
+        write(work / "win/host/MGSTT.exe", self.new["bin/MGSTT.exe"]), write(work / "changes.bin", b"changes"), write(work / "notes.txt", "What is new.\n")
+        for e in pack.EDITIONS:
+            write(work / "win" / e / ("mgstt_%s.dll" % e), self.new["bin/mgstt_%s.dll" % e])
+        self.linux = write(work / "linux.tar.gz", self.tar({"MGSTT": b"\x7FELF"}))
+        self.config = dict(previous="v2.1.14", windows="win", launcher="launcher", notes="notes.txt", files={"bin/vr/changes.bin": {"from": "changes.bin", "asset": "vr-changes.bin"}},
+                           also={"MGSTT-{version}-Linux-x86_64.tar.gz": "linux.tar.gz"})
+        self.n = 0
+
+    @staticmethod
+    def tar(files):
+        out = io.BytesIO()
+        with tarfile.open(fileobj=out, mode="w:gz") as t:
+            for n, d in files.items():
+                i = tarfile.TarInfo("MGSTT/" + n)
+                i.size = len(d)
+                t.addfile(i, io.BytesIO(d))
+        return out.getvalue()
+
+    def make(self, **changed):
+        self.n += 1
+        c = write(self.work / "release.json", json.dumps({**self.config, **changed}))
+        out = self.work / ("out%d" % self.n)
+        pack.Release(c, out, self.root).make()
+        return out
+
+
+def packages(p):
+    one, two = p.make(), p.make()
+    a, b = ({f.name: f.read_bytes() for f in x.iterdir()} for x in (one, two))
+    check(a == b and len(a) == 15, "the same input gives the same files (%d)" % len(a))
+    sums = dict(reversed(l.split()) for l in a["SHA256SUMS.txt"].decode().splitlines())
+    check(set(sums) == set(a) - {"SHA256SUMS.txt"} and all(sha(a[n]) == s for n, s in sums.items()), "SHA256SUMS.txt has every file")
+    said = json.loads(a["MGSTT-2.1.15-build.json"])
+    check(said["commit"] == p.commit and said["before"] == "2.1.14" and all(sha(a[n]) == f["sha256"] for n, f in said["files"].items()), "build.json: the commit and the files")
+    update = json.loads(a[pack.LIST])
+    rows = {f["path"]: f for f in update["files"]}
+    check(update["version"] == "2.1.15" and update["notes"] == "What is new." and len(rows) == 9, "the update: its version, its notes and nine files")
+    for path, f in rows.items():
+        asset = f["url"].rsplit("/", 1)[1]
+        check(sha(a[asset]) == f["sha256"] and len(a[asset]) == f["bytes"] and "/v2.1.15/" in f["url"] and (path not in p.new or a[asset] == p.new[path]), "the update's " + path)
+    check(rows["bin/mgstt_GGSJA4-KO.dll"]["region"] == "KO" and "region" not in rows["bin/vr/changes.bin"], "each edition's module has its region")
+    for kind, inner in (("Instalador", "MGSTT-2.1.15/payload/"), ("RecompLauncher", "")):
+        with zipfile.ZipFile(io.BytesIO(a["MGSTT-2.1.15-%s.zip" % kind])) as z:
+            manifest = {f["path"]: f for f in json.loads(z.read(inner + "manifest.json"))["files"]}
+            check(set(manifest) == set(p.new) | {"bin/tools/zstd.exe", "Data/Config/content.json", "bin/icons/1.png", "bin/sons/a.wav"}, kind + ": the manifest's files")
+            for path, f in manifest.items():
+                check(sha(z.read(inner + path)) == f["sha256"] and (path not in p.new or z.read(inner + path) == p.new[path]), "%s: %s" % (kind, path))
+            check(z.namelist() == sorted(z.namelist()) and not any("2.1.14" in n for n in z.namelist()), kind + ": in order, and nothing of the last version's name")
+    return one
+
+
+def refusals(p):
+    dll = p.work / "win/GGSPA4/mgstt_GGSPA4.dll"
+    good = dll.read_bytes()
+
+    def with_(path, data, what, *words, **changed):
+        was = path.read_bytes()
+        path.write_bytes(data)
+        refused(what, lambda: p.make(**changed), *words)
+        path.write_bytes(was)
+    with_(dll, b"MZ of another day", "a module that does not say its commit", "mgstt_GGSPA4.dll", p.commit[:10])
+    with_(dll, good + b"(0123456789 + local changes)", "one made with changes not committed", "mgstt_GGSPA4.dll")
+    with_(p.root / "game/VERSION", b"2.1.16\n", "a source with changes", "not committed")
+    with_(p.work / "v2.1.14/zstd.exe", b"MZ zstq", "a last release with a bit changed", "zstd.exe")
+    with_(dll, good + b"\0C:\\Users\\Someone\\source\\x.cpp\0", "a module with its maker's folder", "whoever built it")
+    with_(dll, good + "D:\\Users\\Someone\\x.cpp\0".encode("utf-16-le"), "the same in Windows' letters", "whoever built it")
+    with_(p.linux, p.tar({"lib/key.txt": b"-----BEGIN RSA PRIVATE KEY-----\nx"}), "a key in the Linux package", "a private key")
+    with_(p.linux, p.tar({"rt.zip": zipped({"GGSPA4_A.raw": bytes(8192 * 64)})}), "a save in a package inside a package", "a save")
+    with_(p.linux, zipped({"assets/rt.zip": zipped({"GGSPA4_A.raw": bytes(8192 * 64)})}), "a save in an app's own package", "a save", also={"MGSTT-{version}-Android.apk": "linux.tar.gz"})
+    film = bytes(range(256)) * 4
+    known = write(p.work / "discs.json", json.dumps({sha(film): "demo.dat"}))
+    with_(p.linux, p.tar({"x.bin": film}), "the game's own file, by its content", "demo.dat", discs="discs.json")
+    known.unlink()
+    write(p.root / "game/VERSION", "2.1.14\n")
+    subprocess.run(["git", "-C", str(p.root), "commit", "-q", "-am", "back"], check=True)
+    refused("a version that is out already", p.make, "2.1.14")
+    subprocess.run(["git", "-C", str(p.root), "reset", "-q", "--hard", p.commit], check=True)
+    before = p.work / "out-there"
+    before.mkdir()
+    c = write(p.work / "release.json", json.dumps(p.config))
+    refused("a folder that is there already", lambda: pack.Release(c, before, p.root).make(), "there already")
+
+
+def contents():
+    for name, data, why in (("a/disc.bin", b"GGSPA4" + bytes(22) + forbidden.DISC, "a disc image"), ("x.bin", b"RVZ\x01" + bytes(99), "a disc image (RVZ)"), ("x.bin", b"MGST\x06\0\0\0", "a save state"),
+                            ("x", b"GGSEA4" + bytes(0x40 - 6 + 0x2000), "a save of the game"), ("x.keystore", b"x", "a name of"), ("x", b"token=ghp_" + b"a1B2" * 9 + b" ", "an access key"),
+                            ("x", b"in /home/someone/src/a.c", "a folder of"), ("x", b"c:/users/someone/a", "a folder of")):
+        check(any(w.startswith(why) for w in forbidden.look(name, data, {})), "%s is told as %s" % (name, why))
+    for data in (b"C:\\Users\\Public\\x", b"/home/user/x/y", b"C:\\Users\\%s\\x", b"-----BEGIN CERTIFICATE-----", b"ghp_short", b"usr/share/home/x/y", b"C:\\Users\\Name\\MGSTT"):
+        check(not forbidden.look("a.txt", data, {}), "%r may be published" % data)
+
+
+def discs(work):
+    """a disc made here: what --learn writes of it is what a package is held to"""
+    a, b, names = b"A" * 100, b"B" * 200, b"\0one.dat\0two.dat\0"
+    table = struct.pack(">3I", 1 << 24, 0, 3) + struct.pack(">3I", 1, 0x3000, len(a)) + struct.pack(">3I", 9, 0x4000, len(b)) + names
+    d = bytearray(0x5000)
+    d[0:6], d[0x1C:0x20], d[0x420:0x42C] = b"GGSPA4", forbidden.DISC, struct.pack(">3I", 0x1000, 0x2000, len(table))
+    d[0x1000:0x1004], d[0x1090:0x1094] = struct.pack(">I", 0x100), struct.pack(">I", 0x80)
+    d[0x1100:0x1180], d[0x2000:0x2000 + len(table)], d[0x3000:0x3064], d[0x4000:0x40C8] = b"P" * 128, table, a, b
+    disc = write(work / "disc.iso", bytes(d))
+    r = subprocess.run([sys.executable, forbidden.__file__, "--learn", work / "known.json", disc], capture_output=True, text=True)
+    known = json.loads((work / "known.json").read_text(encoding="utf-8"))
+    check(r.returncode == 0 and known.get(sha(a)) == "one.dat" and known.get(sha(b)) == "two.dat" and "main.dol" in known.values(), "a disc's files are learnt")
+    write(work / "given/x.bin", b)
+    r = subprocess.run([sys.executable, forbidden.__file__, "--discs", work / "known.json", work / "given"], capture_output=True, text=True)
+    check(r.returncode == 1 and "two.dat" in r.stdout, "and found in a folder")
+    (work / "nothing").mkdir()
+    r = subprocess.run([sys.executable, forbidden.__file__, work / "nothing"], capture_output=True, text=True)
+    check(r.returncode == 1, "nothing to look at is no pass")
+
+
+class FakeGitHub(http.server.ThreadingHTTPServer):
+    """as much of GitHub's API as publish.py uses"""
+    def __init__(self):
+        self.releases, self.latest, self.spoil, self.ids = [], None, "", 0
+        super().__init__(("127.0.0.1", 0), Handler)
+        self.add("v2.1.14", False)
+        self.latest = "v2.1.14"
+
+    def add(self, tag, draft, body=""):
+        self.ids += 1
+        self.releases.append(dict(id=self.ids, tag_name=tag, draft=draft, body=body, assets=[], html_url="http://x/" + tag))
+        return self.releases[-1]
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def answer(self, value, code=200):
+        data = json.dumps(value).encode()
+        self.send_response(code)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def body(self):
+        return self.rfile.read(int(self.headers.get("Content-Length") or 0))
+
+    def any(self):
+        s, data = self.server, self.body()
+        if self.headers["Authorization"] != "Bearer word":
+            return self.answer({}, 401)
+        m = re.search(r"/releases/(\d+)/assets\?name=(.+)$", self.path)
+        release = next((r for r in s.releases if re.search(r"/releases/%d\b" % r["id"], self.path)), None)
+        if self.command == "GET":
+            return self.answer(s.releases)
+        if self.command == "DELETE":
+            n = int(self.path.rsplit("/", 1)[1])
+            for r in s.releases:
+                r["assets"] = [a for a in r["assets"] if a["id"] != n]
+            return self.answer({})
+        if m:
+            s.ids += 1
+            if m[2] == s.spoil:
+                data = data[:-1] + b"?"
+            release["assets"].append(dict(id=s.ids, name=m[2], size=len(data), state="uploaded", digest="sha256:" + sha(data)))
+            return self.answer({}, 201)
+        values = json.loads(data)
+        if self.command == "POST":
+            return self.answer(s.add(values["tag_name"], values["draft"], values["body"]), 201)
+        if values.pop("make_latest", "") == "true":
+            s.latest = release["tag_name"]
+        release.update(values)
+        self.answer(release)
+    do_GET = do_POST = do_PATCH = do_DELETE = any
+
+
+def publishing(p, folder):
+    s = FakeGitHub()
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    api = "http://127.0.0.1:%d" % s.server_port
+    g = publish.GitHub(folder, api, api, "word")
+    refused("a check with nothing sent", g.check, "not there")
+    s.spoil = "vr-changes.bin"
+    g.draft("The notes")
+    r = s.releases[-1]
+    check(r["draft"] and s.latest == "v2.1.14" and len(r["assets"]) == 15, "a draft with every file, and the latest is still the one before")
+    check(g.check()[1] == ["vr-changes.bin"], "a file that arrived different is told")
+    refused("a release with a file that differs", lambda: g.publish(p.commit, "The notes"), "vr-changes.bin")
+    s.spoil = ""
+    g.draft("The notes")
+    check(g.check()[1] == [] and len(r["assets"]) == 15, "sent again, only that one, and all is right")
+    refused("another commit", lambda: g.publish("0" * 40, "The notes"), p.commit)
+    refused("a short commit", lambda: g.publish(p.commit[:10], "The notes"), "whole")
+    check(r["draft"], "it is a draft all along")
+    g.publish(p.commit, "The notes")
+    check(not r["draft"] and s.latest == "v2.1.15" and r["target_commitish"] == p.commit, "public, the latest, at its commit")
+    refused("a draft over a public one", lambda: g.draft("x"), "public already")
+    g.back("2.1.14")
+    check(s.latest == "v2.1.14" and r["draft"], "taken back: the one before is the latest again")
+    refused("back to one that is not there", lambda: g.back("2.1.13"), "2.1.13")
+    (folder / "zstd.exe").write_bytes(b"changed")
+    refused("a folder that changed since", g.check, "zstd.exe")
+    refused("a word GitHub does not know", lambda: publish.GitHub(folder, api, api, "other").release(), "401")
+    s.shutdown()
+
+
+def main():
+    work = Path(sys.argv[1])
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True)
+    p = Place(work / "a place with spaces, \u00e9")
+    folder = packages(p)
+    refusals(p)
+    contents()
+    discs(work)
+    publishing(p, folder)
+    print("%d checks, %d fail" % (checks, failures))
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
