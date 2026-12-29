@@ -6,7 +6,8 @@ Everything here runs without a disc. One command, on Windows or Linux:
 python tests/run.py                 every test (python tests/run.py settings wheel-core: only those)
 python tests/run.py --sanitize      the C++ ones with AddressSanitizer and UndefinedBehaviorSanitizer
 python tests/run.py --mutants       a defect put into the code, one at a time (mutants.json): its test must fail
-python tests/structure.py           the source's shape: long files and functions, fixed paths, loose addresses, copies
+python tests/structure.py           the source's shape: long files and functions, fixed paths, loose addresses, copies,
+                                    connections opened outside the files known for it, third-party pieces not in the list
 python tests/format.py [--fix]      C, C++ and C# as clang-format leaves them
 python tests/program.py <folder> --edition GGSPA4      the whole program, linked, without a disc and without a warning
 ```

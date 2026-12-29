@@ -40,6 +40,10 @@ NOT_ADDRESS = {
 # the one place each program reads its MGSTT_ keys, or a key whose name it is given, from the environment (cpu_check.cpp runs before anything else can)
 GATES = ("common/environment.h", "launcher/src/Env.cs", "runtime/cpu_check.cpp")
 KEY_READ = re.compile(r"""(?:\bgetenv|GetEnvironmentVariable[AW]?|_dupenv_s|SDL_getenv\w*)\s*\(\s*(?:L?"MGSTT_|(?!L?")\w)""")
+# the only files that open a connection: each holds what it brings to a SHA-256 (docs/INSTALL-FOLDER.md, Network), or is RetroAchievements'
+NETWORK = re.compile(r"WebRequest\.Create|\bHttpClient\b|\bWebClient\b|\bTcpClient\b|WinHttpOpen\b|InternetOpen|URLDownloadToFile|curl_easy_init|openConnection\(")
+CONNECT = ("launcher/src/Updater.cs", "launcher/src/DataPacks.cs", "game/src/runtime/http.cpp", "mgstt/GameActivity.java",  # (http.cpp's, on Android)
+           "mgstt/StartActivity.java")                      # (a developer's own disc images, from the addresses in a file of theirs)
 LISTS = re.compile(r"(?m)^[ \t]*(?:using [\w.= ]+;|#[ \t]*include\b.*)$")          # what a file uses is no copy of another's
 TOKEN = re.compile(r"[A-Za-z_]\w*|\d[\w.']*|\"\"|''|[^\s\w]")
 NOT_FUNCTION = {"if", "for", "while", "switch", "catch", "using", "lock", "foreach", "fixed", "return", "sizeof", "do", "else"}
@@ -131,13 +135,15 @@ def clones(files, size=CLONE_TOKENS):
         tokens[name] = [(t, bisect.bisect_right(lines, p)) for t, p in toks]
     for name, toks in tokens.items():
         words = [t for t, _ in toks]
+        named = [0]                 # how many names there are before each place
+        for w in words:
+            named.append(named[-1] + w.isidentifier())
         i = 0
         while i + size <= len(words):
-            window = words[i:i + size]
-            if sum(w.isidentifier() for w in window) < size // 4:        # (rows of numbers are data)
+            if named[i + size] - named[i] < size // 4:        # (rows of numbers are data)
                 i += 1
                 continue
-            key = hashlib.sha1("\0".join(window).encode()).digest()
+            key = hashlib.sha1("\0".join(words[i:i + size]).encode()).digest()
             if key in seen and not (seen[key][0] == name and i - seen[key][1] < size):
                 other, j = seen[key]
                 k = size
@@ -255,6 +261,8 @@ def measure(root):
     r["loose_downloads"] = loose_downloads(root, names)
     r["loose_environment"] = [(n, i, l.strip()[:120]) for n, t in text.items() if n.startswith(("game/src", "launcher/src")) and not n.endswith(GATES)
                               for i, l in enumerate(t.split("\n"), 1) if KEY_READ.search(l)]
+    r["loose_network"] = [(n, i, l.strip()[:120]) for n, t in text.items() if n.startswith(("game/src", "game/platforms", "launcher/src")) and not n.endswith(CONNECT)
+                          for i, l in enumerate(t.split("\n"), 1) if NETWORK.search(l.split("//")[0])]
     return r
 
 
@@ -269,7 +277,7 @@ def main():
     limit = {k: int(v) for k, v in (x.split("=") for x in o.limit)}
     bad = 0
     print("%d files, %d lines" % (r["files"], r["lines"]))
-    for rule in ("long_files", "long_functions", "fixed_paths", "loose_addresses", "clones", "folders_untold", "dead_links", "third_party_untold", "third_party_list", "loose_downloads", "loose_environment"):
+    for rule in ("long_files", "long_functions", "fixed_paths", "loose_addresses", "clones", "folders_untold", "dead_links", "third_party_untold", "third_party_list", "loose_downloads", "loose_environment", "loose_network"):
         n, top = len(r[rule]), limit.get(rule, 0)
         bad += n > top
         print("%-4s %-24s %d (limit %d)" % ("ok" if n <= top else "FAIL", rule, n, top))
