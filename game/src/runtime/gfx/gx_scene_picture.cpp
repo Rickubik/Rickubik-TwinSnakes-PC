@@ -41,9 +41,7 @@ float s_area[4] = {};  // where the picture is in the EFB (its pixels: left, top
 
 bool s_on = false;  // a cutscene made again with effects of this kind plays
 bool s_done = false;  // this pass
-u32 s_pass = 0;  // which of the picture's passes is being drawn
-u32 s_world = 0;  // its perspective draws so far
-u32 s_prevWorld[4] = {};
+constexpr u32 kLeast = 20;
 bool s_read = false;  // this picture's effects are known
 bool s_any = false;
 u32 s_clock = 0;
@@ -165,7 +163,7 @@ void apply() {
     aurora::gfx::ResolvedTargets rt{};
     if (!aurora::gfx::resolve_pass({.color = true}, rt) || !rt.color || !rt.width || !rt.height) return;
     const float kx = float(rt.width) / s_vpSent[4], ky = float(rt.height) / s_vpSent[5];  // target pixels per EFB pixel
-    const bool trail = s_pic.trail >= 0 && s_pass == 0 && s_area[2] > 0.f;
+    const bool trail = s_pic.trail >= 0 && s_sceneEnd.pass() == 0 && s_area[2] > 0.f;
     float of = 0.f, now = 1.f, sx = 1.f, sy = 1.f, dx = 0.f, dy = 0.f;
     if (trail && s_keptGood && !s_pic.waits && s_kept.w == rt.width && s_kept.h == rt.height &&
         s_kept.format == rt.colorFormat) {
@@ -219,9 +217,9 @@ void apply() {
             "scenes",
             "picture at clock %u, pass %u: grey %d, tint %d (%.0f %.0f %.0f), trail %d%s: %.3f of the last, %.3f of this; %u "
             "perspective draws (the last picture %u)",
-            s_clock, s_pass, int(s_pic.grey), s_pic.tint, s_pic.colour[0] * 255.f, s_pic.colour[1] * 255.f,
-            s_pic.colour[2] * 255.f, s_pic.trail, s_pic.sways ? " swaying" : "", of, now, s_world,
-            s_prevWorld[s_pass & 3]);
+            s_clock, s_sceneEnd.pass(), int(s_pic.grey), s_pic.tint, s_pic.colour[0] * 255.f, s_pic.colour[1] * 255.f,
+            s_pic.colour[2] * 255.f, s_pic.trail, s_pic.sways ? " swaying" : "", of, now, s_sceneEnd.drawn(),
+            s_sceneEnd.drawnBefore());
     if (!trail || !drawn) return;
     // the picture as it is now, for the next one
     aurora::gfx::ResolvedTargets left{};
@@ -247,44 +245,32 @@ void apply() {
     s_keptGood = aurora::gfx::push_encoder_task(s_keep, &q, sizeof q);
     s_keptClock = s_clock;
 }
-
-// (as many perspective draws as the same pass of the last picture, give or take 2%)
-bool complete() {
-    const u32 prev = s_prevWorld[s_pass & 3];
-    return s_world >= 20 && s_world + std::max(4u, prev / 50) >= prev;
-}
 }  // namespace
 
 void pictureBeforeDraw() {
-    if (!s_on || !projectionKnown()) return;
-    if (s_xfProj[6] == 0) s_world++;
-    else if (!s_done && complete()) apply();
+    if (s_on && !s_done && projectionKnown() && s_xfProj[6] != 0 && s_sceneEnd.complete(kLeast)) apply();
 }
 
 void pictureBeforeGrab(u32 w,
                        u32 h) {  // a texture copy: of the whole picture (the game's own blur), or a face's shadow
-    if (s_on && !s_done && w >= 320 && h >= 224 && complete()) apply();
+    if (s_on && !s_done && w >= 320 && h >= 224 && s_sceneEnd.counted(kLeast)) apply();
 }
 
 void pictureAtCopy(u32 left, u32 top, u32 w, u32 h, u32 line, u32 lines) {  // a copy to be shown: the end of a pass
     if (!s_on) return;
-    if (!s_done && s_world >= 20) apply();
+    if (!s_done && s_sceneEnd.drawn() >= kLeast) apply();
     const bool whole = line == 0 && h >= lines;
     const float area[4] = {float(left), float(top), float(w), float(h)};
-    if (whole && s_pass == 0) memcpy(s_area, area, sizeof s_area);
+    if (whole && s_sceneEnd.pass() == 0) memcpy(s_area, area, sizeof s_area);
     else s_area[2] = 0.f;
-    s_prevWorld[s_pass & 3] = s_world;
-    s_pass++;
-    s_world = 0;
     s_done = false;
 }
 
 void pictureFrameEnd() {
-    s_pass = 0, s_world = 0;
     s_done = s_read = false;
     u32 stream = 0, clock = 0;
     const bool on = cutTrimNow(stream, clock) && sceneRemakeHasPicture(stream);
-    if (on != s_on) memset(s_prevWorld, 0, sizeof s_prevWorld), s_area[2] = 0.f;
+    if (on != s_on) s_area[2] = 0.f;
     s_on = on;
     if (!on) s_any = false, s_kept = {};  // (the picture kept goes when the cutscene does)
     if (!s_any || s_pic.trail < 0) s_keptGood = false;  // (no trail in this one: the next starts anew)

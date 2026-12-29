@@ -712,7 +712,7 @@ void endFrame() {
     tileFrameEnd();
     hudFrameEnd(s_frameWorldDraws >= 20);  // (a few perspective draws could be a 2D screen's detail)
     s_frameWorldDraws = 0;
-    aoFrameEnd();  // (light and shadows)
+    s_sceneEnd.frameEnd();
     pictureFrameEnd();  // (a cutscene made again)
     s_inFrame = false;
     s_frames++;

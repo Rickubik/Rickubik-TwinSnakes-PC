@@ -154,9 +154,7 @@ struct Payload {
     u32 whole;  // the whole picture, not the world's part of it
 };
 aurora::gfx::DrawTypeId s_type = aurora::gfx::InvalidDrawType;
-u32 s_world = 0, s_worldBefore[4] = {}, s_pass = 0;
-u32 s_flats = 0, s_flatsBefore[4] = {};  // runs of flat draws (the HUD's kind) in the picture, and in the one before
-bool s_flat = false;
+constexpr u32 kLeast = 4;
 bool s_done = false;
 float s_proj[6] = {}, s_vp[6] = {};
 
@@ -627,35 +625,23 @@ void push() {
         s_type = aurora::gfx::register_draw_type({.label = "world paint", .draw = draw});
     static u32 said = 0;
     if (aurora::gfx::push_custom_draw(s_type, &p, sizeof p) && said++ < 2)
-        logf("gfx", "world paint: %zu triangles after %u of the world's draws", out.size() / 3, s_world);
+        logf("gfx", "world paint: %zu triangles after %u of the world's draws", out.size() / 3, s_sceneEnd.drawn());
 }
 }  // namespace
 
 void paintBeforeDraw() {
     if (!projectionKnown()) return;
     if (s_xfProj[6] == 0) {
-        s_world++, s_flat = false;
         for (int i = 0; i < 6; i++) s_proj[i] = asFloat(s_xfProj[i]);
         s_proj[1] -= s_projShiftX, s_proj[3] -= s_projShiftY;  // (as sendProjection sent it)
         memcpy(s_vp, s_vpSent, sizeof s_vp);
         return;
     }
-    if (!s_flat) s_flat = true, s_flats++;
-    if (s_done || !wanted()) return;
-    // The HUD is the last of the picture's flat runs. Which one that is: by how much of the world has been drawn, or, when a
-    // good part of it is gone since the picture before (a shot's kick, a blast that ends), by its number among them - it
-    // was put in at the very end then, over the HUD and a scope's black, for one picture
-    const u32 before = s_worldBefore[s_pass & 3], last = s_flatsBefore[s_pass & 3];
-    if (s_world >= 4 &&
-        (s_world + std::max(4u, before / 50) >= before || (last && s_flats == last && s_world >= before / 3)))
-        push();
+    if (!s_done && wanted() && s_sceneEnd.complete(kLeast)) push();
 }
 void paintAtCopy() {
-    if (!s_done && s_world >= 4 && wanted()) push();
+    if (!s_done && s_sceneEnd.drawn() >= kLeast && wanted()) push();
     if (behind() && s_behind.covers) pushCover();
-    s_worldBefore[s_pass & 3] = s_world, s_flatsBefore[s_pass & 3] = s_flat ? s_flats : 0;
-    s_pass++;
-    s_world = 0, s_flats = 0, s_flat = false;
     s_done = false;
 }
 }  // namespace gx_impl

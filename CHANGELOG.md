@@ -50,6 +50,7 @@ Five aids, each on its own, the first four in MODS > GAMEPLAY AND INTERFACE:
 
 ### Fixed
 
+- With **Light and shadows** on, parts of the life bar, the map and the item boxes could go dark for an instant when the camera turned: the shadows of the scene fell over them.
 - An update that was cut short (the computer turned off, the launcher closed) while the files were being changed could leave the launcher unable to update again. It is now finished, or undone, by itself the next time the launcher starts.
 - In four languages some of the launcher's texts were cut or ran over one another. All of them now fit.
 - Computers with a processor without AVX2 (most from before 2013, and some cheaper ones after) can run the game: the module for them comes with the package.
@@ -109,6 +110,7 @@ Cinco ajudas, cada uma por si, as quatro primeiras em MODS > GAMEPLAY E INTERFAC
 
 ### Corrigido
 
+- Com **Luz e sombras** ligadas, partes da barra de vida, do mapa e das caixas de itens podiam escurecer por um instante quando a câmera girava: as sombras da cena caíam por cima deles.
 - Uma atualização interrompida (computador desligado, launcher fechado) durante a troca dos arquivos podia deixar o launcher sem conseguir atualizar de novo. Agora ela é terminada, ou desfeita, sozinha na próxima vez que o launcher abre.
 - Em quatro idiomas, alguns textos do launcher ficavam cortados ou uns por cima dos outros. Agora todos cabem.
 - Computadores com processador sem AVX2 (a maioria dos anteriores a 2013 e alguns mais simples depois) conseguem rodar o jogo: o módulo para eles vem no pacote.

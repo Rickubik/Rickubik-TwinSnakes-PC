@@ -19,7 +19,8 @@ struct AoPayload {
     u32 slot;
 };
 aurora::gfx::DrawTypeId s_aoType = aurora::gfx::InvalidDrawType;
-bool s_aoDone = false;  // this frame
+constexpr u32 kAoLeast = 20;
+bool s_aoDone = false;  // this pass
 float s_worldProj[6] = {};  // the last perspective projection (p0..p5) of this frame
 std::mutex s_aoMutex;
 wgpu::TextureView s_aoViews[8];  // depth snapshots, by slot (the render worker reads them later)
@@ -127,22 +128,12 @@ float envFloat(const char* name, float def) {
     return e && *e ? float(atof(e)) : def;
 }
 
-// The passes of a frame (the game draws its picture in two halves, each copied to the XFB): per
-// pass, the perspective draws counted, the last frame's count as the mark the scene is complete at.
-u32 s_aoPass = 0, s_aoPassWorld = 0;
-u32 s_aoPrevWorld[4] = {};
 float s_aoVp[6] = {};  // the viewport sent with the scene's draws (s_vpSent)
-
-void aoFrameEnd() {
-    s_aoPass = 0;
-    s_aoPassWorld = 0;
-    s_aoDone = false;
-}
 
 void aoApply(const char* why) {
     s_aoDone = true;
     const int level = settings::get().shadows;
-    if (level <= 0 || s_aoPassWorld < 20 || aurora::gfx::is_offscreen()) return;
+    if (level <= 0 || s_sceneEnd.drawn() < kAoLeast || aurora::gfx::is_offscreen()) return;
     const float p2 = s_worldProj[2], p3 = s_worldProj[3], A = s_worldProj[4], B = s_worldProj[5];
     if (!(p2 > 0.f) || !std::isfinite(A) || !std::isfinite(B) || B == 0.f || s_aoVp[3] == 0.f || !(s_aoVp[5] > 0.f))
         return;
@@ -185,35 +176,29 @@ void aoApply(const char* why) {
             "gfx",
             "light and shadows (%s): pass %u, frame draw %u, %u perspective in the pass (last frame %u), viewport y %.0f "
             "scale %.0f, p2 %.3f p3 %.3f",
-            why, s_aoPass, s_frameDraws, s_aoPassWorld, s_aoPrevWorld[s_aoPass & 3], s_aoVp[1], s_aoVp[3], p2, p3);
+            why, s_sceneEnd.pass(), s_frameDraws, s_sceneEnd.drawn(), s_sceneEnd.drawnBefore(), s_aoVp[1], s_aoVp[3],
+            p2, p3);
     if (aurora::gfx::push_custom_draw(s_aoType, &ap, sizeof ap) && s_aoDraws++ == 0)
         logf("gfx",
              "light and shadows: ambient occlusion over the scene (%ux%u, strength %.2f, radius %.0f, A %.5f B %.1f)",
              rt.width, rt.height, strength, radius, A, B);
 }
 
-// before each draw (not sent yet): the scene of this pass complete (as many perspective draws as
-// the same pass of the last frame, give or take 2%, then a 2D one)? Then its shadows go in now.
+// before each draw (not sent yet): the scene of this pass complete (scene_end.h)? Then its shadows go in now.
 void aoBeforeDraw() {
     if (settings::get().shadows <= 0 || !projectionKnown()) return;
     if (s_xfProj[6] == 0) {  // (a perspective draw: the scene's projection and viewport, as they stand)
-        s_aoPassWorld++;
         for (int i = 0; i < 6; i++) s_worldProj[i] = asFloat(s_xfProj[i]);
         s_worldProj[3] -= s_projShiftY;  // (sendProjection: the remaining translation of the box offset)
         memcpy(s_aoVp, s_vpSent, sizeof s_aoVp);
         return;
     }
-    if (s_aoDone) return;
-    const u32 prev = s_aoPrevWorld[s_aoPass & 3];
-    if (s_aoPassWorld >= 20 && s_aoPassWorld + std::max(4u, prev / 50) >= prev) aoApply("2D");
+    if (!s_aoDone && s_sceneEnd.complete(kAoLeast)) aoApply("2D");
 }
 
 // a display copy of a picture (the end of a pass): shadows not in yet go in before it
 void aoAtCopy() {
     if (!s_aoDone && settings::get().shadows > 0) aoApply("copy");
-    s_aoPrevWorld[s_aoPass & 3] = s_aoPassWorld;
-    s_aoPass++;
-    s_aoPassWorld = 0;
     s_aoDone = false;
 }
 

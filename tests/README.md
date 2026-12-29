@@ -33,6 +33,7 @@ and prints. On Linux the tests of damaged files want zlib, zstd and xxhash (`zli
 | `dpad-keys/`, `stick-clicks/`, `posture-button/`, `wheel-core/`, `tap-or-hold/` | what a press comes to: the directions, L3 and R3 in a Codec call, crouching, the weapon wheel, a tap on its button |
 | `effect-sound/` | whose sound an effect gets, by the switches; an old pack's cries of other characters refused |
 | `guest-math/`, `vertex-indices/` | the game's matrix sums and the largest index of a draw done many numbers at a time, against doing them one by one |
+| `scene-end/` | when the 3D scene of a picture is complete, so that its shadows never fall over the HUD |
 | `handheld/` | which computers are handheld ones, by what their maker wrote in them |
 | `throw-path/` | how a thrown grenade goes, for the guide that draws it |
 | `vr-awards/` | the VR Missions' own achievements: rules, words and pictures |

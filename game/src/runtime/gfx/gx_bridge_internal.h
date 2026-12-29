@@ -9,6 +9,7 @@
 
 #include "../discord_presence.h"
 #include "loading_scene.h"
+#include "scene_end.h"
 #include "../scene_library.h"
 
 #include <aurora/aurora.h>
@@ -179,8 +180,6 @@ void presentPace();
 bool presentFilter30();
 bool presentPaceOn();
 void tileFrameEnd();
-void aoFrameEnd();  // (light and shadows, below)
-void aoAtCopy();
 void msaaCheckFrame(u64 frames);  // (below: the 4x MSAA start check)
 void endFrame();
 void pauseLoop();
@@ -348,9 +347,9 @@ void seamBlend();
 void blackFill();
 bool skyNightActive();
 void skyAfterDraw(const u8* p, u32 len);
+extern SceneEnd s_sceneEnd;  // (gx_commands.cpp)
 void snowBeforeDraw();
 void snowAtCopy();
-void aoFrameEnd();
 void aoBeforeDraw();
 void aoAtCopy();
 void pictureBeforeDraw();  // (gx_scene_picture.cpp: the PlayStation game's own picture over a cutscene made again)

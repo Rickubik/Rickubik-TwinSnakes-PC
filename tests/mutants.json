@@ -999,5 +999,26 @@
   "why": "a damaged file of the package is installed",
   "from": "if (CopyHashing(src, Safe(stage, StorePath(x.path)), pr, ct) != x.sha256) bad.Add(x.path);",
   "to": "CopyHashing(src, Safe(stage, StorePath(x.path)), pr, ct);"
+ },
+ {
+  "test": "scene-end",
+  "file": "game/src/runtime/gfx/scene_end.h",
+  "why": "a part of the world gone, and the shadows over the HUD for a picture",
+  "from": "(b.run && runs_ == b.run &&",
+  "to": "(b.run && !runs_ &&"
+ },
+ {
+  "test": "scene-end",
+  "file": "game/src/runtime/gfx/scene_end.h",
+  "why": "the first flat draws in the middle of the scene taken for the HUD",
+  "from": "            if (whole(at_[i], world_)) b.run = i + 1;",
+  "to": "            b.run = i + 1;"
+ },
+ {
+  "test": "scene-end",
+  "file": "game/src/runtime/gfx/scene_end.h",
+  "why": "the halves of a picture compared with each other",
+  "from": "    void frameEnd() { pass_ = world_ = runs_ = 0, flat_ = false; }",
+  "to": "    void frameEnd() { pass_ = 1, world_ = runs_ = 0, flat_ = false; }"
  }
 ]

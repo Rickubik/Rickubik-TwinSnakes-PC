@@ -9,6 +9,7 @@ int cinematicDrawOneIn();  // (hle_controls.cpp) while the scene library plays a
 namespace rt::gfx {
 namespace gx_impl {
 
+SceneEnd s_sceneEnd;
 // x2 and x4 (the scene library): the game makes its pictures twice or four times as fast, and only as many of
 // them are drawn as at x1, the others left out whole. With all of them drawn the game's thread had
 // no time left, and x4 came out at x2 (24/12). MGSTT_FF_DRAW_ALL=1: all, as before.
@@ -298,6 +299,7 @@ void onDraw(const u8* p, u32 len, u8 op) {
     if (ring == 4 || ring == 5) s_maskDraws++;
     if (s_ringDraw && s_dropWindow) return;  // (hle_OverlayDraw: the crawl view's ring left out)
     if (s_seamPending && !isTileDraw()) seamBlend();  // the background is complete
+    if (projectionKnown()) s_xfProj[6] == 0 ? s_sceneEnd.world() : s_sceneEnd.flat();
     aoBeforeDraw();  // (light and shadows, once the scene is complete)
     pictureBeforeDraw();  // (a cutscene made again: the same moment, over them)
     snowBeforeDraw();  // (the heliport's snow, the same moment)
@@ -518,12 +520,13 @@ void onCopy(const u8* p, u32 len, u32 v) {
     const bool clears = v & (1u << 11);
     // A repeat updates the other XFB for CPU reads without presenting another frame.
     const bool repeated = shown && s_efbFresh && s_frameDraws == 0;
-    if (shown && !repeated) aoAtCopy();  // (light and shadows, before the copy takes the pass)
-    if (shown && !repeated) snowAtCopy();  // (the heliport's snow)
-    if (shown && !repeated) paintAtCopy();
-    if (shown && !repeated)  // (a cutscene made again)
+    if (shown && !repeated) {  // (what is not in yet goes in before the copy takes the pass)
+        aoAtCopy();
+        snowAtCopy();
+        paintAtCopy();
         pictureAtCopy(s_bp[0x49] & 0x3FF, (s_bp[0x49] >> 10) & 0x3FF, (s_bp[0x4A] & 0x3FF) + 1, h, line, lines);
-    else if (!disp) pictureBeforeGrab((s_bp[0x4A] & 0x3FF) + 1, h);
+        s_sceneEnd.copied();
+    } else if (!disp) pictureBeforeGrab((s_bp[0x4A] & 0x3FF) + 1, h);
     if (repeated) {
         if (s_recopies++ == 0 || s_copyLog)
             logf("gfx", "display copy to %08X of the picture just shown (nothing drawn since): not shown again", dest);

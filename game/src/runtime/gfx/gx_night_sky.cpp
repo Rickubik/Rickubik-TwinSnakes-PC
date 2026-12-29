@@ -316,7 +316,7 @@ bool s_snowLive = false, s_snowOn = false, s_snowDone = false;
 u64 s_snowFrame = ~0ull, s_snowSimNs = 0;
 double s_snowRemainder = 0.0;
 float s_snowRoot[3] = {};
-u32 s_snowPassWorld = 0, s_snowPrevWorld[4] = {}, s_snowPass = 0;
+constexpr u32 kSnowLeast = 20;
 float s_snowProj[6] = {}, s_snowVp[6] = {};
 aurora::gfx::DrawTypeId s_snowType = aurora::gfx::InvalidDrawType;
 u64 s_snowDraws = 0;
@@ -511,7 +511,7 @@ void snowPush(const char* why) {
         s_snowType = aurora::gfx::register_draw_type({.label = "snow", .draw = snowDraw});
     if (aurora::gfx::push_custom_draw(s_snowType, &sp, sizeof sp) && s_snowDraws++ < 3)
         logf("gfx", "snow (%s): %u flakes drawn, pass %u, viewport %.0f %.0f scale %.0f %.0f in %.0fx%.0f", why, n,
-             s_snowPass, s_snowVp[0], s_snowVp[1], s_snowVp[2], s_snowVp[3], s_snowVp[4], s_snowVp[5]);
+             s_sceneEnd.pass(), s_snowVp[0], s_snowVp[1], s_snowVp[2], s_snowVp[3], s_snowVp[4], s_snowVp[5]);
 }
 
 // before each draw (not sent yet): the world's projection and viewport as they stand; the first 2D draw after the
@@ -539,24 +539,18 @@ void snowBeforeDraw() {
     static const bool snowOff = envFlag("MGSTT_SNOW_OFF");
     if (!s_snowOn || snowOff || !projectionKnown()) return;
     if (s_xfProj[6] == 0) {
-        s_snowPassWorld++;
         for (int i = 0; i < 6; i++) s_snowProj[i] = asFloat(s_xfProj[i]);
         s_snowProj[1] -= s_projShiftX;  // (as sendProjection sent it)
         s_snowProj[3] -= s_projShiftY;
         memcpy(s_snowVp, s_vpSent, sizeof s_snowVp);
         return;
     }
-    if (s_snowDone) return;
-    const u32 prev = s_snowPrevWorld[s_snowPass & 3];
-    if (s_snowPassWorld >= 20 && s_snowPassWorld + std::max(4u, prev / 50) >= prev) snowPush("2D");
+    if (!s_snowDone && s_sceneEnd.complete(kSnowLeast)) snowPush("2D");
 }
 
 // a display copy (the end of a pass): snow not in yet goes in before it
 void snowAtCopy() {
-    if (s_snowOn && !s_snowDone && s_snowPassWorld >= 20) snowPush("copy");
-    s_snowPrevWorld[s_snowPass & 3] = s_snowPassWorld;
-    s_snowPass++;
-    s_snowPassWorld = 0;
+    if (s_snowOn && !s_snowDone && s_sceneEnd.drawn() >= kSnowLeast) snowPush("copy");
     s_snowDone = false;
 }
 
