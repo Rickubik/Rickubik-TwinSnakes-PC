@@ -44,6 +44,13 @@ foreach(map ${maps})
         add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:-ffile-prefix-map=${map}>")
     endif()
 endforeach()
+# (Windows) no class carries its name: that of one in a nameless namespace has a sum of its file's whole path in it. Nothing
+# here asks for a class's name or kind as it runs. The second is for std::function, which keeps the name of what it was given;
+# it changes std::function itself, so everything of C++ linked in has to be built with it (Dawn is a DLL, spoken to in C).
+if(MSVC)
+    add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/GR->")
+    add_compile_definitions("$<$<COMPILE_LANGUAGE:CXX>:_HAS_STATIC_RTTI=0>")
+endif()
 # CMake's RelWithDebInfo for MSVC-style compilers inlines only functions marked inline (/Ob1):
 # the bridge's small helpers (vertexSize, isPalette, cmdLength, ...) and Aurora's stayed calls
 # on paths taken for every draw. Full inlining, as in Release.
