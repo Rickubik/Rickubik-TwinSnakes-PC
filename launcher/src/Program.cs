@@ -24,8 +24,8 @@ using System.Windows.Forms;
 [assembly:AssemblyProduct("MGSTT 2.1 - RICKUBIK")]
 [assembly:AssemblyCompany("RICKUBIK")]
 [assembly:AssemblyCopyright("RICKUBIK")]
-[assembly:AssemblyVersion("2.1.14.0")]
-[assembly:AssemblyFileVersion("2.1.14.0")]
+[assembly:AssemblyVersion("2.1.15.0")]
+[assembly:AssemblyFileVersion("2.1.15.0")]
 
 static partial class Program
 {

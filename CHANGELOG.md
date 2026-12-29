@@ -1,3 +1,41 @@
+# MGSTT — 2.1.15
+
+Not published yet
+
+## English
+
+A maintenance version: the game plays as in 2.1.14, and nothing was added to it.
+
+### Fixed
+
+- An update that was cut short (the computer turned off, the launcher closed) while the files were being changed could leave the launcher unable to update again. It is now finished, or undone, by itself the next time the launcher starts.
+- In four languages some of the launcher's texts were cut or ran over one another. All of them now fit.
+- Computers with a processor without AVX2 (most from before 2013, and some cheaper ones after) can run the game: the module for them comes with the package.
+- Linux and Android: disc images in WIA format open.
+- A damaged disc image is refused with a message, on every system, and a damaged memory card, mod or patch no longer takes the game down with it.
+
+### Behind it
+
+- The program's log and the launcher say which version, and which commit of the source, they were made from.
+- Everything is tested without a disc by one command, `tests/run.py`, and the same source gives the same program, byte for byte, in whatever folder it is built.
+
+## Português
+
+Uma versão de manutenção: o jogo é o mesmo da 2.1.14, e nada foi acrescentado a ele.
+
+### Corrigido
+
+- Uma atualização interrompida (computador desligado, launcher fechado) durante a troca dos arquivos podia deixar o launcher sem conseguir atualizar de novo. Agora ela é terminada, ou desfeita, sozinha na próxima vez que o launcher abre.
+- Em quatro idiomas, alguns textos do launcher ficavam cortados ou uns por cima dos outros. Agora todos cabem.
+- Computadores com processador sem AVX2 (a maioria dos anteriores a 2013 e alguns mais simples depois) conseguem rodar o jogo: o módulo para eles vem no pacote.
+- Linux e Android: imagens de disco no formato WIA abrem.
+- Uma imagem de disco estragada é recusada com um aviso, em todos os sistemas, e um memory card, mod ou patch estragado não derruba mais o jogo.
+
+### Por trás
+
+- O registro do programa e o launcher dizem de que versão, e de que commit da fonte, foram feitos.
+- Tudo é testado sem disco por um comando só, `tests/run.py`, e a mesma fonte dá o mesmo programa, byte a byte, em qualquer pasta onde for montada.
+
 # MGSTT — 2.1.14
 
 28 December 2026
