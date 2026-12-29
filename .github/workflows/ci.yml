@@ -85,6 +85,12 @@ jobs:
         run: >
           python3 tests/program.py "$RUNNER_TEMP/program" --edition ${{ matrix.edition }}
           -D CMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld -D CMAKE_EXPORT_COMPILE_COMMANDS=ON
+      - name: The same program from another folder
+        if: matrix.edition == 'GGSEA4'
+        run: |
+          git worktree add -q "$RUNNER_TEMP/another place/source" HEAD
+          python3 "$RUNNER_TEMP/another place/source/tests/program.py" "$RUNNER_TEMP/another place/program" --edition GGSEA4 \
+            -D CMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld -D CMAKE_EXPORT_COMPILE_COMMANDS=ON --same-as "$RUNNER_TEMP/program"
       - name: The analyzer, with the rules of .clang-tidy
         if: matrix.edition == 'GGSPA4'
         run: |

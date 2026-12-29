@@ -2,9 +2,13 @@
 """Builds the whole program, runtime and all, without a disc: tests/instructions writes a small main.dol in the game's
 place. What this proves is that our sources compile without a warning and link, for one edition; the game is not in it.
 
-  program.py <build folder> [--edition GGSPA4] [--jobs N] [-D NAME=VALUE]...
+  program.py <build folder> [--edition GGSPA4] [--jobs N] [-D NAME=VALUE]... [--same-as <another build folder>]
+
+--same-as: the program must be the one built there, byte for byte, and have no path of the computer that built it: the same
+source gives the same program in whatever folder (run it from a copy of the source in another place).
 """
 import argparse
+import hashlib
 import os
 import subprocess
 import sys
@@ -20,6 +24,7 @@ def main() -> int:
     ap.add_argument("folder", type=Path)
     ap.add_argument("--edition", default="GGSPA4", choices=EDITIONS)
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
+    ap.add_argument("--same-as", type=Path)
     ap.add_argument("-D", action="append", default=[], metavar="NAME=VALUE")
     o = ap.parse_args()
     folder = o.folder.resolve()
@@ -40,7 +45,19 @@ def main() -> int:
     if not made:
         print("nothing was linked")
         return 1
-    print("%s: %d bytes, %.0f s" % (made[0].name, made[0].stat().st_size, time.time() - t))
+    data = made[0].read_bytes()
+    print("%s: %d bytes, %s, %.0f s" % (made[0].name, len(data), hashlib.sha256(data).hexdigest(), time.time() - t))
+    if o.same_as:
+        other = (o.same_as / "build" / made[0].name).read_bytes()
+        for where in (str(ROOT), str(folder)):
+            if where.encode() in data or where.replace("\\", "/").encode() in data:
+                print("it has a path of this computer's in it: " + where)
+                return 1
+        if other != data:
+            at = next((i for i, (a, b) in enumerate(zip(data, other)) if a != b), min(len(data), len(other)))
+            print("not the one of %s: %d and %d bytes, different from %#x on" % (o.same_as, len(data), len(other), at))
+            return 1
+        print("the same as in %s" % o.same_as)
     return 0
 
 
