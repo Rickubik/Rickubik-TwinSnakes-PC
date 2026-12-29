@@ -67,114 +67,9 @@ sealed partial class MainForm : Form
             return;
         }
         if (step <= 1)
-        {
-            DiscSlot(g, Lang.S("DISCO 1"), disc1, "pick1", x, y, w);
-            y += 74;
-            DiscSlot(g, Lang.S("DISCO 2"), disc2, "pick2", x, y, w);
-            y += 74;
-            TxtBox(g,
-                   regionGuess != null
-                       ? Lang.S("Edição detectada: ") + regionGuess + Lang.S(" (confirmada pelo hash na instalação)")
-                       : Lang.S("Arraste as ISOs para a janela ou use PROCURAR. O par é achado sozinho."),
-                   fSmall, Color.FromArgb(170, Scene.Ink), x, y, w);
-            y += 34;
-            Txt(g, Over() ? Lang.S("Versão instalada: saves e ajustes vão junto; a antiga fica guardada ao lado.") : Lang.S("DESTINO (pasta nova)"),
-                fSmall, Scene.Teal, x, y);
-            y += 18;
-            Field(g, dest ?? "", x, y, w - 112);
-            Button(g, "pickdest", new RectangleF(x + w - 104, y - 2, 104, 30), Lang.S("ALTERAR"), false, true);
-            y += 38;
-            if (disc1 != null && disc2 != null && bundle != null)
-            {
-                try
-                {
-                    long need =
-                        Core.Candidates(bundle, disc1, disc2).Max(c => Core.RoomFor(bundle, c, disc1, disc2, dest));
-                    var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(dest)));
-                    Txt(g,
-                        Lang.F("Espaço: precisa de {0:0.0} GB · livre {1:0.0} GB em {2}", need / (1024.0 * 1024 * 1024),
-                               drive.AvailableFreeSpace / (1024.0 * 1024 * 1024), drive.Name),
-                        fSmall,
-                        drive.AvailableFreeSpace > need ? Color.FromArgb(170, Scene.Ink)
-                                                        : Color.FromArgb(255, 150, 150),
-                        x, y);
-                }
-                catch (Exception ex)
-                {
-                    if (string.IsNullOrEmpty(error))
-                        TxtBox(g, Core.Friendly(ex), fSmall, Color.FromArgb(255, 150, 150), x, y, w);
-                }
-            }
-            // what went wrong and what to do, whole, where the player is looking
-            if (!string.IsNullOrEmpty(error))
-            {
-                var box = new RectangleF(x, y + 24, w, Math.Max(52, r.Bottom - 96 - (y + 24)));
-                using (var bb = new SolidBrush(Color.FromArgb(90, 110, 14, 14))) g.FillRectangle(bb, box);
-                using (var bp = new Pen(Color.FromArgb(210, 255, 110, 110), 1f))
-                    g.DrawRectangle(bp, box.X, box.Y, box.Width, box.Height);
-                using (var tb = new SolidBrush(Color.FromArgb(255, 255, 200, 200)))
-                    g.DrawString(Lang.S(error) + (reportNote.Length > 0 ? "\n\n" + reportNote : ""), fSmall, tb,
-                                 new RectangleF(box.X + 10, box.Y + 7, box.Width - 210, box.Height - 10));
-                // one click: the dump's hashes, the error code and the versions, ready to send (Report.cs)
-                string rl = reportJob != null ? Lang.F("GERANDO… {0:0}%", (reportPr?.Fraction ?? 0) * 100)
-                                              : Lang.S("ENVIAR RELATÓRIO");
-                Button(g, "report", new RectangleF(box.Right - 190, box.Y + 8, 180, 34), rl, false, reportJob == null,
-                       Color.FromArgb(255, 110, 110));
-            }
-            // the box covers, the 3D box and the side art: downloaded only when ticked (issue #7: the installer
-            // carries none of them; DataPacks.IsOptional)
-            Toggle(g, "optionalart", Lang.S("Capas, caixa 3D e artes laterais — opcional (recomendado)"),
-                   DataPacks.WithOptional, x, r.Bottom - 104);
-            Toggle(g, "shortcut", Lang.S("Criar atalho na Área de Trabalho"), shortcut, x, r.Bottom - 74);
-            bool ready = disc1 != null && disc2 != null && !string.IsNullOrWhiteSpace(dest);
-            Button(g, "install", new RectangleF(r.Right - 28 - 170, r.Bottom - 84, 170, 48),
-                   Over() ? Lang.S("ATUALIZAR  ›") : Lang.S("INSTALAR  ›"), true, ready);
-        }
+            DrawChoices(g, r, x, y, w);
         else if (step == 2)
-        {
-            double f = progress?.Fraction ?? 0;
-            Txt(g, Lang.Phase(progress?.Phase) ?? "", fHead, Color.White, x, y + 6);
-            y += 44;
-            var bar = new RectangleF(x, y, w, 14);
-            using (var b = new SolidBrush(Color.FromArgb(40, Scene.Teal))) g.FillRectangle(b, bar);
-            var fill = new RectangleF(x, y, (float)(w * f), 14);
-            if (fill.Width > 1)
-                using (var b = new LinearGradientBrush(new RectangleF(x - 1, y, w + 2, 14), Scene.Teal,
-                                                       Color.FromArgb(94, 225, 126), 0f)) g.FillRectangle(b, fill);
-            float sh = (float)((t * 0.6 % 1.0) * (w + 120) - 60);
-            using (var b = new LinearGradientBrush(new RectangleF(x + sh - 60, y, 120, 14),
-                                                   Color.FromArgb(0, 255, 255, 255), Color.FromArgb(90, 255, 255, 255),
-                                                   0f) { WrapMode = WrapMode.TileFlipX })
-                g.FillRectangle(b,
-                                new RectangleF(x + Math.Max(0, sh - 60), y,
-                                               Math.Max(0, Math.Min(fill.Width, sh + 60) - Math.Max(0, sh - 60)), 14));
-            y += 28;
-            long done = progress == null ? 0 : Interlocked.Read(ref progress.Done), total = progress?.Total ?? 1;
-            double eta = speedMBs > 1 ? (total - done) / (1024.0 * 1024) / speedMBs : 0;
-            Txt(g,
-                $"{f * 100:0}%   ·   {done / (1024.0 * 1024 * 1024):0.00} / {total / (1024.0 * 1024 * 1024):0.00} GB   ·   {speedMBs:0} MB/s" +
-                    (eta > 0 ? Lang.F("   ·   faltam {0}", TimeSpan.FromSeconds(eta).ToString("m\\:ss")) : ""),
-                fMono, Color.FromArgb(200, Scene.Ink), x, y);
-            // the stage that runs: which one, how far and how long it still takes
-            if (progress != null && progress.Stages > 0 && progress.Stage > 0)
-            {
-                double left = progress.StageBytes * (1 - progress.StageFraction) / (1024.0 * 1024);
-                y += 22;
-                Txt(g,
-                    Lang.F("Etapa {0} de {1}   ·   {2:0}%", progress.Stage, progress.Stages, progress.StageFraction * 100) +
-                        (speedMBs > 1 && left > 0
-                             ? Lang.F("   ·   faltam {0}", TimeSpan.FromSeconds(left / speedMBs).ToString("m\\:ss"))
-                             : ""),
-                    fMono, Color.FromArgb(150, Scene.Ink), x, y);
-            }
-            y += 40;
-            TxtBox(
-                g,
-                Lang.S("Cada arquivo é conferido por SHA-256 enquanto é copiado. Nada fora da pasta nova é alterado."),
-                fSmall, Color.FromArgb(150, Scene.Ink), x, y, w);
-            Button(g, "cancel", new RectangleF(r.Right - 28 - 150, r.Bottom - 84, 150, 48), Lang.S("CANCELAR"), false,
-                   true);
-        }
+            DrawProgress(g, t, r, x, y, w);
         else
         {
             Txt(g, Lang.S("OPERAÇÃO PRONTA"), fTitle, Color.FromArgb(94, 225, 126), x, y + 6);
@@ -199,6 +94,119 @@ sealed partial class MainForm : Form
                    Lang.S("ABRIR O LAUNCHER  ›"), true, true);
             Button(g, "close2", new RectangleF(x, r.Bottom - 84, 120, 48), Lang.S("FECHAR"), false, true);
         }
+    }
+
+    // the discs, the folder, what does not fit or went wrong, the switches, INSTALL
+    void DrawChoices(Graphics g, RectangleF r, float x, float y, float w)
+    {
+        DiscSlot(g, Lang.S("DISCO 1"), disc1, "pick1", x, y, w);
+        y += 74;
+        DiscSlot(g, Lang.S("DISCO 2"), disc2, "pick2", x, y, w);
+        y += 74;
+        TxtBox(g,
+               regionGuess != null
+                   ? Lang.S("Edição detectada: ") + regionGuess + Lang.S(" (confirmada pelo hash na instalação)")
+                   : Lang.S("Arraste as ISOs para a janela ou use PROCURAR. O par é achado sozinho."),
+               fSmall, Color.FromArgb(170, Scene.Ink), x, y, w);
+        y += 34;
+        Txt(g, Over() ? Lang.S("Versão instalada: saves e ajustes vão junto; a antiga fica guardada ao lado.") : Lang.S("DESTINO (pasta nova)"),
+            fSmall, Scene.Teal, x, y);
+        y += 18;
+        Field(g, dest ?? "", x, y, w - 112);
+        Button(g, "pickdest", new RectangleF(x + w - 104, y - 2, 104, 30), Lang.S("ALTERAR"), false, true);
+        y += 38;
+        if (disc1 != null && disc2 != null && bundle != null)
+        {
+            try
+            {
+                long need =
+                    Core.Candidates(bundle, disc1, disc2).Max(c => Core.RoomFor(bundle, c, disc1, disc2, dest));
+                var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(dest)));
+                Txt(g,
+                    Lang.F("Espaço: precisa de {0:0.0} GB · livre {1:0.0} GB em {2}", need / (1024.0 * 1024 * 1024),
+                           drive.AvailableFreeSpace / (1024.0 * 1024 * 1024), drive.Name),
+                    fSmall,
+                    drive.AvailableFreeSpace > need ? Color.FromArgb(170, Scene.Ink)
+                                                    : Color.FromArgb(255, 150, 150),
+                    x, y);
+            }
+            catch (Exception ex)
+            {
+                if (string.IsNullOrEmpty(error))
+                    TxtBox(g, Core.Friendly(ex), fSmall, Color.FromArgb(255, 150, 150), x, y, w);
+            }
+        }
+        // what went wrong and what to do, whole, where the player is looking
+        if (!string.IsNullOrEmpty(error))
+        {
+            var box = new RectangleF(x, y + 24, w, Math.Max(52, r.Bottom - 96 - (y + 24)));
+            using (var bb = new SolidBrush(Color.FromArgb(90, 110, 14, 14))) g.FillRectangle(bb, box);
+            using (var bp = new Pen(Color.FromArgb(210, 255, 110, 110), 1f))
+                g.DrawRectangle(bp, box.X, box.Y, box.Width, box.Height);
+            using (var tb = new SolidBrush(Color.FromArgb(255, 255, 200, 200)))
+                g.DrawString(Lang.S(error) + (reportNote.Length > 0 ? "\n\n" + reportNote : ""), fSmall, tb,
+                             new RectangleF(box.X + 10, box.Y + 7, box.Width - 210, box.Height - 10));
+            // one click: the dump's hashes, the error code and the versions, ready to send (Report.cs)
+            string rl = reportJob != null ? Lang.F("GERANDO… {0:0}%", (reportPr?.Fraction ?? 0) * 100)
+                                          : Lang.S("ENVIAR RELATÓRIO");
+            Button(g, "report", new RectangleF(box.Right - 190, box.Y + 8, 180, 34), rl, false, reportJob == null,
+                   Color.FromArgb(255, 110, 110));
+        }
+        // the box covers, the 3D box and the side art: downloaded only when ticked (issue #7: the installer
+        // carries none of them; DataPacks.IsOptional)
+        Toggle(g, "optionalart", Lang.S("Capas, caixa 3D e artes laterais — opcional (recomendado)"),
+               DataPacks.WithOptional, x, r.Bottom - 104);
+        Toggle(g, "shortcut", Lang.S("Criar atalho na Área de Trabalho"), shortcut, x, r.Bottom - 74);
+        bool ready = disc1 != null && disc2 != null && !string.IsNullOrWhiteSpace(dest);
+        Button(g, "install", new RectangleF(r.Right - 28 - 170, r.Bottom - 84, 170, 48),
+               Over() ? Lang.S("ATUALIZAR  ›") : Lang.S("INSTALAR  ›"), true, ready);
+    }
+
+    // the installation while it runs: its bar, the time left, CANCEL
+    void DrawProgress(Graphics g, double t, RectangleF r, float x, float y, float w)
+    {
+        double f = progress?.Fraction ?? 0;
+        Txt(g, Lang.Phase(progress?.Phase) ?? "", fHead, Color.White, x, y + 6);
+        y += 44;
+        var bar = new RectangleF(x, y, w, 14);
+        using (var b = new SolidBrush(Color.FromArgb(40, Scene.Teal))) g.FillRectangle(b, bar);
+        var fill = new RectangleF(x, y, (float)(w * f), 14);
+        if (fill.Width > 1)
+            using (var b = new LinearGradientBrush(new RectangleF(x - 1, y, w + 2, 14), Scene.Teal,
+                                                   Color.FromArgb(94, 225, 126), 0f)) g.FillRectangle(b, fill);
+        float sh = (float)((t * 0.6 % 1.0) * (w + 120) - 60);
+        using (var b = new LinearGradientBrush(new RectangleF(x + sh - 60, y, 120, 14),
+                                               Color.FromArgb(0, 255, 255, 255), Color.FromArgb(90, 255, 255, 255),
+                                               0f) { WrapMode = WrapMode.TileFlipX })
+            g.FillRectangle(b,
+                            new RectangleF(x + Math.Max(0, sh - 60), y,
+                                           Math.Max(0, Math.Min(fill.Width, sh + 60) - Math.Max(0, sh - 60)), 14));
+        y += 28;
+        long done = progress == null ? 0 : Interlocked.Read(ref progress.Done), total = progress?.Total ?? 1;
+        double eta = speedMBs > 1 ? (total - done) / (1024.0 * 1024) / speedMBs : 0;
+        Txt(g,
+            $"{f * 100:0}%   ·   {done / (1024.0 * 1024 * 1024):0.00} / {total / (1024.0 * 1024 * 1024):0.00} GB   ·   {speedMBs:0} MB/s" +
+                (eta > 0 ? Lang.F("   ·   faltam {0}", TimeSpan.FromSeconds(eta).ToString("m\\:ss")) : ""),
+            fMono, Color.FromArgb(200, Scene.Ink), x, y);
+        // the stage that runs: which one, how far and how long it still takes
+        if (progress != null && progress.Stages > 0 && progress.Stage > 0)
+        {
+            double left = progress.StageBytes * (1 - progress.StageFraction) / (1024.0 * 1024);
+            y += 22;
+            Txt(g,
+                Lang.F("Etapa {0} de {1}   ·   {2:0}%", progress.Stage, progress.Stages, progress.StageFraction * 100) +
+                    (speedMBs > 1 && left > 0
+                         ? Lang.F("   ·   faltam {0}", TimeSpan.FromSeconds(left / speedMBs).ToString("m\\:ss"))
+                         : ""),
+                fMono, Color.FromArgb(150, Scene.Ink), x, y);
+        }
+        y += 40;
+        TxtBox(
+            g,
+            Lang.S("Cada arquivo é conferido por SHA-256 enquanto é copiado. Nada fora da pasta nova é alterado."),
+            fSmall, Color.FromArgb(150, Scene.Ink), x, y, w);
+        Button(g, "cancel", new RectangleF(r.Right - 28 - 150, r.Bottom - 84, 150, 48), Lang.S("CANCELAR"), false,
+               true);
     }
 
     // the installer's first screen: one language for the installer, the launcher and the game

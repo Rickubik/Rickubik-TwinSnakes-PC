@@ -193,6 +193,20 @@ partial class LauncherVisual
           : section == 7 ? "LOCAL / MEMORY CARD"
                          : "PROJECT / INFORMATION",
           292, 91, 12, teal, FontStyle.Regular, "Consolas");
+        DrawSection(g);
+        Fill(g, new RectangleF(0, 625, W, 55), Color.FromArgb(8, 13, 16));
+        Line(g, 0, 625, W, 625, Color.FromArgb(51, 75, 77));
+        Fill(g, new RectangleF(28, 650, 6, 6), preview ? red : teal);
+        string msg = Lang.S(message) ?? "";
+        T(g, msg.Length > 90 ? msg.Substring(0, 87) + "..." : msg, 46, 642, 13, muted);
+        T(g, "LOCAL / v" + ver, 975, 643, 12, teal, FontStyle.Regular, "Consolas");
+        if (askLang) DrawFirstLanguage(g);
+        if (fade > 0) Fill(g, new RectangleF(268, 55, 440, 570), Color.FromArgb(fade, 10, 15, 19));
+    }
+
+    // the words of the section that is open (its controls draw themselves)
+    void DrawSection(Graphics g)
+    {
         if (section == 0)
         {
             T(g, "METAL GEAR", 290, 124, 47, white, FontStyle.Bold, "Bahnschrift");
@@ -294,26 +308,20 @@ partial class LauncherVisual
             T(g, Lang.S("Marcas e artes de seus respectivos titulares."), 292, 270, 13, muted);
             T(g, Lang.S("Atribui\u00e7\u00f5es e licen\u00e7as acompanham o pacote."), 292, 324, 14, teal);
         }
-        Fill(g, new RectangleF(0, 625, W, 55), Color.FromArgb(8, 13, 16));
-        Line(g, 0, 625, W, 625, Color.FromArgb(51, 75, 77));
-        Fill(g, new RectangleF(28, 650, 6, 6), preview ? red : teal);
-        string msg = Lang.S(message) ?? "";
-        T(g, msg.Length > 90 ? msg.Substring(0, 87) + "..." : msg, 46, 642, 13, muted);
-        T(g, "LOCAL / v" + ver, 975, 643, 12, teal, FontStyle.Regular, "Consolas");
-        if (askLang)
-        {
-            // the first-start language picker (its title, animated, is drawn every frame: DrawLangTitle)
-            Fill(g, new RectangleF(0, 55, W, 570), Color.FromArgb(214, 6, 11, 14));
-            Panel(g, new Rectangle(318, 146, 484, 392), Color.FromArgb(246, 12, 21, 25));
-            Fill(g, new RectangleF(318, 146, 484, 2), Color.FromArgb(63, 101, 102));
-            Fill(g, new RectangleF(336, 146, 72, 3), red);
-            T(g,
-              "LANGUAGE  \u00b7  IDIOMA  \u00b7  LANGUE  \u00b7  SPRACHE  \u00b7  \u8a00\u8a9e  \u00b7  \uc5b8\uc5b4",
-              338, 214, 10, teal, FontStyle.Regular, "Consolas");
-            T(g, "Vale para o launcher e para o jogo. D\u00e1 para trocar depois em Configura\u00e7\u00f5es.", 338, 486,
-              11, muted);
-            T(g, "Applies to the launcher and the game. You can change it later in Settings.", 338, 504, 11, muted);
-        }
-        if (fade > 0) Fill(g, new RectangleF(268, 55, 440, 570), Color.FromArgb(fade, 10, 15, 19));
+    }
+
+    // the first-start language picker (its title, animated, is drawn every frame: DrawLangTitle)
+    void DrawFirstLanguage(Graphics g)
+    {
+        Fill(g, new RectangleF(0, 55, W, 570), Color.FromArgb(214, 6, 11, 14));
+        Panel(g, new Rectangle(318, 146, 484, 392), Color.FromArgb(246, 12, 21, 25));
+        Fill(g, new RectangleF(318, 146, 484, 2), Color.FromArgb(63, 101, 102));
+        Fill(g, new RectangleF(336, 146, 72, 3), red);
+        T(g,
+          "LANGUAGE  \u00b7  IDIOMA  \u00b7  LANGUE  \u00b7  SPRACHE  \u00b7  \u8a00\u8a9e  \u00b7  \uc5b8\uc5b4",
+          338, 214, 10, teal, FontStyle.Regular, "Consolas");
+        T(g, "Vale para o launcher e para o jogo. D\u00e1 para trocar depois em Configura\u00e7\u00f5es.", 338, 486,
+          11, muted);
+        T(g, "Applies to the launcher and the game. You can change it later in Settings.", 338, 504, 11, muted);
     }
 }

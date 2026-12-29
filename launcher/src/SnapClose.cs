@@ -116,9 +116,81 @@ static class SnapClose
         Play(form, shot, done);
     }
 
+    const int Cell = 4, PadR = 260, PadU = 180;
+
+    // the window in cells of 4 pixels: when each one leaves, how fast and for how long it is seen
+    sealed class Grains
+    {
+        public int Columns;
+        public float[] Start, Vx, Vy, Life;
+    }
+
+    static Grains Scatter(int w, int h)
+    {
+        int cw = (w + Cell - 1) / Cell, ch = (h + Cell - 1) / Cell, n = cw * ch;
+        var g = new Grains { Columns = cw, Start = new float[n], Vx = new float[n], Vy = new float[n], Life = new float[n] };
+        var rnd = new Random(1998);
+        for (int j = 0; j < ch; j++)
+            for (int i = 0; i < cw; i++)
+            {
+                int k = j * cw + i;
+                // left to right, in noisy clumps (a coarse noise per 24 px cell), so the window crumbles in patches
+                double clump = Hash(i / 6, j / 6);
+                g.Start[k] = (float)(0.55 * i / cw + 0.30 * clump + 0.08 * rnd.NextDouble());
+                g.Vx[k] = (float)(70 + 170 * rnd.NextDouble());
+                g.Vy[k] = (float)(-(25 + 120 * rnd.NextDouble()));
+                g.Life[k] = (float)(0.35 + 0.30 * rnd.NextDouble());
+            }
+        return g;
+    }
+
+    // one frame at t seconds: each cell of the window's picture (src, w x h) where it is by then (buf, W x H)
+    static void DrawGrains(Grains g, double t, int[] src, int w, int h, int[] buf, int W, int H)
+    {
+        Array.Clear(buf, 0, buf.Length);
+        for (int k = 0; k < g.Start.Length; k++)
+        {
+            float a = (float)(t - g.Start[k]);
+            int ox = 0, oy = 0;
+            float alpha = 1f;
+            if (a > 0)
+            {
+                alpha = 1f - a / g.Life[k];
+                if (alpha <= 0f) continue;
+                ox = (int)(g.Vx[k] * a + 40f * a * a);
+                oy = (int)(g.Vy[k] * a - 30f * a * a);
+            }
+            int ci = k % g.Columns, cj = k / g.Columns, x0 = ci * Cell, y0 = cj * Cell;
+            int ax = (int)(alpha * 255f);
+            for (int yy = 0; yy < Cell; yy++)
+            {
+                int sy = y0 + yy;
+                if (sy >= h) break;
+                int dy = sy + PadU + oy;
+                if (dy < 0 || dy >= H) continue;
+                int srow = sy * w, drow = dy * W;
+                for (int xx = 0; xx < Cell; xx++)
+                {
+                    int sx = x0 + xx;
+                    if (sx >= w) break;
+                    int dx = sx + ox;
+                    if (dx < 0 || dx >= W) continue;
+                    int p = src[srow + sx];
+                    if (ax >= 255)
+                        buf[drow + dx] = p | unchecked((int)0xFF000000);
+                    else
+                    {
+                        int rr = ((p >> 16) & 255) * ax / 255, gg = ((p >> 8) & 255) * ax / 255,
+                            bb = (p & 255) * ax / 255;
+                        buf[drow + dx] = (ax << 24) | (rr << 16) | (gg << 8) | bb;
+                    }
+                }
+            }
+        }
+    }
+
     static void Play(Form form, Bitmap shot, Action done)
     {
-        const int Cell = 4, PadR = 260, PadU = 180;
         int w = shot.Width, h = shot.Height, W = w + PadR, H = h + PadU;
         var r0 = form.Bounds;
         int[] src = new int[w * h];
@@ -128,23 +200,7 @@ static class SnapClose
             shot.UnlockBits(bd);
             shot.Dispose();
         }
-        int cw = (w + Cell - 1) / Cell, ch = (h + Cell - 1) / Cell, n = cw * ch;
-        var start = new float[n];
-        var vx = new float[n];
-        var vy = new float[n];
-        var life = new float[n];
-        var rnd = new Random(1998);
-        for (int j = 0; j < ch; j++)
-            for (int i = 0; i < cw; i++)
-            {
-                int k = j * cw + i;
-                // left to right, in noisy clumps (a coarse noise per 24 px cell), so the window crumbles in patches
-                double clump = Hash(i / 6, j / 6);
-                start[k] = (float)(0.55 * i / cw + 0.30 * clump + 0.08 * rnd.NextDouble());
-                vx[k] = (float)(70 + 170 * rnd.NextDouble());
-                vy[k] = (float)(-(25 + 120 * rnd.NextDouble()));
-                life[k] = (float)(0.35 + 0.30 * rnd.NextDouble());
-            }
+        var grains = Scatter(w, h);
         var dust = new Dust { Bounds = new Rectangle(r0.X, r0.Y - PadU, W, H) };
         IntPtr screen = IntPtr.Zero, mdc = IntPtr.Zero, dib = IntPtr.Zero, old = IntPtr.Zero, bits;
         var buf = new int[W * H];
@@ -173,46 +229,7 @@ static class SnapClose
                 {
                     if (!end)
                     {
-                        Array.Clear(buf, 0, buf.Length);
-                        for (int k = 0; k < n; k++)
-                        {
-                            float a = (float)(t - start[k]);
-                            int ox = 0, oy = 0;
-                            float alpha = 1f;
-                            if (a > 0)
-                            {
-                                alpha = 1f - a / life[k];
-                                if (alpha <= 0f) continue;
-                                ox = (int)(vx[k] * a + 40f * a * a);
-                                oy = (int)(vy[k] * a - 30f * a * a);
-                            }
-                            int ci = k % cw, cj = k / cw, x0 = ci * Cell, y0 = cj * Cell;
-                            int ax = (int)(alpha * 255f);
-                            for (int yy = 0; yy < Cell; yy++)
-                            {
-                                int sy = y0 + yy;
-                                if (sy >= h) break;
-                                int dy = sy + PadU + oy;
-                                if (dy < 0 || dy >= H) continue;
-                                int srow = sy * w, drow = dy * W;
-                                for (int xx = 0; xx < Cell; xx++)
-                                {
-                                    int sx = x0 + xx;
-                                    if (sx >= w) break;
-                                    int dx = sx + ox;
-                                    if (dx < 0 || dx >= W) continue;
-                                    int p = src[srow + sx];
-                                    if (ax >= 255)
-                                        buf[drow + dx] = p | unchecked((int)0xFF000000);
-                                    else
-                                    {
-                                        int rr = ((p >> 16) & 255) * ax / 255, gg = ((p >> 8) & 255) * ax / 255,
-                                            bb = (p & 255) * ax / 255;
-                                        buf[drow + dx] = (ax << 24) | (rr << 16) | (gg << 8) | bb;
-                                    }
-                                }
-                            }
-                        }
+                        DrawGrains(grains, t, src, w, h, buf, W, H);
                         Marshal.Copy(buf, 0, bits, buf.Length);
                         if (frames != null && saved < 4 &&
                             t >= 0.25 * (saved + 1))  // (MGSTT_SNAP_FRAMES=<prefix>: tests)

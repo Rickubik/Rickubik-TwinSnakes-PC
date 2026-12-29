@@ -246,6 +246,95 @@ static partial class Core
         return free;
     }
 
+    // disc n copied into the new installation and checked: the editions it can be, of those left (cands)
+    static List<DiscEntry> PutDisc(int n, string src, string to, List<DiscEntry> cands, Installed old, Progress pr,
+                                   CancellationToken ct)
+    {
+        pr.Begin("disc " + n + ": copied and checked", DiscImage.Length(src));
+        pr.Phase = n == 1 ? "Copiando e conferindo o Disco 1" : "Copiando e conferindo o Disco 2";
+        string h = CopyHashing(src, to, pr, ct);
+        var same = cands.Where(x => (n == 1 ? x.d1 : x.d2) == h).ToList();
+        if (same.Count == 0)
+        {
+            pr.Phase = n == 1 ? "Conferindo o conteúdo do Disco 1" : "Conferindo o conteúdo do Disco 2";
+            long len = new FileInfo(to).Length;
+            Interlocked.Add(ref pr.Total, len);
+            pr.StageBytes += len;
+            string k = DiscCheck.Content(to, pr, ct);
+            same = cands.Where(x => DiscCheck.IsContent(x.region, n, k)).ToList();
+            // the Japanese and the Korean discs share an ID: a disc of the other one is not a "changed" dump
+            string other = DiscCheck.RegionOf(k);
+            if (same.Count == 0 && n == 2 && other != null)
+                throw Err.E(
+                    116,
+                    Lang.F(
+                        "O Disco 1 é da edição {0} e o Disco 2 é da edição {1}: os dois precisam ser da mesma edição.",
+                        DiscCheck.RegionName(cands[0].region), DiscCheck.RegionName(other)));
+            if (same.Count == 0) throw Err.E(113, DiscCheck.Mismatch(n, to));
+        }
+        if (old != null && !same.Any(x => x.region == old.region))
+            throw Err.E(202, Lang.F(OldOther, DiscCheck.RegionName(old.region)));
+        // a trimmed image (NKit, scrubbed, cut after the last file) is made whole again: the game's reads
+        // are rounded up to the drive's blocks, and a read past the end of the file is the dvdfs "out of file" FATAL
+        if (new FileInfo(to).Length < DiscImage.GcSize)
+            using (var pad = new FileStream(to, FileMode.Open, FileAccess.Write, FileShare.None))
+                pad.SetLength(DiscImage.GcSize);
+        return same;
+    }
+
+    // the package's own files, each checked as it is copied
+    static void PutProgram(List<FileEntry> entries, string stage, Progress pr, CancellationToken ct)
+    {
+        bool seeks = Seeks(stage);
+        string payload = Safe(Root, "payload");
+        var bad = new ConcurrentBag<string>();
+        Parallel.ForEach(entries.OrderByDescending(x => x.bytes),
+                         new ParallelOptions { MaxDegreeOfParallelism = seeks ? 2 : 4, CancellationToken = ct },
+                         x =>
+                         {
+                             string src = Safe(payload, x.path);
+                             if (new FileInfo(src).Length != x.bytes)
+                             {
+                                 bad.Add(x.path);
+                                 return;
+                             }
+                             if (CopyHashing(src, Safe(stage, StorePath(x.path)), pr, ct) != x.sha256)
+                                 bad.Add(x.path);
+                         });
+        if (!bad.IsEmpty)
+            throw Err.E(
+                204,
+                Lang.F(
+                    "Arquivo do instalador corrompido ou faltando: {0}. Extraia o zip de novo (download incompleto, ou o antivírus apagou algo).",
+                    bad.First()));
+    }
+
+    // the finished folder takes its name; over an older version, that one is kept beside it
+    static void PutInPlace(ref string stage, string dest, bool over, Progress pr, CancellationToken ct)
+    {
+        if (over)
+        {
+            // (the new folder shows first that nothing holds it: the old one leaves its place only for the moment
+            // between two names. ".old": what SweepStages clears, should the power go right here)
+            GiveItsName(stage, stage + ".old", ct);
+            stage += ".old";
+            string kept = KeptAs(dest);
+            GiveItsName(dest, kept, ct);
+            try
+            {
+                GiveItsName(stage, dest, CancellationToken.None);
+            }
+            catch
+            {
+                GiveItsName(kept, dest, CancellationToken.None);  // (the old version where it was)
+                throw;
+            }
+            pr.Kept = kept;
+        }
+        else
+            GiveItsName(stage, dest, ct);
+    }
+
     public static Installed Install(string dest, string d1, string d2, Progress pr, CancellationToken ct, bool upgrade = false)
     {
         var b = LoadBundle();
@@ -282,39 +371,7 @@ static partial class Core
             // the reference dump is known by its bytes at once; any other (full ISO, NKit, trimmed) by its content, and
             // a disc that is not the game's stops here, before the other disc and the data
             for (int n = 1; n <= 2; n++)
-            {
-                string src = n == 1 ? d1 : d2, to = Safe(stage, "Discs\\Disc " + n + ".iso");
-                pr.Begin("disc " + n + ": copied and checked", DiscImage.Length(src));
-                pr.Phase = n == 1 ? "Copiando e conferindo o Disco 1" : "Copiando e conferindo o Disco 2";
-                string h = CopyHashing(src, to, pr, ct);
-                var same = cands.Where(x => (n == 1 ? x.d1 : x.d2) == h).ToList();
-                if (same.Count == 0)
-                {
-                    pr.Phase = n == 1 ? "Conferindo o conteúdo do Disco 1" : "Conferindo o conteúdo do Disco 2";
-                    long len = new FileInfo(to).Length;
-                    Interlocked.Add(ref pr.Total, len);
-                    pr.StageBytes += len;
-                    string k = DiscCheck.Content(to, pr, ct);
-                    same = cands.Where(x => DiscCheck.IsContent(x.region, n, k)).ToList();
-                    // the Japanese and the Korean discs share an ID: a disc of the other one is not a "changed" dump
-                    string other = DiscCheck.RegionOf(k);
-                    if (same.Count == 0 && n == 2 && other != null)
-                        throw Err.E(
-                            116,
-                            Lang.F(
-                                "O Disco 1 é da edição {0} e o Disco 2 é da edição {1}: os dois precisam ser da mesma edição.",
-                                DiscCheck.RegionName(cands[0].region), DiscCheck.RegionName(other)));
-                    if (same.Count == 0) throw Err.E(113, DiscCheck.Mismatch(n, to));
-                }
-                cands = same;
-                if (old != null && !cands.Any(x => x.region == old.region))
-                    throw Err.E(202, Lang.F(OldOther, DiscCheck.RegionName(old.region)));
-                // a trimmed image (NKit, scrubbed, cut after the last file) is made whole again: the game's reads
-                // are rounded up to the drive's blocks, and a read past the end of the file is the dvdfs "out of file" FATAL
-                if (new FileInfo(to).Length < DiscImage.GcSize)
-                    using (var pad = new FileStream(to, FileMode.Open, FileAccess.Write, FileShare.None))
-                        pad.SetLength(DiscImage.GcSize);
-            }
+                cands = PutDisc(n, n == 1 ? d1 : d2, Safe(stage, "Discs\\Disc " + n + ".iso"), cands, old, pr, ct);
             var r = cands[0];
             var entries = b.files.Where(x => string.IsNullOrEmpty(x.region) || x.region == r.region).ToList();
             if (!entries.Any(x => x.path == r.exe) || !entries.Any(x => x.path == "MGSTT.exe"))
@@ -325,28 +382,7 @@ static partial class Core
                 (data == null ? 0 : DataPacks.DownloadBytes(data, r.region) + DataPacks.UnpackedBytes(data, r.region));
             pr.Phase = "Instalando a edição " + r.region;
             pr.Begin("the program", entries.Sum(x => x.bytes));
-            bool seeks = Seeks(stage);
-            string payload = Safe(Root, "payload");
-            var bad = new ConcurrentBag<string>();
-            Parallel.ForEach(entries.OrderByDescending(x => x.bytes),
-                             new ParallelOptions { MaxDegreeOfParallelism = seeks ? 2 : 4, CancellationToken = ct },
-                             x =>
-                             {
-                                 string src = Safe(payload, x.path);
-                                 if (new FileInfo(src).Length != x.bytes)
-                                 {
-                                     bad.Add(x.path);
-                                     return;
-                                 }
-                                 if (CopyHashing(src, Safe(stage, StorePath(x.path)), pr, ct) != x.sha256)
-                                     bad.Add(x.path);
-                             });
-            if (!bad.IsEmpty)
-                throw Err.E(
-                    204,
-                    Lang.F(
-                        "Arquivo do instalador corrompido ou faltando: {0}. Extraia o zip de novo (download incompleto, ou o antivírus apagou algo).",
-                        bad.First()));
+            PutProgram(entries, stage, pr, ct);
             // the game's data: the required packs (downloaded or next to the installer), checked, and the mods made
             // from the player's own discs
             if (data != null)
@@ -382,27 +418,7 @@ static partial class Core
             Directory.CreateDirectory(Safe(stage, "Profile\\logs"));
             File.WriteAllLines(Safe(stage, "Profile\\logs\\install-times.txt"), pr.Times);
             mark.Dispose();
-            if (old != null)
-            {
-                // (the new folder shows first that nothing holds it: the old one leaves its place only for the moment
-                // between two names. ".old": what SweepStages clears, should the power go right here)
-                GiveItsName(stage, stage + ".old", ct);
-                stage += ".old";
-                string kept = KeptAs(dest);
-                GiveItsName(dest, kept, ct);
-                try
-                {
-                    GiveItsName(stage, dest, CancellationToken.None);
-                }
-                catch
-                {
-                    GiveItsName(kept, dest, CancellationToken.None);  // (the old version where it was)
-                    throw;
-                }
-                pr.Kept = kept;
-            }
-            else
-                GiveItsName(stage, dest, ct);
+            PutInPlace(ref stage, dest, old != null, pr, ct);
             DataPacks.DropDownloads(dest);
             Tidy(dest);  // (2.1.3) the README; nothing hidden
             pr.Phase = "Instalação concluída";
