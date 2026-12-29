@@ -83,9 +83,6 @@ void aur(u16 sub) {
 
 }  // namespace gx_impl
 
-u32 titleLabelsSeenVi() { return s_titleLabelsVi.load(); }
-u32 titleExtrasSeenVi() { return s_extrasVi.load(); }
-u32 titleExtrasAlpha() { return s_extrasAlpha.load(); }
 // the row's alpha when the game drew it in the host frame being built now (the one the menu overlay goes on);
 // -1 when it did not
 void titleExtrasOffsetThisFrame(float& x, float& y) {

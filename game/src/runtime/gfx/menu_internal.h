@@ -284,7 +284,7 @@ void pageDisc();
 bool discPageShown();
 bool discBrowserShown();
 std::string discRowText();
-void pageBrowse(settings::Settings& s);
+void pageBrowse();
 void infoRow(const char* text, const std::string& value, const char* help, ImU32 col);  // (below)
 void openUrl(const std::string& url);
 void updatePoll();
@@ -409,9 +409,6 @@ void pageAchievements(settings::Settings& s);
 void raMoreRows(settings::Settings& s, const ra::Status& st);
 void raAccountRows(settings::Settings& s);
 void gameAchievementRows(settings::Settings& s, const ra::Status& st);
-extern bool s_dolphinStale;
-extern bool s_confirmSave;
-extern std::string s_modsStatus;
 std::string gigabytes(uint64_t b);
 std::string fitText(const std::string& text, float w);
 std::vector<std::string> linesOf(const std::string& text);  // split at its line ends
@@ -422,15 +419,12 @@ void progressBar(float f, ImU32 color);  // across the page, f of it done
 // A opens a folder (or picks "Use this folder"), X / Backspace goes up, B / Esc goes back.
 struct BrowseEntry {
     std::string name, path;
-    bool pack = false;  // named GGSEA4 / GGS, or holding such a folder
     // the disc browser's image files: The Twin Snakes (USA) or not, and what it is / why not
     bool file = false, ok = false;
     int disc = -1;  // (ok: 0 disc 1, 1 disc 2)
     std::string help{};
 };
-// what the browser picks: a texture pack folder (MODS) or a game disc image (DISPLAY's disc page)
-enum class BrowseMode { Textures, Disc };
-extern BrowseMode s_browseMode;
+// what the browser picks: a game disc image
 extern int s_browseDisc;
 extern int s_browseSection;
 extern bool s_browsing;
@@ -438,16 +432,14 @@ extern std::string s_browseDir;
 extern std::string s_browseParent;
 extern std::vector<BrowseEntry> s_browseList;
 extern std::vector<BrowseEntry> s_browsePlaces;
-extern std::string s_browseNote;
 extern std::string s_browseError;
 extern bool s_browseLeft;
 std::filesystem::path u8path(const std::string& s);
 std::string u8str(const std::filesystem::path& p);
 void browseOpen(const std::string& dir);
-void browseBegin(BrowseMode mode, int section, std::string start);
+void browseBegin(int section, std::string start);
 void browseClose();
 bool folderRow(const char* text, const char* tag, const char* help, ImU32 tagCol = kText);
-void browseChoose(settings::Settings& s);
 extern std::string s_discPath;
 extern std::string s_discWhat;
 extern std::string s_discProblem;
@@ -493,8 +485,6 @@ void pageInstall(settings::Settings& s);
 std::string discRowText();
 void discSet(const std::string& path, const std::string& note);
 bool menuStepBack();
-void pageBrowse(settings::Settings& s);
-void modsPoll();
 void pageMods(settings::Settings& s);
 void setOpen(bool open);  // (below)
 void pageControls();

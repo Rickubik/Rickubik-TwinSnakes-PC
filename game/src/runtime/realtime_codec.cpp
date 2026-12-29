@@ -494,10 +494,6 @@ bool realtimeCodecToggleView() {
     return true;
 }
 
-u32 realtimeCodecSchedulerMask(u32 pauseMask) {
-    return realtimeCodecLive() && pauseMask == kRadioPause ? 0u : pauseMask;
-}
-
 // The ring's sound, the game's own (its codec's daemon plays that one for a call that comes in): before a frame's actors
 void realtimeCodecRing(const Ctx& c) {
     if (!realtimeCodecRings() || !gameSym("MenuSe")) return;

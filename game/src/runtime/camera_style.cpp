@@ -125,7 +125,6 @@ State& mainCam() {
     return *best;
 }
 
-std::atomic<bool> s_aimingNow{false};
 std::atomic<u32> s_overShoulderAt{0};  // the last retrace whose picture was seen from over his shoulder (+ 1)
 
 bool weaponInHand() {
@@ -280,7 +279,6 @@ void modLook(Ctx& c) {
     const int style = styleNow(set);
     const bool aiming = style != 3 && ((set.cameraAim && ((s_weaponHeld.load() && weaponInHand()) || aimForced)) ||
                                        s_famasAim.load());
-    s_aimingNow = aiming;
     if (aiming != st.aiming) {
         st.aiming = aiming;
         static int lines = 0;
@@ -531,7 +529,6 @@ void cameraStylePad(bool weaponHeld, bool shoulderClick) {
     s_weaponHeld = weaponHeld;
     if (shoulderClick && input::cameraModActive()) s_shoulderFlips++;
 }
-bool cameraStyleAiming() { return s_aimingNow.load(); }
 bool cameraStyleFamasAimOk() {
     return settings::get().famasShoulderAim && input::cameraModActive() && styleNow(settings::get()) != 3;
 }

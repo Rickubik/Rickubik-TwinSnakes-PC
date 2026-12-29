@@ -309,7 +309,6 @@ std::string launcherDisc() { return s_discPath; }
 bool launcherFrame() {
     ImGuiContext* ctx = ImGui::GetCurrentContext();
     if (!ctx || !ctx->WithinFrameScope) return false;
-    modsPoll();
     updatePoll();
     const float t = float(double(SDL_GetTicks()) / 1000.0);
     drawMenu(settings::get(), t);
@@ -342,7 +341,7 @@ bool launcherFrame() {
     if (browseEnv && !browseDone) {
         browseDone = true;
         discPageOpen();
-        browseBegin(BrowseMode::Disc, Game, browseEnv);
+        browseBegin(Game, browseEnv);
     }
     if (autoEnv && double(tbNow() - openedTb) / double(kTbClock) >= atof(autoEnv)) {
         logf("menu", "launcher: MGSTT_LAUNCHER_AUTO start");

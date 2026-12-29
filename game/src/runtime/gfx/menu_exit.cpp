@@ -437,7 +437,7 @@ void drawPageWindow(settings::Settings& s, float t, bool foot) {
     s_changed = s_display = false;
     s_row = 0;
     if (s_install) {
-        if (s_browsing) pageBrowse(s);
+        if (s_browsing) pageBrowse();
         else pageInstall(s);
     } else {
         if (s_section != Achievements) s_achResetStep = 0;
@@ -1079,8 +1079,6 @@ void setOpen(bool open) {
     if (!open) browseClose();
     if (!open && s_discPage) discPageClose();
     if (!open) contentPageClose(), scenePageClose();
-    if (open) s_dolphinStale = true;  // Dolphin's files may have changed meanwhile
-    s_confirmSave = false;
     s_confirmQuit = false;
     s_confirmReset = false;
     s_confirmLauncher = false;

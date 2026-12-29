@@ -50,7 +50,6 @@ bool dolphinLoginAvailable();
 // the name and password typed there (or filled in by a password manager) go to login on the
 // game's thread.
 bool webLoginStart(std::string& url, std::string& error);  // starts it (or keeps it): its address
-void webLoginStop();
 bool webLoginRunning();
 void webLoginPoll();                                     // frame / idle: a login the page sent
 void webLoginResult(bool ok, const std::string& text);  // onLogin: what the page shows next

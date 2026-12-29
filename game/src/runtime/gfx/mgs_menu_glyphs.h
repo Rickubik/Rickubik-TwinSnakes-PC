@@ -2,13 +2,10 @@
 #ifndef MGS_PC_MENU_FONT_H
 #define MGS_PC_MENU_FONT_H
 #include <stdint.h>
-#define MGS_PC_FONT_FIRST 32
 #define MGS_PC_FONT_COUNT 96
 #define MGS_PC_FONT_CELL_W 18
 #define MGS_PC_FONT_CELL_H 16
-#define MGS_PC_FONT_HEIGHT 14
 #define MGS_PC_FONT_ATLAS_W 288
-#define MGS_PC_FONT_ATLAS_H 96
 static const uint8_t mgs_pc_font_width[96] = {
     7,2,6,13,15,15,15,2,5,5,9,9,3,9,2,10,15,4,15,15,15,15,15,15,15,15,2,3,7,9,7,11,
     15,15,15,15,15,15,15,15,15,2,15,15,15,16,15,15,15,15,15,15,15,15,16,16,15,15,15,5,10,5,9,12,

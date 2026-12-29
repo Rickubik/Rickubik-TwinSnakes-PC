@@ -317,9 +317,6 @@ void readCodes(std::vector<Code>& codes, const fs::path& dir) {
 }
 
 // --- texture pack copy ----------------------------------------------------------------------
-CopyProgress s_copy;
-std::mutex s_copyMutex;
-
 bool copyPacks(const std::vector<DolphinPack>& packs, CopyProgress& pr, std::string& message) {
     struct Item {
         fs::path from, to;
@@ -472,29 +469,6 @@ bool importCodes(const DolphinScan& scan, std::string& message) {
               " enabled, as in Dolphin).";
     logf("mods", "%s", message.c_str());
     return true;
-}
-
-CopyProgress& packCopy() { return s_copy; }
-
-void startPackImport(const std::vector<DolphinPack>& packs) {
-    std::lock_guard lk(s_copyMutex);
-    if (s_copy.running) return;
-    s_copy.running = true;
-    s_copy.done = s_copy.failed = false;
-    s_copy.bytesDone = s_copy.bytesTotal = 0;
-    s_copy.filesDone = s_copy.filesTotal = 0;
-    std::thread([packs] {
-        std::string msg;
-        const bool ok = copyPacks(packs, s_copy, msg);
-        {
-            std::lock_guard lk(s_copyMutex);
-            s_copy.message = msg;
-        }
-        logf("mods", "texture pack import: %s", msg.c_str());
-        s_copy.failed = !ok;
-        s_copy.done = true;
-        s_copy.running = false;
-    }).detach();
 }
 
 bool importPacksNow(const std::vector<DolphinPack>& packs, std::string& message) {

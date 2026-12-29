@@ -625,7 +625,7 @@ void bootRemakeTick() {
 // mods/disc-change: disc-change-1080p60.mp4 (1920x1080, 60 a second) and disc-change.wav. MGSTT_DISC_VIDEO=0: the game's
 // own screen.
 namespace {
-std::atomic<u64> s_discStart{0}, s_discEnd{0};
+std::atomic<u64> s_discEnd{0};
 std::atomic<u64> s_discOver{0};  // (when the last animation ended: the disc change screen's cover)
 SDL_AudioStream* s_discAudio = nullptr;
 std::atomic<bool> s_discAudioDue{false};
@@ -749,7 +749,6 @@ u32 discChangeVideoStart() {
     }
     const u64 now = SDL_GetTicks();
     s_discOver = 0;
-    s_discStart = now;
     s_discEnd = now + ms + 250;
     s_startMs = now;
     s_seenMs = now;

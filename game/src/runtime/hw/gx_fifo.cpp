@@ -342,13 +342,6 @@ void gxFifoWrite(u32 v, int size) {
     }
 }
 
-void gxFlushGatherPipe() {
-    if (!s_gpLen) return;
-    memset(s_gp + s_gpLen, 0, 32 - s_gpLen);  // NOPs
-    s_gpLen = 0;
-    burst();
-}
-
 void gxResetGatherPipe() {
     static int n = 0;
     if (s_gpLen && n++ < 16) {

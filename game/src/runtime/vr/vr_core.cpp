@@ -559,7 +559,6 @@ void loadStage(Guest& g, const char* stage, const char* who) {
 // --- shared ----------------------------------------------------------------------------------
 
 const Mission* mission() { return data() && now.stage ? data()->find(now.stage, now.variant) : nullptr; }
-bool specialMission() { return now.stage > 95; }
 bool paused() { return rd32(A.pauseMask) != 0; }
 
 // which of the two stages is loaded (-1 none)

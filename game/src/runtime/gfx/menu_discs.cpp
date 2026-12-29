@@ -134,7 +134,6 @@ bool discPick(const std::string& path, int slot) {
     if (s_launcher && discReady()) s_rowSel[Game] = 0;  // (Start game, at the top of the disc page)
     return true;
 }
-bool discChoose(const std::string& path) { return discPick(path, 0); }
 
 // the system's file dialog (Windows' own, a desktop portal on other platform): its answer comes on another
 // thread
@@ -295,7 +294,7 @@ void pageDisc() {
             s_browseDisc = slot;
             std::string start = discFolder(slot);
             if (start.empty()) start = discFolder(1 - slot);
-            browseBegin(BrowseMode::Disc, Game, start);
+            browseBegin(Game, start);
         }
         ImGui::PopID();
     }
@@ -316,7 +315,7 @@ void pageDisc() {
 }
 
 bool discPageShown() { return s_discPage; }
-bool discBrowserShown() { return s_browsing && s_browseMode == BrowseMode::Disc; }
+bool discBrowserShown() { return s_browsing; }
 
 }  // namespace menu_impl
 }  // namespace rt::gfx

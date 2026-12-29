@@ -542,7 +542,7 @@ void gameplayRows(settings::Settings& s) {
 
 void pageGame(settings::Settings& s) {
     if (discBrowserShown()) {
-        pageBrowse(s);
+        pageBrowse();
         return;
     }
     if (discPageShown()) {

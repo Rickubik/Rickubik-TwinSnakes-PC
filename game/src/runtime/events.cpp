@@ -196,11 +196,6 @@ void unschedule(int id) {
     recomputeEarliest();
 }
 
-bool scheduled(int id) {
-    if (unsigned(id) >= EV_COUNT) return false;
-    return s_due[id] != 0;
-}
-
 void wakeGuest() { raisePending(); }
 
 u64 g_idleWaits = 0;  // MGSTT_GX_LOG statistics

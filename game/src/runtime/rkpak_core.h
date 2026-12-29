@@ -28,7 +28,6 @@ inline uint64_t le64(const uint8_t* p) { return uint64_t(le32(p)) | uint64_t(le3
 inline void put32(uint8_t* p, uint32_t v) {
     p[0] = uint8_t(v), p[1] = uint8_t(v >> 8), p[2] = uint8_t(v >> 16), p[3] = uint8_t(v >> 24);
 }
-inline void put64(uint8_t* p, uint64_t v) { put32(p, uint32_t(v)), put32(p + 4, uint32_t(v >> 32)); }
 
 #define RKPAK_QR(a, b, c, d)                                                                                          \
     a += b, d ^= a, d = rotl(d, 16), c += d, b ^= c, b = rotl(b, 12), a += b, d ^= a, d = rotl(d, 8), c += d, b ^= c, \

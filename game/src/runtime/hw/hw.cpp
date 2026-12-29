@@ -302,7 +302,6 @@ void peWrite(u32 off, u16 v) {
 
 }  // namespace
 
-bool viIsFramebuffer(u32 addr) { return std::find(s_viFbs.begin(), s_viFbs.end(), addr) != s_viFbs.end(); }
 u32 viFlipCount() { return s_viFlips; }
 u32 viFrontBuffer() { return s_viTop[0]; }
 
@@ -382,8 +381,6 @@ void hwInit() {
     s_viDueTb = s_viFrameStartTb + kViPeriod;
     schedule(EV_VI, s_viDueTb);
 }
-
-void siVBlankPoll() { siPollAll(); }
 
 // --- MMIO router ------------------------------------------------------------------------
 static u32 read16dev(u16 (*rd)(u32), u32 off, int size) {

@@ -501,11 +501,6 @@ bool webLoginStart(std::string& url, std::string& error) {
     return true;
 }
 
-void webLoginStop() {
-    s_stop = true;
-    if (s_thread.joinable()) s_thread.join();
-}
-
 bool webLoginRunning() { return s_running.load(); }
 
 // the game's thread (frame / idle): a login the page sent goes to rcheevos like the menu's own

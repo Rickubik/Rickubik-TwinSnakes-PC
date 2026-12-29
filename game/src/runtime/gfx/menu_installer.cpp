@@ -406,7 +406,7 @@ void pageInstall(settings::Settings& s) {
                 s_browseDisc = slot;
                 std::string start = discFolder(slot);
                 if (start.empty()) start = discFolder(1 - slot);
-                browseBegin(BrowseMode::Disc, s_section, start);
+                browseBegin(s_section, start);
             }
             const std::string& a = s_inst.archive[slot];
             if (buttonRow(

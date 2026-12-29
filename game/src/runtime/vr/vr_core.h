@@ -221,7 +221,6 @@ void runCommand(Guest& g, const std::string& cmd);  // (vr_lab.cpp)
 void hold(bool on);          // everything in play stands still
 int guardsUp();
 void menuSound(Guest& g, u32 sound);  // F7 back, F8 cursor, F9 chosen
-bool specialMission();
 bool paused();
 // the 2D layouts (files of kind 0E)
 s32 layLoad(Guest& g, u32 name, u32 layer);
@@ -238,7 +237,6 @@ void targetsStart(Guest& g);
 void targetMake(Guest& g, int i, u32 name, u32 proc, int life, bool strong, int speed, int back, bool goes);
 void targetsTold(Guest& g, u32 name, u32 what);  // 9a1f go, c39b away for good
 void bar(int i, bool in);                         // a barrier of the program's: in the way or not
-bool wallOf(int i);                               // the collision has walls of that number
 void targetsEnd(Guest& g);
 void targetsFrame(Guest& g, bool running);
 bool goalReady();
@@ -354,7 +352,6 @@ void stageHolds(int which, int stage);  // the slot's pack: made on a thread of 
 void outfitWanted(int who);             // the same for a player's
 using Moves = std::shared_ptr<const std::vector<std::vector<u8>>>;
 Moves outfitMoves(int who);             // his motion archives, once his pack is made (none: it is Snake's)
-u32 readFlags();
 
 // --- vr_lab.cpp: test runs (MGSTT_VR_LAB=1)
 bool lab();

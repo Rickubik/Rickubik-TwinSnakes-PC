@@ -16,9 +16,6 @@ std::string stats();               // Aurora's per-frame statistics
 
 // menu.cpp: the settings menu (F1 or the controller's Back/Select button)
 void menuEvent(const void* sdlEvent);  // every SDL event (opens/closes the menu)
-u32 titleLabelsSeenVi();  // the retrace the main menu's PT-BR labels were last drawn
-u32 titleExtrasSeenVi();  // the retrace the main menu's last native row (EXTRAS) was last drawn
-u32 titleExtrasAlpha();   // its vertex alpha then (the game's fade), 255 without vertex colours
 void titleExtrasOffsetThisFrame(float& x, float& y);  // native row motion in picture fractions
 int titleExtrasAlphaThisFrame();  // its alpha in the host frame being built (the menu overlay's), -1: not drawn
 // menu.cpp: SAIR drawn in the game picture: art, UV and quad (picture fractions), alpha; false: none

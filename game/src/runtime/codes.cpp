@@ -953,18 +953,6 @@ void codesInit() {
     logf("mods", "%zu codes from %s (%zu enabled)", s_codes.size(), path.c_str(), on);
 }
 
-std::vector<Code> codesSnapshot() {
-    std::lock_guard lk(s_mutex);
-    return s_codes;
-}
-
-void setCodeEnabled(size_t index, bool on) {
-    std::lock_guard lk(s_mutex);
-    if (index >= s_codes.size()) return;
-    s_codes[index].enabled = on;
-    saveLocked();
-}
-
 void mergeCodes(const std::vector<Code>& add) {
     std::lock_guard lk(s_mutex);
     for (const auto& c : add) {

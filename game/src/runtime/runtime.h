@@ -82,7 +82,6 @@ constexpr u64 kBusClock = 162000000, kCpuClock = 486000000, kTbClock = kBusClock
 u64 tbNow();                       // guest time base (40.5 MHz)
 void schedule(int id, u64 atTb);   // (re)arm event id at time base value
 void unschedule(int id);
-bool scheduled(int id);
 void eventsInit();
 void runDueEvents();               // on the guest thread: fire every due event
 void wakeGuest();                  // from any host thread: make the guest poll
@@ -161,7 +160,6 @@ void diWantDisc(int number);  // hw.cpp: the game asked for this disc (hle_game.
 void diDiscChosen();  // hw.cpp: disc 2 chosen while the game waits for it: change it now
 void hwInit();
 void viFrameHook();  // called once per guest frame (XFB handoff)
-bool viIsFramebuffer(u32 addr);  // hw.cpp: has the VI been told to scan out this XFB?
 u32 viFlipCount();  // hw.cpp: times the VI was pointed at another frame buffer (flips)
 u32 viFrontBuffer();  // hw.cpp: the frame buffer the VI scans out now (top field), 0 if none yet
 void viSetRate(int fps);  // hw.cpp: retrace rate (60 = 59.94 Hz NTSC, or 90/120/144)
@@ -192,8 +190,6 @@ bool cardTitleLoadActive();
 bool cardGameSaveActive();  // hle_memory_card.cpp: the card screen in play (Mei Ling's save), modes 1/2
 bool titleEndHeld(u32 actor);  // the title's end held while the save's diary is open
 void titleHeldTick(const Ctx& c, u32 obj);  // its scene animated while held (from its draw)
-u32 titleDrawnVI();  // cpu.cpp: the retrace of the title scene's last draw
-bool titleEndIsHeld();  // hle_game.cpp: the title kept for a loaded save
 void titleEndNow(const Ctx& c, u32 actor);  // cpu.cpp: that end done (the scheduler's own)
 bool cardGlassReturning();  // the glass LOAD left with B: the title's snakes kept until its menu is back
 void cardGlassReturnEnd();  // the root menu is lit again: the title draws as its own
@@ -246,7 +242,6 @@ void cameraStyleTick();
 void guardsTick();  // guards.cpp: every retrace in play
 std::vector<u32> guardBrains();  // guards.cpp: the guards' brains in the actor lists
 void cameraStylePad(bool weaponHeld, bool shoulderClick);
-bool cameraStyleAiming();
 // input.cpp, every poll: the FAMAS aimed over the shoulder (the aim button held), with the camera mod's camera on and
 // not in its first person style, and the setting famas_shoulder_aim (cameraStyleFamasAimOk)
 bool cameraStyleFamasAimOk();
@@ -403,7 +398,6 @@ int kbmLayout();  // the Master Collection keyboard layout: 0 B (keyboard and mo
 // mouse buttons < 0: -1 left, -2 right, -3 middle, -6 / -7 side), names and the player's own binding
 const char* kbmActionLabel(int action);
 std::vector<int> kbmInputs(int action);
-std::string kbmInputName(int code);  // as stored ("Space", "Mouse Left")
 std::string kbmInputLabel(int code);  // for the menu ("SPACE", "LEFT CLICK")
 void kbmBind(int action, int code);  // (0: nothing)
 void kbmResetBindings();
@@ -417,7 +411,6 @@ const char* padInputName(int button);  // as stored ("leftshoulder", "lefttrigge
 const char* padActionLabel(int action);
 std::vector<int> padButtons(int action);
 u32 padActionButtons();
-bool padCodecOnView();
 // What the player holds, as of the last poll (gfx/input_overlay.cpp): the controller's buttons and triggers
 // (bits as above), the triggers' travel 0..1 and the sticks -1..1 (left x, y, right x, y; up is +) - or, with the
 // keyboard and mouse in use, the labels of the keys down that play an action
@@ -441,7 +434,6 @@ int cardUdTake();
 // the camera mod (a mod's main.dol): booted; its camera showing now; switch it (as the pause menu closes)
 bool cameraModOn();
 bool cameraModActive();
-void cameraSwitchRequest();
 // hle_game.cpp: the crawl view holds the game's own camera (the duct lease); R3 and
 // the pause menu's CAMERA row do not switch it then
 bool ductCameraHeld();

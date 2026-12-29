@@ -844,7 +844,6 @@ std::atomic<u64> s_saveLoadingSince{0};
 
 // MGSTT_CARD_DIARY_SCENE=0: the title ended as the diary opens, the diary over black.
 std::atomic<u32> s_titleEndHeld{0};
-bool titleEndIsHeld() { return s_titleEndHeld.load() != 0; }
 bool titleEndHeld(u32 actor) {
     static const bool on = !rt::envGet("MGSTT_CARD_DIARY_SCENE") || atoi(rt::envGet("MGSTT_CARD_DIARY_SCENE")) != 0;
     static const u32 titleFree = gameSym("TitleFree");

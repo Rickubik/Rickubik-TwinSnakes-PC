@@ -33,18 +33,6 @@ std::string s_toast;
 u64 s_toastTb = 0;
 double s_toastSecs = 2.5;
 
-// a small key cap: the button that does something here
-[[maybe_unused]] void keyCap(ImDrawList* dl, ImVec2 c, const char* text, bool lit) {
-    const float px = 17.f * s_ui;
-    const float tw = textWidth(s_font, px, text, 1.f * s_ui);
-    const ImVec2 half(std::max(tw * 0.5f + 10.f * s_ui, 20.f * s_ui), 15.f * s_ui);
-    const ImVec2 a(c.x - half.x, c.y - half.y), b(c.x + half.x, c.y + half.y);
-    dl->AddRectFilled(a, b, lit ? alpha(kAmber, 200) : IM_COL32(6, 22, 28, 220), 6.f * s_ui);
-    dl->AddRect(a, b, lit ? kGold : alpha(kGold, 140), 6.f * s_ui, 0, 1.5f * s_ui);
-    drawText(dl, s_font, px, ImVec2(c.x - tw * 0.5f, c.y - px * 0.55f), lit ? IM_COL32(0, 20, 12, 255) : kGold, text,
-             1.f * s_ui);
-}
-
 // the tabs: the names across the top, the active one bright with a cyan
 // underline that slides to it; LB / RB (Q / E) in small frames at the ends
 float s_ulX = -1.f, s_ulW = 0.f;  // the underline (eased towards the active tab)
@@ -531,17 +519,6 @@ void secretOpen() {
 float capTop(float px) {
     const float asc = s_font ? std::round(s_font->Ascent) : kFontPx * 0.8f;
     return (asc - kMgsCap * kFontPx) / kFontPx * px;
-}
-void textMid(ImDrawList* dl, ImFont* font, float px, float x, float cy, ImU32 col, const char* text, float room = 0.f,
-             float tracking = 0.f, ImU32 glow = 0) {
-    if (room > 0.f) {
-        const float w = textWidth(font, px, text, tracking);
-        if (w > room && w > 0.f) {
-            tracking *= room / w;
-            px *= room / w;
-        }
-    }
-    drawText(dl, font, px, ImVec2(x, cy - capTop(px) - kMgsCap * px * 0.5f), col, text, tracking, glow);
 }
 
 // The own text placement, 1:1: its bitmap Options letters were drawn

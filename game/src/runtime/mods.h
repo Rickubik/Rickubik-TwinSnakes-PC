@@ -76,8 +76,6 @@ struct Code {
 };
 std::string codesPath();               // codes.ini ("" in automated runs without MGSTT_CODES)
 void codesInit();                      // load codes.ini
-std::vector<Code> codesSnapshot();     // the list, for the menu
-void setCodeEnabled(size_t index, bool on);  // toggles one and saves codes.ini
 void mergeCodes(const std::vector<Code>& add);  // imported codes (replacing same kind + name); saves
 void codesFrame();                     // once per retrace: apply the enabled codes
 void codesBoot();                      // once before the game starts (no C0: nothing to run them on yet)
@@ -122,13 +120,9 @@ bool importCodes(const DolphinScan& scan, std::string& message);
 // Texture packs: copied into texturesDir on a background thread (files already there with
 // the same size are skipped).
 struct CopyProgress {
-    std::atomic<bool> running{false}, done{false}, failed{false};
     std::atomic<uint64_t> bytesDone{0}, bytesTotal{0};
     std::atomic<uint32_t> filesDone{0}, filesTotal{0};
-    std::string message;  // set when done
 };
-CopyProgress& packCopy();
-void startPackImport(const std::vector<DolphinPack>& packs);  // no-op while one runs
 bool importPacksNow(const std::vector<DolphinPack>& packs, std::string& message);  // blocking
 
 // MGSTT.exe --import-dolphin[=saves,textures,codes]: import and exit (no window)

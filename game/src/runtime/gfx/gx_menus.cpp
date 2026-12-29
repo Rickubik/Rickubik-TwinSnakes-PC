@@ -230,7 +230,6 @@ bool nativeOptionsLayer() {
 // that row (x from about -0.93, top about 0.443 in 4:3 NDC). SAIR (menu.cpp drawTitleExit) shows only while this
 // row is drawn, and with its alpha (the game fades the labels through their vertex colours).
 // MGSTT_TITLE_FADE_TRACE=1: every change of that row's draw state in the log.
-std::atomic<u32> s_extrasVi{0}, s_extrasAlpha{255};
 std::atomic<u64> s_extrasFrame{0};  // the host frame + 1 the row was last drawn in
 std::atomic<float> s_extrasOffsetX{0.f}, s_extrasOffsetY{0.f};
 std::atomic<u32> s_extrasFrameAlpha{0};  // its brightest alpha in that frame
@@ -538,8 +537,8 @@ const u8* titleExtrasWatch(const u8* p, u32 len, std::vector<u8>& patched) {
     // reads that sample as events - 0 while the menu stands)
     const bool cmprLabel = texFmt == 14;
     const u32 alpha = drawVertexAlpha(p, len), vi = std::max(viRetraceCount(), 1u);
-    static u32 drawVi = 0, drawN = 0, viMax = 0;
-    if (!cmprLabel && vi != drawVi) drawVi = vi, drawN = 0, viMax = 0;
+    static u32 drawVi = 0, drawN = 0;
+    if (!cmprLabel && vi != drawVi) drawVi = vi, drawN = 0;
     const u32 n = cmprLabel ? 1 : drawN++;
     armedUntil = s_frames + 3;  // (still drawn: still followed)
     {  // the host frame this row is drawn in and the LABEL's own alpha in it (as the game sends it, before any
@@ -562,13 +561,9 @@ const u8* titleExtrasWatch(const u8* p, u32 len, std::vector<u8>& patched) {
     }
     if (cmprLabel || n >= 1) titleExitInPicture(int(alpha == 255 ? 128 : alpha));  // (SAIR in this very picture)
     if (!cmprLabel) {
-        viMax = std::max(viMax, alpha);
-        s_extrasAlpha.store(viMax);  // (the picture's brightest: the label, not its glow)
-        s_extrasVi.store(vi);
         static const bool trace = envFlag("MGSTT_TITLE_FADE_TRACE");
         if (trace) {
             static u32 last[9] = {};
-            const u8* c0 = nullptr;
             const u32 fmt = p[0] & 7, count = be16(p + 1);
             const u32 now[9] = {alpha,
                                 n,
@@ -579,7 +574,6 @@ const u8* titleExtrasWatch(const u8* p, u32 len, std::vector<u8>& patched) {
                                 s_bp[0xE2] & 0xFFFFFF,
                                 s_bp[0x41] & 0xFFFFFF,
                                 titleExitFlags() & 0xF};
-            (void)c0;
             if (memcmp(now, last, sizeof now)) {
                 memcpy(last, now, sizeof now);
                 const u32 vs = count ? (len - 3) / count : 0;
@@ -605,9 +599,6 @@ const u8* titleExtrasWatch(const u8* p, u32 len, std::vector<u8>& patched) {
     return patched.data();
 }
 
-// The pre-rendered text images were drawn at the English glyph scale. Their destination quads
-// use the matching artwork widths and extend two native pixels above and one below for accents.
-std::atomic<u32> s_titleLabelsVi{0};
 // the game's Options screen is up (its update ran within the last two retraces)
 bool optionsScreenUp() {
     const u32 v = g_optUiVi.load();
@@ -778,7 +769,6 @@ bool titleLabelProjection(const u8* p, u32 len, OrthoAdjustment& adjustment) {
              label->artworkWidth, left, right, bottom, top);
         logged[index] = true;
     }
-    s_titleLabelsVi.store(viRetraceCount());
     return true;
 }
 

@@ -48,20 +48,13 @@ bool menuStepBack() {
     return false;
 }
 
-void pageBrowse(settings::Settings& s) {
-    const bool disc = s_browseMode == BrowseMode::Disc;
-    heading(!disc          ? lang::t("CHOOSE A TEXTURE PACK FOLDER")
-            : s_browseDisc ? lang::t("FIND DISC 2")
-                           : lang::t("FIND DISC 1"));
+void pageBrowse() {
+    heading(s_browseDisc ? lang::t("FIND DISC 2") : lang::t("FIND DISC 1"));
     ImGui::PushStyleColor(ImGuiCol_Text, vec(kHolo));
     ImGui::TextWrapped("%s", s_browseDir.c_str());
     ImGui::PopStyleColor();
     std::string go;  // (opened after the rows: they read the list)
-    if (!disc && folderRow(lang::t("Use this folder"), lang::t("SELECT"), s_browseNote.c_str(), kAmber)) {
-        browseChoose(s);
-        return;
-    }
-    if (disc) {  // an extracted disc's folder (sys\boot.bin, or GCRebuilder's &&systemdata): the disc itself
+    {  // an extracted disc's folder (sys\boot.bin, or GCRebuilder's &&systemdata): the disc itself
         std::error_code ec;
         const std::filesystem::path here = u8path(s_browseDir);
         if ((std::filesystem::is_regular_file(here / "sys" / "boot.bin", ec) ||
@@ -80,14 +73,12 @@ void pageBrowse(settings::Settings& s) {
         go = s_browseParent;
     size_t images = 0;
     for (const BrowseEntry& e : s_browseList) images += e.file;
-    if (disc) {
-        heading(lang::t("DISC IMAGES"));
-        if (!images) ImGui::TextDisabled("%s", lang::t("No .iso, .gcm, .rvz, .wia or .gcz files here."));
-        if (!s_discError.empty()) {
-            ImGui::PushStyleColor(ImGuiCol_Text, vec(kAmber));
-            ImGui::TextWrapped("%s", s_discError.c_str());
-            ImGui::PopStyleColor();
-        }
+    heading(lang::t("DISC IMAGES"));
+    if (!images) ImGui::TextDisabled("%s", lang::t("No .iso, .gcm, .rvz, .wia or .gcz files here."));
+    if (!s_discError.empty()) {
+        ImGui::PushStyleColor(ImGuiCol_Text, vec(kAmber));
+        ImGui::TextWrapped("%s", s_discError.c_str());
+        ImGui::PopStyleColor();
     }
     for (size_t i = 0; i < s_browseList.size(); i++) {
         const BrowseEntry& e = s_browseList[i];
@@ -115,11 +106,7 @@ void pageBrowse(settings::Settings& s) {
         const BrowseEntry& e = s_browseList[i];
         if (e.file) continue;
         ImGui::PushID(int(i));
-        if (folderRow(e.name.c_str(), e.pack ? lang::t("TEXTURE PACK") : lang::t("OPEN"),
-                      e.pack ? lang::t("A Twin Snakes texture pack (GGSEA4): open it, then Use this folder.")
-                             : lang::t("Open this folder."),
-                      e.pack ? kAmber : kDim))
-            go = e.path;
+        if (folderRow(e.name.c_str(), lang::t("OPEN"), lang::t("Open this folder."), kDim)) go = e.path;
         ImGui::PopID();
     }
     heading(lang::t("PLACES"));
@@ -131,15 +118,6 @@ void pageBrowse(settings::Settings& s) {
     }
     if (s_in.clear && !s_browseParent.empty()) go = s_browseParent;
     if (!go.empty()) browseOpen(go);
-}
-
-// a texture pack copy finished (the menu may be closed by then): load what it brought
-void modsPoll() {
-    mods::CopyProgress& copy = mods::packCopy();
-    if (!copy.done.exchange(false)) return;
-    s_modsStatus = copy.message;
-    if (!copy.failed) mods::reloadTextures();
-    s_dolphinStale = true;  // (now up to date)
 }
 
 // GAME > GAMEPLAY: the guards' sight, the pause, the loading
@@ -239,20 +217,6 @@ void otherMods() {
 }  // namespace
 
 void pageMods(settings::Settings& s) {
-    modsPoll();
-    if (s_browsing && s_browseMode == BrowseMode::Textures) {
-        pageBrowse(s);
-        return;
-    }
-    // the last import's / folder choice's outcome (also when Dolphin is not there: the page ends early then)
-    const auto status = [] {
-        if (s_modsStatus.empty()) return;
-        ImGui::Dummy(ImVec2(0, 4.f * s_ui));
-        ImGui::PushStyleColor(ImGuiCol_Text, vec(kHolo));
-        ImGui::TextWrapped("%s", s_modsStatus.c_str());
-        ImGui::PopStyleColor();
-    };
-
     // TEXTURE PACKS left: HD textures is in GRAPHICS > PICTURE, Prefetch in GRAPHICS > PERFORMANCE
     // the USA base's Texture pack folder (CHOOSE) and textures folder (OPEN) left out, at
     // the package's own packs only (a texture_folder already in settings.ini still loads)
@@ -375,7 +339,6 @@ void pageMods(settings::Settings& s) {
     }
     otherMods();
 
-    status();
 }
 
 // a touch screen to play on: a phone or tablet, a Windows touch screen (MGSTT_TOUCH=1: any)

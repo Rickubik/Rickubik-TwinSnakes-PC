@@ -646,8 +646,6 @@ std::vector<int> kbmInputs(int action) {
     return v;
 }
 
-std::string kbmInputName(int code) { return inputName(code); }
-
 // a key's or button's name for the menu: upper case, short
 std::string kbmInputLabel(int code) {
     switch (code) {
@@ -757,8 +755,6 @@ void heldInputs(HeldInputs& out) {
             out.keys.push_back(kbmInputLabel(code));
         }
 }
-
-bool padCodecOnView() { return settings::get().buttonLayout == 0 && (padMask(settings::PadCodec) & kPhysBack); }
 
 // (a button bound here leaves the other actions that had it: one button, one action - but for the pair that goes by the
 // weapon raised or not: moving with it up, cover)

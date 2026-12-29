@@ -1131,7 +1131,6 @@ void menuDraw() {
     startOnce();
     applyAspect();
     settings::Settings& s = settings::get();
-    modsPoll();
     updatePoll();
     filemods::voicesWanted();  // (the PSX voices' switches, heard from the next call or line on)
     pollPromptsAndVolume(s);

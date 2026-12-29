@@ -13,7 +13,6 @@ bool realtimeCodecToggleView();
 bool realtimeCodecTakesKeys();
 // a conversation is under way and its view can be switched: not on the tuner, nor while the call asks something
 bool realtimeCodecTalks();
-u32 realtimeCodecSchedulerMask(u32 pauseMask);
 // the actors run under the call (the scheduler released after the call's first voice read)
 bool realtimeCodecLive();
 // a call that a chase stopped rings again: its CALL is on the screen (lit: this moment of its blink); waits: the player's

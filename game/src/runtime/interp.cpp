@@ -795,11 +795,8 @@ void call(Ctx& c, u32 target) {
 
 }  // namespace
 
-u64 g_interpCalls = 0;
-
 // a function whose code changed (code_patch.cpp) or a code's own PowerPC code (codes.cpp)
 void interpretFunction(Ctx& c, u32 addr) {
-    g_interpCalls++;
     run(c, addr);
 }
 
@@ -810,7 +807,6 @@ void interpret(Ctx& c, u32 addr) {
         logf("interp", "interpreting code at %08X (no recompiled function; lr %08X)", addr, c.lr);
         logged = true;
     }
-    g_interpCalls++;
     run(c, addr);
 }
 

@@ -209,8 +209,6 @@ static const u32 kCameraResetNewLR = gameSym("TitleCameraResetNewLR"), kCameraSe
 // in each region's module). That end is held while the diary is open (hle_game.cpp titleEndHeld): the title goes on
 // drawing its snakes (the glass's draw above, state 6 at full) and is ended the same way once the diary closes.
 static u32 s_destroyIndex = ~0u;
-static std::atomic<u32> s_titleDrawVI{0};
-u32 titleDrawnVI() { return s_titleDrawVI.load(); }  // (the stage transition)
 static bool s_destroyNow = false;
 void titleEndNow(const Ctx& c, u32 actor) {
     if (s_destroyIndex >= g_funcCount) return;
@@ -268,7 +266,6 @@ bool fnEntry(Ctx& c, u32 addr, u32 index) {
     if ((f & vr::kFnVr) && vr::entry(c, addr, index)) return true;
     if (f & kFnChanged) return codepatch::runChanged(c, addr, index);
     if ((f & 16) && addr == kActorDestroy && !s_destroyNow && titleEndHeld(c.r[3])) return true;
-    if ((f & 16) && addr == kGlassDraw) s_titleDrawVI.store(viRetraceCount());
     if ((f & 16) && addr == kGlassGradient && cardGlassProbe() && cardTitleLoadActive() &&
         envFlag("MGSTT_SAVE_MENU_COLOR")) {
         const u32 actor = c.r[3];
