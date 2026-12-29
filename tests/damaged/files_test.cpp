@@ -3,6 +3,7 @@
 // of the program, nor more memory than the file has a use for.
 #include <zstd.h>
 
+#include <algorithm>
 #include <cstring>
 
 #include "bytes.h"
