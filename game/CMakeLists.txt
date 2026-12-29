@@ -194,6 +194,8 @@ target_compile_definitions(rcheevos PUBLIC RC_CLIENT_SUPPORTS_HASH PRIVATE _CRT_
 # --- runtime ----------------------------------------------------------------------------
 set(MGSTT_RUNTIME_SOURCES
     src/runtime/main.cpp
+    src/runtime/main_discs.cpp
+    src/runtime/main_report.cpp
     src/runtime/memory.cpp
     src/runtime/cpu.cpp
     src/runtime/cpu_math.cpp
@@ -214,6 +216,9 @@ set(MGSTT_RUNTIME_SOURCES
     src/runtime/sysinfo.cpp
     src/runtime/hle_os.cpp
     src/runtime/hw/hw.cpp
+    src/runtime/hw/hw_disc_pads.cpp
+    src/runtime/hw/hw_card.cpp
+    src/runtime/hw/hw_audio.cpp
     src/runtime/hw/gx_fifo.cpp
     src/runtime/gfx/gx_bridge.cpp
     src/runtime/gfx/gx_frames.cpp
@@ -236,6 +241,9 @@ set(MGSTT_RUNTIME_SOURCES
     src/runtime/gfx/png_file.cpp
     src/runtime/gfx/subtitles_hd.cpp
     src/runtime/input.cpp
+    src/runtime/input_pad.cpp
+    src/runtime/input_keyboard.cpp
+    src/runtime/input_poll.cpp
     src/runtime/gyro.cpp
     src/runtime/settings.cpp
     src/runtime/settings_table.cpp
@@ -243,6 +251,7 @@ set(MGSTT_RUNTIME_SOURCES
     src/runtime/hle_options.cpp
     src/runtime/hle_hud_text.cpp
     src/runtime/hle_memory_card.cpp
+    src/runtime/hle_card_ten.cpp
     src/runtime/hle_title_camera.cpp
     src/runtime/hle_controls.cpp
     src/runtime/camera_style.cpp
@@ -255,6 +264,8 @@ set(MGSTT_RUNTIME_SOURCES
     src/runtime/codes.cpp
     src/runtime/code_patch.cpp
     src/runtime/file_mods.cpp
+    src/runtime/file_mods_build.cpp
+    src/runtime/file_mods_read.cpp
     src/runtime/voice_pack.cpp
     src/runtime/characters.cpp
     src/runtime/card_image.cpp
@@ -280,9 +291,13 @@ set(MGSTT_RUNTIME_SOURCES
     src/runtime/gfx/menu_mods.cpp
     src/runtime/gfx/menu_discs.cpp
     src/runtime/gfx/menu_installer.cpp
+    src/runtime/gfx/menu_page_mods.cpp
+    src/runtime/gfx/menu_page_controls.cpp
     src/runtime/gfx/menu_window.cpp
     src/runtime/gfx/menu_exit.cpp
     src/runtime/gfx/menu_letters.cpp
+    src/runtime/gfx/menu_events.cpp
+    src/runtime/gfx/menu_draw.cpp
     src/runtime/gfx/input_overlay.cpp
     src/runtime/gfx/loading_scene.cpp
     src/runtime/gfx/menu_labels.cpp
