@@ -50,6 +50,7 @@ bool realtimeCodecSkipsFunction(u32 address, const Ctx& context);  // the codec 
 // black: the codec asks for no background; lit: how much of the game's last picture is not black, in thousandths
 void realtimeCodecOpened(u32 caller, u32 background, bool black, u32 lit);
 void realtimeCodecClosed();
+bool realtimeCodecKeepsArea();  // the next area was asked for under a live call, and waits for its end
 // codec_lines.cpp: whose caption is on, or was the last one on in this call: 0 the caller's side, 1 Snake's, -1 not known
 int codecSpeaker();
 void codecSpeakerForget();

@@ -231,6 +231,7 @@ void bootSkipTick() {
 // current one and which the next is not known yet: the log names both when they differ. Read
 // from MEM1 directly (fixed addresses: the bss is checked at OSLink), never through the VM.
 std::string stageName(const char* sym) {
+    if (realtimeCodecKeepsArea()) sym = "StageSlotB";  // (slot A has a name already whose area is not to come yet)
     const u32 a = gameSym(sym);
     if (!a) return {};
     const u8* p = physPtr((a + 0x30) & 0x01FFFFFFu, 24);

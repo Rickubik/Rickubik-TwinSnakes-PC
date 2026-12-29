@@ -10,6 +10,7 @@ Mostly a maintenance version, with what players asked for since 2.1.14. Everythi
 
 - A call that rings is answered with **Select** (View on an Xbox controller, Create on a PlayStation one), as in the original, or with whatever button you gave the Codec. It used to open our menu over the call. With no call ringing Select opens the menu as before.
 - **Auto-answer Codec calls**, in GAME > GAMEPLAY: every call is answered by itself, in the real-time Codec or in the game's own, whichever you use.
+- With the real-time Codec, a scene of the story or another area reached while somebody was still talking left a black screen for good. Now the call goes on in the Codec's own screen, and the scene or the area comes when it ends.
 
 ### Controls
 
@@ -62,6 +63,7 @@ Uma versão principalmente de manutenção, com o que os jogadores pediram depoi
 
 - Uma chamada que toca é atendida com o **Select** (View no controle de Xbox, Create no de PlayStation), como no original, ou com o botão que você tiver dado ao Codec. Antes ele abria o nosso menu por cima da chamada. Sem chamada tocando, o Select abre o menu como sempre.
 - **Atender chamadas automaticamente**, em JOGO > JOGABILIDADE: toda chamada é atendida sozinha, no Codec em tempo real ou no do próprio jogo, o que você usar.
+- Com o Codec em tempo real, chegar a uma cena da história ou a outra área com alguém ainda falando deixava a tela preta para sempre. Agora a chamada continua na tela do próprio Codec, e a cena ou a área vem quando ela acaba.
 
 ### Controles
 

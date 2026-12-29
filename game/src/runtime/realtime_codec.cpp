@@ -236,6 +236,8 @@ std::atomic<int> s_kind{
 u32 s_liveAt = 0;  // the retrace the actors began to run under the call
 std::atomic<bool> s_hold{false};  // a danger came during the live call: the actors wait again (the original pause)
 std::string s_callStage;  // the stage the call began in
+std::atomic<u32> s_areaAsked{
+    0};  // the game's word for the next area it asked for under a live call (areaWaitsForTheCall)
 // an alert or
 // an evasion under the live call: the codec's own actor and its voice wait, the game goes on; back to sneaking or caution:
 // they go on from where they were. MGSTT_CODEC_LIVE_ALERT_PAUSE=0: not paused
@@ -598,12 +600,50 @@ std::optional<bool> otherPause(u32 mask) {
 }
 }  // namespace
 
+// (the danger policy, the part that can break the game) a new area under the call - a door, a lift, a scene of the story - stops
+// the actors again for the rest of the call. MGSTT_CODEC_LIVE_STAGE_HOLD=0: not held.
+// The game itself does not hold the area back: in the original nobody moves under a call, so none is ever asked for in one. It
+// lets go of every pause but the radio's and takes the area away, and who is paused by the radio - the codec and all of the
+// world - is never told to go: the next area did not begin, a black screen for good. So what asks for it (kLoadWord) is
+// kept here until the call is over, and then given back.
+static bool holdsAreas() {
+    static const bool on =
+        !(rt::envGet("MGSTT_CODEC_LIVE_STAGE_HOLD") && rt::envGet("MGSTT_CODEC_LIVE_STAGE_HOLD")[0] == '0');
+    return on;
+}
+static void areaWaitsForTheCall() {
+    // (what asks for a scene also has the game see no buttons, by its state's word and by the first controller's own marks:
+    // nobody could leave the call)
+    constexpr u32 kNoButtons = 0x08000000, kMarks = 0x28, kMasked = 0x12F;
+    static u32 noButtons = 0, masked = 0;
+    const u32 asked = rd32(addr::kLoadWord), state = A.gameStatus - 8, marks = A.pads + kMarks;
+    if (!(rd32(A.pauseMask) & kRadioPause)) {
+        const u32 kept = s_areaAsked.exchange(0);
+        if (!kept) return;
+        if (!asked) wr32(addr::kLoadWord, kept);
+        wr32(state, rd32(state) | noButtons), wr32(marks, rd32(marks) | masked);
+        logf("codec", "live: the call is over: the area asked for under it (%X) vi=%u", kept, viRetraceCount());
+    } else if (asked && activeCall.load() && livePhase.load() == 3 && holdsAreas()) {
+        s_areaAsked = asked;
+        noButtons = masked = 0;
+        wr32(addr::kLoadWord, 0);
+        logf("codec", "live: another area asked for (%X) under the call: it waits (state %08X, controller %X) vi=%u",
+             asked, rd32(state), rd32(marks), viRetraceCount());
+    }
+    if (!s_areaAsked) return;
+    if (const u32 now = rd32(state); now & kNoButtons) noButtons = kNoButtons, wr32(state, now & ~kNoButtons);
+    if (const u32 now = rd32(marks); now & kMasked) masked |= now & kMasked, wr32(marks, now & ~kMasked);
+}
+
+bool realtimeCodecKeepsArea() { return s_areaAsked.load() != 0; }
+
 // The scheduler's pass with the radio's bit off its levels' pause words - only for the pass: the mask itself stays, so
 // the script, the codec, its audio and its exit see the radio's pause as the original does. Other pause owners (the
 // pause menu, a cinematic...) win: any other bit in the mask and nothing changes. MGSTT_CODEC_LIVE_SCHEDULER=0: the call
 // is drawn live but the actors stay stopped (the game does not move).
 bool realtimeCodecSchedulerBegin(u32 address) {
     if (address != A.scheduler) return false;
+    areaWaitsForTheCall();
     if (activeCall.load() && showOnHud.load() && !realtimeCodecEnabled()) {
         showOnHud.store(false);
         s_toggles.fetch_add(1);
@@ -649,21 +689,17 @@ bool realtimeCodecSchedulerBegin(u32 address) {
             if (envFlag("MGSTT_CODEC_LIVE_DIFF")) diffLog();
         }
     }
-    // (the danger policy, the part that can break the game) a new stage under the call - a door, a lift, a vent: the
-    // codec's data lives in the stage's memory - stops the actors again for the rest of the call (the original pause:
-    // the stage change waits for the call's end). MGSTT_CODEC_LIVE_STAGE_HOLD=0: not held.
     if (livePhase.load() == 3 && activeCall.load() && !s_hold.load()) {
-        static const bool stageHold =
-            !(rt::envGet("MGSTT_CODEC_LIVE_STAGE_HOLD") && rt::envGet("MGSTT_CODEC_LIVE_STAGE_HOLD")[0] == '0');
         const std::string stage = currentStage();
         // (a call right before an area change - a door, a lift - goes to the original codec as soon as the game starts
         // loading the next stage, before its memory is reused: "loading stage" in the state, slot A ahead of slot B)
         const bool loading = areaText().rfind("loading stage", 0) == 0;
-        if (stageHold && ((!s_callStage.empty() && stage != s_callStage) || loading)) {
+        if (holdsAreas() && ((!s_callStage.empty() && stage != s_callStage) || loading || s_areaAsked)) {
             s_hold.store(true);
             s_alertPaused.store(false);  // (frozen in a chase and leaving through a door: the original codec, shown)
             logf("codec", "live: %s under the call (%s -> %s): the original codec, the actors wait for its end vi=%u",
-                 loading ? "a stage load" : "the stage changes", s_callStage.c_str(), stage.c_str(), viRetraceCount());
+                 loading || s_areaAsked ? "a stage load" : "the stage changes", s_callStage.c_str(), stage.c_str(),
+                 viRetraceCount());
         }
     }
     watchLiveCall();
@@ -1255,6 +1291,7 @@ void realtimeCodecClosed() {
 void realtimeCodecStateLoaded() {
     if (activeCall.load()) logf("codec", "live: the call went with the moment before the state loaded");
     realtimeCodecClosed();
+    s_areaAsked = 0;  // (the moment loaded has its own)
     s_hold = false;
     s_alertPaused = false;
     s_openedInChase = false;
