@@ -134,24 +134,29 @@ s32 walkMotion() {
     return m;
 }
 
-// A wall that hangs before him that way: there where his chest or his head would be if he stood, and not lower down (one that
-// reaches the floor is the game's to stop him at)
-constexpr float kUnder = 275 /* the floor is that much lower than his place less his height */, kBefore = 420,
-                kLowRay = 260, kRays[] = {600, 850, 1100};
+// What would stop him that way if he stood, where his chest or his head would be then: nearer than the game itself ever lets
+// what it stops him at come (kOwn, all round him), so what is found here it does not see, as low as he is. Not only straight
+// ahead: his shoulders too
+constexpr float kUnder = 275 /* the floor is that much lower than his place less his height */, kOwn = 474,
+                kRays[] = {600, 850, 1100};
+constexpr struct {
+    int off;
+    float far;
+} kFront[] = {{0, kOwn - 54}, {384, kOwn - 34}, {-384, kOwn - 34}};
 bool hangs(const Ctx& c, u32 me, int way) {
     const u32 control = rd32(game().slot - 4);  // (the word before his slot)
     if (!GuestRays::whole() || !isMem1(control)) return false;
-    const float a = float(way) * 6.2831853f / 4096, floor = rdf(me + kAt + 4) - rdf(me + kSettling) - kUnder;
+    const float floor = rdf(me + kAt + 4) - rdf(me + kSettling) - kUnder;
     GuestRays q(c);
-    // (what stops him, not only what hides him: a rail, glass or a pipe is seen past)
-    const auto wall = [&](float y) {
-        const float from[3] = {rdf(me + kAt), floor + y, rdf(me + kAt + 8)},
-                    to[3] = {from[0] + std::sin(a) * kBefore, from[1], from[2] + std::cos(a) * kBefore};
-        return q.stops(control, from, to);
-    };
-    if (wall(kLowRay)) return false;
-    for (const float y : kRays)
-        if (wall(y)) return true;
+    for (const auto& f : kFront) {
+        const float a = float(way + f.off) * 6.2831853f / 4096;
+        for (const float y : kRays) {
+            const float from[3] = {rdf(me + kAt), floor + y, rdf(me + kAt + 8)},
+                        to[3] = {from[0] + std::sin(a) * f.far, from[1], from[2] + std::cos(a) * f.far};
+            // (what stops him, not only what hides him: a rail, glass or a pipe is seen past)
+            if (q.stops(control, from, to)) return true;
+        }
+    }
     return false;
 }
 // (the log) how far from his middle the nearest thing that stops him is, all round, and where: at a knee, at the height he has
