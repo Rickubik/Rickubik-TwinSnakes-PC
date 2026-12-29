@@ -26,6 +26,13 @@ Nothing in the install folder is hidden (since 2.1.3). Installs made with 2.1.0 
 | `installation.json`, `installed-resources.json` | Which edition is installed, and the list of installed files with their SHA-256 |
 | `README.txt` | This list, inside the folder |
 
+### Going back to the version before
+
+Your saves and settings stay where they are in both ways. A save state opens only in the version that made it.
+
+- **Updated by the launcher:** close the game and the launcher, then copy everything inside `update\backup\` over the installation folder, replacing the files. The backup is of the last update only.
+- **Updated by the installer, over the folder:** the older one is still beside it, as `<folder> (<version>)`. Rename the new folder and give the old one its name again. What you saved since is in the new folder's `Profile\`.
+
 (Installs made before 2.1.3 named the `rt` folders `s0` to `s3`; the 2.1.3 launcher renames them.)
 
 ### Outside the install folder
@@ -71,6 +78,13 @@ Nada na pasta de instalação fica oculto (desde a 2.1.3). As instalações feit
 | `LICENCAS\` | Licenças do projeto e dos programas de terceiros |
 | `installation.json`, `installed-resources.json` | Qual edição está instalada e a lista dos arquivos instalados com o SHA-256 de cada um |
 | `README.txt` | Esta lista, dentro da pasta |
+
+### Voltar à versão anterior
+
+Seus saves e ajustes ficam onde estão nos dois casos. Um estado rápido só abre na versão que o fez.
+
+- **Atualizou pelo launcher:** feche o jogo e o launcher e copie tudo o que há em `update\backup\` por cima da pasta da instalação, trocando os arquivos. O backup é só da última atualização.
+- **Atualizou pelo instalador, por cima da pasta:** a versão antiga continua ao lado, como `<pasta> (<versão>)`. Mude o nome da pasta nova e devolva o nome à antiga. O que você salvou depois está no `Profile\` da pasta nova.
 
 (Instalações anteriores à 2.1.3 chamavam as pastas de `rt` de `s0` a `s3`; o launcher 2.1.3 as renomeia.)
 
