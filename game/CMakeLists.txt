@@ -208,9 +208,7 @@ set(MGSTT_RUNTIME_SOURCES
     src/runtime/realtime_codec.cpp
     src/runtime/realtime_codec_core.c
     src/runtime/codec_lines.cpp
-    src/runtime/hle_musyx.cpp
     src/common/disc_image.cpp
-    src/runtime/hw/musyx_dsp.cpp
     src/runtime/hw/ax_dsp.cpp
     src/runtime/log_writer.cpp
     src/runtime/sysinfo.cpp

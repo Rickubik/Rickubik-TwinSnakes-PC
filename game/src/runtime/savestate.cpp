@@ -140,7 +140,10 @@ void rootSave() {
     eventsSaveState(w);
     hwSaveState(w);
     gxFifoSaveState(w);
-    musyxSaveState(w);
+    // (another sound library's place, which this game never used: the states of earlier versions have it)
+    w.section("MUSY");
+    w.pod(u32(0));
+    w.pod(false);
     axSaveState(w);
     hleSaveState(w);
     vr::saveState(w);
@@ -164,7 +167,11 @@ void rootLoad() {
     eventsLoadState(r);
     hwLoadState(r);
     gxFifoLoadState(r);
-    musyxLoadState(r);
+    r.section("MUSY");
+    u32 unusedSize = 0;
+    bool unusedList = false;
+    r.pod(unusedSize);
+    r.pod(unusedList);
     axLoadState(r);
     hleLoadState(r);
     vr::loadState(r);

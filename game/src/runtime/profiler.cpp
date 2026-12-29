@@ -23,7 +23,7 @@
 
 #include <aurora/gfx.h>
 
-#include "hw/musyx_dsp.h"
+#include "audio.h"
 #include "runtime.h"
 
 // the present timing Aurora reports from its present target (not in this Aurora build: none)

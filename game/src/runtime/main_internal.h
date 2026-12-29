@@ -56,7 +56,7 @@
 #include "log_writer.h"
 #include "os.h"
 #include "sysinfo.h"
-#include "hw/musyx_dsp.h"
+#include "audio.h"
 #include "savestate.h"
 #include "table.h"
 #include "code_patch.h"

@@ -61,7 +61,7 @@ extern "C" __declspec(dllimport) int __stdcall ShowWindow(void*, int);
 #endif
 #include "../achievements.h"
 #include "../hw/gx_fifo.h"
-#include "../hw/musyx_dsp.h"
+#include "../audio.h"
 #include "../hotkeys.h"
 #include "../mods.h"
 #include "tex_dump.h"

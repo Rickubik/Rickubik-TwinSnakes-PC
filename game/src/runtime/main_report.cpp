@@ -323,7 +323,7 @@ void viFrameHook() {
         logf("gx", "safepoints %llu, timer flags %llu, idle waits %llu", (unsigned long long)g_safepoints,
              (unsigned long long)g_timerFlags, (unsigned long long)g_idleWaits);
         g_safepoints = g_timerFlags = g_idleWaits = 0;
-        logf("gx", "dsp: %s", axDspActive() ? axDspStats().c_str() : musyxDspStats().c_str());
+        logf("gx", "dsp: %s", axDspStats().c_str());
 #if defined(_WIN32)
         static const bool memLog = envFlag("MGSTT_MEM_LOG");
         if (memLog) {  // large committed regions of this process

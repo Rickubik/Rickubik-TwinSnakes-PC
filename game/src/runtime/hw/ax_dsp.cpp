@@ -11,8 +11,7 @@
 // What each command carries was read from the game's own list builder. What the DSP does with
 // it follows the SDK's documented AX behavior (sample formats, loops and streams, sample rate
 // conversion, a volume envelope and mix ramps per sample, parameter updates per millisecond,
-// depop values, the low-pass filter), sharing musyx_dsp.cpp's mixing (MusyX's ucode is an AX
-// derivative whose voice block matches AXPB word for word up to the filter). Nothing
+// depop values, the low-pass filter). Nothing
 // here comes from Dolphin's or any other emulator's code.
 //
 // Commands of this AX version (Jul 29 2003), with their argument words:
@@ -41,12 +40,12 @@
 #include <map>
 #include <utility>
 
+#include "../audio.h"
 #include "../effect_sound.h"
 #include "../file_mods.h"
 #include "../runtime.h"
 #include "../scene_sound.h"
 #include "../settings.h"
-#include "musyx_dsp.h"  // aramBase, aiTraceEvent
 
 namespace rt {
 
@@ -135,7 +134,7 @@ s16 s_poly[128][4];
 // four-channel effect send - its L/R/S block and aux B's S slot go up (19), and four separate
 // returns come down: front L, front R, rear L, rear R; then (16) aux B L/R - the rear - goes up and
 // comes down a frame later, rear left in phase into L and rear right inverted into R, for the
-// receiver's decoder (as the MusyX DSP does it).
+// receiver's decoder.
 // The rear is also kept apart here so 5.1 / 7.1 output plays it on rear speakers (audio.cpp):
 // front = Lt - rear L, Rt + rear R; for 7.1 each voice's rear is split between side and back by how
 // far back it sits (its rear against its front volume).
@@ -185,7 +184,7 @@ s16 clamp16(s64 v) { return s16(v < -32768 ? -32768 : v > 32767 ? 32767 : v); }
 
 void initPolyphase() {
     // 4 taps around the interpolation point (between taps 1 and 2), 128 phases: a windowed sinc
-    // normalised to unity gain (as in musyx_dsp.cpp). The DSP's own tables are in its ROM.
+    // normalised to unity gain. The DSP's own tables are in its ROM.
     for (int p = 0; p < 128; p++) {
         const double f = p / 128.0;
         double w[4], sum = 0;
@@ -1051,11 +1050,6 @@ bool psxMenuSePcm(const char* file, std::vector<s16>& lr) {
         at += 8 + len + (len & 1);
     }
     return false;
-}
-
-bool axDspActive() {
-    static const bool on = gameSym("AXInit") != 0;
-    return on;
 }
 
 bool axDspMail(u32 mail, u32& reply) {

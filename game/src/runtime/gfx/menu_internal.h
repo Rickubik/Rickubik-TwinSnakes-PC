@@ -57,7 +57,7 @@
 #include <vector>
 
 #include "../hotkeys.h"
-#include "../hw/musyx_dsp.h"
+#include "../audio.h"
 #include "../camera.h"
 #include "../file_mods.h"
 #include "../mods.h"

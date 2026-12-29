@@ -131,8 +131,6 @@ void eventsTimeShift(s64 d);
 void hwTimeShift(s64 d);
 void gxFifoSaveState(state::Writer& w);
 void gxFifoLoadState(state::Reader& r);
-void musyxSaveState(state::Writer& w);
-void musyxLoadState(state::Reader& r);
 void axSaveState(state::Writer& w);  // hw/ax_dsp.cpp
 void axLoadState(state::Reader& r);
 void hleSaveState(state::Writer& w);  // hle_game.cpp (cheats' records, skip)

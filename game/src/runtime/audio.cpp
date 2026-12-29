@@ -19,8 +19,7 @@
 // Speakers (setting speakers): stereo plays the game's own mix - in its Pro Logic II mode
 // matrix-encoded for a receiver's decoder, as the GameCube's output was. 5.1 and 7.1 play the
 // surround discretely: the DSP keeps the rear and the surround channel it folds into the stereo
-// (Twin Snakes: ax_dsp.cpp axDiscreteBlock, the game's Pro Logic II mode; musyx_dsp.cpp
-// musyxDiscreteBlock for MusyX games) and the output takes them back out onto speakers of their
+// (ax_dsp.cpp axDiscreteBlock, in the game's Pro Logic II mode) and the output takes them back out onto speakers of their
 // own (front L/R; center and LFE silent: the game pans between L and R; 7.1 splits the rear into
 // side and back pairs). Automatic picks from the default device's channels (the system's
 // speaker setup). Blocks the DSP did not write play on the front pair.
@@ -36,7 +35,7 @@
 #include <vector>
 
 #include "hw/ax_dsp.h"
-#include "hw/musyx_dsp.h"
+#include "audio.h"
 #include "runtime.h"
 #include "settings.h"
 #include "vr/vr.h"
@@ -287,7 +286,7 @@ void push(const u8* data, u32 frames, u32 rate) {
     if (peak > s_perfPeak.load(std::memory_order_relaxed)) s_perfPeak.store(peak, std::memory_order_relaxed);
     if (s_dump && !s_dumpChannels) s_dumpChannels = outputChannels();
     const s16* discrete = (s_stream && s_channels > 2) || s_dumpChannels > 2
-                              ? (axDspActive() ? axDiscreteBlock(data, frames) : musyxDiscreteBlock(data, frames))
+                              ? axDiscreteBlock(data, frames)
                               : nullptr;
     static std::vector<s16> buf;
     static std::vector<float> more;  // the VR Missions' own sounds, on the front pair

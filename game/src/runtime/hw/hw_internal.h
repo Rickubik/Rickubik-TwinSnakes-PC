@@ -37,7 +37,7 @@
 #include <SDL3/SDL_filesystem.h>
 #include "gx_fifo.h"
 #include "ax_dsp.h"
-#include "musyx_dsp.h"
+#include "../audio.h"
 
 namespace rt {
 extern void (*g_eventHandlers[EV_COUNT])();

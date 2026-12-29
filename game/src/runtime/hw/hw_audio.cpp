@@ -70,9 +70,9 @@ void dspMailFromCpu(u32 m) {
             }
         }
         break;
-    case DspState::Ucode: {  // the AX ucode (ax_dsp.cpp) or the MusyX one (musyx_dsp.cpp)
+    case DspState::Ucode: {  // the AX ucode (ax_dsp.cpp)
         u32 reply = 0;
-        if (axDspActive() ? axDspMail(m, reply) : musyxDspMail(m, reply)) dspPostMail(reply, true);
+        if (axDspMail(m, reply)) dspPostMail(reply, true);
         break;
     }
     default: break;
@@ -132,59 +132,23 @@ void aramDma() {
 }  // namespace
 
 u64 s_aiDue = 0;  // when the AI DMA block playing now ends
-namespace {
-// MusyX's AI interrupt state (hw_dolphin.c; small data), identified in salCallback (AIInitDMA,
-// OSGetTick -> salLastTick, then these flags): salLogicIsWaiting (the interrupt came before the
-// DSP finished: the mix waits for the DSP's resume) and salLogicActive (its callback is mixing
-// the block two ahead and running the synth for the next frame, interrupts enabled). An AI
-// interrupt taken while either is set loses that frame's mix. salAIBufferBase (four 0x280-byte
-// blocks) precedes them: salLogicIsWaiting +8, salLogicActive +12. The word's address is
-// salAIBufferBase in symbols.txt; without it (games on the SDK's AX library, like this one)
-// boundaries never wait.
-u32 salAIBufferBase() {
-    static const u32 a = gameSym("salAIBufferBase") & 0x01FFFFFFu;
-    return a;
-}
-u32 rdPhys32(const u8* p) { return (u32(p[0]) << 24) | (u32(p[1]) << 16) | (u32(p[2]) << 8) | p[3]; }
-// the DMA plays MusyX's buffers (else nothing waits: boot, other AI users)
-bool musyxPlaying() {
-    if (!salAIBufferBase()) return false;
-    const u8* p = physPtr(salAIBufferBase(), 4);
-    const u32 base = p ? rdPhys32(p) & 0x03FFFFE0 : 0;
-    return base && s_aiDma.addr >= base && s_aiDma.addr < base + 4 * 0x280;
-}
-bool musyxFrameBusy() {
-    if (!salAIBufferBase()) return false;
-    const u8* p = physPtr(salAIBufferBase() + 8, 8);
-    return p && (rdPhys32(p) == 1 || rdPhys32(p + 4) == 1);
-}
-
-}  // namespace
 
 void onAi() {
     if (!s_aiDma.on) return;
-    // The game hands the DMA its next buffer from the AI interrupt, and MusyX mixes a block two
-    // ahead from the same handler. We take interrupts at the guest thread's safepoints: after a
-    // boundary a few ms late (the guest held up on the host) the catch-up boundaries came back
-    // to back. Before the handler ran, the block just played was latched again (5 ms repeated);
-    // while MusyX's callback still ran, its next interrupt skipped a mix (a stale block two
-    // later): clicks either way. Hardware's boundaries are 5 ms apart and the game always keeps
-    // up, so a boundary now waits until the handler gave the DMA its next buffer (AIInitDMA:
-    // the address registers moved on; the AIDINT acknowledgement comes before that) and MusyX
-    // is done with that frame, looking again every 0.5 ms, at most kAiWaitMax: the catch-up
-    // runs as fast as the game handles it and the host's audio cushion covers the delay.
+    // The game's AI interrupt builds the next command list and gives the DMA the other output buffer (AXOutNewFrame ->
+    // AIInitDMA). We take interrupts at the guest thread's safepoints: a boundary taken late (the thread busy with a
+    // heavy frame: underwater at the dock) replayed the block just played - a step at every such 5 ms seam, clicking.
+    // Hardware's boundaries are 5 ms apart and the game always keeps up, so a boundary now waits until the handler gave
+    // the DMA its next buffer (the address registers moved on; the AIDINT acknowledgement comes before that), looking
+    // again every 0.5 ms, at most kAiWaitMax: the catch-up runs as fast as the game handles it and the host's audio
+    // cushion covers the delay.
     // Not while a cinematic is skipped: silent, and the audio clock must keep the game's pace.
     const u64 now = tbNow();
     constexpr u64 kAiWaitMax = kTbClock / 50;  // 20 ms
-    // The same for the SDK's AX library (The Twin Snakes): its AI interrupt builds the next
-    // command list and gives the DMA the other output buffer (AXOutNewFrame -> AIInitDMA). Taken
-    // late (the guest thread busy with a heavy frame: underwater at the dock), the boundary
-    // replayed the block just played - a step at every such 5 ms seam, clicking.
     // (A scene of the DEMO THEATER at x2 or x4 is heard too: its boundaries wait as well, looking again sooner.)
-    if (!s_audioMute && (dspCsr() & CSR_AIDMSK) && s_aiDue && now - s_aiDue < kAiWaitMax &&
-        (musyxPlaying() || axDspActive())) {
+    if (!s_audioMute && (dspCsr() & CSR_AIDMSK) && s_aiDue && now - s_aiDue < kAiWaitMax) {
         const u32 next = ((u32(dsp[0x30 / 2]) << 16) | dsp[0x32 / 2]) & 0x03FFFFE0;
-        if ((dspCsr() & CSR_AIDINT) || next == s_aiDma.addr || musyxFrameBusy()) {
+        if ((dspCsr() & CSR_AIDINT) || next == s_aiDma.addr) {
             schedule(EV_AI, now + u64(double(kTbClock) / (2000.0 * s_audioSpeed)));
             return;
         }
@@ -211,7 +175,7 @@ void onAi() {
         if (const u8* p = physPtr(s_aiDma.addr, u32(samples) * 4)) audio::push(p, u32(samples), rate);
     // Next block from when this one was due, not from now: a late interrupt (the guest was
     // busy) must not slow the audio clock down. Resynchronise only after a long stall.
-    // Skipping shortens the blocks: MusyX (synthesis, sequencer, streams) keeps pace.
+    // Skipping shortens the blocks: the game's sound (sequencer, streams) keeps pace.
     u64& due = s_aiDue;
     const u64 period = u64(double(samples) * double(kTbClock) / (double(rate) * s_audioSpeed));
     // (At x2 and x4 four blocks are 10 and 5 ms, a heavy picture's time: the clock began again at each, and the scene,
