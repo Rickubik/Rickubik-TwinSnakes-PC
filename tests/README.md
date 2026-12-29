@@ -22,6 +22,7 @@ and prints.
 | `recompiler/` | which registers a function hands over, against handing every one over, on random functions |
 | `settings/` | every key of `settings.ini`: written, read back, and an invalid value left at its default |
 | `save-sync/` | the memory card kept the same on two computers through a folder |
+| `damaged/` | discs in every format, memory cards, content packs, patches, tables: whole, cut in every place, with bytes changed |
 | `characters/` | the playable characters' packs; given discs, their own `stage.dat` too |
 | `camera-frame/`, `camera-native/` | the free camera's geometry |
 | `dpad-keys/`, `stick-clicks/`, `posture-button/`, `wheel-core/` | what a press comes to: the directions, L3 and R3 in a Codec call, crouching, the weapon wheel |

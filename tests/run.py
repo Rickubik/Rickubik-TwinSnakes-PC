@@ -33,6 +33,9 @@ CPP = {
     "camera-frame": (17, ["tests/camera-frame/camera_frame_test.cpp"], [], []),
     "camera-native": (558, ["tests/camera-native/camera_native_test.cpp"], [], []),
     "characters": (664, ["tests/characters/characters_test.cpp", RUNTIME + "/characters.cpp", RUNTIME + "/stage_pack.cpp"], [], ["z"]),
+    "damaged-discs": (10000, ["tests/damaged/discs_test.cpp", "tests/damaged/new.cpp", "game/src/common/disc_image.cpp"], [], ["z", "zstd"]),
+    "damaged-files": (9000, ["tests/damaged/files_test.cpp", "tests/damaged/new.cpp"] + [RUNTIME + "/%s.cpp" % s for s in (
+        "card_image", "pack_table", "stage_pack", "content/json", "content/pack_streams", "content/vcdiff", "content/xz_stream")], [], ["z", "zstd"]),
     "dpad-keys": (39, ["tests/dpad-keys/dpad_keys_test.cpp"], [], []),
     "posture-button": (70, ["tests/posture-button/posture_button_test.cpp"], [], []),
     "regflow": (50000, ["tests/recompiler/regflow_test.cpp", RECOMPILER + "/regflow.cpp"], [], []),
@@ -105,7 +108,13 @@ class Runner:
         least, sources, includes, libraries = CPP[name]
         if WINDOWS and libraries:
             raise NotRun("needs " + ", ".join(libraries))
-        given = {"save-sync": [self.folder / "save-sync-work"], "settings": [self.source("settings.h"), self.source("settings_table.cpp")]}
+        rounds = "1000" if self.sanitize or self.overlay else "4000"
+        if name == "damaged-files":  # (.xz files, as Python's own lzma writes them)
+            code, text = self.call([sys.executable, ROOT / "tests/damaged/samples.py", self.folder / "damaged-samples"])
+            if code:
+                raise Failed(text[-300:])
+        given = {"damaged-discs": ["damaged-discs-work", rounds], "damaged-files": ["damaged-files-work", "damaged-samples", rounds],
+                 "save-sync": [self.folder / "save-sync-work"], "settings": [self.source("settings.h"), self.source("settings_table.cpp")]}
         return self.run(self.build(name, sources, includes, libraries), least, given.get(name, []))
 
     def shader(self, name):
@@ -197,11 +206,22 @@ def one(name, f):
 
 
 def mutants(names, jobs, folder):
-    """a test that passes with a defect in the code it covers tests nothing"""
+    """a test that passes with a defect in the code it covers tests nothing; nor does one that fails without any"""
     rows = [m for m in json.loads((ROOT / "tests/mutants.json").read_text(encoding="utf-8")) if not names or m["test"] in names]
+
+    def without(name):
+        work = Path(folder) / ("without-" + name)
+        work.mkdir()
+        (work / "overlay.json").write_text(json.dumps({"version": 0, "roots": []}), encoding="utf-8")
+        state, why = one(name, tests(Runner(work, overlay=str(work / "overlay.json")))[name])[1:4:2]
+        shutil.rmtree(work, ignore_errors=True)
+        return state, why
 
     def try_(i):
         m = rows[i]
+        state, why = clean[m["test"]].result()
+        if state == "FAIL":
+            return m, "FAIL", "fails without it too: " + why
         work = Path(folder) / ("m%03d" % i)
         work.mkdir()
         source = ROOT / m["file"]
@@ -217,6 +237,7 @@ def mutants(names, jobs, folder):
             return m, "caught", why
         return m, "not run" if state == "not run" else "FAIL", "the test passed with it" if state == "pass" else why
     with futures.ThreadPoolExecutor(jobs) as pool:
+        clean = {n: pool.submit(without, n) for n in sorted({m["test"] for m in rows})}  # (first in the queue: none waits for a later one)
         return list(pool.map(try_, range(len(rows))))
 
 

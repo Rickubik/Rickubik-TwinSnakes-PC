@@ -383,5 +383,110 @@
   "why": "a downloaded part is not compared with its SHA-256",
   "from": "if (new FileInfo(tmp).Length != part.bytes || ShaFile(tmp) != part.sha256)",
   "to": "if (new FileInfo(tmp).Length != part.bytes)"
+ },
+ {
+  "test": "damaged-discs",
+  "file": "game/src/common/disc_image.cpp",
+  "why": "RVZ padding with the bits from 16, not 18 (2.1.14 and before)",
+  "from": "{24, 18, 8, 0}",
+  "to": "{24, 16, 8, 0}"
+ },
+ {
+  "test": "damaged-discs",
+  "file": "game/src/common/disc_image.cpp",
+  "why": "WIA's groups read as RVZ's (2.1.14 and before)",
+  "from": "const size_t groupEntry = rvz_ ? 12 : 8;",
+  "to": "const size_t groupEntry = 12;"
+ },
+ {
+  "test": "damaged-discs",
+  "file": "game/src/common/disc_image.cpp",
+  "why": "a file table of any size",
+  "from": "const bool fits = fstSize >= 12 && fstSize <= kMemory && inside(fstOff, fstSize, img.size());",
+  "to": "const bool fits = fstSize >= 12;"
+ },
+ {
+  "test": "damaged-discs",
+  "file": "game/src/common/disc_image.cpp",
+  "why": "a group larger than its file",
+  "from": "if (!inside(uint64_t(g.off4) << 2, size, fileSize_) || g.packed",
+  "to": "if (g.packed"
+ },
+ {
+  "test": "damaged-discs",
+  "file": "game/src/common/disc_image.cpp",
+  "why": "a run as long as it says",
+  "from": "n = uint32_t(std::min<size_t>(n & 0x7FFFFFFFu, want - out.size()));",
+  "to": "n = n & 0x7FFFFFFFu;"
+ },
+ {
+  "test": "damaged-discs",
+  "file": "game/src/common/disc_image.cpp",
+  "why": "a group too short for its place",
+  "from": "if (!blob || blob->size() < gBytes) return false;",
+  "to": "if (!blob) return false;"
+ },
+ {
+  "test": "damaged-files",
+  "file": "game/src/runtime/card_image.cpp",
+  "why": "a save longer than the card",
+  "from": "if (!len || len > nBlocks - kSystemBlocks) continue;",
+  "to": "if (!len) continue;"
+ },
+ {
+  "test": "damaged-files",
+  "file": "game/src/runtime/card_image.cpp",
+  "why": "a chain that leaves the card",
+  "from": "if (blk < kSystemBlocks || blk >= nBlocks) {",
+  "to": "if (blk < kSystemBlocks) {"
+ },
+ {
+  "test": "damaged-files",
+  "file": "game/src/runtime/content/vcdiff.cpp",
+  "why": "a patch longer than its file",
+  "from": "addressSize > kMostWindow ||\n        dataSize + codeSize + addressSize > patch.left)",
+  "to": "addressSize > kMostWindow)"
+ },
+ {
+  "test": "damaged-files",
+  "file": "game/src/runtime/content/vcdiff.cpp",
+  "why": "the nearest addresses in another order",
+  "from": "next = (next + 1) % 4;",
+  "to": "next = (next + 3) % 4;"
+ },
+ {
+  "test": "damaged-files",
+  "file": "game/src/runtime/content/json.h",
+  "why": "a size no number has",
+  "from": "number > 0 && number < 9007199254740992.0 ?",
+  "to": "number > 0 ?"
+ },
+ {
+  "test": "damaged-files",
+  "file": "game/src/runtime/content/pack_streams.cpp",
+  "why": "a file put outside its folder",
+  "from": "if (part == \".\" || part == \"..\" || part.empty()) return false;",
+  "to": "if (part == \".\" || part.empty()) return false;"
+ },
+ {
+  "test": "damaged-files",
+  "file": "game/src/runtime/content/xz_stream.cpp",
+  "why": "xz: the last distances in another order",
+  "from": "repeat = {0, repeat[0], repeat[1], repeat[2]};",
+  "to": "repeat = {0, repeat[1], repeat[0], repeat[2]};"
+ },
+ {
+  "test": "damaged-files",
+  "file": "game/src/runtime/pack_table.cpp",
+  "why": "a table with a wrong checksum",
+  "from": "if (crcOf(table.data(), table.size() - tail) != le32(&table[table.size() - 4])) return TableState::Damaged;",
+  "to": "if (tail > table.size()) return TableState::Damaged;"
+ },
+ {
+  "test": "damaged-files",
+  "file": "game/src/runtime/stage_pack.cpp",
+  "why": "a block of any size",
+  "from": "if (b.size > 0x2000000 || at + stored > size) return false;",
+  "to": "if (at + stored > size) return false;"
  }
 ]
