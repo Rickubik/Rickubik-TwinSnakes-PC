@@ -859,5 +859,19 @@
   "why": "its time never up",
   "from": "rests || frames >= kFuse",
   "to": "rests || frames >= kFuse * 3"
+ },
+ {
+  "test": "vertex-indices",
+  "file": "game/src/runtime/gfx/vertex_indices.h",
+  "why": "the last vertices not looked at",
+  "from": "        for (uint32_t k = whole; k < count; k++, q += v.size) {",
+  "to": "        for (uint32_t k = count; k < count; k++, q += v.size) {"
+ },
+ {
+  "test": "vertex-indices",
+  "file": "game/src/runtime/gfx/vertex_indices.h",
+  "why": "an index at an odd place read with the ones at even places",
+  "from": "from > 14 || (from & 1)",
+  "to": "from > 14"
  }
 ]

@@ -589,7 +589,7 @@ void codecSnapshotWritten(u32 addr, u32 width, u32 height, bool black) {
             fifo::write_u64(reinterpret_cast<u64>(physPtr(addr, 1)));
         }
     }
-    for (auto& texture : s_tex) texture.dirty = true;
+    s_texDirty = 0xFF;
     // Recheck texture hashes on the next bind, even within the same frame.
     for (auto& entry : s_texInfo) {
         entry.second.hashTb = 0;
@@ -669,6 +669,7 @@ void bridgeLoadState(state::Reader& r) {
     r.vec(tluts);
     s_tlutLoads.clear();
     for (const TlutRec& t : tluts) s_tlutLoads[t.tmem] = {t.addr, t.entries};
+    s_tlutEpoch++;
     r.pod(s_screenSpaceWindow);
     r.pod(s_fillWindow);
 }
@@ -716,8 +717,9 @@ void bridgeAfterLoad() {
         fifo::write_u32(0xFE000000u | mask);
     }
     for (Array& a : s_arrays) a.sentSize = 0;
-    for (TexMap& t : s_tex) t.dirty = true;
+    s_texDirty = 0xFF;
     for (TlutSlot& t : s_tlutSlots) t = TlutSlot{};
+    s_tlutEpoch++;
     for (auto& [key, t] : s_texInfo) {
         t.frame = ~0ull;
         t.hashTb = 0;

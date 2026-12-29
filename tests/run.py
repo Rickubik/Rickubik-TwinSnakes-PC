@@ -48,6 +48,7 @@ CPP = {
     "stick-clicks": (51, ["tests/stick-clicks/stick_clicks_test.cpp"], [], []),
     "tap-or-hold": (2500, ["tests/tap-or-hold/tap_or_hold_test.cpp"], [], []),
     "throw-path": (1500, ["tests/throw-path/throw_path_test.cpp"], [], []),
+    "vertex-indices": (300000, ["tests/vertex-indices/vertex_indices_test.cpp"], [RUNTIME + "/gfx"], []),
     "vr-awards": (2183, ["tests/vr-awards/vr_awards_test.cpp"], [RUNTIME + "/vr"], []),
     "wheel-core": (99, ["tests/wheel-core/wheel_core_test.cpp"], [], []),
 }

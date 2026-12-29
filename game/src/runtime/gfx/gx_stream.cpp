@@ -82,7 +82,6 @@ bool codecOverlayTexture(u32 addr) {
     return face && (addr > face ? addr - face : face - addr) < 0x200000u;
 }
 u8 s_projectionWords = 0;
-bool projectionKnown() { return s_projectionWords == 0x7F; }
 s32 s_boxOffX = 0, s_boxOffY = 0;
 float s_projShiftX = 0.f, s_projShiftY = 0.f;
 float s_vpSent[6] = {};  // the viewport sent: center x/y, scale x/y, the frame buffer's size

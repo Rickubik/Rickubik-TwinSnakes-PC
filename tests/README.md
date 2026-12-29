@@ -31,6 +31,7 @@ and prints. On Linux the tests of damaged files want zlib, zstd and xxhash (`zli
 | `camera-frame/`, `camera-native/` | the free camera's geometry |
 | `codec-ring/` | a call the Codec gets: when Select answers it, when it is answered for the player, and never twice |
 | `dpad-keys/`, `stick-clicks/`, `posture-button/`, `wheel-core/`, `tap-or-hold/` | what a press comes to: the directions, L3 and R3 in a Codec call, crouching, the weapon wheel, a tap on its button |
+| `guest-math/`, `vertex-indices/` | the game's matrix sums and the largest index of a draw done many numbers at a time, against doing them one by one |
 | `throw-path/` | how a thrown grenade goes, for the guide that draws it |
 | `vr-awards/` | the VR Missions' own achievements: rules, words and pictures |
 | `framegen/`, `upscaler/` | the presentation's shaders: generated pictures, FSR 1, HDR |

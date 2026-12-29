@@ -7,6 +7,14 @@
 namespace rt::gfx {
 namespace gx_impl {
 
+// Which maps' registers were written since the map was last sent, and how many times a palette was loaded or took a slot:
+// a draw that finds neither has nothing to send (most have: a model's parts share their textures).
+u8 s_texDirty = 0xFF;
+u32 s_tlutEpoch = 1;
+static u8 s_texPalettes = 0;  // the maps whose format has a palette
+static u32 s_tlutSeen = 0;
+static u64 s_texFrame = ~0ull;
+
 u32 texRegBase(u32 map) { return map < 4 ? 0x80 + map : 0xA0 + (map - 4); }
 bool isPalette(u32 fmt) { return fmt == 8 || fmt == 9 || fmt == 10; }
 
@@ -33,6 +41,7 @@ u32 bindTlut(u32 tlutReg) {
     TlutSlot& s = s_tlutSlots[slot];
     if (s.tmem != tmem || s.fmt != fmt || s.id != id || s.addr != ld.addr || s.entries != ld.entries) {
         s = {tmem, fmt, ld.addr, ld.entries, id};
+        s_tlutEpoch++;
         aur(GX_AURORA_LOAD_TLUT);
         fifo::write_u8(u8(slot));
         fifo::write_u64(reinterpret_cast<u64>(src));
@@ -217,7 +226,17 @@ void bakedPrompts(u32 tlutReg, u32 fmt, u32 addr, u32 w, u32 h) {
 }  // namespace
 
 void prepareTextures() {
-    for (u32 m = 0; m < 8; m++) {
+    // the title's and the options' labels are looked at in every draw: their memory is used again within a picture
+    const bool labels = (titleScreenUp() || optionsScreenUp()) && (menuTexLive() || menuTexTrace());
+    u32 look = s_texDirty | (s_tlutSeen != s_tlutEpoch ? s_texPalettes : 0u);
+    if (labels || s_texFrame != s_frames) look = 0xFF;
+    if (!look) return;
+    s_texFrame = s_frames;
+    s_tlutSeen = s_tlutEpoch;  // (a slot taken below is seen by the next draw: it may have been an earlier map's)
+    for (; look; look &= look - 1) {
+        const u32 m = u32(__builtin_ctz(look));
+        const u8 bit = u8(1u << m);
+        const bool dirty = s_texDirty & bit;
         TexMap& t = s_tex[m];
         const u32 base = texRegBase(m);
         const u32 image3 = s_bp[base + 0x14];
@@ -228,15 +247,16 @@ void prepareTextures() {
         // unchanged registers: movies, render targets), and for palettes when the palette bound
         // to them changed (a new load, or its Aurora slot taken by another's)
         const bool pal = isPalette(fmt);
-        const bool watchLabel = (menuTexLive() || menuTexTrace()) && menuLabelTexture(image0);
-        if (!watchLabel && !t.dirty && t.frame == s_frames && !pal) continue;
+        s_texPalettes = u8(pal ? s_texPalettes | bit : s_texPalettes & ~bit);
+        const bool watchLabel = labels && menuLabelTexture(image0);
+        if (!watchLabel && !dirty && t.frame == s_frames && !pal) continue;
         const u32 addr = (image3 & 0x1FFFFF) << 5;
         u8* host = addr ? physPtr(addr, 32) : nullptr;
         // (bound only for a texture there: binding takes one of Aurora's 16 palette slots)
         const u32 tlut = pal && host ? bindTlut(tlutReg) : 0;
-        if (!watchLabel && !t.dirty && t.frame == s_frames && tlut == t.tlutSlot && s_tlutSlots[tlut].id == t.tlutId)
+        if (!watchLabel && !dirty && t.frame == s_frames && tlut == t.tlutSlot && s_tlutSlots[tlut].id == t.tlutId)
             continue;
-        t.dirty = false;
+        s_texDirty &= u8(~bit);
         t.frame = s_frames;
         t.tlutSlot = tlut;
         t.tlutId = pal && host ? s_tlutSlots[tlut].id : 0;

@@ -72,12 +72,22 @@ u32 vertexSize(u32 fmt) {
 }
 
 
+// The size of a vertex in each format, kept until its registers change (0: to be worked out).
+u32 s_vertexSize[8] = {};
+void setVertexRegister(u32& r, u32 v, u32 formats) {
+    if (r == v) return;
+    r = v;
+    for (u32 f = 0; f < 8; f++)
+        if ((formats >> f) & 1) s_vertexSize[f] = 0;
+}
+
 // Length of the command at p, or 0 if more bytes are needed.
 size_t cmdLength(const u8* p, size_t avail) {
     const u8 op = p[0];
     if (op >= 0x80 && op < 0xC0) {
         if (avail < 3) return 0;
-        const u32 vs = vertexSize(op & 7);
+        u32& vs = s_vertexSize[op & 7];
+        if (!vs) vs = vertexSize(op & 7);
         if (!vs && be16(p + 1)) {
             static int warned = 0;
             if (warned++ < 8)
@@ -107,11 +117,27 @@ void runDisplayList(u32 addr, u32 size, int depth);
 
 struct Recent {  // last commands, for desync reports
     u32 len = 0;
-    bool dl = false;
-    u8 bytes[12] = {};
+    const u8* list = nullptr;  // in a display list: where it is there
+    u8 bytes[12] = {};  // else its first bytes (the buffer they came in is used again)
 };
 Recent s_recent[48];
 u32 s_recentPos = 0;
+
+void remember(const u8* p, size_t len, bool list) {
+    Recent& r = s_recent[s_recentPos++ % 48];
+    r.len = u32(len);
+    r.list = list ? p : nullptr;
+    if (!list) memcpy(r.bytes, p, len < 12 ? len : 12);
+}
+
+// The filler up to the next 32 bytes: how many of them. The renderer is told once (it starts a picture's frame if none
+// is), and there is nothing in them for Aurora.
+size_t skipFiller(const u8* p, size_t size) {
+    size_t n = 0;
+    while (n < size && !p[n]) n++;
+    if (n && s_sink) s_sink(p, 1);
+    return n;
+}
 
 int s_cmdLog = 0;     // MGSTT_FIFO_LOG=2: every command (first 16 bytes) once the GP FIFO has moved
 int s_gpFifoSets = 0;  // GP FIFO base writes (GXSetGPFifo)
@@ -135,11 +161,12 @@ void execute(const u8* p, size_t len, int depth) {
             s_stats.cp++;
             const u8 reg = p[1];
             const u32 v = be32(p + 2);
-            if (reg == 0x50) s_vcdLo = v;
-            else if (reg == 0x60) s_vcdHi = v;
-            else if ((reg & 0xF8) == 0x70) s_vatA[reg & 7] = v;
-            else if ((reg & 0xF8) == 0x80) s_vatB[reg & 7] = v;
-            else if ((reg & 0xF8) == 0x90) s_vatC[reg & 7] = v;
+            const u32 one = 1u << (reg & 7);
+            if (reg == 0x50) setVertexRegister(s_vcdLo, v, 0xFF);
+            else if (reg == 0x60) setVertexRegister(s_vcdHi, v, 0xFF);
+            else if ((reg & 0xF8) == 0x70) setVertexRegister(s_vatA[reg & 7], v, one);
+            else if ((reg & 0xF8) == 0x80) setVertexRegister(s_vatB[reg & 7], v, one);
+            else if ((reg & 0xF8) == 0x90) setVertexRegister(s_vatC[reg & 7], v, one);
             break;
         }
         case 0x10: s_stats.xf++; break;
@@ -174,19 +201,15 @@ void execute(const u8* p, size_t len, int depth) {
                     const Recent& r = s_recent[(s_recentPos + i) % 48];
                     if (!r.len) continue;
                     char hexb[64] = {};
-                    for (u32 k = 0; k < r.len && k < 12; k++) snprintf(hexb + 3 * k, 4, "%02X ", r.bytes[k]);
-                    logf("gx", "  %s len %5u: %s", r.dl ? "DL  " : "FIFO", r.len, hexb);
+                    const u8* bytes = r.list ? r.list : r.bytes;
+                    for (u32 k = 0; k < r.len && k < 12; k++) snprintf(hexb + 3 * k, 4, "%02X ", bytes[k]);
+                    logf("gx", "  %s len %5u: %s", r.list ? "DL  " : "FIFO", r.len, hexb);
                 }
             }
             break;
         }
     }
-    {
-        Recent& r = s_recent[s_recentPos++ % 48];
-        r.len = u32(len);
-        r.dl = depth != 0;
-        memcpy(r.bytes, p, len < 12 ? len : 12);
-    }
+    remember(p, len, depth != 0);
     // The renderer gets every command, display list contents inline (not the CALL_DL).
     if (s_sink && op != 0x40 && known) s_sink(p, u32(len));
 }
@@ -200,6 +223,10 @@ void runDisplayList(u32 addr, u32 size, int depth) {
     }
     size_t pos = 0;
     while (pos < size) {
+        if (!base[pos]) {
+            pos += skipFiller(base + pos, size - pos);
+            continue;
+        }
         const size_t len = cmdLength(base + pos, size - pos);
         if (!len || pos + len > size) break;
         execute(base + pos, len, depth);
@@ -260,6 +287,10 @@ void cpRun() {
     }
     size_t pos = 0;
     while (pos < s_cmd.size()) {
+        if (!s_cmd[pos]) {
+            pos += skipFiller(&s_cmd[pos], s_cmd.size() - pos);
+            continue;
+        }
         const size_t len = cmdLength(&s_cmd[pos], s_cmd.size() - pos);
         if (!len || pos + len > s_cmd.size()) break;
         execute(&s_cmd[pos], len, 0);
@@ -537,6 +568,7 @@ void gxFifoLoadState(state::Reader& r) {
     r.pod(s_gp);
     r.pod(s_gpLen);
     r.pod(s_gpFifoSets);
+    std::fill(std::begin(s_vertexSize), std::end(s_vertexSize), 0u);
     cpUpdateIrq();
 }
 }  // namespace rt

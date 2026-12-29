@@ -216,24 +216,15 @@ void patchTitleGrid(const u8*& p, u32 len, std::vector<unsigned char>& titleGrid
     }
 }
 
-// a draw command: what the port changes in it, then Aurora's
-// skipping a cinematic (hle_game.cpp): the game runs flat out and nothing is drawn
-void onDraw(const u8* p, u32 len, u8 op) {
-    if (cinematicSkip() || s_leftOut) return;
-    if (skipDraw(op)) [[unlikely]]
-        return;
-    if (nativeOptionsLayer()) return;
-    // identify only the title-load scene's small solid-fill textures.
-    // Trace geometry, vertex colors and blend. No global texture removal.
-    std::vector<u8> cardGlassPatched;
-    std::vector<u8> titleGridPatched;  // (below: the title scene's grid down to the screen's edge)
+// The flat draws of the title, the memory card and the save list, some of them changed. True: the draw is left out.
+bool patchFlatDraw(const u8*& p, u32 len, std::vector<u8>& cardGlass, std::vector<u8>& gameSave, std::vector<u8>& titleGrid) {
     static const bool glassOn = cardGlassProbe();
     static const bool glassTrace = envFlag("MGSTT_CARD_GLASS_TRACE");
     static const bool glassAlpha = envFlag("MGSTT_SAVE_MENU_GLASS_ALPHA");
     static const bool glassCover = envFlag("MGSTT_SAVE_MENU_SECOND_COVER");
     static const bool glassPanel = envFlag("MGSTT_SAVE_MENU_PANEL");
-    if (patchCardGlass(p, len, cardGlassPatched, glassOn, glassTrace, glassAlpha, glassCover, glassPanel)) return;
-    if (glassTrace && cardTitleLoadActive() && projectionKnown() && s_xfProj[6] != 0) {
+    if (patchCardGlass(p, len, cardGlass, glassOn, glassTrace, glassAlpha, glassCover, glassPanel)) return true;
+    if (glassTrace && cardTitleLoadActive()) {
         static std::unordered_set<u64> seen;
         const u32 order = s_bp[0x28];
         const u32 im = (order & 0x40) ? s_bp[texRegBase(order & 7) + 8] : 0;
@@ -244,11 +235,41 @@ void onDraw(const u8* p, u32 len, u8 op) {
                  s_bp[0x41] & 0xFFFFFF, len, be16(p + 1));
     }
     // (see gameSaveGlassOn) the save list in play: its window in the codec's green glass, FOXHOUND under it
+    patchGameSaveGlass(p, len, gameSave);
+    patchTitleGrid(p, len, titleGrid);
+    return false;
+}
+
+// a draw command: what the port changes in it, then Aurora's
+// skipping a cinematic (hle_game.cpp): the game runs flat out and nothing is drawn
+//
+// A picture has some 6,000 draws and nearly all of them are the world's, in perspective. What concerns menus, words, the Codec
+// and the title is looked for in the flat ones only; the diagnostics' switches are read once for all.
+bool drawsWatched() {
+    static const bool on = [] {
+        for (const char* name :
+             {"MGSTT_CODEC_LIVE_DRAWLOG", "MGSTT_PRE_FB_SKIP", "MGSTT_CAPTION_LAYOUT_TRACE", "MGSTT_OPT_DRAW_LOG"})
+            if (envFlag(name)) return true;
+        return false;
+    }();
+    return on;
+}
+
+void onDraw(const u8* p, u32 len, u8 op) {
+    if (cinematicSkip() || s_leftOut) return;
+    if (skipDraw(op)) [[unlikely]]
+        return;
+    const bool flat = projectionKnown() && s_xfProj[6] != 0;
+    if (flat && nativeOptionsLayer()) return;
+    // identify only the title-load scene's small solid-fill textures.
+    // Trace geometry, vertex colors and blend. No global texture removal.
+    std::vector<u8> cardGlassPatched;
+    std::vector<u8> titleGridPatched;  // (below: the title scene's grid down to the screen's edge)
     std::vector<u8> gameSavePatched;
-    patchGameSaveGlass(p, len, gameSavePatched);
-    patchTitleGrid(p, len, titleGridPatched);
-    if (samplesCodecSnapshot()) codecNativeNote();  // (the Codec's screen this frame: codecCenterClip)
-    if (realtimeCodecOwnsCall() && samplesCodecSnapshot()) {  // (the live Codec - the game's picture behind it)
+    if (flat && patchFlatDraw(p, len, cardGlassPatched, gameSavePatched, titleGridPatched)) return;
+    const bool snapshot = s_codecSnapshotAddr && samplesCodecSnapshot();
+    if (snapshot) codecNativeNote();  // (the Codec's screen this frame: codecCenterClip)
+    if (snapshot && realtimeCodecOwnsCall()) {  // (the live Codec - the game's picture behind it)
         codecLayerStart();
         // (with the draw trigger let go the world is drawn and the codec's background texture is
         // copied from it each frame - its quad shows the live game; MGSTT_CODEC_LIVE_SKIP_BG=1 leaves it out)
@@ -259,12 +280,15 @@ void onDraw(const u8* p, u32 len, u8 op) {
             !(rt::envGet("MGSTT_CODEC_LIVE_SKIP_BG") && rt::envGet("MGSTT_CODEC_LIVE_SKIP_BG")[0] == '0');
         if (skipBg && realtimeCodecLive()) return;
     }
-    codecLayerLog(p, len);
+    if (drawsWatched()) [[unlikely]] {
+        codecLayerLog(p, len);
+        openingCardTrace(p, len);
+        optionsDrawLog(p, len);
+        if (preIntroFeedbackSkip(p)) return;
+    }
     codecFaceNote();
-    if (preIntroFeedbackSkip(p)) return;
-    if (preIntroFogBackdrop(p, len)) return;
-    if (nativeCaption(p, len)) return;
-    openingCardTrace(p, len);
+    if ((op & 0xF8) == 0x80 && preIntroFogBackdrop(p, len)) return;
+    if (flat && nativeCaption(p, len)) return;
     const int ring = s_dropWindow || s_screenSpaceAllWindow ? ringKind(p, len) : 0;
     s_ringDraw = ring == 1;
     s_scopeDraw = ring >= 2;  // (kept at 4:3: a scope's and a mask's pieces)
@@ -277,8 +301,8 @@ void onDraw(const u8* p, u32 len, u8 op) {
     pictureBeforeDraw();  // (a cutscene made again: the same moment, over them)
     snowBeforeDraw();  // (the heliport's snow, the same moment)
     paintBeforeDraw();  // (light painted into the world)
-    screenSpace2D();
-    fillScreen();
+    if (flat || s_screenSpaceSent) screenSpace2D();
+    if (s_fillWindow || s_fillSent) fillScreen();
     prepareArrays(p);
     prepareTextures();
     // Aurora merges consecutive draws with unchanged state. That broke on this game's
@@ -291,14 +315,13 @@ void onDraw(const u8* p, u32 len, u8 op) {
     }
     OrthoAdjustment titleAdjustment;
     std::vector<u8> extrasPatched;
-    p = titleExtrasWatch(p, len, extrasPatched);
-    optionsDrawLog(p, len);
-    const bool titleLabel = titleLabelProjection(p, len, titleAdjustment) ||
-                            openingCardProjection(p, len, titleAdjustment) || optionsHiddenDraw(titleAdjustment) ||
-                            optionsRowProjection(p, len, titleAdjustment);
+    if (titleScreenUp()) p = titleExtrasWatch(p, len, extrasPatched);
+    const bool titleLabel =
+        flat && (titleLabelProjection(p, len, titleAdjustment) || openingCardProjection(p, len, titleAdjustment) ||
+                 optionsHiddenDraw(titleAdjustment) || optionsRowProjection(p, len, titleAdjustment));
     if (titleLabel) sendProjection(0.f, false, 0.f, &titleAdjustment);
     if (!titleLabel && codecLayerHidden()) return;  // (the live call frozen by a chase: its pieces not drawn)
-    const bool codecClip = !titleLabel && (codecLayerClip(p, len) || codecCenterClip(p, len));
+    const bool codecClip = flat && !titleLabel && (codecLayerClip(p, len) || codecCenterClip(p, len));
     if (ring == 3 || ring == 5) {
         u8 q[3 + 4 * 12];
         memcpy(q, p, sizeof q);
@@ -314,10 +337,10 @@ void onDraw(const u8* p, u32 len, u8 op) {
         sendScissor();
         sendProjection();
     }
-    skyAfterDraw(p, len);  // (the heliport's night sky)
+    if (flat) skyAfterDraw(p, len);  // (the heliport's night sky)
     tileDraw(p, len);
-    xwingDraw(p, len);
-    cardFill(p, len);
+    if (flat) xwingDraw(p, len);
+    else cardFill(p, len);
 }
 
 void holdPicture(u32 dest, bool& completes, bool& hiddenPicture, bool& splitCardPacket) {
@@ -577,6 +600,57 @@ void onCopy(const u8* p, u32 len, u32 v) {
     if (completes) pictureCounted();
 }
 
+// A write to the unused register that this program's own code brackets a drawing with: not for the GPU (and a pending BP
+// mask stays for the game's next write). True when it was one.
+bool bridgeMark(u32 raw) {
+    const u32 mark = raw & 0xFFFFFE;
+    if (mark == kScreenSpaceMagic) {  // hle_TargetingPass
+        s_screenSpaceWindow = raw & 1;
+        return true;
+    }
+    if (mark == kCodecObjectMagic) {
+        s_codecObject = raw & 1;
+        s_codecObjectFrame = s_frames;
+        return true;
+    }
+    if (mark == kFillMagic) {  // hle_CutsceneVideoDraw
+        s_fillWindow = raw & 1;
+        return true;
+    }
+    if (mark == kScreenSpaceAllMagic || mark == kDropMagic) {
+        // hle_OverlayDraw's bracket (drop: the ring off)
+        const bool drop = mark == kDropMagic;
+        (drop ? s_dropWindow : s_screenSpaceAllWindow) = raw & 1;
+        if (!(raw & 1)) {
+            if (s_ringDraws && s_ringDraws < kRingQuadsMin) {
+                static int odd = 0;
+                if (odd < 3 && ++odd)
+                    logf("gfx", "overlay pass: %u ring-like quads (not the crawl view's ring)", s_ringDraws);
+            }
+            if (s_ringDraws >= kRingQuadsMin) {
+                static int logs = 0;
+                if (logs < 3 && ++logs)
+                    logf("gfx", "crawl view's ring: %u draws (%s)", s_ringDraws, drop ? "left out" : "one layer");
+                s_ringSeenAt.store(std::max(viRetraceCount(), 1u), std::memory_order_relaxed);
+            }
+            if (s_scopeDraws) {
+                static int logs = 0;
+                if (logs < 3 && ++logs) logf("gfx", "scope mask: %u draws (kept round at 4:3)", s_scopeDraws);
+            }
+            if (s_scopeDraws) s_scopeSeenAt = std::max(viRetraceCount(), 1u);
+            if (s_maskDraws) {
+                static int logs = 0;
+                if (logs < 3 && ++logs)
+                    logf("gfx", "view mask: %u draws (kept at 4:3, its sides to the screen's edges)", s_maskDraws);
+                s_maskSeenAt = std::max(viRetraceCount(), 1u);
+            }
+            s_ringDraws = s_scopeDraws = s_maskDraws = 0;
+        }
+        return true;
+    }
+    return false;
+}
+
 // (the night sky) the heliport's fog colour (BP 0xF2, the green-grey 0F4242 its
 // background has too) becomes a night blue in the ColdNight sky's tones: what is far off
 // fades into the night, not into green
@@ -610,50 +684,7 @@ void onBpRegister(const u8* p, u32 len) {
     }
     const u32 raw = be32(p + 1);
     const u8 reg = u8(raw >> 24);
-    if (reg == kScreenSpaceMarker && (raw & 0xFFFFFE) == kScreenSpaceMagic) {
-        s_screenSpaceWindow = raw & 1;  // hle_TargetingPass's bracket: not for the GPU (and
-        return;  // a pending BP mask stays for the game's next write)
-    }
-    if (reg == kScreenSpaceMarker && (raw & 0xFFFFFE) == kCodecObjectMagic) {
-        s_codecObject = raw & 1;
-        s_codecObjectFrame = s_frames;
-        return;
-    }
-    if (reg == kScreenSpaceMarker && ((raw & 0xFFFFFE) == kScreenSpaceAllMagic || (raw & 0xFFFFFE) == kDropMagic)) {
-        // hle_OverlayDraw's bracket (drop: the ring off)
-        const bool drop = (raw & 0xFFFFFE) == kDropMagic;
-        (drop ? s_dropWindow : s_screenSpaceAllWindow) = raw & 1;
-        if (!(raw & 1)) {
-            if (s_ringDraws && s_ringDraws < kRingQuadsMin) {
-                static int odd = 0;
-                if (odd < 3 && ++odd)
-                    logf("gfx", "overlay pass: %u ring-like quads (not the crawl view's ring)", s_ringDraws);
-            }
-            if (s_ringDraws >= kRingQuadsMin) {
-                static int logs = 0;
-                if (logs < 3 && ++logs)
-                    logf("gfx", "crawl view's ring: %u draws (%s)", s_ringDraws, drop ? "left out" : "one layer");
-                s_ringSeenAt.store(std::max(viRetraceCount(), 1u), std::memory_order_relaxed);
-            }
-            if (s_scopeDraws) {
-                static int logs = 0;
-                if (logs < 3 && ++logs) logf("gfx", "scope mask: %u draws (kept round at 4:3)", s_scopeDraws);
-            }
-            if (s_scopeDraws) s_scopeSeenAt = std::max(viRetraceCount(), 1u);
-            if (s_maskDraws) {
-                static int logs = 0;
-                if (logs < 3 && ++logs)
-                    logf("gfx", "view mask: %u draws (kept at 4:3, its sides to the screen's edges)", s_maskDraws);
-                s_maskSeenAt = std::max(viRetraceCount(), 1u);
-            }
-            s_ringDraws = s_scopeDraws = s_maskDraws = 0;
-        }
-        return;
-    }
-    if (reg == kScreenSpaceMarker && (raw & 0xFFFFFE) == kFillMagic) {
-        s_fillWindow = raw & 1;  // hle_CutsceneVideoDraw's bracket
-        return;
-    }
+    if (reg == kScreenSpaceMarker && bridgeMark(raw)) return;
     if (reg == 0xFE) {
         s_bpMask = raw & 0xFFFFFF;
         fifo::write_data(p, len);
@@ -668,7 +699,7 @@ void onBpRegister(const u8* p, u32 len) {
     s_bpValid.set(reg);
     if ((reg >= 0x80 && reg <= 0x9B) || (reg >= 0xA0 && reg <= 0xBB)) {
         const u32 idx = reg & 0x1F;
-        if (idx < 0x1C) s_tex[(idx & 3) + (reg >= 0xA0 ? 4 : 0)].dirty = true;
+        if (idx < 0x1C) s_texDirty |= u8(1u << ((idx & 3) + (reg >= 0xA0 ? 4 : 0)));
     } else if (reg == 0x59) {
         // Scissor box offset. Hardware: field = (offset + 340) / 2, and both the scissor
         // box and the primitives move by -offset in the EFB. Aurora only moves its scissor,
@@ -693,6 +724,7 @@ void onBpRegister(const u8* p, u32 len) {
         return;
     } else if (reg == 0x65) {  // TLUT load into TMEM: remember it, bind at draw time
         s_tlutLoads[v & 0x3FF] = {(s_bp[0x64] & 0x1FFFFF) << 5, ((v >> 10) & 0x7FF) * 16};
+        s_tlutEpoch++;
         return;
     } else if (reg == 0x52) {
         onCopy(p, len, v);
@@ -700,25 +732,32 @@ void onBpRegister(const u8* p, u32 len) {
     }
     // Debugging: MGSTT_GX_OVERRIDE=nocull,zalways,aalways,nofog relaxes per-draw tests to find
     // what rejects missing geometry.
-    static const char* ovr = rt::envGet("MGSTT_GX_OVERRIDE");
-    if (ovr && (reg == 0x00 || reg == 0x40 || reg == 0xF3 || reg == 0xF1)) {
-        u32 w = v;
-        if (reg == 0x00 && strstr(ovr, "nocull") && ((w >> 14) & 3) != 3) w &= ~(3u << 14);  // not CULL_ALL
-        if (reg == 0x40 && strstr(ovr, "zalways")) w |= 7u << 1;
-        if (reg == 0xF3 && strstr(ovr, "aalways")) w = (w & ~(0xFFu << 16)) | (7u << 16) | (7u << 19);
-        if (reg == 0xF1 && strstr(ovr, "nofog")) w &= ~(7u << 21);
-        bpFull((u32(reg) << 24) | w);
-        return;
+    if (reg == 0x00 || reg == 0x40 || reg == 0xF3 || reg == 0xF1) {
+        static const char* const ovr = rt::envGet("MGSTT_GX_OVERRIDE");
+        if (ovr) {
+            u32 w = v;
+            if (reg == 0x00 && strstr(ovr, "nocull") && ((w >> 14) & 3) != 3) w &= ~(3u << 14);  // not CULL_ALL
+            if (reg == 0x40 && strstr(ovr, "zalways")) w |= 7u << 1;
+            if (reg == 0xF3 && strstr(ovr, "aalways")) w = (w & ~(0xFFu << 16)) | (7u << 16) | (7u << 19);
+            if (reg == 0xF1 && strstr(ovr, "nofog")) w &= ~(7u << 21);
+            bpFull((u32(reg) << 24) | w);
+            return;
+        }
     }
     fifo::write_data(p, len);
     // Draw done / draw sync tokens: the game may reuse the memory behind earlier draws once
     // it sees them (Aurora's worker reads arrays and textures when it gets to a draw)
     if ((reg == 0x45 && (v & 2)) || reg == 0x47 || reg == 0x48) gpSync();
 }
+void setVertexRegister(u32& r, u32 v, u32 formats) {
+    if (r == v) return;
+    r = v;
+    vertexFormatChanged(formats);
+}
 }  // namespace
 
-void onCommand(const u8* p, u32 len) {
-    ensureFrame();
+// MGSTT_GX_DUMP and the like: the frame asked for, written down command by command
+static void dumpTick(const u8* p, u32 len) {
     if (s_dumpAtTb && tbNow() >= s_dumpAtTb && !s_dump) [[unlikely]] {
         s_dumpAtTb = 0;
         if (!s_dumpTimes.empty()) {
@@ -756,6 +795,12 @@ void onCommand(const u8* p, u32 len) {
         s_dumpFrame = ~0ull;
         logf("gfx", "frames dumped to build/gx_frame_*.txt");
     }
+}
+
+void onCommand(const u8* p, u32 len) {
+    if (!s_inFrame) ensureFrame();
+    if (s_dumpAtTb || s_dump || s_frames >= s_dumpFrame) [[unlikely]]
+        dumpTick(p, len);
     const u8 op = p[0];
     if (op >= 0x80 && op < 0xC0) {
         onDraw(p, len, op);
@@ -776,11 +821,11 @@ void onCommand(const u8* p, u32 len) {
             return;
         }
         if (reg >= 0xB0 && reg <= 0xBF) s_arrays[reg - 0xB0].stride = v & 0xFF;
-        else if (reg == 0x50) s_vcdLo = v;
-        else if (reg == 0x60) s_vcdHi = v;
-        else if ((reg & 0xF8) == 0x70) s_vatA[reg & 7] = v;
-        else if ((reg & 0xF8) == 0x80) s_vatB[reg & 7] = v;
-        else if ((reg & 0xF8) == 0x90) s_vatC[reg & 7] = v;
+        else if (reg == 0x50) setVertexRegister(s_vcdLo, v, 0xFF);
+        else if (reg == 0x60) setVertexRegister(s_vcdHi, v, 0xFF);
+        else if ((reg & 0xF8) == 0x70) setVertexRegister(s_vatA[reg & 7], v, 1u << (reg & 7));
+        else if ((reg & 0xF8) == 0x80) setVertexRegister(s_vatB[reg & 7], v, 1u << (reg & 7));
+        else if ((reg & 0xF8) == 0x90) setVertexRegister(s_vatC[reg & 7], v, 1u << (reg & 7));
         else if (reg == 0x30) s_cpMtxA = v;
         fifo::write_data(p, len);
         return;
@@ -812,6 +857,16 @@ void onCommand(const u8* p, u32 len) {
     case 0x10: {  // XF register load: shadow the viewport and projection (scissor box offset)
         const u32 hdr = be32(p + 1);
         const u32 addr = hdr & 0xFFFF, cnt = (len - 5) / 4;
+        if (addr + cnt <= 0x100) {  // matrices, which is most of them
+            for (u32 i = 0; i < cnt; i++) {
+                const u32 w = be32(p + 5 + 4 * i);
+                s_xfMem[addr + i] = w;
+                memcpy(&s_xfMtx[addr + i], &w, 4);
+            }
+            s_xfBlock[addr] = std::max(s_xfBlock[addr], u16(cnt));  // (the longest: it covers most)
+            fifo::write_data(p, len);
+            return;
+        }
         const bool viewport = addr < 0x1020 && addr + cnt > 0x101A;
         const bool projection = addr < 0x1027 && addr + cnt > 0x1020;
         if (addr < kXfShadow) s_xfBlock[addr] = std::max(s_xfBlock[addr], u16(cnt));  // (the longest: it covers most)
@@ -840,6 +895,7 @@ void onCommand(const u8* p, u32 len) {
         return;
     }
     case 0x40:  // CALL_DL: inlined by the CP model
+    case 0x00:  // the filler between them
         return;
     default: fifo::write_data(p, len); return;
     }

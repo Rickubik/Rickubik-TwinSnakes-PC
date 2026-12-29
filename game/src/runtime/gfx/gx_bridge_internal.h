@@ -136,11 +136,12 @@ struct Array {
 };
 extern Array s_arrays[16];
 struct TexMap {
-    bool dirty = true;
     u64 frame = ~0ull;  // frame the map was last sent
     u32 tlutSlot = ~0u, tlutId = 0;  // a palette texture's Aurora palette slot and its object, as sent
 };
 extern TexMap s_tex[8];
+extern u8 s_texDirty;  // the maps whose registers were written since they were sent, a bit each
+extern u32 s_tlutEpoch;  // goes up with every palette loaded, and every one given a slot of Aurora's
 struct TlutLoad {
     u32 addr = 0, entries = 0;
     // The palette's contents, hashed once after the load (bindTlut). The hardware copies a palette
@@ -188,6 +189,7 @@ extern u64 s_arrayBytes;
 void sendArray(u32 n, u32 need);
 u32 compSize(u32 fmt);
 void prepareArrays(const u8* p);
+void vertexFormatChanged(u32 formats);  // a VCD or VAT register has another value: the formats it is of, a bit each
 u32 texRegBase(u32 map);
 // Texture identity for Aurora's cache: one object id per (address, size, format, mips), and a
 // version that changes when the texture's bytes do (hashed at most once per frame).
@@ -244,7 +246,7 @@ extern u8 s_viewportWords;
 extern u32 s_xfProj[7];
 bool codecOverlayTexture(u32 addr);
 extern u8 s_projectionWords;
-bool projectionKnown();
+inline bool projectionKnown() { return s_projectionWords == 0x7F; }
 extern s32 s_boxOffX;
 extern s32 s_boxOffY;
 extern float s_projShiftX;
@@ -327,6 +329,7 @@ void screenSpace2D();
 constexpr u32 kFillMagic = 0x5C5210;
 extern bool s_fillWindow;
 extern bool s_fillSent;
+extern u8 s_screenSpaceSent;
 void fillScreen();
 bool skipDraw(u8 op);
 extern bool s_menuTiling;
