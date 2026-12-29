@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - name: Packages
-        run: sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends clang zlib1g-dev libzstd-dev libxxhash-dev
+        run: sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends clang zlib1g-dev libzstd-dev libxxhash-dev squashfs-tools
       - name: Tests
         run: python3 tests/run.py
       - name: The same with AddressSanitizer and UndefinedBehaviorSanitizer
@@ -34,7 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - name: Packages
-        run: sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends clang zlib1g-dev libzstd-dev libxxhash-dev
+        run: sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends clang zlib1g-dev libzstd-dev libxxhash-dev squashfs-tools
       - name: tests/mutants.json
         run: python3 tests/run.py --mutants --jobs 2
   source:

@@ -12,8 +12,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import forbidden  # noqa: E402
+import forbidden
 
 ROOT = Path(__file__).resolve().parents[2]
 SITE = "https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/download/v%s/"
@@ -142,9 +141,13 @@ class Release:
     def finish(self, made):
         for name, source in self.c.get("also", {}).items():
             to, source = self.out / name.format(version=self.version), self.at(source)
+            beside = Path(str(source) + ".json")
+            says = json.loads(beside.read_text(encoding="utf-8")) if beside.is_file() else {}
+            if (says.get("version"), says.get("commit")) != (self.version, git("rev-parse", "HEAD", root=self.root)):
+                raise Refused("%s was not made from %s, or does not say so" % (source.name, self.commit))
             to.write_bytes(source.read_bytes())
-            if sha256(to) != sha256(source):
-                raise Refused("%s did not come out equal" % to.name)
+            if sha256(to) != says["sha256"]:
+                raise Refused("%s is not what platforms.py made" % to.name)
             made.append(to)
         found, n = forbidden.check(made, self.discs, self.looked)
         if found:

@@ -4,7 +4,8 @@ A release is the one before it with what changed put in: its files are known by 
 the same byte for byte. Only Python's own library is used.
 
 ```
-python tools/release/pack.py <release.json> <new folder>      every package, the update's files, SHA256SUMS.txt
+python3 tools/release/platforms.py linux|android ...           on Linux: the .tar.gz and the AppImage, or the APK
+python tools/release/pack.py <release.json> <new folder>      every other package, the update's files, SHA256SUMS.txt
 python tools/release/forbidden.py <package or folder>...      what may never be published: the game's files, saves, keys
 python tools/release/publish.py <folder> draft                on GitHub, seen only by who runs the project
 python tools/release/publish.py <folder> check                every file there against the ones here
@@ -24,7 +25,11 @@ What `<release.json>` has (its paths are looked for from its own folder):
 | `launcher` | `launcher/bin`, after `launcher/build.ps1` |
 | `notes` | a text file: what the launcher says of the update |
 | `files` | optional: `{"bin/x": {"from": "x", "asset": "x"}}`, other files of the installation, new or changed |
-| `also` | optional: `{"MGSTT-{version}-Linux-x86_64.tar.gz": "<file>"}`, packages made elsewhere |
+| `also` | optional: `{"MGSTT-{version}-Linux-x86_64.tar.gz": "<file>"}`, what `platforms.py` made, with the note it leaves beside each |
 | `discs` | optional: what `forbidden.py --learn` wrote of the discs, kept out of the repository |
+
+`platforms.py` takes the last release's package too, and puts in it the programs of `<built>/<edition>` (CMake's build
+folders) and any `<path in it>=<file>` it is given. The AppImage needs `squashfs-tools`; the APK needs `ANDROID_HOME`, a JDK
+and the key (`MGSTT_KEYSTORE`, `MGSTT_KEYSTORE_PASSWORD`), and is refused when the last one was signed with another.
 
 `tests/release/` makes one of each from made-up files, and publishes it to a server of its own.

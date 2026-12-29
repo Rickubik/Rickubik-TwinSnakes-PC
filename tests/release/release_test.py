@@ -23,8 +23,9 @@ sys.path.insert(0, str(ROOT / "tools/release"))
 if "--instead" in sys.argv:
     sys.path.insert(0, sys.argv[sys.argv.index("--instead") + 1])
 import forbidden  # noqa: E402
+import pack  # noqa: E402
+import platforms  # noqa: E402
 import publish  # noqa: E402
-import pack  # noqa: E402,I001 (last: it puts its own folder first)
 
 checks = failures = 0
 
@@ -67,7 +68,7 @@ class Place:
     """a source with one commit, the release before, what was built since, and release.json"""
     def __init__(self, work):
         self.work, self.root = work, work / "source"
-        write(self.root / "game/VERSION", "2.1.15\n")
+        write(self.root / "game/VERSION", "2.1.15\n"), write(self.root / platforms.NOTICES, "whose what is")
         for a in (["init", "-q", "-b", "main"], ["config", "user.name", "Test"], ["config", "user.email", "test@example.invalid"], ["config", "commit.gpgsign", "false"], ["config", "core.autocrlf", "false"], ["add", "-A"], ["commit", "-q", "-m", "all"]):
             subprocess.run(["git", "-C", str(self.root), *a], check=True, capture_output=True)
         self.commit = pack.git("rev-parse", "HEAD", root=self.root)
@@ -87,23 +88,48 @@ class Place:
         write(before / "MGSTT-2.1.14-Instalador.zip", zipped({"MGSTT-2.1.14/Instalar-MGSTT.exe": b"MZ installer", "MGSTT-2.1.14/payload/manifest.json": manifest,
                                                               **{"MGSTT-2.1.14/payload/" + p: d for p, d in {**old, **art}.items()}}))
         write(before / "MGSTT-2.1.14-RecompLauncher.zip", zipped({"bin/": b"", "manifest.json": manifest, "recomplauncher.json": b"{}", **old, **art}))
+        linux = {"MGSTT": b"\x7FELF host", "vr/changes.bin": b"old", "sons/a.wav": b"RIFF a", "LICENCAS/" + platforms.NOTICES: b"old", **{"mgstt_" + e: b"\x7FELF old" for e in pack.EDITIONS}}
+        write(before / "MGSTT-2.1.14-Linux-x86_64.tar.gz", self.tar(linux, "MGSTT-2.1.14-Linux/"))
+        if shutil.which("mksquashfs"):
+            self.image(before / "MGSTT-2.1.14-x86_64.AppImage", linux)
         write(before / "SHA256SUMS.txt", "".join("%s  %s\n" % (sha(p.read_bytes()), p.name) for p in sorted(before.iterdir())))
         self.new = {"MGSTT.exe": self.stamp + b"launcher", "bin/MGSTT.exe": self.stamp + b"host", **{"bin/mgstt_%s.dll" % e: self.stamp + e.encode() for e in pack.EDITIONS}, "bin/vr/changes.bin": b"changes"}
         write(work / "launcher/MGSTT.exe", self.new["MGSTT.exe"]), write(work / "launcher/Instalar-MGSTT.exe", self.stamp + b"installer")
         write(work / "win/host/MGSTT.exe", self.new["bin/MGSTT.exe"]), write(work / "changes.bin", b"changes"), write(work / "notes.txt", "What is new.\n")
         for e in pack.EDITIONS:
             write(work / "win" / e / ("mgstt_%s.dll" % e), self.new["bin/mgstt_%s.dll" % e])
-        self.linux = write(work / "linux.tar.gz", self.tar({"MGSTT": b"\x7FELF"}))
+        self.linux = work / "linux.tar.gz"
+        self.give(self.tar({"MGSTT": b"\x7FELF"}))
+        write(work / "linux/GGSEA4/MGSTT", self.stamp + b"host")
+        for e in pack.EDITIONS:
+            write(work / "linux" / e / ("mgstt_" + e), self.stamp + e.encode())
         self.config = dict(previous="v2.1.14", windows="win", launcher="launcher", notes="notes.txt", files={"bin/vr/changes.bin": {"from": "changes.bin", "asset": "vr-changes.bin"}},
                            also={"MGSTT-{version}-Linux-x86_64.tar.gz": "linux.tar.gz"})
         self.n = 0
 
+    def give(self, data):
+        """a package made elsewhere, and what platforms.py leaves beside it"""
+        write(self.linux, data), write(Path(str(self.linux) + ".json"), json.dumps(dict(version="2.1.15", commit=self.commit, sha256=sha(data))))
+
+    def image(self, to, files):
+        """an AppImage: a program with a section for its digest, and a folder after it"""
+        for n, d in files.items():
+            write(self.work / "AppDir" / ("" if n.startswith("LICENCAS/") else "bin") / n, d)
+        write(self.work / "AppDir/AppRun", "#!/bin/sh\n"), write(self.work / "AppDir/bin/gone.txt", "of the last one alone"), write(self.work / "AppDir/lib/libz.so.1", b"z")
+        subprocess.run(["mksquashfs", self.work / "AppDir", self.work / "folder", "-noappend", "-quiet", "-no-progress"], check=True, capture_output=True)
+        names, digest = b"\0.digest_md5\0.names\0", b"\xAB" * 16
+        head = bytearray(b"\x7FELF" + bytes(60)) + digest + names + bytes(4)
+        rows = [bytes(64), struct.pack("<IIQQQQ", 1, 1, 0, 0, 64, 16) + bytes(24), struct.pack("<IIQQQQ", 13, 3, 0, 0, 80, len(names)) + bytes(24)]
+        struct.pack_into("<Q", head, 0x28, len(head))
+        struct.pack_into("<HHH", head, 0x3A, 64, 3, 2)
+        write(to, bytes(head) + b"".join(rows) + (self.work / "folder").read_bytes())
+
     @staticmethod
-    def tar(files):
+    def tar(files, top="MGSTT/"):
         out = io.BytesIO()
         with tarfile.open(fileobj=out, mode="w:gz") as t:
             for n, d in files.items():
-                i = tarfile.TarInfo("MGSTT/" + n)
+                i = tarfile.TarInfo(top + n)
                 i.size = len(d)
                 t.addfile(i, io.BytesIO(d))
         return out.getvalue()
@@ -147,9 +173,10 @@ def refusals(p):
 
     def with_(path, data, what, *words, **changed):
         was = path.read_bytes()
-        path.write_bytes(data)
+        put = p.give if path == p.linux else path.write_bytes
+        put(data)
         refused(what, lambda: p.make(**changed), *words)
-        path.write_bytes(was)
+        put(was)
     with_(dll, b"MZ of another day", "a module that does not say its commit", "mgstt_GGSPA4.dll", p.commit[:10])
     with_(dll, good + b"(0123456789 + local changes)", "one made with changes not committed", "mgstt_GGSPA4.dll")
     with_(p.root / "game/VERSION", b"2.1.16\n", "a source with changes", "not committed")
@@ -159,6 +186,10 @@ def refusals(p):
     with_(p.linux, p.tar({"lib/key.txt": b"-----BEGIN RSA PRIVATE KEY-----\nx"}), "a key in the Linux package", "a private key")
     with_(p.linux, p.tar({"rt.zip": zipped({"GGSPA4_A.raw": bytes(8192 * 64)})}), "a save in a package inside a package", "a save")
     with_(p.linux, zipped({"assets/rt.zip": zipped({"GGSPA4_A.raw": bytes(8192 * 64)})}), "a save in an app's own package", "a save", also={"MGSTT-{version}-Android.apk": "linux.tar.gz"})
+    beside = Path(str(p.linux) + ".json")
+    with_(beside, beside.read_bytes().replace(p.commit.encode(), b"0" * 40), "a package made from another commit", "linux.tar.gz", p.commit[:10])
+    with_(beside, b"{}", "a package that says nothing of itself", "linux.tar.gz")
+    with_(beside, beside.read_bytes().replace(sha(p.linux.read_bytes()).encode(), b"0" * 64), "a package that changed since", "platforms.py")
     film = bytes(range(256)) * 4
     known = write(p.work / "discs.json", json.dumps({sha(film): "demo.dat"}))
     with_(p.linux, p.tar({"x.bin": film}), "the game's own file, by its content", "demo.dat", discs="discs.json")
@@ -171,6 +202,35 @@ def refusals(p):
     before.mkdir()
     c = write(p.work / "release.json", json.dumps(p.config))
     refused("a folder that is there already", lambda: pack.Release(c, before, p.root).make(), "there already")
+
+
+def linux(p):
+    """the Linux packages: the same twice, the new programs and what was asked for in both, the rest as it was"""
+    if not shutil.which("mksquashfs"):
+        return
+    changes = "vr/changes.bin=%s" % (p.work / "changes.bin")
+
+    def make(name, *given):
+        return platforms.Package(p.work / "v2.1.14", p.work / "linux", p.work / name, given, p.root).make("linux")
+    one, two = make("linux1", changes), make("linux2", changes)
+    check([f.read_bytes() for f in one] == [f.read_bytes() for f in two] and len(one) == 2, "the same input gives the same Linux packages")
+    check(sorted(f.name for f in (p.work / "linux1").iterdir()) == ["MGSTT-2.1.15-Linux-x86_64.tar.gz", "MGSTT-2.1.15-Linux-x86_64.tar.gz.json", "MGSTT-2.1.15-x86_64.AppImage", "MGSTT-2.1.15-x86_64.AppImage.json"], "two packages, each with its word")
+    want = {"MGSTT": p.stamp + b"host", "vr/changes.bin": b"changes", "sons/a.wav": b"RIFF a", "LICENCAS/" + platforms.NOTICES: b"whose what is", **{"mgstt_" + e: p.stamp + e.encode() for e in pack.EDITIONS}}
+    with tarfile.open(one[0]) as t:
+        got = {i.name: (t.extractfile(i).read(), i.mode, i.uid) for i in t}
+    check({n: d for n, (d, _, _) in got.items()} == {"MGSTT-2.1.15-Linux/" + n: d for n, d in want.items()}, "the archive's files")
+    check(all((m == 0o755) == ("MGSTT-2.1.15-Linux/" + "MGSTT" == n or "/mgstt_" in n) and u == 0 for n, (_, m, u) in got.items()), "programs run, and nothing is anyone's")
+    data = one[1].read_bytes()
+    start = data.index(b"hsqs")
+    check(data[64:80] == bytes(16) and data[:64] == (p.work / "v2.1.14/MGSTT-2.1.14-x86_64.AppImage").read_bytes()[:64], "the AppImage starts as the last one, without its digest")
+    subprocess.run(["unsquashfs", "-no-progress", "-o", str(start), "-d", p.work / "seen", one[1]], check=True, capture_output=True)
+    seen = {f.relative_to(p.work / "seen").as_posix(): f.read_bytes() for f in (p.work / "seen").rglob("*") if f.is_file()}
+    check(seen == {"AppRun": b"#!/bin/sh\n", "lib/libz.so.1": b"z", **{("" if n.startswith("LICENCAS") else "bin/") + n: d for n, d in want.items()}}, "the AppImage's files, and none of the last one's alone")
+    shutil.copyfile(one[0], p.linux), shutil.copyfile(str(one[0]) + ".json", str(p.linux) + ".json")
+    check((p.make() / one[0].name).read_bytes() == one[0].read_bytes(), "pack.py takes it")
+    program = p.work / "linux/GGSJA4/mgstt_GGSJA4"
+    program.write_bytes(b"\x7FELF of another day")
+    refused("a Linux program that does not say its commit", lambda: make("linux3"), "mgstt_GGSJA4", p.commit[:10])
 
 
 def contents():
@@ -296,6 +356,7 @@ def main():
     p = Place(work / "a place with spaces, \u00e9")
     folder = packages(p)
     refusals(p)
+    linux(p)
     contents()
     discs(work)
     publishing(p, folder)

@@ -628,5 +628,12 @@
   "why": "a folder with nothing in it is the same as any",
   "from": "if not out:",
   "to": "if False:"
+ },
+ {
+  "test": "release",
+  "file": "tools/release/pack.py",
+  "why": "a package of another commit goes in",
+  "from": "if (says.get(\"version\"), says.get(\"commit\")) != (self.version, git(\"rev-parse\", \"HEAD\", root=self.root)):",
+  "to": "if not says:"
  }
 ]
