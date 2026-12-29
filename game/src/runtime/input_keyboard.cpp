@@ -609,6 +609,10 @@ void codecPress() {
         startPulse(PAD_BUTTON_START, PAD_BUTTON_A, "View: codec");  // (no codec in the VR Missions)
 }
 
+bool selectIsCodec() {
+    return settings::get().buttonLayout != 0 || (padMasks()[size_t(settings::PadCodec)] & kPhysBack) != 0;
+}
+
 void pausePress() {
     if (s_pulse.frame < 0) startPulse(PAD_BUTTON_START, PAD_BUTTON_B, "pause");
 }

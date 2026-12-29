@@ -1,5 +1,6 @@
 // The menu's own keys and buttons: what opens it, closes it and what the title's code answers.
 #include "menu_letters_internal.h"
+#include "../codec_answer.h"
 
 namespace rt::gfx {
 void menuImGuiInit(const void*) {
@@ -244,8 +245,11 @@ void menuEvent(const void* p) {
         // a tap of Back opens our pause menu, as the - in every
         // layout; the MGS2 layout's codec (its View) is the pause menu's CODEC row. View bound to another of the
         // layout's actions (CONTROLS): input.cpp plays that action instead
-        if (toggle && !s_open && !s_launcher && (input::padActionButtons() & (1u << SDL_GAMEPAD_BUTTON_BACK)) &&
-            gameInPlay()) {
+        if (toggle && !s_open && !s_launcher && input::selectIsCodec() && codecCallWaits()) {
+            logf("menu", "controller Back: the call answered");
+            input::codecPress();
+        } else if (toggle && !s_open && !s_launcher && (input::padActionButtons() & (1u << SDL_GAMEPAD_BUTTON_BACK)) &&
+                   gameInPlay()) {
         } else if (toggle) {
             logf("menu", "controller Back: %s", s_open ? "close" : "open");
             s_usingPad = true;

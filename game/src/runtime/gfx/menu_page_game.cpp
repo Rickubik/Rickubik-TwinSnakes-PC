@@ -471,6 +471,11 @@ void gameplayRows(settings::Settings& s) {
             s_changed = true;
         }
     }
+    if (toggleRow(
+            lang::t("Auto-answer Codec calls"), s.codecAutoAnswer,
+            lang::t("Every call Snake gets is answered by itself after a moment's ring, on the Codec chosen above. "
+                    "Off: SELECT (View) answers a call, and opens the pause menu when there is none.")))
+        s_changed = true;
     // Vent silhouette is in the secret menu now (pageSecret, GAMEPLAY); the Camera mod in MODS > CAMERA.
     // Psycho Mantis (hle_game.cpp hle_MantisReadCard; input.cpp: the port)
     {

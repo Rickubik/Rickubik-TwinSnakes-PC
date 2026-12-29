@@ -422,6 +422,8 @@ const Row kRows[] = {
     flag<&Settings::codecHud>(
         "codec_live",
         "# the Codec: 0 the game's own screen, 1 live, while the game goes on (L3 + R3 or F8: the other for a call)\n"),
+    flag<&Settings::codecAutoAnswer>("codec_auto_answer",
+                                     "# the calls Snake gets are answered by themselves (0: Select, View, answers)\n"),
     number<&Settings::deathCallMix, 0, 100>(
         "death_call_mix2",
         "# with the PlayStation Game Over mod: the share of deaths whose codec call is its recording, in percent (the rest\n"

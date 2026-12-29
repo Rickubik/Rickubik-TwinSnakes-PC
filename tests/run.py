@@ -41,6 +41,7 @@ CPP = {
     "damaged-states": (3800, ["tests/damaged/states_test.cpp", "tests/damaged/new.cpp", RUNTIME + "/state_file.cpp"], [], ["zstd"]),
     "dpad-keys": (39, ["tests/dpad-keys/dpad_keys_test.cpp"], [], []),
     "posture-button": (70, ["tests/posture-button/posture_button_test.cpp"], [], []),
+    "codec-ring": (2000, ["tests/codec-ring/codec_ring_test.cpp"], [], []),
     "regflow": (50000, ["tests/recompiler/regflow_test.cpp", RECOMPILER + "/regflow.cpp"], [], []),
     "save-sync": (25, ["tests/save-sync/save_sync_test.cpp", RUNTIME + "/save_sync.cpp", RUNTIME + "/card_image.cpp"], [], []),
     "settings": (14900, ["tests/settings/settings_test.cpp", RUNTIME + "/settings_table.cpp", RUNTIME + "/scene_list.cpp"], [], []),

@@ -29,6 +29,7 @@ and prints. On Linux the tests of damaged files want zlib, zstd and xxhash (`zli
 | `environment/`, `launcher-environment/` | no test's key in the environment counts without `MGSTT_DEV=1` |
 | `characters/` | the playable characters' packs; given discs, their own `stage.dat` too |
 | `camera-frame/`, `camera-native/` | the free camera's geometry |
+| `codec-ring/` | a call the Codec gets: when Select answers it, when it is answered for the player, and never twice |
 | `dpad-keys/`, `stick-clicks/`, `posture-button/`, `wheel-core/` | what a press comes to: the directions, L3 and R3 in a Codec call, crouching, the weapon wheel |
 | `vr-awards/` | the VR Missions' own achievements: rules, words and pictures |
 | `framegen/`, `upscaler/` | the presentation's shaders: generated pictures, FSR 1, HDR |

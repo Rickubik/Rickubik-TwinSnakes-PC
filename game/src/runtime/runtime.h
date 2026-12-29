@@ -386,6 +386,8 @@ void poll();  // once per frame: Aurora pads/keyboard -> SI controller state
 void rumble(int chan, u32 cmd);  // SI motor bits: 0 stop, 1 rumble, 2 hard stop
 // the MGS2 button layout's View: the codec (the game's Start + A), sent for a moment (gfx/menu.cpp)
 void codecPress();
+// View is the codec's: in the GameCube layout, which has no button for it, and in the MGS2 one unless the player moved it
+bool selectIsCodec();
 // the pause screen opened or closed (the game's Start + B), sent for a moment (the touch controls' PAUSE)
 void pausePress();
 // the MGS2 button layout drives the game: chosen, and port 1 has a controller (as of the last poll)

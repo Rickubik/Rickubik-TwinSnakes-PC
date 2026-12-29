@@ -285,6 +285,7 @@ struct Settings {
     // What switches a Codec call between the game's screen and the live one: 0 L3 + R3, 1 the D-pad down, 2 no button
     // (F8 on the keyboard with any of them)
     int codecSwitch = 0;
+    bool codecAutoAnswer = false;  // the calls Snake gets are answered for the player (codec_answer.cpp)
     // The weapon wheel (weapon_wheel.cpp): on the D-pad's weapons held, its own button (pad_wheel) and key (kbm_wheel); and
     // the weapons' order round it (their numbers in the game's record, "" the game's own order)
     bool weaponWheel = false;

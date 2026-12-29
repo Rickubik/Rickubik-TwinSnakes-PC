@@ -248,6 +248,7 @@ set(MGSTT_RUNTIME_SOURCES
     src/runtime/vm.cpp
     src/runtime/interp.cpp
     src/runtime/audio.cpp
+    src/runtime/codec_answer.cpp
     src/runtime/realtime_codec.cpp
     src/runtime/realtime_codec_core.c
     src/runtime/codec_lines.cpp

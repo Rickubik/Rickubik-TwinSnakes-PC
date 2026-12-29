@@ -726,5 +726,54 @@
   "why": "a text in no language",
   "from": "Lang.S(\"atualização desfeita, nada mudou: \")",
   "to": "Lang.S(\"atualização desfeita e nada mudou: \")"
+ },
+ {
+  "test": "codec-ring",
+  "file": "game/src/runtime/codec_ring.h",
+  "why": "a call answered over and over",
+  "from": "in.automatic && !in.answered && !in.held &&",
+  "to": "in.automatic && !in.held &&"
+ },
+ {
+  "test": "codec-ring",
+  "file": "game/src/runtime/codec_ring.h",
+  "why": "answered under a pause or a scene",
+  "from": "!in.answered && !in.held && in.now",
+  "to": "!in.answered && in.now"
+ },
+ {
+  "test": "codec-ring",
+  "file": "game/src/runtime/codec_ring.h",
+  "why": "answered with the choice off",
+  "from": "out.answer = in.automatic && ",
+  "to": "out.answer = "
+ },
+ {
+  "test": "codec-ring",
+  "file": "game/src/runtime/codec_ring.h",
+  "why": "no ring before the answer",
+  "from": "in.now - from_ >= kFirst",
+  "to": "true"
+ },
+ {
+  "test": "codec-ring",
+  "file": "game/src/runtime/codec_ring.h",
+  "why": "the codec the player opens taken for a call",
+  "from": "in.whose >= kWaits &&",
+  "to": "in.whose >= kPlayers &&"
+ },
+ {
+  "test": "codec-ring",
+  "file": "game/src/runtime/codec_ring.h",
+  "why": "Select answers a call of a stopped game",
+  "from": "return on_ && now - seen_ < kStale;",
+  "to": "return on_ && now - seen_ < kStale * 99;"
+ },
+ {
+  "test": "codec-ring",
+  "file": "game/src/runtime/codec_ring.h",
+  "why": "the retraces' count going round loses the call",
+  "from": "in.now - from_ >= kFirst",
+  "to": "in.now >= from_ + kFirst"
  }
 ]

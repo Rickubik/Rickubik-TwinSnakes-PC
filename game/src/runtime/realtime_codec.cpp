@@ -15,6 +15,7 @@ extern "C" {
 #include "realtime_codec_core.h"
 }
 
+#include "codec_answer.h"
 #include "runtime.h"
 #include "settings.h"
 #include "gfx/codec_hud.h"
@@ -529,7 +530,8 @@ void watchLiveCall() {
                 logf("codec", "live: the chase is over (%s): the call rings again, %s vi=%u", phaseName(alert),
                      s_playersCall.load() ? "for him to answer" : "an order: it is answered in a moment", now);
             }
-            if (!rings || (s_playersCall.load() ? s_answered.load() : now - s_ringSince.load() + 1 >= kRingOnce)) {
+            const bool his = s_playersCall.load() && !settings::get().codecAutoAnswer;
+            if (!rings || s_answered.load() || (!his && now - s_ringSince.load() + 1 >= kRingOnce)) {
                 s_alertPaused.store(false);
                 s_liveAt = now;  // (the lines' end watched again from here: no face while it waited)
                 logf("codec", "live: the call comes back live where it stopped vi=%u", now);
@@ -1109,7 +1111,10 @@ void realtimeCodecFunctionEntry(u32 address, const Ctx& context) {
         hudAsTheGameHasIt();
         return;
     }
-    if (address == A.codecActorTick) s_codecDaemon = context.r[3];  // (its daemon's actor, realtimeCodecSchedulerPass)
+    if (address == A.codecActorTick) {
+        s_codecDaemon = context.r[3];  // (its daemon's actor, realtimeCodecSchedulerPass)
+        codecCallTick(s_codecDaemon);
+    }
     if (!realtimeCodecTracing() || address == A.scheduler) return;
     auto& s = trace();
     std::lock_guard lock(s.mutex);
@@ -1144,7 +1149,15 @@ void realtimeCodecOpened(u32 caller, u32 background, bool black, u32 lit) {
         // itself - go live; the codec the player opens is the original (F8 / the pad's toggle: live inside one of its
         // calls). MGSTT_CODEC_LIVE_ANY=1: every call live.
         const u32 now = viRetraceCount(), incoming = s_incomingAt.load(), startA = s_startAAt.load();
-        const int kind = incoming && s32(now - incoming) < 1200 ? 1 : (startA && s32(now - startA) < 90 ? 3 : 2);
+        // (the codec's own note of whose call it is, made by the script that rang it: codec_answer.cpp. Without the
+        // daemon, by what was seen last: the CALL prompt, the buttons)
+        const u32 daemon = s_codecDaemon, type = daemon ? rd8(daemon + 0x80) : 0;
+        const int kind = type == 1                                ? 3
+                         : type == 2 || type == 3                 ? 1
+                         : type                                   ? 2
+                         : incoming && s32(now - incoming) < 1200 ? 1
+                         : startA && s32(now - startA) < 90       ? 3
+                                                                  : 2;
         s_kind.store(kind);
         s_openedAt = now;
         s_togglesAtOpen = s_toggles.load();
@@ -1156,8 +1169,6 @@ void realtimeCodecOpened(u32 caller, u32 background, bool black, u32 lit) {
         s_alertPaused.store(false);
         s_openedInChase = false;
         s_ringSince.store(0);
-        // (the codec's own note of what kind of call it is, made by the script that rang it)
-        const u32 daemon = s_codecDaemon, type = daemon ? rd8(daemon + 0x80) : 0;
         s_playersCall.store(kind == 3 || type == 1 || type == 2);
         logf("codec", "call type %u: %s", type, s_playersCall.load() ? "the player's to answer" : "an order");
         if (const int phase = gameAlertPhase(); showOnHud.load() && openingDanger(phase)) {
@@ -1252,6 +1263,7 @@ void realtimeCodecStateLoaded() {
     s_gclPlaySeen = false;
     s_dgPlaySeen = false;
     s_cleared = s_codecDaemon = s_playSince = 0;
+    codecCallForget();
     // (the load came in the middle of a live call's pass: it never went on to its end)
     s_group = -1;
     s_held.clear();
