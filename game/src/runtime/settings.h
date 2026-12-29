@@ -291,6 +291,10 @@ struct Settings {
     bool weaponWheel = false;
     std::string wheelOrder;
     bool cameraCones = false;  // what the security cameras see, on the floor (camera_cones.cpp)
+    // (field_aids.cpp) with the camera mod's cameras a light on what lies there to be taken; where a grenade held ready
+    // would go; where a claymore in hand would lie and be set off; and, with those cameras, his own outline where
+    // something hides him
+    bool itemLights = false, throwGuide = false, claymoreGuide = false, snakeOutline = false;
     bool detectMark = false;  // MGSV's mark: from where a guard is noticing Snake (gfx/detect_mark.cpp)
     int enemySight = 0;  // the guards' sight (guards.cpp): 0 the game's, 1 adaptive (with the camera mod on), 2 sharp
     bool devSaves = false;  // exclusive read-only DEV fixtures in title Load Game

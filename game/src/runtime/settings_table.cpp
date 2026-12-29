@@ -401,6 +401,15 @@ const Row kRows[] = {
     flag<&Settings::detectMark>("detect_mark",
                                 "# a mark towards the guard who is noticing Snake, white, then red (0 off)\n"),
     flag<&Settings::cameraCones>("camera_cones", "# what the security cameras see, in red on the floor\n"),
+    flag<&Settings::itemLights>(
+        "item_lights",
+        "# with the camera mod's cameras: a light on the items there are to take, where they are seen\n"),
+    flag<&Settings::throwGuide>("throw_guide", "# where a grenade held ready would go and come down\n"),
+    flag<&Settings::claymoreGuide>("claymore_guide",
+                                   "# where a claymore in hand would lie, and where it would be set off\n"),
+    flag<&Settings::snakeOutline>(
+        "snake_outline",
+        "# with the camera mod's cameras: Snake's own outline where something stands between him and the camera\n"),
     number<&Settings::vrBackground, 0, 7>(
         "vr_background",
         "# VR Missions: the backdrop (0 as on the disc, 1-6 the port's own, 7 all in turn), and all open from the start\n"),

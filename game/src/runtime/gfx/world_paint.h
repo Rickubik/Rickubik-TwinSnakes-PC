@@ -7,7 +7,7 @@
 
 namespace rt::gfx {
 
-enum class PaintOwner { VrShow, VrBeams, VrSmoke, VrBurst, VrAir, Cones, Guards, Count };
+enum class PaintOwner { VrShow, VrBeams, VrSmoke, VrBurst, VrAir, Cones, Guards, Items, Throw, Claymore, Count };
 
 struct PaintColour {
     float r, g, b, a = 1;

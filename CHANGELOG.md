@@ -4,7 +4,32 @@ Not published yet
 
 ## English
 
-A maintenance version: the game plays as in 2.1.14, and nothing was added to it.
+Mostly a maintenance version, with what players asked for since 2.1.14. Everything new that shows something on the screen is off until you turn it on.
+
+### Codec
+
+- A call that rings is answered with **Select** (View on an Xbox controller, Create on a PlayStation one), as in the original, or with whatever button you gave the Codec. It used to open our menu over the call. With no call ringing Select opens the menu as before.
+- **Auto-answer Codec calls**, in GAME > GAMEPLAY: every call is answered by itself, in the real-time Codec or in the game's own, whichever you use.
+
+### Controls
+
+- In the first person view the right stick turned the view to the wrong side: right looked left. It now looks where it is pushed. **Invert X axis**, in CONTROLS, turns both sticks and the mouse round for those who want it.
+- Walking crouched, Snake no longer goes into crates, barrels and rails that stop him standing.
+- A short tap on the weapon wheel's own button or key puts the weapon away and takes it out again.
+
+### In the field
+
+Four aids, each on its own, in MODS > GAMEPLAY AND INTERFACE:
+
+- **Item lights**: with the 3D cameras, a soft light on the items there to be taken, where the camera sees them.
+- **Throw guide**: where a grenade held ready will go, come down and stop.
+- **Claymore guide**: where the mine will lie, which way it faces and what sets it off.
+- **Snake's outline**: with the 3D cameras, his own outline where something hides him.
+
+### Cutscenes
+
+- In the DEMO THEATER, Y (Triangle) on a card changes the version its scenes play in - original, reduced or 1998 - without touching the choice made for the story.
+- The menu says which scenes have other versions, and that the choice can be changed at any moment of the story. If the version you chose cannot play, the log says why.
 
 ### Fixed
 
@@ -21,7 +46,32 @@ A maintenance version: the game plays as in 2.1.14, and nothing was added to it.
 
 ## Português
 
-Uma versão de manutenção: o jogo é o mesmo da 2.1.14, e nada foi acrescentado a ele.
+Uma versão principalmente de manutenção, com o que os jogadores pediram depois da 2.1.14. Tudo o que é novo e aparece na tela vem desligado.
+
+### Codec
+
+- Uma chamada que toca é atendida com o **Select** (View no controle de Xbox, Create no de PlayStation), como no original, ou com o botão que você tiver dado ao Codec. Antes ele abria o nosso menu por cima da chamada. Sem chamada tocando, o Select abre o menu como sempre.
+- **Atender chamadas automaticamente**, em JOGO > JOGABILIDADE: toda chamada é atendida sozinha, no Codec em tempo real ou no do próprio jogo, o que você usar.
+
+### Controles
+
+- Na visão em primeira pessoa o analógico direito virava para o lado errado: a direita olhava para a esquerda. Agora ele olha para onde é empurrado. **Inverter eixo X**, em CONTROLES, troca os dois analógicos e o mouse para quem quiser.
+- Andando agachado, o Snake não entra mais em caixas, barris e grades que o param em pé.
+- Um toque curto no botão ou na tecla próprios da roda de armas guarda a arma e a tira de novo.
+
+### Em campo
+
+Quatro ajudas, cada uma por si, em MODS > GAMEPLAY E INTERFACE:
+
+- **Luz nos itens**: com as câmeras 3D, uma luz suave nos itens que dá para pegar, onde a câmera os vê.
+- **Guia de arremesso**: por onde uma granada pronta vai passar, bater e parar.
+- **Guia da Claymore**: onde a mina vai ficar, para onde aponta e o que a dispara.
+- **Contorno do Snake**: com as câmeras 3D, o contorno dele próprio onde algo o esconde.
+
+### Cenas
+
+- No DEMO THEATER, Y (Triângulo) sobre um cartão troca a versão em que as cenas dele tocam - original, reduzida ou 1998 - sem mexer na escolha feita para a história.
+- O menu diz quais cenas têm outras versões, e que a escolha pode mudar a qualquer momento da história. Se a versão escolhida não puder tocar, o registro diz por quê.
 
 ### Corrigido
 

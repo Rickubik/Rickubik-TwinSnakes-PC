@@ -1,4 +1,4 @@
-// MODS > GAMEPLAY AND INTERFACE: its four switches (each on its own, kept in settings.ini) and, under them, a small
+// MODS > GAMEPLAY AND INTERFACE: its switches (each on its own, kept in settings.ini) and, under them, a small
 // moving picture of what the one chosen does, on or off as it is set at that moment.
 #include "detect_mark.h"
 #include "menu_internal.h"
@@ -8,7 +8,7 @@
 namespace rt::gfx {
 namespace menu_impl {
 namespace {
-enum Which { kDetect, kCones, kSaveList, kLoadList };
+enum Which { kDetect, kCones, kItems, kThrow, kClaymore, kOutline, kSaveList, kLoadList };
 
 struct Stage {  // a picture of 640x200
     ImDrawList* dl;
@@ -100,6 +100,96 @@ void cones(const Stage& p, float t, bool on) {
     p.man(sx, sy, std::cos(t * .33f) > 0 ? 1.57f : -1.57f, kSnakes);
 }
 
+// what lies there to be taken, one of them behind a wall as he goes by
+void items(const Stage& p, float t, bool on) {
+    ground(p);
+    const float cx = p.wide / 2, sx = cx - 170 + std::fmod(t * 34, 340.f), beat = .5f + .5f * std::sin(t * 3.5f);
+    constexpr float kAt[3][2] = {{-120, 62}, {28, 44}, {150, 78}};
+    constexpr float kWallX = 6, kWallY = 74, kWide = 60, kDeep = 16;
+    for (const auto& i : kAt) {
+        const float x = cx + i[0], y = i[1];
+        p.box(x - 6, y - 5, x + 6, y + 5, IM_COL32(150, 160, 150, 255));
+        // seen from where he is: the way there does not cross the wall
+        const float k = (kWallY + kDeep / 2 - y) / (150 - y), over = x + (sx - x) * k - (cx + kWallX);
+        if (!on || (y < kWallY && over > 0 && over < kWide)) continue;
+        p.dl->AddCircleFilled(p.at(x, y), (15 + 2 * beat) * p.k, IM_COL32(120, 220, 255, int(26 + 20 * beat)), 32);
+        p.dl->AddCircle(p.at(x, y), (15 + 2 * beat) * p.k, IM_COL32(150, 235, 255, int(110 + 90 * beat)), 32,
+                        1.6f * p.k);
+    }
+    p.box(cx + kWallX, kWallY, cx + kWallX + kWide, kWallY + kDeep, kWall);
+    p.dl->AddRect(p.at(cx + kWallX, kWallY), p.at(cx + kWallX + kWide, kWallY + kDeep), kWallTop);
+    p.man(sx, 150, 1.57f, kSnakes);
+}
+
+// from the side: the grenade held harder and harder, let go, and where it was said to come down
+void throwing(const Stage& p, float t, bool on) {
+    p.box(0, 168, p.wide, 200, kWall), p.line(0, 168, p.wide, 168, kWallTop);
+    const float q = std::fmod(t, 5.f), x0 = p.wide / 2 - 190, y0 = 118;
+    const int hard = std::min(int(std::min(q, 2.4f) / .8f), 2);
+    const float vx = 62.f + 36 * float(hard), vy = 86.f + 14 * float(hard), fall = 150;
+    const auto way = [&](float s, bool& down) {  // one flight and a short second one
+        const float land = (vy + std::sqrt(vy * vy + 2 * fall * (164 - y0))) / fall;
+        down = s > land;
+        if (!down) return ImVec2(x0 + vx * s, y0 - vy * s + fall * s * s / 2);
+        const float r = std::min(s - land, .7f), up = fall * .7f / 2;
+        return ImVec2(x0 + vx * land + vx * .34f * r, 164 - up * r + fall * r * r / 2);
+    };
+    bool down = false;
+    p.dl->AddCircleFilled(p.at(x0 - 16, 104), 8 * p.k, kSnakes, 24);
+    p.box(x0 - 23, 114, x0 - 9, 168, kSnakes);
+    p.line(x0 - 14, 120, x0, y0, kSnakes, 5);
+    if (on && q < 2.6f) {
+        for (float s = .06f; s < 3; s += .07f) {
+            const ImVec2 at = way(s, down);
+            p.dl->AddCircleFilled(p.at(at.x, at.y), (down ? 1.6f : 2.2f) * p.k,
+                                  IM_COL32(190, 255, 216, down ? 90 : 190), 12);
+        }
+        const float land = (vy + std::sqrt(vy * vy + 2 * fall * (164 - y0))) / fall;
+        const ImVec2 first = way(land, down), last = way(9, down);
+        p.dl->AddEllipse(p.at(first.x, 168), ImVec2(17 * p.k, 5 * p.k), IM_COL32(190, 255, 216, 220), 0, 0, 1.8f * p.k);
+        p.dl->AddEllipse(p.at(last.x, 168), ImVec2(23 * p.k, 6 * p.k), IM_COL32(255, 216, 128, 190), 0, 0, 1.6f * p.k);
+    }
+    const ImVec2 at = q < 2.6f ? ImVec2(x0, y0) : way(q - 2.6f, down);
+    p.dl->AddCircleFilled(p.at(at.x, at.y), 4 * p.k, IM_COL32(150, 176, 120, 255), 16);
+}
+
+void claymore(const Stage& p, float t, bool on) {
+    ground(p);
+    const float cx = p.wide / 2 - 40 + 30 * std::sin(t * .5f), cy = 112, way = 1.57f + .5f * std::sin(t * .7f);
+    const float s = std::sin(way), c = std::cos(way);
+    const auto of = [&](float side, float ahead) { return p.at(cx + s * ahead + c * side, cy + c * ahead - s * side); };
+    if (on) {
+        const ImVec2 u = ImGui::GetFontTexUvWhitePixel(), at[4] = {of(-24, 44), of(24, 44), of(24, 140), of(-24, 140)};
+        p.dl->PrimReserve(6, 4);
+        const auto n = ImDrawIdx(p.dl->_VtxCurrentIdx);
+        for (const int k : {0, 1, 2, 0, 2, 3}) p.dl->PrimWriteIdx(ImDrawIdx(n + k));
+        for (int k = 0; k < 4; k++) p.dl->PrimWriteVtx(at[k], u, IM_COL32(255, 140, 64, k < 2 ? 88 : 14));
+        p.dl->AddPolyline(at, 4, IM_COL32(255, 160, 80, 150), ImDrawFlags_Closed, 1.5f * p.k);
+        p.dl->AddLine(of(-8, 34), of(8, 34), IM_COL32(206, 255, 218, 255), 4 * p.k);
+        p.dl->AddTriangleFilled(of(-5, 42), of(5, 42), of(0, 52), IM_COL32(206, 255, 218, 230));
+    }
+    p.man(cx, cy, way, kSnakes);
+}
+
+// from the side: he crawls under a table
+void outline(const Stage& p, float t, bool on) {
+    p.box(0, 168, p.wide, 200, kWall), p.line(0, 168, p.wide, 168, kWallTop);
+    const float cx = p.wide / 2, x = cx - 190 + std::fmod(t * 40, 380.f), y = 154, l = cx - 74, r = cx + 74;
+    const auto him = [&](float grow, ImU32 c) {
+        p.dl->AddLine(p.at(x - 44, y + 4), p.at(x + 22, y), c, (15 + grow) * p.k);
+        p.dl->AddCircleFilled(p.at(x - 44, y + 4), (7.5f + grow / 2) * p.k, c, 20);
+        p.dl->AddCircleFilled(p.at(x + 32, y - 4), (9 + grow / 2) * p.k, c, 24);
+    };
+    him(0, kSnakes);
+    p.box(l, 96, r, 168, IM_COL32(58, 74, 82, 255));
+    if (on) {
+        p.dl->PushClipRect(p.at(l, 96), p.at(r, 168), true);
+        him(3, IM_COL32(150, 235, 255, 230)), him(0, IM_COL32(46, 74, 86, 255));
+        p.dl->PopClipRect();
+    }
+    p.dl->AddRect(p.at(l, 96), p.at(r, 168), kWallTop), p.box(l - 8, 90, r + 8, 98, kWallTop);
+}
+
 void list(const Stage& p, float t, bool modern, bool save) {
     const float x0 = p.wide / 2 - 210, x1 = p.wide / 2 + 210;
     const int rows = modern ? 10 : 7;
@@ -158,6 +248,27 @@ void modsPlayRows(settings::Settings& s) {
                 "What each security camera sees, in soft red on the floor: it turns with the camera, stops at the walls and grows stronger "
                 "with Snake in it.")))
         s_changed = true;
+    if (row(kItems, lang::t("Item lights"), s.itemLights,
+            lang::t(
+                "With the camera mod's cameras: a soft light and a ring on the items there to be taken, where the camera sees them. Nothing "
+                "shows through walls, it fades with the distance, and how items are taken does not change.")))
+        s_changed = true;
+    if (row(kThrow, lang::t("Throw guide"), s.throwGuide,
+            lang::t(
+                "While a grenade (chaff and stun too) or an empty magazine is held ready: the way it will go, a circle where it first comes "
+                "down and one where it comes to rest. Each throw has a little luck in the game, and the circles are as wide as that. The "
+                "throw itself does not change.")))
+        s_changed = true;
+    if (row(kClaymore, lang::t("Claymore guide"), s.claymoreGuide,
+            lang::t(
+                "With a claymore in hand: where it will lie, which way it faces and the area that sets it off. Laying it, taking it back "
+                "and the blast do not change.")))
+        s_changed = true;
+    if (row(kOutline, lang::t("Snake's outline"), s.snakeOutline,
+            lang::t(
+                "With the camera mod's cameras: Snake's own outline where something stands between him and the camera, as under tables and "
+                "vehicles. His alone: guards and items stay hidden.")))
+        s_changed = true;
     bool save = modernList(true), load = modernList(false);
     if (row(kSaveList, lang::t("Modern SAVE menu"), save,
             lang::t(
@@ -187,19 +298,31 @@ void modsPlayRows(settings::Settings& s) {
     dl->PushClipRect(a, b, true);
     const Stage p{dl, a, h / 200, w * 200 / h};
     const float t = float(SDL_GetTicks() % 3600000) / 1000;
-    if (shown == kDetect) detect(p, t, s.detectMark);
-    else if (shown == kCones) cones(p, t, s.cameraCones);
-    else list(p, t, shown == kSaveList ? save : load, shown == kSaveList);
+    struct Shown {
+        const char* name;
+        bool on;
+    };
+    const Shown now = shown == kDetect     ? Shown{"MGSV detection mark", s.detectMark}
+                      : shown == kCones    ? Shown{"Security cameras' view", s.cameraCones}
+                      : shown == kItems    ? Shown{"Item lights", s.itemLights}
+                      : shown == kThrow    ? Shown{"Throw guide", s.throwGuide}
+                      : shown == kClaymore ? Shown{"Claymore guide", s.claymoreGuide}
+                      : shown == kOutline  ? Shown{"Snake's outline", s.snakeOutline}
+                      : shown == kSaveList ? Shown{"Modern SAVE menu", save}
+                                           : Shown{"Modern LOAD menu", load};
+    switch (shown) {
+    case kDetect: detect(p, t, now.on); break;
+    case kCones: cones(p, t, now.on); break;
+    case kItems: items(p, t, now.on); break;
+    case kThrow: throwing(p, t, now.on); break;
+    case kClaymore: claymore(p, t, now.on); break;
+    case kOutline: outline(p, t, now.on); break;
+    default: list(p, t, now.on, shown == kSaveList);
+    }
     dl->PopClipRect();
     dl->AddRect(a, b, alpha(kHolo, 90));
-    static constexpr const char* kNames[] = {"MGSV detection mark", "Security cameras' view", "Modern SAVE menu",
-                                             "Modern LOAD menu"};
-    const bool on = shown == kDetect     ? s.detectMark
-                    : shown == kCones    ? s.cameraCones
-                    : shown == kSaveList ? save
-                                         : load;
     const std::string says =
-        std::string(lang::t("SHOWN HERE")) + "  " + lang::t(kNames[shown]) + "  " + lang::t(on ? "ON" : "OFF");
+        std::string(lang::t("SHOWN HERE")) + "  " + lang::t(now.name) + "  " + lang::t(now.on ? "ON" : "OFF");
     dl->AddText(s_font, 15 * s_ui, ImVec2(a.x + 10 * s_ui, b.y - 22 * s_ui), IM_COL32(190, 226, 222, 220),
                 says.c_str());
     ImGui::Dummy(ImVec2(w, h));

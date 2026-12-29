@@ -270,6 +270,7 @@ set(MGSTT_RUNTIME_SOURCES
     src/runtime/gfx/gx_stream.cpp
     src/runtime/gfx/gx_menu_backgrounds.cpp
     src/runtime/gfx/gx_night_sky.cpp
+    src/runtime/gfx/world_figure.cpp
     src/runtime/gfx/world_paint.cpp
     src/runtime/gfx/gx_ambient_occlusion.cpp
     src/runtime/gfx/gx_scene_picture.cpp
@@ -302,6 +303,7 @@ set(MGSTT_RUNTIME_SOURCES
     src/runtime/weapon_wheel.cpp
     src/runtime/cover.cpp
     src/runtime/camera_cones.cpp
+    src/runtime/field_aids.cpp
     src/runtime/guards.cpp
     src/runtime/mods.cpp
     src/runtime/codes.cpp

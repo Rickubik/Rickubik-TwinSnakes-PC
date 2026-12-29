@@ -5,6 +5,7 @@
 
 #include "gx_bridge_internal.h"
 #include "gfx/pass_draw.h"
+#include "world_figure.h"
 
 #include <SDL3/SDL_timer.h>
 
@@ -454,7 +455,7 @@ bool behind() {
            (s_behind.what != Backdrop::None || s_behind.mix > 0);
 }
 bool anything() {
-    if (behind() && !s_behind.covers) return true;
+    if ((behind() && !s_behind.covers) || figureFresh()) return true;
     for (size_t i = 0; i < s_sheets.size(); i++)
         if (fresh(i) && (!s_sheets[i].now.empty() || !s_extra[i].points.empty() || !s_extra[i].bands.empty() ||
                          !s_extra[i].flares.empty()))
@@ -598,6 +599,7 @@ void push() {
             }
         }
     }
+    figurePush({v, s_proj, s_vp, scale, reversed});
     if (out.empty()) return;
     Payload p{};
     p.verts = aurora::gfx::push_verts(reinterpret_cast<const uint8_t*>(out.data()), out.size() * sizeof(Vertex), 4);
