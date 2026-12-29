@@ -55,6 +55,7 @@ bool steamDeck() {
     return false;
 #endif
 }
+#if !defined(__ANDROID__)
 // What the maker wrote in it (handheld.h)
 bool namedHandheld() {
 #if defined(_WIN32)
@@ -66,7 +67,7 @@ bool namedHandheld() {
         return std::string(ok ? t : "");
     };
     return knownHandheld(said("SystemManufacturer"), said("SystemProductName"), said("SystemFamily"));
-#elif defined(__linux__) && !defined(__ANDROID__)
+#elif defined(__linux__)
     const auto said = [](const char* what) {
         std::string t;
         std::ifstream f(std::string("/sys/devices/virtual/dmi/id/") + what);
@@ -78,6 +79,7 @@ bool namedHandheld() {
     return false;
 #endif
 }
+#endif
 
 Settings* s_into = &s_settings;  // where a line of a settings file goes (readFrom)
 void set(const std::string& key, const std::string& value) {
