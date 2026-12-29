@@ -508,6 +508,17 @@ void cardListPads(PADStatus (&st)[4], u32 scripted) {
         prevUd = ud;
     }
 }
+
+// The right stick in the first person view (issue 16). The game turns the view against it there: pushed right he looks left,
+// on the disc as here, while its main stick and every other camera of the port look where they are pushed. So its X goes to
+// the game turned round, and Invert X and Y stand for it as for the other. The last thing done to it: the weapon wheel and the
+// windows have had it as it was pushed.
+void rightStickLooks(PADStatus& pad, bool aims) {
+    if (!aims || pad.err != PAD_ERR_NONE) return;
+    const auto turned = [](s8 v) { return s8(std::clamp(-int(v), -127, 127)); };
+    if (!settings::get().invertX) pad.substickX = turned(pad.substickX);
+    if (settings::get().invertY) pad.substickY = turned(pad.substickY);
+}
 }  // namespace
 
 void poll() {
@@ -518,7 +529,7 @@ void poll() {
     // on port 1's main stick (its own scale: not through the thumb's deadzone and sensitivity)
     // Invert X and Y (settings invert_x, invert_y): in first-person view the stick looks where it is
     // pushed; flipped there only (the crawl view, menus and walking keep up = up). Gyro aiming
-    // has its own Invert setting.
+    // has its own Invert setting. The right stick: rightStickLooks.
     const bool aims = firstPersonAim();
     const StickFlip flip{settings::get().invertX && aims, settings::get().invertY && aims};
     sampleControllers(st, flip);
@@ -559,15 +570,13 @@ void poll() {
         s_layoutTestLog = -1;
     }
     gfx::touchApply(&st[0]);  // on-screen touch controls (other platform), with or without a controller
-    u32 scripted = 0;
     // script times count 59.94 Hz retraces, whatever the retrace rate (settings fps; it also
     // changes while a cinematic is skipped)
     static double scriptTime = 0;
     scriptTime += (60000.0 / 1001.0) / viRate();
-    const u64 t = u64(scriptTime);
-    liveScript(t);
-    const auto sample = s_script.sample(t);
-    scripted = sample.buttons;
+    liveScript(u64(scriptTime));
+    const auto sample = s_script.sample(u64(scriptTime));
+    const u32 scripted = sample.buttons;
     applyScriptSample(st[0], sample, flip);
     // Quick change on trigger taps (setting trigger_quick): in play the triggers' click does not reach the
     // game, only the pull - a short pull quick-changes the item / weapon and a held one opens the window,
@@ -606,6 +615,7 @@ void poll() {
         if (realtimeCodecAnswers(startA)) st[0].button &= u16(~(PAD_BUTTON_START | PAD_BUTTON_A));
         else realtimeCodecPad(startA);
     }
+    rightStickLooks(st[0], aims);
     releaseForView(st);
     // a call bound for the game, before its lines run: no button reaches the codec (realtimeCodecHoldsInput)
     if (realtimeCodecHoldsInput() && st[0].err == PAD_ERR_NONE) {
