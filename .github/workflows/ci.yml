@@ -45,6 +45,10 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - name: Long files and functions, fixed paths, copies
         run: python3 tests/structure.py
+      - name: As clang-format leaves it
+        run: |
+          python3 -m venv "$RUNNER_TEMP/tools" && "$RUNNER_TEMP/tools/bin/pip" install -q --require-hashes -r tests/requirements.txt
+          CLANG_FORMAT="$RUNNER_TEMP/tools/bin/clang-format" python3 tests/format.py
   tests-windows:
     name: Tests and launcher (Windows)
     runs-on: windows-2022

@@ -19,8 +19,8 @@
 
 ## Style
 
-Format the code you change with `git clang-format` (C and C++: `game/.clang-format`; C#:
-`launcher/.clang-format`). Editors read `.editorconfig`.
+`python tests/format.py --fix` leaves every C, C++ and C# file as clang-format 22.1.8 does (`game/.clang-format`,
+`launcher/.clang-format`, `tests/.clang-format`); CI fails for one that is not. Editors read `.editorconfig`.
 
 ## Tests
 
