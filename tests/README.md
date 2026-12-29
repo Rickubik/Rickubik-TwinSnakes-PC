@@ -40,6 +40,7 @@ and prints. On Linux the tests of damaged files want zlib, zstd and xxhash (`zli
 | `recomplauncher/` | `recomplauncher.json` against its schema and the game's settings |
 | `release/` | the packages of a release: the same twice, what is refused in them, and their way to GitHub as a draft first |
 | `launcher-update/`, `launcher-packs/`, `launcher-content/` | downloads over a bad connection: cut, resumed, spoiled, refused; an update ended while its files changed places |
+| `launcher-install/` | an install that cannot go on: no room, a full disk halfway, no permission, a file in use or damaged; nothing is left and the older version and the saves stay as they were |
 | `launcher-decoders/` | the disc formats' decoders against the reference programs |
 | `launcher-disc-content/`, `launcher-security/` | which discs are known, which packages are refused |
 | `launcher-fandub/`, `launcher-spanish-voices/`, `launcher-save-import/` | what each importer refuses, and that a refusal changes nothing |

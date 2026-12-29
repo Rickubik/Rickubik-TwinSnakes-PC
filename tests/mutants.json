@@ -971,5 +971,33 @@
   "why": "the refused cries by the number alone, a new pack's too",
   "from": "e.theirs == m.theirs && len == m.samples) e.status = 2;",
   "to": "e.theirs == m.theirs) e.status = 2;"
+ },
+ {
+  "test": "launcher-install",
+  "file": "launcher/src/Core.Install.cs",
+  "why": "an install that stops leaves its folder, as large as the game",
+  "from": "                if (Directory.Exists(stage)) Directory.Delete(stage, true);",
+  "to": "                if (stage == null) Directory.Delete(stage, true);"
+ },
+ {
+  "test": "launcher-install",
+  "file": "launcher/src/Err.cs",
+  "why": "a full disk is told as an error of no name",
+  "from": "if (code == 112 || code == 39) return 907;",
+  "to": "if (code == 39) return 907;"
+ },
+ {
+  "test": "launcher-install",
+  "file": "launcher/src/Core.Install.cs",
+  "why": "the free space is not looked at before gigabytes are copied",
+  "from": "if (drive.AvailableFreeSpace < room + (256L << 20))",
+  "to": "if (drive.AvailableFreeSpace < 0)"
+ },
+ {
+  "test": "launcher-install",
+  "file": "launcher/src/Core.Install.cs",
+  "why": "a damaged file of the package is installed",
+  "from": "if (CopyHashing(src, Safe(stage, StorePath(x.path)), pr, ct) != x.sha256) bad.Add(x.path);",
+  "to": "CopyHashing(src, Safe(stage, StorePath(x.path)), pr, ct);"
  }
 ]
