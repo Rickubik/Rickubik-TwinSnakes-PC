@@ -36,6 +36,7 @@ CPP = {
     "posture-button": (70, ["tests/posture-button/posture_button_test.cpp"], [], []),
     "regflow": (50000, ["tests/recompiler/regflow_test.cpp", RECOMPILER + "/regflow.cpp"], [], []),
     "save-sync": (25, ["tests/save-sync/save_sync_test.cpp", RUNTIME + "/save_sync.cpp", RUNTIME + "/card_image.cpp"], [], []),
+    "settings": (14900, ["tests/settings/settings_test.cpp", RUNTIME + "/settings_table.cpp", RUNTIME + "/scene_list.cpp"], [], []),
     "stick-clicks": (51, ["tests/stick-clicks/stick_clicks_test.cpp"], [], []),
     "vr-awards": (2183, ["tests/vr-awards/vr_awards_test.cpp"], [RUNTIME + "/vr"], []),
     "wheel-core": (99, ["tests/wheel-core/wheel_core_test.cpp"], [], []),
@@ -70,6 +71,11 @@ class Runner:
         f += ["-Wall", "-Wextra", "-Werror"] if warn else ["-w"]
         return f + (["-ivfsoverlay", self.overlay] if self.overlay else [])
 
+    def source(self, name):
+        """a runtime file for a test that reads it: the one with the defect, if this is a test of the test"""
+        changed = self.folder / name
+        return changed if self.overlay and changed.is_file() else ROOT / RUNTIME / name
+
     def build(self, name, sources, includes=(), libraries=(), more=()):
         out = self.folder / (name + (".exe" if WINDOWS else ""))
         command = [self.cxx, *self.flags(), *more, "-I" + str(ROOT / RUNTIME), "-I" + str(ROOT / RECOMPILER)]
@@ -94,7 +100,8 @@ class Runner:
         least, sources, includes, libraries = CPP[name]
         if WINDOWS and libraries:
             raise NotRun("needs " + ", ".join(libraries))
-        return self.run(self.build(name, sources, includes, libraries), least, [self.folder / (name + "-work")] if name == "save-sync" else [])
+        given = {"save-sync": [self.folder / "save-sync-work"], "settings": [self.source("settings.h"), self.source("settings_table.cpp")]}
+        return self.run(self.build(name, sources, includes, libraries), least, given.get(name, []))
 
     def instructions(self):
         """every instruction form the game uses, translated and interpreted: tests/instructions"""

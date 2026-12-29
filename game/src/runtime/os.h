@@ -38,17 +38,21 @@ inline bool syncFile(FILE* f) {
 #endif
 }
 
-#if !defined(_WIN32)
-// `to` becomes `from` in one step, on the disk itself (Windows: MoveFileExW)
+// `to` becomes `from` in one step, on the disk itself
 inline bool replaceFile(const std::filesystem::path& from, const std::filesystem::path& to) {
+#if defined(_WIN32)
+    std::error_code ec;
+    std::filesystem::rename(from, to, ec);  // (MoveFileExW, over a file that is there)
+    return !ec;
+#else
     if (rename(from.c_str(), to.c_str()) != 0) return false;
     if (FILE* folder = fopen(to.parent_path().empty() ? "." : to.parent_path().c_str(), "r")) {
         fsync(fileno(folder));
         fclose(folder);
     }
     return true;
-}
 #endif
+}
 
 inline tm localTime(time_t t) {
     tm out{};

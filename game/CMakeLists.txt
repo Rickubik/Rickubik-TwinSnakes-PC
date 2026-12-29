@@ -226,6 +226,7 @@ set(MGSTT_RUNTIME_SOURCES
     src/runtime/input.cpp
     src/runtime/gyro.cpp
     src/runtime/settings.cpp
+    src/runtime/settings_table.cpp
     src/runtime/hle_game.cpp
     src/runtime/hle_options.cpp
     src/runtime/hle_hud_text.cpp
@@ -316,6 +317,7 @@ set(MGSTT_RUNTIME_SOURCES
     src/runtime/cut_trim.cpp
     src/runtime/audio_source.cpp
     src/runtime/effect_sound.cpp
+    src/runtime/scene_list.cpp
     src/runtime/scene_remake.cpp
     src/runtime/scene_sound.cpp
     src/runtime/scene_library.cpp

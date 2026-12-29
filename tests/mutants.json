@@ -29,5 +29,10 @@
  {"test": "camera-native", "file": "game/src/runtime/camera_native.h", "why": "a low ceiling is not low", "from": "kLow = 1100.f,", "to": "kLow = 100.f,"},
  {"test": "dpad-keys", "file": "game/src/runtime/dpad_keys.h", "why": "no tap is short enough", "from": "kTap = 12,", "to": "kTap = 2,"},
  {"test": "characters", "file": "game/src/runtime/characters.cpp", "why": "the hips are not lowered", "from": "else if (!parent) addFloat(p + 0x1C, by);", "to": ""},
- {"test": "vr-awards", "file": "game/src/runtime/vr/vr_awards.h", "why": "one rule is read as another", "from": "else if (verb == \"better\") t.kind = Term::Better, good = number(t.many);", "to": "else if (verb == \"better\") t.kind = Term::Run, good = number(t.many);"}
+ {"test": "vr-awards", "file": "game/src/runtime/vr/vr_awards.h", "why": "one rule is read as another", "from": "else if (verb == \"better\") t.kind = Term::Better, good = number(t.many);", "to": "else if (verb == \"better\") t.kind = Term::Run, good = number(t.many);"},
+ {"test": "settings", "file": "game/src/runtime/settings_table.cpp", "why": "a key writes another setting", "from": "number<&Settings::volumeMusic, 0, 100>(\"volume_music\"", "to": "number<&Settings::volumeVoice, 0, 100>(\"volume_music\""},
+ {"test": "settings", "file": "game/src/runtime/settings_table.cpp", "why": "a setting has no key", "from": "    flag<&Settings::rankNoSaves>(\"rank_no_saves\", nullptr),\n", "to": ""},
+ {"test": "settings", "file": "game/src/runtime/settings_table.cpp", "why": "a word counts as the number 0", "from": "    if (end == v.c_str()) return false;\n", "to": ""},
+ {"test": "settings", "file": "game/src/runtime/settings_table.cpp", "why": "a list is not read back as it is written", "from": "s += (s.empty() ? \"\" : \",\") + std::string(list[i].key)", "to": "s += (s.empty() ? \"\" : \";\") + std::string(list[i].key)"},
+ {"test": "settings", "file": "game/src/runtime/settings_table.cpp", "why": "a scene keeps the way of the one before", "from": "at == std::string::npos ? '0' :", "to": "at == std::string::npos ? '1' :"}
 ]
