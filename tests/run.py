@@ -36,6 +36,7 @@ CPP = {
     "camera-native": (558, ["tests/camera-native/camera_native_test.cpp"], [], []),
     "characters": (664, ["tests/characters/characters_test.cpp", RUNTIME + "/characters.cpp", RUNTIME + "/stage_pack.cpp"], [], ["z"]),
     "crawl-camera": (1000, ["tests/crawl-camera/crawl_camera_test.cpp"], [], []),
+    "crouch-walls": (180000, ["tests/crouch-walls/crouch_walls_test.cpp"], [], []),
     "damaged-discs": (10000, ["tests/damaged/discs_test.cpp", "tests/damaged/new.cpp", "game/src/common/disc_image.cpp"], [], ["z", "zstd"]),
     "damaged-files": (9000, ["tests/damaged/files_test.cpp", "tests/damaged/new.cpp"] + [RUNTIME + "/%s.cpp" % s for s in (
         "card_image", "pack_table", "stage_pack", "content/json", "content/pack_streams", "content/vcdiff", "content/xz_stream")], [], ["z", "zstd"]),

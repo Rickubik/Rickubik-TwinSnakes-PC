@@ -1188,5 +1188,47 @@
   "why": "1998 called 2004",
   "from": "mode == kScenePs1 ? \"1998\"",
   "to": "mode == kSceneCustom ? \"1998\""
+ },
+ {
+  "test": "crouch-walls",
+  "file": "game/src/runtime/crouch_walls.h",
+  "why": "only the way he faces ahead counts, and not how near he is",
+  "from": "return then >= kKeep || then > nearest() - 1;",
+  "to": "return then >= kKeep;"
+ },
+ {
+  "test": "crouch-walls",
+  "file": "game/src/runtime/crouch_walls.h",
+  "why": "he is let in from beside it",
+  "from": "return then >= kKeep || then > nearest() - 1;",
+  "to": "return then >= kKeep / 3 || then > nearest() - 1;"
+ },
+ {
+  "test": "crouch-walls",
+  "file": "game/src/runtime/crouch_walls.h",
+  "why": "a wall gone past is a wall as far on the other side",
+  "from": "m.far * (m.off - x * m.nx - z * m.nz) / m.off",
+  "to": "m.far * std::abs(m.off - x * m.nx - z * m.nz) / m.off"
+ },
+ {
+  "test": "crouch-walls",
+  "file": "game/src/runtime/crouch_walls.h",
+  "why": "what he meets is looked for on one side of him only",
+  "from": "const float s = to < 0 ? -1.f : 1.f;",
+  "to": "const float s = 1.f;"
+ },
+ {
+  "test": "crouch-walls",
+  "file": "game/src/runtime/crouch_walls.h",
+  "why": "squarely into it he goes along it",
+  "from": "by <= 896",
+  "to": "by <= 1024"
+ },
+ {
+  "test": "crouch-walls",
+  "file": "game/src/runtime/crouch_walls.h",
+  "why": "he does not go along it at all",
+  "from": "by <= 896",
+  "to": "by <= 64"
  }
 ]

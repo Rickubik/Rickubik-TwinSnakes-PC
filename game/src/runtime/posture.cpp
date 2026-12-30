@@ -18,13 +18,14 @@
 //    walls and down stairs as any other. Squarely into a wall for a moment (where cover is the game's own way), with a weapon
 //    raised, in the first person view, in the box or held by the stage the stick is the game's again
 // Under something low he goes only lying down, as in the game's own: crouched his middle is lower than where such a wall
-// begins, and the game, which never walks him so, would let him through. Whatever hangs before him at the height he stands
-// at stops him, and he goes along it as along a wall.
+// begins, and the game, which never walks him so, would let him through. Whatever hangs near him at the height he stands
+// at stops him, and he goes along it as along a wall (crouch_walls.h).
 // A roll is the game's: the button while he runs, and held to its end he stays down as he always did.
 // MGSTT_POSTURE_LOG=1: a line each time his state, motion or posture changes; and, ten times a second, how near he is to what
 // stops him, all round, at three heights - for the lab to see him go into something.
 #include "posture.h"
 
+#include "crouch_walls.h"
 #include "guest_rays.h"
 #include "posture_button.h"
 #include "vr/vr.h"
@@ -134,30 +135,29 @@ s32 walkMotion() {
     return m;
 }
 
-// What would stop him that way if he stood, where his chest or his head would be then: nearer than the game itself ever lets
-// what it stops him at come (kOwn, all round him), so what is found here it does not see, as low as he is. Not only straight
-// ahead: his shoulders too
-constexpr float kUnder = 275 /* the floor is that much lower than his place less his height */, kOwn = 474,
-                kRays[] = {600, 850, 1100};
-constexpr struct {
-    int off;
-    float far;
-} kFront[] = {{0, kOwn - 54}, {384, kOwn - 34}, {-384, kOwn - 34}};
-bool hangs(const Ctx& c, u32 me, int way) {
+// What would stop him if he stood, all round, where his chest and his head would be then (crouch_walls.h)
+constexpr float kUnder = 275 /* the floor is that much lower than his place less his height */;
+constexpr float kRays[CrouchWalls::kHeights] = {600, 850, 1100};
+CrouchWalls wallsRound(const Ctx& c, u32 me) {
+    CrouchWalls w;
     const u32 control = rd32(game().slot - 4);  // (the word before his slot)
-    if (!GuestRays::whole() || !isMem1(control)) return false;
+    if (!GuestRays::surfaces() || !isMem1(control)) return w;
     const float floor = rdf(me + kAt + 4) - rdf(me + kSettling) - kUnder;
     GuestRays q(c);
-    for (const auto& f : kFront) {
-        const float a = float(way + f.off) * 6.2831853f / 4096;
+    for (int k = 0; k < CrouchWalls::kWays; k++) {
+        const float a = float(k) * 6.2831853f / CrouchWalls::kWays, x = std::sin(a) * CrouchWalls::kLook,
+                    z = std::cos(a) * CrouchWalls::kLook;
         for (const float y : kRays) {
             const float from[3] = {rdf(me + kAt), floor + y, rdf(me + kAt + 8)},
-                        to[3] = {from[0] + std::sin(a) * f.far, from[1], from[2] + std::cos(a) * f.far};
+                        to[3] = {from[0] + x, from[1], from[2] + z};
             // (what stops him, not only what hides him: a rail, glass or a pipe is seen past)
-            if (q.stops(control, from, to)) return true;
+            if (!q.stops(control, from, to) || q.kind() != GuestRays::kWalls) continue;
+            float at[3], n[3];
+            q.met(at), q.faces(n);
+            w.met(at[0] - from[0], at[2] - from[2], n[0], n[2]);
         }
     }
-    return false;
+    return w;
 }
 // (the log) how far from his middle the nearest thing that stops him is, all round, and where: at a knee, at the height he has
 // crouched and at his chest
@@ -186,27 +186,20 @@ void traceWalls(const Ctx& c, u32 me) {
     logf("posture", "walls %.0f (%d) %.0f (%d) %.0f (%d) at %.0f %.0f %.0f", nearest[0], way[0], nearest[1], way[1],
          nearest[2], way[2], rdf(me + kAt), rdf(me + kAt + 4), rdf(me + kAt + 8));
 }
-// the way he can go for the one the stick points: that one, or along what hangs there; -1 none
-int wayPast(const Ctx& c, u32 me, int way) {
-    if (!hangs(c, me, way)) return way;
-    for (const int by : {340, 680, 960})
-        for (const int side : {by, -by})
-            if (!hangs(c, me, (way + side) & 0xFFF)) return (way + side) & 0xFFF;
-    return -1;
-}
-
-// The stick walks him crouched: true, and the game is not to see its directions
-bool walk(Ctx& c, u32 me, int way) {
+// The stick walks him crouched: true, and the game is not to see its directions. It is the way he faces that he is carried,
+// and not the way he is turning to: while that one is shut he turns where he is
+bool walk(Ctx& c, u32 me, int way, const CrouchWalls& walls) {
     const s32 motion = walkMotion();
     static const float fast = rt::envGet("MGSTT_POSTURE_PACE") ? float(atof(rt::envGet("MGSTT_POSTURE_PACE"))) : 1.15f;
-    const int off = turnBetween(way, rd16(me + kFacing) & 0xFFF), by = std::clamp(off, -110, 110);
+    const int off = turnBetween(way, rd16(me + kFacing) & 0xFFF),
+              by = std::clamp(off, -CrouchWalls::kTurn, CrouchWalls::kTurn);
     const u16 to = u16((rd16(me + kFacing) + by) & 0xFFF);
     wr16(me + kFacing, to), wr16(me + kTurnTo, to);
     const u32 l = layer(me);
     if (s32(rd32(me + kMotion)) != motion) anim(c, me, motion, 8);
     else if (l && (rd32(l + kLayerFlags) & kOver)) anim(c, me, motion, 0);
-    if (const u32 at = layer(me))
-        wrf(at + kLayerSpeed, 5 * fast * (0.6f + 0.4f * std::clamp(float(rd32(me + kPush)) / 180.f, 0.f, 1.f)));
+    const float pace = walls.open(to) ? 0.6f + 0.4f * std::clamp(float(rd32(me + kPush)) / 180.f, 0.f, 1.f) : 0.f;
+    if (const u32 at = layer(me)) wrf(at + kLayerSpeed, 5 * fast * pace);
     return true;
 }
 
@@ -273,13 +266,19 @@ void postureTick(Ctx& c, u32 me) {
             wr32(pad + kPadHeld, held | kOneDirection);
             wr32(me + kWay, rd16(me + kFacing) & 0xFFF), wr32(me + kSquare, ~0u);
         } else if ((held & kPadDirections) && way >= 0 && !(sees & kButton)) {
-            const int to = wayPast(c, me, way & 0xFFF);
-            if (to >= 0) walks = walk(c, me, to);
+            const CrouchWalls walls = wallsRound(c, me);
+            const int to = walls.past(way & 0xFFF);
+            if (to >= 0) walks = walk(c, me, to, walls);
             trace(me, fn, walks, to < 0 ? 2 : to != (way & 0xFFF));
             wr32(pad + kPadHeld, held & ~kPadDirections);
         }
     }
-    if (walked && !walks && fn == g.crouch && rd32(me + kLying) != 1) anim(c, me, idleMotion(me), 8);
+    if (walked && !walks && fn == g.crouch && rd32(me + kLying) != 1) {
+        // (the step he was in goes on under the one he stands still in, for the frames from one to the other: not into a wall)
+        if (const u32 step = layer(me); step && !wallsRound(c, me).open(rd16(me + kFacing) & 0xFFF))
+            wrf(step + kLayerSpeed, 0);
+        anim(c, me, idleMotion(me), 8);
+    }
     trace(me, rd32(me + kState), walks);
 }
 
