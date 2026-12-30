@@ -297,10 +297,12 @@ struct Settings {
     // red, yellow, green, blue, white), each on its own
     int cameraConesOpacity = 30, claymoreGuideOpacity = 30, throwGuideOpacity = 30;
     int cameraConesColour = 0, claymoreGuideColour = 1, throwGuideColour = 4;
-    // (field_aids.cpp) with the camera mod's cameras a light on what lies there to be taken; where a grenade held ready
-    // would go; where a claymore in hand would lie, and it and those he has laid be set off; and, with those cameras, his own outline where
-    // something hides him
-    bool itemLights = false, throwGuide = false, claymoreGuide = false, snakeOutline = false;
+    // (pickups.cpp) with the camera mod's cameras: what lies there to be taken shown higher, its own light rising and
+    // falling, and without its turning round
+    bool modernPickups = false, pickupPulse = false, staticPickups = false;
+    // (field_aids.cpp) where a grenade held ready would go; where a claymore in hand would lie, and it and those he has
+    // laid be set off; and, with the camera mod's cameras, his own outline where something hides him
+    bool throwGuide = false, claymoreGuide = false, snakeOutline = false;
     bool detectMark = false;  // MGSV's mark: from where a guard is noticing Snake (gfx/detect_mark.cpp)
     int enemySight = 0;  // the guards' sight (guards.cpp): 0 the game's, 1 adaptive (with the camera mod on), 2 sharp
     bool devSaves = false;  // exclusive read-only DEV fixtures in title Load Game

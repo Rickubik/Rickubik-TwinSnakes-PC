@@ -40,7 +40,7 @@ and prints. On Linux the tests of damaged files want zlib, zstd and xxhash (`zli
 | `guest-math/`, `vertex-indices/` | the game's matrix sums and the largest index of a draw done many numbers at a time, against doing them one by one |
 | `scene-end/` | when the 3D scene of a picture is complete, so that its shadows never fall over the HUD |
 | `handheld/` | which computers are handheld ones, by what their maker wrote in them |
-| `field-marks/` | the cones, the throw guide and the claymores' areas: how strong at each opacity, the five colours, and which claymores are Snake's |
+| `field-marks/` | the cones, the throw guide and the claymores' areas: how strong at each opacity, the five colours, and which claymores are Snake's; how much higher an item is shown, under what is over it, and its glow |
 | `throw-path/` | how a thrown grenade goes, for the guide that draws it |
 | `vr-awards/` | the VR Missions' own achievements: rules, words and pictures |
 | `framegen/`, `upscaler/` | the presentation's shaders: generated pictures, FSR 1, HDR |

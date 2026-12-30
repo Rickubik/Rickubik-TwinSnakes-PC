@@ -13,6 +13,7 @@
 #include "table.h"
 #include "code_patch.h"
 #include "file_mods.h"
+#include "pickups.h"
 #include "hw/gx_fifo.h"
 #include "vr/vr.h"
 #include <string>
@@ -267,6 +268,7 @@ bool fnEntry(Ctx& c, u32 addr, u32 index) {
     if ((f & 8) && roofFlagEntry(c, index)) return true;
 #endif
     if ((f & vr::kFnVr) && vr::entry(c, addr, index)) return true;
+    if ((f & kFnPickups) && pickupPlaced(c, index)) return true;
     if (f & kFnChanged) return codepatch::runChanged(c, addr, index);
     if ((f & 16) && addr == kActorDestroy && !s_destroyNow && titleEndHeld(c.r[3])) return true;
     if ((f & 16) && addr == kGlassGradient && cardGlassProbe() && cardTitleLoadActive() &&
@@ -414,6 +416,7 @@ void traceFlagsApply() {
     roofFlagsApply();
 #endif
     vr::flagsApply();
+    pickupFlagsApply();
     if (g_trace)
         for (u32 i = 0; i < g_funcCount; i++) g_fnFlags[i] |= kFnTraced;
     codecFlagsApply();

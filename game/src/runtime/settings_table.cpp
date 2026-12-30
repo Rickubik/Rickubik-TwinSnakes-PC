@@ -409,9 +409,12 @@ const Row kRows[] = {
         "# red, yellow, green, blue or white. The same for the throw guide and the claymore guide, each on its own\n"),
     number<&Settings::cameraConesOpacity, 0, 100>("camera_cones_opacity", nullptr),
     words<&Settings::cameraConesColour, kFieldColourWords>("camera_cones_colour", nullptr),
-    flag<&Settings::itemLights>(
-        "item_lights",
-        "# with the camera mod's cameras: a light on the items there are to take, where they are seen\n"),
+    flag<&Settings::modernPickups>(
+        "modern_pickups",
+        "# with the camera mod's cameras, the items there are to take: shown higher (their place does not change), their own\n"
+        "# light rising and falling, and standing still instead of turning round; each on its own\n"),
+    flag<&Settings::pickupPulse>("pickup_pulse", nullptr),
+    flag<&Settings::staticPickups>("static_pickups", nullptr),
     flag<&Settings::throwGuide>("throw_guide", "# where a grenade held ready would go and come down\n"),
     number<&Settings::throwGuideOpacity, 0, 100>("throw_guide_opacity", nullptr),
     words<&Settings::throwGuideColour, kFieldColourWords>("throw_guide_colour", nullptr),

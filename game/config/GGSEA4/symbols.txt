@@ -110,6 +110,7 @@
 7F10B7E4 SightRayKind            # of what it met: 1 a wall, 2 a floor
 7F10B784 SightRaySurface         # (0x50 bytes, 0): what it met: a wall's two ends (x 0, z 4; x 10, z 14), a floor's way up (C, 2C, 1C)
 7F1C4C1C ItemUpdate              # (the actor r3) a thing that lies there to be taken: at +0x230, +0x5C it was (field_aids.cpp)
+7F1C3BAC ItemPlaces              # (the actor r3) puts its models where it is, +0xBC up of it, turned as +0x250: each of its frames (pickups.cpp)
 7F23D9F8 GrenadeUpdate           # (the actor r3) a grenade on its way: at +0x20, +0x30 how fast, +0x358 0 in the air, +0x2FC frames to go
 7F23BF44 ClaymoreUpdate          # (the actor r3) a claymore laid: at +0x150, +0x140 the middle of where it is set off
 7F2A6D10 SnakeThrows             # his state (+0xA44) with a grenade ready: +0xA78 1 held, +0xA7C frames held, how hard 0 to 2

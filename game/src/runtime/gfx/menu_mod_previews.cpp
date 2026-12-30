@@ -1,6 +1,7 @@
 // MODS > GAMEPLAY AND INTERFACE: its switches (each on its own, kept in settings.ini) and, under them, a small
 // moving picture of what the one chosen does, on or off as it is set at that moment.
 #include "../field_colours.h"
+#include "../pickup_look.h"
 #include "detect_mark.h"
 #include "menu_internal.h"
 
@@ -9,7 +10,7 @@
 namespace rt::gfx {
 namespace menu_impl {
 namespace {
-enum Which { kDetect, kCones, kThrow, kClaymore, kOutline, kSaveList, kLoadList };
+enum Which { kDetect, kCones, kThrow, kClaymore, kOutline, kPickup, kGlow, kStill, kSaveList, kLoadList };
 
 struct Stage {  // a picture of 640x200
     ImDrawList* dl;
@@ -161,6 +162,29 @@ void claymore(const Stage& p, float t, bool on, const Look& look) {
     p.man(cx - 150 * away, cy + 26 * away, q < 4.4f ? way : -1.4f, kSnakes);
 }
 
+// from the side: a ration on the floor as he goes by, higher or not, its light, its turning, its shadow where it lies
+void pickup(const Stage& p, float t, bool higher, bool glows, bool still) {
+    p.box(0, 168, p.wide, 200, kWall), p.line(0, 168, p.wide, 168, kWallTop);
+    const float x = p.wide / 2 + 60, turn = still ? 0.f : t * 1.9f, wide = 15 + 3 * std::fabs(std::cos(turn));
+    static float up = 0;
+    up += ((higher ? 26.f : 0.f) - up) * std::min(1.f, ImGui::GetIO().DeltaTime * 6);
+    const float y = 154 - up, light = glows ? pickupGlow(double(t)) / kPickupGlow : 0.f;
+    const auto lit = [&](int r, int g, int b) {
+        const int more = int(70 * light);
+        return IM_COL32(std::min(r + more, 255), std::min(g + more, 255), std::min(b + more, 255), 255);
+    };
+    p.dl->AddEllipseFilled(p.at(x, 171), ImVec2(17 * p.k, 3 * p.k), IM_COL32(0, 0, 0, 110));
+    p.box(x - wide, y - 6, x + wide, y + 6, lit(150, 132, 62));
+    p.dl->AddEllipseFilled(p.at(x, y - 6), ImVec2(wide * p.k, 4 * p.k), lit(184, 166, 88));
+    if (const float s = std::sin(turn); std::cos(turn) > 0)  // (its label, as it comes round)
+        p.box(x + s * wide - 6, y - 3, x + s * wide + 6, y + 3, lit(96, 140, 70));
+    const float sx = p.wide / 2 - 190 + std::fmod(t * 30, 190.f);
+    p.dl->AddCircleFilled(p.at(sx, 88), 8 * p.k, kSnakes, 24);
+    p.box(sx - 7, 98, sx + 7, 134, kSnakes);
+    const float step = 9 * std::sin(t * 6);
+    p.line(sx, 132, sx + step, 168, kSnakes, 6), p.line(sx, 132, sx - step, 168, kSnakes, 6);
+}
+
 // from the side: he crawls under a table
 void outline(const Stage& p, float t, bool on) {
     p.box(0, 168, p.wide, 200, kWall), p.line(0, 168, p.wide, 168, kWallTop);
@@ -278,6 +302,20 @@ void modsPlayRows(settings::Settings& s) {
         s.claymoreGuideOpacity = own.claymoreGuideOpacity, s.claymoreGuideColour = own.claymoreGuideColour;
         s_changed = true;
     }
+    if (row(kPickup, lang::t("Modern pickups"), s.modernPickups,
+            lang::t(
+                "With the camera mod's cameras: the items there to be taken are shown higher off the floor, so that they can be seen from "
+                "behind Snake. Only the picture of them: where they are and how they are taken does not change.")))
+        s_changed = true;
+    if (row(kGlow, lang::t("Pickup glow"), s.pickupPulse,
+            lang::t(
+                "With the camera mod's cameras: the light of the items themselves slowly rises and falls, a little. Nothing is drawn "
+                "around them or on the floor.")))
+        s_changed = true;
+    if (row(kStill, lang::t("Static pickups"), s.staticPickups,
+            lang::t(
+                "With the camera mod's cameras: the items there to be taken stand still instead of turning round.")))
+        s_changed = true;
     if (row(kOutline, lang::t("Snake's outline"), s.snakeOutline,
             lang::t(
                 "With the camera mod's cameras: Snake's own outline where something stands between him and the camera, as under tables and "
@@ -320,6 +358,9 @@ void modsPlayRows(settings::Settings& s) {
                       : shown == kCones    ? Shown{"Security cameras' view", s.cameraCones}
                       : shown == kThrow    ? Shown{"Throw guide", s.throwGuide}
                       : shown == kClaymore ? Shown{"Claymore guide", s.claymoreGuide}
+                      : shown == kPickup   ? Shown{"Modern pickups", s.modernPickups}
+                      : shown == kGlow     ? Shown{"Pickup glow", s.pickupPulse}
+                      : shown == kStill    ? Shown{"Static pickups", s.staticPickups}
                       : shown == kOutline  ? Shown{"Snake's outline", s.snakeOutline}
                       : shown == kSaveList ? Shown{"Modern SAVE menu", save}
                                            : Shown{"Modern LOAD menu", load};
@@ -328,6 +369,9 @@ void modsPlayRows(settings::Settings& s) {
     case kCones: cones(p, t, now.on, {fieldTint(s.cameraConesColour), s.cameraConesOpacity}); break;
     case kThrow: throwing(p, t, now.on, {fieldTint(s.throwGuideColour), s.throwGuideOpacity}); break;
     case kClaymore: claymore(p, t, now.on, {fieldTint(s.claymoreGuideColour), s.claymoreGuideOpacity}); break;
+    case kPickup:
+    case kGlow:
+    case kStill: pickup(p, t, s.modernPickups, s.pickupPulse, s.staticPickups); break;
     case kOutline: outline(p, t, now.on); break;
     default: list(p, t, now.on, shown == kSaveList);
     }

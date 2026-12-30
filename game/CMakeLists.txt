@@ -305,6 +305,7 @@ set(MGSTT_RUNTIME_SOURCES
     src/runtime/cover.cpp
     src/runtime/camera_cones.cpp
     src/runtime/field_aids.cpp
+    src/runtime/pickups.cpp
     src/runtime/guards.cpp
     src/runtime/mods.cpp
     src/runtime/codes.cpp

@@ -34,7 +34,6 @@ constexpr u32 kMap = 0xA4;  // of his control, the word before his slot
 constexpr u32 kStatusHi = 0x4C, kStatusLo = 0x48, kFirstPerson = 1, kLow = 0x20, kOverShoulder = 0x400;
 constexpr u32 kClaymore = 8, kChaff = 10, kStun = 11, kMagazine = 16, kGrenade = 17;  // (cheat_list.h)
 constexpr u32 kSightMarks = 0x10000;
-constexpr float kTurn = 6.2831853f;
 
 V place(u32 a) { return {guestFloat(a), guestFloat(a + 4), guestFloat(a + 8)}; }
 bool logs() {

@@ -1,6 +1,7 @@
 // clang++ -std=c++20 -I game/src/runtime tests/field-marks/field_marks_test.cpp
 #include "field_colours.h"
 #include "mine_marks.h"
+#include "pickup_look.h"
 
 #include <cstdio>
 #include <cstring>
@@ -73,7 +74,31 @@ static void mines() {
     want(mineOfHis(1, 0, 4) && mineOfHis(0x401, 0, 8), "other marks of it");
 }
 
+static void pickups() {
+    want(pickupLift(166, 900, 1) == 332, "a ration in the open: by its own height", pickupLift(166, 900, 1));
+    want(pickupLift(166, 900, 0) == 0 && pickupLift(166, 900, -1) == 0, "not at all");
+    for (const float half : {0.f, 60.f, 166.f, 176.f, 400.f})
+        for (const float room : {-50.f, 0.f, 100.f, 206.f, 210.f, 300.f, 500.f, 900.f})
+            for (const float by : {.5f, 1.f, 1.5f}) {
+                const float up = pickupLift(half, room, by);
+                want(up >= 0, "never lower than the game has it", up);
+                want(up == 0 || up + half < room, "its top under what is over it", up);
+                want(up <= pickupLift(half, room, by + .5f), "more is no less", up);
+            }
+    want(pickupGlow(0) == 0 && std::fabs(pickupGlow(kPickupBeat / 2) - kPickupGlow) < .01f,
+         "from nothing to all of it");
+    want(kPickupBeat >= 1.5 && kPickupBeat <= 2.5, "slowly");
+    float most = 0;
+    for (int i = 0; i < 2000; i++) {
+        const float a = pickupGlow(i / 60.), b = pickupGlow((i + 1) / 60.);
+        want(a >= 0 && a <= kPickupGlow, "no more than that", a);
+        most = std::max(most, std::fabs(a - b));
+    }
+    want(most < 4, "no blinking: a little each picture", most);
+}
+
 int main() {
+    pickups();
     opacity();
     colours();
     mines();

@@ -31,6 +31,7 @@
 #include "gfx/lang.h"
 #include "mods.h"
 #include "os.h"
+#include "pickups.h"
 #include "realtime_codec.h"
 #include "savestate.h"
 #include "settings.h"
@@ -111,6 +112,7 @@ void rootSave() {
     w.buf.clear();
     w.buf.reserve(48u << 20);
     s_savedTb = tbNow();
+    pickupsSettle();
     memSaveState(w);
     threadsSaveState(w);
     cpuSaveState(w);

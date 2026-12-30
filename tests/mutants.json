@@ -1286,5 +1286,19 @@
   "why": "the area of one taken back stays",
   "from": "!(kind & 0x300)",
   "to": "!(kind & 0x100)"
+ },
+ {
+  "test": "field-marks",
+  "file": "game/src/runtime/pickup_look.h",
+  "why": "an item goes through the ceiling",
+  "from": "std::max(room - half - 40, 0.f)",
+  "to": "std::max(room, 0.f)"
+ },
+ {
+  "test": "field-marks",
+  "file": "game/src/runtime/pickup_look.h",
+  "why": "items blink",
+  "from": "std::cos(seconds * 6.283185307179586 / kPickupBeat)",
+  "to": "std::cos(seconds * 62.83185307179586 / kPickupBeat)"
  }
 ]
