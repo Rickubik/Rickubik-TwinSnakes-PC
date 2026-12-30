@@ -63,6 +63,11 @@ std::string stageName(const char* sym);
 // the card check at 19.2 s of the game's time from power-on (~1,150 retraces), the intro's load
 // begun ~0.3 s after it.
 constexpr int kSkipHz = 600;
+// A scene's cut (cut_trim.cpp) goes faster: what it leaves out is up to a minute long. Lab: MGSTT_CUT_HZ
+int cutHz() {
+    static const char* const asked = envGet("MGSTT_CUT_HZ");
+    return asked ? std::clamp(atoi(asked), 60, 9600) : 2400;
+}
 constexpr u32 kLogoRetracesMax = 3000;  // (a safety net: 50 s of the game's time)
 constexpr u32 kCardAskRetraces = 90;    // 1.5 s at normal speed
 constexpr u32 kTitleRetracesMax = 600;  // the title's load: shown after 10 s whatever happens
@@ -70,7 +75,8 @@ constexpr int kIntroPressesMax = 20;    // Start pressed every 30 retraces, 20 t
 enum class BootSkip { Unset, Logos, CardCheck, Intro, Title, Done };
 BootSkip s_boot = BootSkip::Unset;
 bool s_hide = false;  // nothing drawn (the boot is being skipped)
-bool s_fast = false;  // retraces, sound and disc at kSkipHz
+bool s_fast = false;  // retraces, sound and disc at s_fastHz
+int s_fastHz = kSkipHz;
 bool s_mute = false;
 bool cinematicSkip() { return s_hide; }
 int s_pace = 1;  // x1, x2, x4 (cinematicSpeed, below)
@@ -85,8 +91,8 @@ void applyVsync();  // (menu_draw.cpp)
 }
 // Applies s_fast and s_mute (after a change).
 void bootApply() {
-    const double speed = s_fast ? kSkipHz * 1001.0 / 60000.0 : 1.0;
-    viSetRate(s_fast ? kSkipHz : settings::appliedFps(settings::get().fps));
+    const double speed = s_fast ? s_fastHz * 1001.0 / 60000.0 : 1.0;
+    viSetRate(s_fast ? s_fastHz : settings::appliedFps(settings::get().fps));
     setAudioSpeed(speed, s_mute);
     setDvdBoost(speed);
     gfx::applyVsync();
@@ -100,12 +106,13 @@ void bootShow(const char* why) {
     logf("skip", "%s", why);
 }
 
-// The cut of the remake's over-the-top moments (cut_trim.cpp): the same unseen, silent run at kSkipHz, never while
+// The cut of the remake's over-the-top moments (cut_trim.cpp): the same unseen, silent run, faster still, never while
 // the boot is being skipped
 bool cinematicFastForward(bool on) {
     if (s_boot != BootSkip::Done && s_boot != BootSkip::Unset) return false;
     if (s_hide == on && s_fast == on && s_mute == on) return true;
     s_hide = s_fast = s_mute = on;
+    s_fastHz = on ? cutHz() : kSkipHz;
     bootApply();
     return true;
 }
