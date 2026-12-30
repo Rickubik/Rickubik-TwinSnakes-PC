@@ -95,6 +95,8 @@ void setAudioSpeed(double speed, bool mute) {
     s_audioSpeed = speed < 1.0 ? 1.0 : speed;
     s_audioMute = mute;
 }
+// a run in which nothing is heard, many times faster (a cinematic skipped, a scene's cut): what only makes the sound is left out
+bool soundUnheard() { return s_audioMute && s_audioSpeed > 2.0; }
 void setDvdBoost(double boost) { s_dvdBoost = boost < 1.0 ? 1.0 : boost; }
 
 void viSetRate(int fps) {
@@ -176,9 +178,9 @@ void onVi() {
     mods::codesFrame();  // Gecko / Action Replay codes and patches, like Dolphin once per field
     codepatch::retrace();  // game code changed by them: compared, a slice every retrace
     vr::recordsTick();  // (VR Missions) the records to the profile
-    gameStateTick();     // [state] lines (hle_game.cpp)
+    gameStateTick();  // [state] lines (hle_game.cpp)
     if (s_discChosen.exchange(false)) startDiscChange();  // (disc 2 chosen in the menu meanwhile)
-    ra::frame();         // RetroAchievements: server replies, then this frame's checks (Dolphin: once per field too)
+    ra::frame();  // RetroAchievements: server replies, then this frame's checks (Dolphin: once per field too)
     viFrameHook();
     // The timer fires a little late every time (and the guest may be busy for a moment): counting
     // the next period from the actual retrace ran 60 fps at ~59 and 144 at ~139. Schedule early by
@@ -208,7 +210,7 @@ u16 viRead(u32 off) {
 // display copies into a scratch buffer the VI never shows.
 std::vector<u32> s_viFbs;
 u32 s_viTop[2] = {};  // the two most recent distinct top-field frame buffers (front and back)
-u32 s_viFlips = 0;    // times the VI was pointed at another top-field frame buffer
+u32 s_viFlips = 0;  // times the VI was pointed at another top-field frame buffer
 
 void viNoteFb(u32 hiOff) {
     const u32 v = (u32(vi[hiOff / 2]) << 16) | vi[hiOff / 2 + 1];

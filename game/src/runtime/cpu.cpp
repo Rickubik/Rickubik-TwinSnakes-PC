@@ -184,6 +184,7 @@ void roofFlagsApply();
 static const u32 kGlassDraw = gameSym("TitleGlassDraw"), kGlassGradient = gameSym("TitleGlassGradient");
 static const u32 kGlassModel = gameSym("TitleGlassModel"), kGlassModelLR = gameSym("TitleGlassModelLR");
 static const u32 kActorDestroy = gameSym("ActorDestroy");
+static const u32 kReverbs = gameSym("AXProcessAux");
 static const u32 kScheduler = gameSym("ActorScheduler");
 // (playable characters) What the game keeps from one area to the next, Snake's pack above all, goes down from the top of
 // a room of 3.5 MiB it never checks the end of; his own pack leaves about 300 KiB. A person whose textures are bigger
@@ -269,6 +270,7 @@ bool fnEntry(Ctx& c, u32 addr, u32 index) {
 #endif
     if ((f & vr::kFnVr) && vr::entry(c, addr, index)) return true;
     if ((f & kFnPickups) && pickupPlaced(c, index)) return true;
+    if ((f & kFnUnheard) && soundUnheard()) return true;
     if (f & kFnChanged) return codepatch::runChanged(c, addr, index);
     if ((f & 16) && addr == kActorDestroy && !s_destroyNow && titleEndHeld(c.r[3])) return true;
     if ((f & 16) && addr == kGlassGradient && cardGlassProbe() && cardTitleLoadActive() &&
@@ -417,6 +419,8 @@ void traceFlagsApply() {
 #endif
     vr::flagsApply();
     pickupFlagsApply();
+    for (u32 i = 0; kReverbs && i < g_funcCount; i++)
+        if (g_funcTable[i].addr == kReverbs) g_fnFlags[i] |= kFnUnheard;
     if (g_trace)
         for (u32 i = 0; i < g_funcCount; i++) g_fnFlags[i] |= kFnTraced;
     codecFlagsApply();

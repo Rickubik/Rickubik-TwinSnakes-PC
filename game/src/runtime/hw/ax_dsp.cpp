@@ -625,6 +625,7 @@ void processVoice(u32 pbAddr) {
     s32 last = 0;
     bool ran = false;
     s32 kindGain = 32768;  // the music / speech / effects volume (audioKindGain)
+    const bool unheard = soundUnheard();  // (where it is and how loud goes on as ever; it is not added to anything)
     for (int ms = 0; ms < 5; ms++) {
         // parameter updates (pairs of PB word index, value) take effect at their millisecond
         for (u16 n = v.w[PB_UPD_NUM + ms]; n; n--) {
@@ -671,7 +672,8 @@ void processVoice(u32 pbAddr) {
         s32 vol = v.w[PB_VE_VOL];
         const s32 vdelta = s16(v.w[PB_VE_DELTA]);
         if (muted) psxse::level(pbAddr, (vol + std::clamp(vol + vdelta * kSub, 0, 0xFFFF)) / 2, v.w[PB_VL], v.w[PB_VR]);
-        for (int i = 0; i < kSub; i++) {
+        for (int i = unheard ? kSub - 1 : 0; i < kSub; i++) {
+            if (unheard) vol = std::clamp(vol + vdelta * (kSub - 1), 0, 0xFFFF);
             smp[i] = muted ? 0 : s32((s64(smp[i]) * vol) >> 15);
             if (kindGain != 32768) smp[i] = s32((s64(smp[i]) * kindGain) >> 15);
             peak = std::max(peak, std::abs(smp[i]));
@@ -688,6 +690,10 @@ void processVoice(u32 pbAddr) {
             s32 mv = v.w[bus[b].vol];
             const s32 md = s16(v.w[bus[b].delta]);
             if (mv == 0 && md == 0) continue;
+            if (unheard) {
+                v.w[bus[b].vol] = u16(std::clamp(mv + md * kSub, 0, 0xFFFF));
+                continue;
+            }
             s32* d = bus[b].dst + base;
             const int split = b == 6 ? 0 : b == 7 ? 1 : -1;  // aux B L/R
             for (int i = 0; i < kSub; i++) {

@@ -43,6 +43,7 @@
 # The SDK's AX library (audio): its DSP ucode is run by src/runtime/hw/ax_dsp.cpp
 8003167C AXInit                  # registers the "AX" banner (0x8027DED0 -> 0x801E1B50), AXInitEx(0)  [USA 80032030]
 80032A80 AXOutInit               # 3 output buffers of 640 bytes at 0x801F3220, the DSP task (ucode 0x801E36C0), AI DMA  [USA 80033434]
+80031D3C AXProcessAux            # the reverbs: hands each aux bus to the game's effect, one 5 ms frame at a time
 800326B0 AXOutNewFrame           # builds the list (0x8003297C), mails 0xBABE0180 + its address  [USA 80033064]
 80031FC8 AXBuildCommandList      # (S buffer 0x801F39A0, output buffer): commands 0 7/17 2 3 4 5 19/16 18 14 15  [USA 8003297C]
 80032868 AXOutAiCallback         # AI DMA interrupt: a new frame unless the DSP is still busy, the next output buffer  [USA 8003321C]

@@ -354,7 +354,7 @@ extern bool g_trace;
 // Each recompiled function checks its flag first (gen/table.cpp, in table order): traced, or its
 // code changed by a mod or on the disc (code_patch.cpp). fnEntry returns true when it ran the
 // function itself (in the interpreter); the recompiled body is skipped then.
-enum : u8 { kFnTraced = 1, kFnChanged = 2, kFnCodecProbe = 4, kFnPickups = 64 };
+enum : u8 { kFnTraced = 1, kFnChanged = 2, kFnCodecProbe = 4, kFnPickups = 64, kFnUnheard = 128 };
 extern u8 g_fnFlags[];
 bool fnEntry(Ctx& c, u32 addr, u32 index);
 void traceFlagsApply();  // after g_trace was set: every function traced

@@ -167,6 +167,7 @@ double viRate();  // current retrace rate in Hz
 u32 viRetraceCount();  // retraces so far
 u32 viXfbLines();  // lines the VI scans out (304 for letterboxed cinematics, 450 in game)
 void setAudioSpeed(double speed, bool mute);  // hw.cpp: AI (audio) clock speed-up, output muted
+bool soundUnheard();  // hw.cpp: in such a run
 void setDvdBoost(double boost);  // hw.cpp: disc reads that much faster
 void gameStateTick();  // hle_game.cpp: every retrace: [state] lines when the area changes
 std::string gameStateText();  // hle_game.cpp: what the game is doing, for the log (marker lines): "" while unknown
