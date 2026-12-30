@@ -47,8 +47,40 @@ static void hanging() {  // by his hands from an edge: over it the game's, hangi
     }
 }
 
+// off a ledge, into the water, out of it: the player's camera all along; a door after it, and a fall, are the game's
+static void passing() {
+    W n;
+    auto i = here();
+    i.y = 1026.f;
+    want(n.update(i), 0, "at the ledge");
+    i.status = 0x06002000, i.passes = true, i.y = 24.f, i.ground = -1000.f;
+    for (int k = 0; k < 50; k++) want(n.update(i), 0, "stepping off it");
+    want(n.passes(), 1, "says so");
+    i.passes = false;
+    for (int k = 0; k < 6; k++) want(n.update(i), 0, "down, not yet the player's");
+    i.status = 0;
+    want(n.update(i), 0, "walking on");
+    want(n.passes(), 0, "over");
+    i.status = 0x46002000;
+    want(n.update(i), W::kTaken, "a lift after it is the game's");
+    i.passes = true;
+    want(n.update(i), 0, "into the water");
+    i.passes = false;
+    for (uint32_t k = 1; k < W::kLetsGo; k++) want(n.update(i), 0, "let go of in a moment");
+    want(n.update(i), W::kTaken, "it did not: something else has him");
+    i.status = 0, n.update(i), i.status = 0x2000, i.passes = true, i.y = i.ground + 9000.f;
+    want(n.update(i), W::kTaken, "a fall, the floor far below");
+    i.touches = 0;
+    want(n.update(i), 0, "no floor known yet: as he steps off");
+    i.touches = 1, i.y = i.ground + 1026.f, i.level = 1;
+    want(n.update(i), W::kScene, "a camera of the game's notices him in it");
+    i.level = 6, n.update(i), n.forget(), i.passes = false;
+    want(n.update(i), W::kTaken, "a state loaded: what was before it is nothing");
+}
+
 int main() {
     hanging();
+    passing();
     {
         W n;
         auto i = here();
@@ -108,6 +140,25 @@ int main() {
         want(n.update(i), 0, "beside the stairs, not on them");
         for (const uint32_t f : {0x000037C0u, 0x100037C1u, 0x00003FC1u, 0x00003FC3u})
             i.floor = f, want(n.update(i), 0, "slopes and ramps");
+    }
+    {  // a few steps: no staircase, and one that was is over at its own distance
+        W n;
+        auto i = here();
+        want(n.onSteps(i), 0, "a level floor: nothing to look up");
+        i.floor = 0x60009581;
+        want(n.onSteps(i), 1, "a marked floor: of a few steps?");
+        i.steps = true;
+        for (int k = 0; k < 200; k++) i.x += 10.f, want(n.update(i), 0, "down the dock's four steps");
+        i.steps = false, i.floor = 0x3000B7C1;
+        want(n.update(i), W::kStairs, "a staircase");
+        i.steps = true, i.floor = 0x60009581, i.x += 400.f;
+        want(n.update(i), W::kStairs, "steps right beside it");
+        i.x += 200.f;
+        want(n.update(i), 0, "off it");
+        i.room = 900.f;
+        want(n.update(i), W::kPassage, "too low to stand up in");
+        i.play = false;
+        want(n.onSteps(i), 0, "out of play");
     }
     {  // scenes and the game's hand on him, one in the other
         W n;
@@ -174,8 +225,32 @@ int main() {
         want(near(700, 2000, 2300, first, 0x20000000u), 0, "a map of other rooms than his");
         want(near(3500, 2000, 2500, first), 0, "far along the floor above");
         want(near(700, 0, 2800, first), 0, "under the second flight: it starts from another floor");
+        // the flights twice, a step further on: what is off the one and still beside the other is of the same staircase
+        want(near(700, 0, -900, {10700.f, 5010.f, -20270.f}), 0,
+             "the foot, last on it a little before the first of the two");
+        want(near(700, 4000, 5700, {10700.f, 8990.f, -14760.f}), 0, "the top, a little past it");
+        want(near(700, 2000, 2650, {10700.f, 7000.f, -17600.f}), 1, "between the two of them, on neither");
+        const auto few = [&](float x, float y, float z, uint32_t rooms = ~0u) {
+            return uint32_t(rt::fewSteps(peek, list, rooms, {10000.f + x, 5000.f + y, -20000.f + z}, W::kReach));
+        };
+        want(few(700, 1000, 1000), 0, "a staircase of two metres");
+        flight(6000, 7000, 0, 1000, 0, 1000, 0x60009581u), flight(6250, 7250, 0, 1000, 0, 1000, 0x6003BFD1u);
+        put16(cell + 0x16, 6);
+        want(few(6500, 500, 500), 1, "the dock's: a metre, alone");
+        want(few(7240, 990, 500), 1, "its last step");
+        want(few(6500, 500, 500, 0x20000000u), 0, "not in the rooms asked for");
+        want(few(9000, 0, 500), 0, "on none");
+        flight(6000, 7250, 1000, 2000, 2000, 3000, 0x60009581u), put16(cell + 0x16, 7);
+        want(few(6500, 500, 500), 0, "another goes on from its top, across a landing");
+        flight(6000, 7250, 3000, 4000, 0, 1000, 0x60009581u), put16(cell + 0x16, 8);
+        put32(floor + 32u * 6 + 0x14, 0x000037C3u);
+        want(few(6500, 500, 500), 1, "one on another storey is not of it");
+        want(near(6500, 0, -800, {16500.f, 5000.f, -19990.f}), 0, "its foot: nothing goes on");
+        flight(20000, 21500, 0, 2000, 0, 2000, 0x60009581u), put16(cell + 0x16, 9);
+        want(few(20700, 1000, 1000), 0, "a staircase of two metres, alone");
         put32(list, 0u);
         want(near(700, 2000, 2300, first), 0, "no map");
+        want(few(6500, 500, 500), 0, "no map, no steps");
         put32(list, 0x90000000u);
         want(near(700, 2000, 2300, first), 0, "a map that is not in memory");
     }

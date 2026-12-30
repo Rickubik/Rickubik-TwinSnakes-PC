@@ -1104,5 +1104,54 @@
   "why": "a pack the programs do not know goes by",
   "from": "if unknown or gone:",
   "to": "if gone and not unknown:"
+ },
+ {
+  "test": "camera-native",
+  "file": "game/src/runtime/camera_native.h",
+  "why": "a few steps are a staircase again (2.1.15 and before)",
+  "from": "(i.floor & kStairMark) && !i.steps",
+  "to": "(i.floor & kStairMark)"
+ },
+ {
+  "test": "camera-native",
+  "file": "game/src/runtime/camera_native.h",
+  "why": "off a ledge the game's camera again (2.1.15 and before)",
+  "from": "if (i.passes && (!floor || i.y - i.ground < kDrop)) passes_ = kLetsGo;",
+  "to": "if (false) passes_ = kLetsGo;"
+ },
+ {
+  "test": "camera-native",
+  "file": "game/src/runtime/camera_native.h",
+  "why": "a long fall kept as a step off a ledge",
+  "from": "i.y - i.ground < kDrop",
+  "to": "i.y - i.ground < 1e9f"
+ },
+ {
+  "test": "camera-native",
+  "file": "game/src/runtime/camera_native.h",
+  "why": "what comes after the water is never the game's",
+  "from": "else if (passes_) passes_--;",
+  "to": ""
+ },
+ {
+  "test": "camera-native",
+  "file": "game/src/runtime/stair_flights.h",
+  "why": "what is a little off one slope is another staircase than the other of the two",
+  "from": "same = same && f.lo[a] > his.lo[a] - 1.f && f.hi[a] < his.hi[a] + 1.f;\n        other",
+  "to": "same = false;\n        other"
+ },
+ {
+  "test": "camera-native",
+  "file": "game/src/runtime/stair_flights.h",
+  "why": "a staircase that goes on from a landing taken for a few steps",
+  "from": "return alone;",
+  "to": "return true;"
+ },
+ {
+  "test": "camera-native",
+  "file": "game/src/runtime/stair_flights.h",
+  "why": "a whole staircase taken for a few steps",
+  "from": "kFew = 1600.f",
+  "to": "kFew = 2600.f"
  }
 ]

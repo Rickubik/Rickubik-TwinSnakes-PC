@@ -122,6 +122,9 @@
 7F3CBBF4 CrawlZone               # (his work): he lies where the game goes to his eyes, a duct or a gap under something; his crawling states ask each frame
 7F3E6EA4 SnakeHangs              # his states by the hands from an edge, once he has hold of it: climbing back, along it, letting go, the fall and the landing
 7F3E854C SnakeHangsEnd           # (past the last of them)
+7F3B3C1C SnakeDrops              # his state as he steps off a ledge, down to the floor below
+7F3F4348 SnakeIntoWater          # his state on the way into the water, and out of it
+7F3F45BC SnakeOutOfWater
 7F3CF688 SnakeRun                # running
 7F3CF608 SnakeRunEnds            # (his work): what running leaves when another state takes over
 7F3D1004 SnakeCrouch             # crouched

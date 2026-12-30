@@ -179,6 +179,7 @@ void hle_MantisReadCard(Ctx& c) {
 // camera stands in for the mod's (camera_native.h says when; cameraWordTick), and the camera button waits (input.cpp). Its
 // crawl view is one the mod's free camera does not know; on stairs the stick was read against that camera, and a push along
 // the steps landed against the wall beside them. MGSTT_CAM_NATIVE=<bits>: which of the reasons count (15: all; for tests).
+// MGSTT_CAM_NATIVE_LOG=1: twice a second, what is read of him.
 static CameraNative s_native;
 static std::atomic<u32> s_nativeWhy{0};
 static bool s_cameraLoaded = false;
@@ -228,6 +229,16 @@ static bool hangsFromEdge() {
     const u32 state = rd32(him + kState);
     return state >= first && state < end;
 }
+// off a ledge, into the water or out of it: his state's function is one of the three
+static bool passesOver() {
+    static const u32 slot = gameSym("PlayerSlot"), drops = gameSym("SnakeDrops"), in = gameSym("SnakeIntoWater"),
+                     out = gameSym("SnakeOutOfWater");
+    constexpr u32 kState = 0xA44;
+    const u32 him = slot ? rd32(slot) : 0;
+    if (!isMem1(him) || !isMem1(him + kState)) return false;
+    const u32 state = rd32(him + kState);
+    return state && (state == drops || state == in || state == out);
+}
 static CameraNative::In nativeSigns() {
     static const u32 slot = gameSym("PlayerSlot"), status = gameSym("ViewMode");
     CameraNative::In i;
@@ -238,8 +249,20 @@ static CameraNative::In nativeSigns() {
     i.level = cameraLevelNow();
     i.touches = rd32(ctl + 0xC4), i.floor = rd32(ctl + 0xB8), i.room = rdf32(ctl + 0x94) - rdf32(ctl + 0x90);
     i.x = rdf32(ctl), i.y = rdf32(ctl + 4), i.z = rdf32(ctl + 8), i.ground = rdf32(ctl + 0x90);
-    if (s_native.offStairs(i)) {  // (looked up again only as he moves on)
-        static const u32 list = gameSym("MapList");
+    static const u32 list = gameSym("MapList");
+    if (CameraNative::onSteps(i)) {  // (looked up again only as he moves on)
+        static Spot was;
+        static u32 group = 0;
+        static bool steps = false;
+        const Spot at{i.x, i.ground, i.z};
+        const u32 map = list ? rd32(list) : 0;
+        if (map != group || std::hypot(at.x - was.x, at.y - was.y, at.z - was.z) > 100.f) {
+            was = at, group = map;
+            steps = list && fewSteps(guestPeek, list, ~0u, at, CameraNative::kReach);
+        }
+        i.steps = steps;
+    }
+    if (s_native.offStairs(i)) {
         static Spot was, left;
         static u32 rooms = 0;
         static bool landing = false;
@@ -265,9 +288,17 @@ static void nativeCameraTick(bool loaded) {
                                low, cameraRoomBehind()});
     signs.crawls = s_crawls;
     signs.hangs = signs.play && hangsFromEdge();
+    signs.passes = signs.play && passesOver();
     cameraCrawls(s_crawls && (zone || low), signs.ground, low ? signs.room : CameraNative::kLow);
     const u32 why = s_native.update(signs) & mask, was = s_nativeWhy.exchange(why);
     cameraHangs(s_native.hangs());
+    static const bool every = envFlag("MGSTT_CAM_NATIVE_LOG");
+    if (every && signs.play && viRetraceCount() % 30 == 0)
+        logf(
+            "camera",
+            "signs: why %u at %.0f %.0f %.0f floor %.0f (%08X) room %.0f touches %u level %d status %08X landing %d steps %d passes %d",
+            why, signs.x, signs.y, signs.z, signs.ground, signs.floor, signs.room, signs.touches, signs.level,
+            signs.status, signs.landing, signs.steps, signs.passes);
     if (why == was) return;
     static const struct {
         u32 bit;
@@ -315,11 +346,11 @@ void cameraRetrace() {
         constexpr u32 kLowRoom = addr::kCameraModLow, kStandsUp = 0x44898000u /* 1100 */, kNever = 0x41200000u /* 10 */;
         const u32 lowNow = rd32(kLowRoom), lowWant = s_crawls ? kNever : kStandsUp;
         if ((lowNow == kStandsUp || lowNow == kNever) && lowNow != lowWant) wr32(kLowRoom, lowWant);
-        // And while an action of the game's own goes on. Hanging from an edge is one, with the player's camera all the same: the
-        // test is made to find none (an instruction of the mod's program, which runs in the interpreter, code_patch.h)
+        // And while an action of the game's own goes on. Hanging from an edge is one, and so are a step off a ledge and the way
+        // into the water and out of it, with the player's camera all the same: the test is made to find none (an instruction of the mod's program, which runs in the interpreter, code_patch.h)
         constexpr u32 kTakenTest = addr::kCameraModTaken, kAsks = 0x754B4000u /* andis. r11, r10, 0x4000 */,
                       kFindsNone = 0x754B0000u;
-        const u32 testNow = rd32(kTakenTest), testWant = s_native.hangs() ? kFindsNone : kAsks;
+        const u32 testNow = rd32(kTakenTest), testWant = s_native.hangs() || s_native.passes() ? kFindsNone : kAsks;
         if ((testNow == kAsks || testNow == kFindsNone) && testNow != testWant) wr32(kTakenTest, testWant);
     }
     cameraWordTick(s_nativeWhy.load() != 0, loaded);
