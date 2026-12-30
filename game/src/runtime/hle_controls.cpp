@@ -491,6 +491,28 @@ namespace {
 // routes (the streams re-timed to 5 ticks, 60 poses, with their own pacing and hold) go first: no lift while
 // one plays (cut60RouteActive). =2: lifted for the whole cutscene, without the stream test (the first test: the
 // intro's titles ran twice as fast). =3: only the MGSTT_CUT60_LOG lines.
+// A Codec call between two parts of a cutscene (issue 16: the one after Snake takes his mask off): the scene's divisor, 2,
+// stayed for it, and the Codec's screens count pictures - its bars, its faces and its words went at half their speed. A
+// call in play has 0; it has 0 here too while the radio holds the game, and the scene gets its 2 back for its next part.
+// At a frame rate of 30 it is left as it is. MGSTT_CUT60_CALL=0: as before.
+void callInSceneLift() {
+    static const bool off = rt::envGet("MGSTT_CUT60_CALL") && atoi(rt::envGet("MGSTT_CUT60_CALL")) == 0;
+    static const u32 pauses = gameSym("PauseMask");
+    constexpr u32 kRadio = 1;
+    static bool lifted = false;
+    const bool call = !off && s_inScene && pauses && (peekGuest32(pauses) & kRadio) && settings::get().fps != 30 &&
+                      cinematicPace() == 1 && !s_cut60Lifted;
+    const u32 div = peekGuest32(kDivisor);
+    if (call && div == 2) {
+        wr32(kDivisor, 0);
+        if (!lifted) logf("cadence", "a call in the cutscene: divisor 2 -> 0, as in play");
+        lifted = true;
+    } else if (!call && lifted) {
+        if (div == 0 && s_inScene) wr32(kDivisor, 2);
+        logf("cadence", "the call in the cutscene is over: divisor back to 2");
+        lifted = false;
+    }
+}
 void cut60Lift() {
     if (static const int cut60Lift = rt::envGet("MGSTT_CUT60_LIFT") ? atoi(rt::envGet("MGSTT_CUT60_LIFT")) : 1;
         cut60Lift) {
@@ -763,6 +785,7 @@ void gameStateTick() {
         }
     }
     cut60Lift();
+    callInSceneLift();
     // Frame rate 30: in play the game's own
     // divisor goes 0 -> 2, as its cadence-control actor does in heavy scenes: the game waits two retraces a frame and
     // moves by its time delta (+0x4F454), so it plays at its speed at 30 a second. Only 0 is changed (the codec's 1 and
