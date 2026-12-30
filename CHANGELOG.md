@@ -30,6 +30,21 @@ This is a beta. It was tested on one computer, with Windows 11 and with Linux. *
 - With the 3D cameras, items can be **shown higher**, **glow** a little and **stand still**, each on its own. The light and the ring that 2.1.15 put on them are gone.
 - The versions of a scene are called **1998**, **2004** and **2004 (Reduced)**.
 
+### Tests: what passed and what is missing (30 December 2026, 2 pm in Brazil)
+
+This beta went out **before its final round of tests was finished**. How it really stands, with the files here:
+
+- **Passed on Windows, the four editions, with the game modules from here put in our test installations:** crouched against a wall, the item and inventory sounds, the clean briefing opening, and opening MODS > GAME with the 3D box.
+- **Passed on Linux** (Ubuntu inside Windows): the American, European and Japanese editions, played from a save.
+- **Failed on Linux, the Korean edition:** the weapon wheel did not open in the test. The computer was overloaded and the area was slow to open; we think that is why, but we have not repeated it yet.
+- **AppImage: not approved.** It downloaded the extra content, but the test stopped on a mistake of its own, before the files were checked and the game opened.
+- **Updating from 2.1.15 with the launcher, and going back to it: not tested yet** with the files here, in any edition. Keep a copy of the `Profile` folder (saves and settings) before you update.
+- **New install:** with the Korean edition the programs installed are the ones here; its content and opening the game are still to be checked. Not tested yet with the other three.
+- **Android:** the test on a virtual tablet is still running, with no result.
+- **Steam Deck, ROG Ally and a real Android device:** not tested.
+
+The tests go on, and this text will be updated with what they give, failures included.
+
 ### Known limits
 
 - Nine Codec calls of the Spanish dub end early.
@@ -65,6 +80,21 @@ O que os jogadores relataram da 2.1.15 em consoles portáteis e no Android, e o 
 - A visão das **câmeras**, a área das **claymores** e o **guia de arremesso** têm, cada um, opacidade e uma de cinco cores. A claymore que você põe continua marcada.
 - Com as câmeras 3D, os itens podem ficar **mais altos**, **brilhar** um pouco e **ficar parados**, cada coisa por si. A luz e o aro que a 2.1.15 punha neles saíram.
 - As versões de uma cena se chamam **1998**, **2004** e **2004 (Reduzida)**.
+
+### Testes: o que passou e o que falta (30/12/2026, 14h)
+
+Esta beta saiu **antes de terminar a rodada final de testes**. O estado real, com os arquivos daqui:
+
+- **Passou no Windows, nas quatro edições, com os módulos do jogo daqui colocados nas nossas instalações de teste:** agachado contra a parede, sons de item e inventário, abertura do briefing limpo, e abrir MODS > JOGO com a caixa 3D.
+- **Passou no Linux** (Ubuntu dentro do Windows): edições dos EUA, da Europa e do Japão, jogadas a partir de um save.
+- **Reprovado no Linux, edição coreana:** a roda de armas não abriu no teste. O computador estava sobrecarregado e a fase demorou a abrir; achamos que foi isso, mas ainda não repetimos.
+- **AppImage: sem aprovação.** Baixou o conteúdo extra, mas o teste parou por um erro do próprio teste, antes de conferir os arquivos e abrir o jogo.
+- **Atualizar da 2.1.15 pelo launcher e voltar a ela: ainda não testado** com os arquivos daqui, em nenhuma edição. Guarde uma cópia da pasta `Profile` (saves e ajustes) antes de atualizar.
+- **Instalar do zero:** na edição coreana os programas instalados conferem com os daqui; falta conferir o conteúdo e abrir o jogo. Nas outras três, ainda não testado.
+- **Android:** o teste no tablet virtual ainda está em andamento, sem resultado.
+- **Steam Deck, ROG Ally e aparelho Android de verdade:** não testados.
+
+Os testes continuam, e este texto será atualizado com o que der, inclusive o que reprovar.
 
 ### Limites conhecidos
 
