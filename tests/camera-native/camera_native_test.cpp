@@ -186,6 +186,10 @@ void scenes() {
     want(n.update(i), W::kSight, "and off them");
     i.sight = false;
     want(n.update(i), 0, "the sight put away");
+    want(W::atSight(0x801), true, "through the rifle's sight");
+    want(W::atSight(0x6000001), false, "his own eyes");
+    want(W::atSight(0x6000801), false, "his own eyes, the weapon raised");
+    want(W::atSight(1), false, "nothing raised");
     i.floor = 0x0003BFD1, i.status = 0x22;
     n.update(i);
     i.play = false;

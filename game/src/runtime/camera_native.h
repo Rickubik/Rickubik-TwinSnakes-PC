@@ -15,8 +15,8 @@
 //    Hanging from an edge is such an action too, but the player moves him there, for as long as his hands hold out: from the
 //    moment he has hold of it the picture is the player's again, until he is up or down. And so are a step off a ledge onto
 //    a floor in sight below, and into the water and out of it: a second or so each, on the spot
-//  - he looks through a sight (the PSG1's, the Stinger's): his own eyes, without the mark the first person view puts in his
-//    status, which is all the mod goes by. Its picture was from behind his back there
+//  - he looks through a sight (the PSG1's, the Stinger's): his own eyes, with the weapon raised in his status, which the
+//    mod does not take for them. Its picture was from behind his back there
 // All of it is there again in a state loaded in the middle, and in several at once the game's camera stays until the last is over.
 #pragma once
 
@@ -57,6 +57,8 @@ public:
     float lastGround() const { return ground_; }
     float lastZ() const { return z_; }
 
+    // the weapon raised and no aim in his status: 00000801 at a sight, 06000001 in the first person view
+    static constexpr bool atSight(uint32_t status) { return (status & 0x6000800u) == 0x800u; }
     static bool low(const In& i) { return (i.touches & 1) && (i.touches & 2) && i.room < kLow; }
 
     uint32_t update(const In& i) {

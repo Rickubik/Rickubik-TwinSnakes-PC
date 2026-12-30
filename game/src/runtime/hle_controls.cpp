@@ -290,7 +290,7 @@ static void nativeCameraTick(bool loaded) {
     signs.crawls = s_crawls;
     signs.hangs = signs.play && hangsFromEdge();
     signs.passes = signs.play && passesOver();
-    signs.sight = signs.play && !(signs.status & 3) && firstPersonAim();
+    signs.sight = signs.play && CameraNative::atSight(signs.status) && firstPersonAim();
     cameraCrawls(s_crawls && (zone || low), signs.ground, low ? signs.room : CameraNative::kLow);
     const u32 why = s_native.update(signs) & mask, was = s_nativeWhy.exchange(why);
     cameraHangs(s_native.hangs());
