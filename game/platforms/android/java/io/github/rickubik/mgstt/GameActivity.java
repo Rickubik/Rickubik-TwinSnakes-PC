@@ -8,6 +8,8 @@ import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
 import android.os.Process;
 import android.util.Log;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 
 import dev.encounter.aurora.AuroraSurface;
@@ -56,6 +58,26 @@ public class GameActivity extends SDLActivity {
             getWindow().setAttributes(attributes);
         }
         super.onCreate(state);
+        wholeScreen();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) wholeScreen();
+    }
+
+    /**
+     * The game's window is the whole screen, whether the system's bars are up or not: they come over the picture and take
+     * none of its lines. Laid out under them, 1020 lines of 1080 were stretched over the screen and the top of the HUD was
+     * lost (issue 19: a Retroid Pocket 6, Android 13; worked out from its photos).
+     */
+    private void wholeScreen() {
+        getWindow().setDecorFitsSystemWindows(false);
+        final WindowInsetsController bars = getWindow().getInsetsController();
+        if (bars == null) return;
+        bars.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        bars.hide(WindowInsets.Type.systemBars());
     }
 
     private boolean hasDevSettings() {
