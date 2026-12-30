@@ -13,9 +13,10 @@ a Steam Deck or an Android device.
 | MODS > GAME no longer closes the game with the 3D box installed | the four editions | not affected |
 | Cameras' view and claymores' marks | the four editions | not checked |
 | The DARPA chief's scene with the Spanish dub (issue #20) | Europe, 100 seconds of it | Europe, all of it |
-| Aiming while lying down, with the view's button held | not checked | the four editions |
-| Crouched beside a wall | not checked | the four editions, at 30 FPS |
-| Pickup and inventory sounds, the clean briefing, a call within a cutscene | not checked | the four editions, at 30 FPS |
+| Aiming while lying down, with the view's button held | not checked in play | the four editions |
+| Crouched beside a wall | the four editions | the four editions, at 30 FPS |
+| Pickup and inventory sounds, the clean briefing | the four editions | the four editions, at 30 FPS |
+| A call within a cutscene | not checked | the four editions, at 30 FPS |
 
 ## Still open
 
@@ -25,5 +26,6 @@ a Steam Deck or an Android device.
 - Issues #17 and #19. Issues #15, #16 and #20 stay open until someone confirms them on the device they came from.
 - How the items are shown higher and with a glow may still change.
 - The tests `damaged-states`, `framegen` and `upscaler` were not run on the PC the work is done on: it lacks xxHash and
-  Dawn.
-- The installers and packages of 2.1.16 are not made.
+  Dawn. They pass on GitHub's.
+- The installers and packages of 2.1.16 are not made: they wait for the two new packs of PlayStation sound to be on the
+  server, and for an update from 2.1.15 to be tested with them.

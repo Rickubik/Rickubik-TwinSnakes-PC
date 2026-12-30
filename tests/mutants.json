@@ -1073,9 +1073,9 @@
  {
   "test": "extra-content",
   "file": "game/src/runtime/content/content.cpp",
-  "why": "the voices with the cries of other characters are asked for again",
-  "from": "\"vr24-ps1-voices-2115-r2\",",
-  "to": "\"vr24-ps1-voices\","
+  "why": "the PlayStation's effects are in no pack that is asked for",
+  "from": "\"vr24-ps1-effects-2116-r3\",",
+  "to": ""
  },
  {
   "test": "extra-content",

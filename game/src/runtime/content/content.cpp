@@ -79,9 +79,11 @@ const std::vector<Choice>& choices() {
         {"mods",
          {"rc1-base", "rc1-ps1", "rc1-roupas", "rc1-videos", "vr24-scenes-1998", "vr24-vr-missions", cam, pt},
          true},
-        // (the soundtrack in two: the pieces of each disc, and the ones of both, which came in 2.1.15)
+        // (the soundtrack in two: the pieces of each disc, and the ones of both, which came in 2.1.15; the PlayStation's
+        // voices and its effects each in a pack: the effects are small, and what changes)
         {"audio",
-         {"vr24-soundtrack", "vr24-ps1-voices-2115-r2", "vr24-voice-es", "classic-ost-v14-shared-2115-r1"},
+         {"vr24-soundtrack", "vr24-ps1-voices-2116-r3", "vr24-ps1-effects-2116-r3", "vr24-voice-es",
+          "classic-ost-v14-shared-2115-r1"},
          false},
         {"faces", {"codec-hd"}, false},
         {"art", {"arte"}, false}};

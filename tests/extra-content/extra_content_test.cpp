@@ -169,13 +169,14 @@ int main(int argc, char** argv) {
     const Made each{
         "vr24-soundtrack",
         {{stream + "disc1/audio/stream/0037L", noise(9000, 1)}, {stream + "disc2/audio/stream/0049L", noise(8000, 2)}}};
-    const Made voices{"vr24-ps1-voices-2115-r2", {{"mods/ps1-voices/effects.bin", noise(70000, 3)}}};
+    const Made lines{"vr24-ps1-voices-2116-r3", {{"mods/ps1-voices/voices.bin", noise(40000, 8)}}};
+    const Made voices{"vr24-ps1-effects-2116-r3", {{"mods/ps1-voices/effects.bin", noise(70000, 3)}}};
     const Made spanish{"vr24-voice-es",
                        {{"mods/voice-es/disc1/demo.dat", noise(50000, 4)}, {"mods/voice-es/mod.txt", "es"}}};
     const Made both{"classic-ost-v14-shared-2115-r1",
                     {{stream + "common/shared/audio/stream/0004L", noise(30000, 5)},
                      {stream + "common/shared/audio/stream/0004R", noise(30000, 6)}}};
-    const std::vector<Made> now{each, voices, spanish, both};
+    const std::vector<Made> now{each, lines, voices, spanish, both};
     const std::string record = "content/audio.txt";
     size_t room = 0;
     for (const auto& m : now)
@@ -190,7 +191,7 @@ int main(int argc, char** argv) {
     for (const auto& m : now) inPlace(m.files, "new"), check(asked(m.name) == 1, "new: " + m.name + " fetched once");
     check(audio().installed && audio().download == 0 && audio().more == 0, "new: in place, nothing more to download");
     const std::string whole = readAll(s_user / record);
-    check(std::count(whole.begin(), whole.end(), '\n') == 8, "new: the record has its version and seven files");
+    check(std::count(whole.begin(), whole.end(), '\n') == 9, "new: the record has its version and eight files");
     check(rt::content::progress().done == rt::content::progress().total, "new: the bar is full");
     check(install() == State::Done && s_asked.empty(), "again: nothing is asked of the server");
 
@@ -198,7 +199,7 @@ int main(int argc, char** argv) {
     const auto before = [&] {
         fs::remove_all(s_user);
         std::string version, files;
-        for (const Made* m : {&each, &voices, &spanish}) {
+        for (const Made* m : {&each, &lines, &voices, &spanish}) {
             version += sha(bytesOf(*m)).substr(0, 16);
             for (const auto& [path, data] : m->files) writeAll(s_user / path, data), files += path + "\n";
         }
@@ -237,7 +238,7 @@ int main(int argc, char** argv) {
     Made louder = voices;
     louder.files = {{"mods/ps1-voices/effects.bin", noise(70000, 7)}};
     before();
-    serve({each, louder, spanish, both});
+    serve({each, lines, louder, spanish, both});
     check(list() == State::Ready &&
               audio().download == s_server[both.name + ".000.rkz"].size() + s_server[voices.name + ".000.rkz"].size(),
           "a pack made anew, its file of the same size: to download");
@@ -250,7 +251,7 @@ int main(int argc, char** argv) {
     {
         fs::remove_all(s_user);
         const std::string cries = "mods/ps1-voices/effects.bin";
-        const Made first{"vr24-ps1-voices", {{cries, noise(70000, 17)}}};
+        const Made first{"vr24-ps1-voices", {{cries, noise(70000, 17)}, *lines.files.begin()}};
         std::string version, files;
         for (const Made* m : {&each, &first, &spanish, &both}) {
             version += sha(bytesOf(*m)).substr(0, 16);
@@ -258,11 +259,13 @@ int main(int argc, char** argv) {
         }
         writeAll(s_user / record, version + "\n" + files);
         serve(now);
-        check(
-            list() == State::Ready && audio().outdated && audio().download == s_server[voices.name + ".000.rkz"].size(),
-            "from 2.1.15: only the voices are to download");
-        check(install() == State::Done && s_asked == std::vector<std::string>{voices.name + ".000.rkz"},
-              "from 2.1.15: the voices' new pack fetched, and no other");
+        check(list() == State::Ready && audio().outdated &&
+                  audio().download ==
+                      s_server[lines.name + ".000.rkz"].size() + s_server[voices.name + ".000.rkz"].size(),
+              "from 2.1.15: only the voices and the effects are to download");
+        check(install() == State::Done &&
+                  s_asked == std::vector<std::string>{lines.name + ".000.rkz", voices.name + ".000.rkz"},
+              "from 2.1.15: their two new packs fetched, and no other");
         for (const auto& m : now) inPlace(m.files, "from 2.1.15");
         const std::string record2 = readAll(s_user / record);
         check(record2.find(cries) != std::string::npos && record2.find(cries) == record2.rfind(cries),
@@ -281,7 +284,7 @@ int main(int argc, char** argv) {
     inPlace(voices.files, "a damaged pack: what was here stays");
     s_server["list.json"] += " ";
     check(list() == State::Failed, "another list: refused");
-    serve({each, voices, spanish});
+    serve({each, lines, voices, spanish});
     check(list() == State::Ready && audio().installed, "a list without the new pack: what is here is all of it");
     fs::remove(s_user / record);
     check(install() == State::Failed && !fs::exists(s_user / record),
