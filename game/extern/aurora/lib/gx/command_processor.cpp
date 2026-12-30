@@ -741,11 +741,19 @@ constexpr u32 AimStableCopies = 45;
 struct XPlace {
   u32 copy = 0;
   u32 run = 0;
+  u32 alone = 0;     // display copies it held it for with no HUD window open
+  u32 aloneCopy = 0; // the last of those
   bool known = false;
 };
 std::unordered_map<u64, XPlace> sXPlaces;
+u32 sWindowOpenedCopy = 0; // the display copy a HUD window opened at
+// Held its place for as long before the HUD window opened, and until then: a part of a sight (the binoculars', the digital
+// camera's), which the window opens over and which stays where it was.
+bool there_before_window(const XPlace& p) noexcept {
+  return g_gxState.hudWindowSide != 0 && p.alone >= AimStableCopies && sWindowOpenedCopy - p.aloneCopy <= 3;
+}
 u32 sXPlacesSwept = ~0u; // the display copy of the last sweep
-bool x_place_known(float minX, float maxX) noexcept {
+const XPlace& x_place(float minX, float maxX) noexcept {
   const auto q = [](float v) { return static_cast<u64>(static_cast<uint32_t>(static_cast<int32_t>(std::lround(v * 2048.f)))); };
   const u32 now = g_gxState.dispCopyCount;
   // (snow and other particles are 2D pieces at new places every frame: places not held lately go,
@@ -753,7 +761,7 @@ bool x_place_known(float minX, float maxX) noexcept {
   // At most one sweep a display copy: once the places held lately and the known ones passed the
   // limit, a sweep for every piece walked the whole table thousands of times a frame (The Twin
   // Snakes' Heliport in the snow, first-person view: 60 -> 26 fps on a Steam Deck after ~35 s,
-  // x_place_known 23% of the game's time).
+  // x_place 23% of the game's time).
   if (sXPlaces.size() > 4096 && sXPlacesSwept != now) {
     sXPlacesSwept = now;
     std::erase_if(sXPlaces, [now](const auto& e) { return !e.second.known && now - e.second.copy > 4; });
@@ -762,14 +770,19 @@ bool x_place_known(float minX, float maxX) noexcept {
     }
   }
   XPlace& p = sXPlaces[q(minX) << 32 | q(maxX)];
-  if (p.run == 0 || now - p.copy > 3) {
+  const bool anew = p.run == 0 || now - p.copy > 3;
+  if (anew) {
     p.run = 1;
   } else if (now != p.copy) {
     p.run++;
   }
+  if (g_gxState.hudWindowSide == 0 && (anew || now != p.copy)) {
+    p.alone = anew ? 1 : p.alone + 1;
+    p.aloneCopy = now;
+  }
   p.copy = now;
   p.known = p.known || p.run >= AimStableCopies;
-  return p.known;
+  return p;
 }
 
 void anchored_frame() noexcept {
@@ -945,11 +958,11 @@ int chain_side(float minX, float maxX, float minY, float maxY) noexcept {
 
 // A HUD window's piece hanging from one that went to a side (this frame or the last): within its
 // width, touching its top or bottom (The Twin Snakes' EQUIP tab under the description panel, the
-// equipped item's box under that). 1: right, -1: left, 0: neither.
-int attached_side(float minX, float maxX, float minY, float maxY) noexcept {
+// equipped item's box under that). Only the pieces at the window's side count. 1: right, -1: left, 0: neither.
+int attached_side(float minX, float maxX, float minY, float maxY, int ws) noexcept {
   constexpr float tol = 0.02f, gap = 0.03f;
   const auto hangs = [&](const AnchoredRect& r) {
-    return minX >= r.minX - tol && maxX <= r.maxX + tol &&
+    return r.right == (ws > 0) && minX >= r.minX - tol && maxX <= r.maxX + tol &&
            (std::abs(maxY - r.minY) <= gap || std::abs(minY - r.maxY) <= gap);
   };
   for (const auto& list : sAnchored) {
@@ -1001,12 +1014,13 @@ int row_side(float minX, float maxX, float minY, float maxY, int ws) noexcept {
   return 0;
 }
 
-// 1: inside a piece anchored right, -1: left, 0: neither
-int contained_side(float minX, float maxX, float minY, float maxY) noexcept {
+// 1: inside a piece anchored right, -1: left, 0: neither. only: the pieces at that side (0: at either)
+int contained_side(float minX, float maxX, float minY, float maxY, int only = 0) noexcept {
   constexpr float tol = 0.02f;
+  const auto counts = [only](const AnchoredRect& r) { return only == 0 || r.right == (only > 0); };
   for (const auto& list : sAnchored) {
     for (const auto& r : list) {
-      if (minX >= r.minX - tol && maxX <= r.maxX + tol && minY >= r.minY - tol && maxY <= r.maxY + tol) {
+      if (counts(r) && minX >= r.minX - tol && maxX <= r.maxX + tol && minY >= r.minY - tol && maxY <= r.maxY + tol) {
         return r.right ? 1 : -1;
       }
     }
@@ -1016,7 +1030,7 @@ int contained_side(float minX, float maxX, float minY, float maxY) noexcept {
   const float center = (minX + maxX) * 0.5f;
   for (const auto& list : sCornerBoxes) {
     for (const auto& r : list) {
-      if (center >= r.minX - LineJoin && center <= r.maxX + LineJoin && minY >= r.minY - LineJoin &&
+      if (counts(r) && center >= r.minX - LineJoin && center <= r.maxX + LineJoin && minY >= r.minY - LineJoin &&
           maxY <= r.maxY + LineJoin) {
         return r.right ? 1 : -1;
       }
@@ -1288,7 +1302,15 @@ ProjScale ortho_scale(GXVtxFmt fmt, const u8* verts, u32 vtxCount, u32 vtxSize, 
     anchored_frame();
     const ProjScale toRight{1.f / k, 1.f / v, 1.f, 1.f - 1.f / k};
     const ProjScale toLeft{1.f / k, 1.f / v, 1.f, 1.f / k - 1.f};
-    const bool placeKnown = x_place_known(minX, maxX);
+    if (g_gxState.hudWindowSide != sWindowPanelsSide) {
+      if (sWindowPanelsSide == 0) {
+        sWindowOpenedCopy = g_gxState.dispCopyCount;
+      }
+      sWindowPanelsSide = g_gxState.hudWindowSide;
+      sWindowPanels.clear();
+    }
+    const XPlace& place = x_place(minX, maxX);
+    const bool placeKnown = place.known, before = there_before_window(place);
     // A bar reaching the 4:3 frame's edge on one side (half of a frame's top or bottom bar: The
     // Twin Snakes' intro scanner): its outer end goes to the screen's edge, its inner end stays
     // where the 4:3 layout puts it, so the bar joins what moved to the edge with what stayed in
@@ -1315,19 +1337,17 @@ ProjScale ortho_scale(GXVtxFmt fmt, const u8* verts, u32 vtxCount, u32 vtxSize, 
     // next to the panel's right end: they go right with the list. Pieces reaching further than
     // 0.8 to the other side (the radar, the weapon box, the credits) and centered ones (subtitles,
     // the call prompt) go by the rules below.
-    if (g_gxState.hudWindowSide != sWindowPanelsSide) {
-      sWindowPanelsSide = g_gxState.hudWindowSide;
-      sWindowPanels.clear();
-    }
-    if (const int ws = g_gxState.hudWindowSide; ws != 0) {
+    // What was there before the window opened is none of the window's: a sight's pieces under it went to its side with it, and
+    // the panel's right border, inside a piece of the digital camera's frame, to the other one.
+    if (const int ws = g_gxState.hudWindowSide; ws != 0 && !before) {
       if (ws < 0 ? (minX <= -0.40f && maxX <= 0.80f) : (maxX >= 0.40f && minX >= -0.80f)) {
         note_anchored(minX, maxX, minY, maxY, ws > 0);
         return ws > 0 ? toRight : toLeft;
       }
-      if (const int side = contained_side(minX, maxX, minY, maxY); side == ws) {
+      if (const int side = contained_side(minX, maxX, minY, maxY, ws); side == ws) {
         return side > 0 ? toRight : toLeft;
       }
-      if (const int side = attached_side(minX, maxX, minY, maxY); side == ws) {
+      if (const int side = attached_side(minX, maxX, minY, maxY, ws); side == ws) {
         note_anchored(minX, maxX, minY, maxY, ws > 0);
         return side > 0 ? toRight : toLeft;
       }
