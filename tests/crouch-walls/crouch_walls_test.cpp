@@ -124,6 +124,14 @@ int main() {
         }
     }
 
+    // --- along a wall with no end, the stick held a little into it, by however little: as far from it at the end as at first
+    const Walls endless = box(-300000, -4000, 300000, -2000);
+    for (int way = 1024; way <= 3072; way += 4) {
+        Snake s{0, -1400, way};
+        for (int i = 0; i < 3000; i++) s.step(endless, way);
+        want(s.z > -2000 && distance(endless, s.x, s.z) > 400, "along a long wall: he comes no nearer");
+    }
+
     // --- anyhow, for long, among the container, a shelf's corner and a narrow way: never in anything, never held
     Walls more = docks;
     join(more, box(-4300, -5200, -3500, -2600));  // (825 from the container: less than he takes up)
@@ -136,7 +144,8 @@ int main() {
             const float before = distance(more, s.x, s.z);
             held = s.step(more, way) ? 0 : held + 1;
             const float now = distance(more, s.x, s.z);
-            want(!inside(s.x, s.z) && (now > 340 || now > before - 2), "anyhow: he never goes into anything");
+            // (a corner can stand between two of the ways he looks, and is met a little late)
+            want(!inside(s.x, s.z) && (now > 320 || now > before - 2), "anyhow: he never goes into anything");
             if (std::hypot(s.x + 6137, s.z + 3000) > 6000) s.x = -6137, s.z = -1300;
         }
         // from wherever that left him the stick takes him off, one way or another

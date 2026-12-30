@@ -1193,15 +1193,22 @@
   "test": "crouch-walls",
   "file": "game/src/runtime/crouch_walls.h",
   "why": "only the way he faces ahead counts, and not how near he is",
-  "from": "return then >= kKeep || then > nearest() - 1;",
+  "from": "return then >= kKeep || then > nearest() - kSame;",
   "to": "return then >= kKeep;"
  },
  {
   "test": "crouch-walls",
   "file": "game/src/runtime/crouch_walls.h",
   "why": "he is let in from beside it",
-  "from": "return then >= kKeep || then > nearest() - 1;",
-  "to": "return then >= kKeep / 3 || then > nearest() - 1;"
+  "from": "return then >= kKeep || then > nearest() - kSame;",
+  "to": "return then >= kKeep / 3 || then > nearest() - kSame;"
+ },
+ {
+  "test": "crouch-walls",
+  "file": "game/src/runtime/crouch_walls.h",
+  "why": "a little nearer at each step is no nearer: along a long wall he ends inside it",
+  "from": "kSame = .02f;",
+  "to": "kSame = 1;"
  },
  {
   "test": "crouch-walls",

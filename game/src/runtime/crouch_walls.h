@@ -21,6 +21,8 @@ public:
     // he comes to those of here a little nearer than to them (his shoulders are, crouched)
     static constexpr float kLook = 473, kKeep = 424, kStep = 40;
     static constexpr int kTurn = 110;  // how far he turns in a frame
+    // what counts as no nearer: the sums' own error and no more, or along a long wall he is let into it little by little
+    static constexpr float kSame = .02f;
 
     void forget() { n_ = 0; }
     // one met, from his middle; which way it faces, to any length and to either side
@@ -41,7 +43,7 @@ public:
     }
     bool open(int way) const {
         const float then = after(way);
-        return then >= kKeep || then > nearest() - 1;
+        return then >= kKeep || then > nearest() - kSame;
     }
     // the way he goes for the one the stick points: that one, or the nearest to it that is open (along the wall); -1 none,
     // or he is asked squarely into it
