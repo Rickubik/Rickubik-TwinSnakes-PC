@@ -288,12 +288,19 @@ void applyLightbar() {  // JoystickAccess held
 }
 
 void applyRumble() {  // JoystickAccess held
+    const u64 from = tbNow();
+    bool any = false;
     for (u32 i = 0; i < PAD_CHANMAX; i++)
         if (s_rumbleWant[i] != s_rumbleSent[i]) {
             s_rumbleSent[i] = s_rumbleWant[i];
             onSystemStack([&] { PADControlMotor(i, s_rumbleWant[i]); });
             if (i == 0) rumbleFreeControllers(s_rumbleWant[i]);
+            any = true;
         }
+    // (said in the log a few times: a controller that keeps the game waiting shows in a player's report)
+    static int lines = 0;
+    if (const u64 took = tbNow() - from; any && took > kTbClock / 500 && lines < 8)
+        lines++, logf("input", "rumble: the controller took %.1f ms of the picture", double(took) * 1e3 / kTbClock);
 }
 namespace {
 // Port 1 follows the controller in use: one on no port that has a button pressed (or a trigger
