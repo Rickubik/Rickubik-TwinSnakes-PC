@@ -52,6 +52,7 @@ CPP = {
     "regflow": (50000, ["tests/recompiler/regflow_test.cpp", RECOMPILER + "/regflow.cpp"], [], []),
     "save-sync": (25, ["tests/save-sync/save_sync_test.cpp", RUNTIME + "/save_sync.cpp", RUNTIME + "/card_image.cpp"], [], []),
     "scene-end": (20000, ["tests/scene-end/scene_end_test.cpp"], [RUNTIME + "/gfx"], []),
+    "scene-versions": (300, ["tests/scene-versions/scene_versions_test.cpp"], [], []),
     "settings": (14900, ["tests/settings/settings_test.cpp", RUNTIME + "/settings_table.cpp", RUNTIME + "/scene_list.cpp"], [], []),
     "stick-clicks": (51, ["tests/stick-clicks/stick_clicks_test.cpp"], [], []),
     "tap-or-hold": (2500, ["tests/tap-or-hold/tap_or_hold_test.cpp"], [], []),

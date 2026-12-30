@@ -315,7 +315,7 @@ void savesRows(settings::Settings& s) {
 bool s_scenePage = false;
 int s_scenePageRow = 0;
 bool s_confirmScenes = false;
-const char* const kSceneModes[] = {"VANILLA", "REDUCED", "1998", "CUSTOM"};
+const char* sceneModeName(int mode) { return lang::t(mode == kSceneCustom ? "CUSTOM" : sceneVersionName(mode)); }
 bool scenePageShown() { return s_scenePage; }
 void scenePageOpen(int row) {
     s_scenePage = true;
@@ -334,13 +334,10 @@ void scenePageClose() {
 }
 // a choice among the ways a scene can play here, one after the other
 int sceneModeRow(const char* id, const char* text, const char* help, int mode, bool reduced, bool ps1, bool custom) {
-    int ways[4], n = 0, cur = 0;
-    for (int k = 0; k < 4; k++)
-        if (k == kSceneVanilla || k == mode || (k == kSceneReduced && reduced) || (k == kScenePs1 && ps1) ||
-            (k == kSceneCustom && custom))
-            cur = k == mode ? n : cur, ways[n++] = k;
+    const SceneVersions here = sceneVersions(reduced, ps1, custom, mode);
+    const int n = here.n, cur = here.at(mode);
     const bool sel = rowBegin(text, help);
-    return ways[choiceStep(cur, n, selector(id, lang::t(kSceneModes[ways[cur]]), cur > 0, cur < n - 1, sel), sel)];
+    return here.way[choiceStep(cur, n, selector(id, sceneModeName(mode), cur > 0, cur < n - 1, sel), sel)];
 }
 void sceneRows(settings::Settings& s) {
     bool reduced = false, ps1 = false;
@@ -349,9 +346,9 @@ void sceneRows(settings::Settings& s) {
     const int row = s_row;
     const std::string help =
         std::string(lang::t(
-            "How the remake's cutscenes play. VANILLA: The Twin Snakes' own. REDUCED: without their most "
-            "over-the-top seconds (the screen goes black while they pass). 1998: the scenes made again with the "
-            "PlayStation game's direction. CUSTOM: each one as you choose below.")) +
+            "How the remake's cutscenes play. 1998: the scenes made again with the PlayStation game's direction. "
+            "2004: The Twin Snakes' own. 2004 (Reduced): the same without their most over-the-top seconds (the "
+            "screen goes black while they pass). CUSTOM: each one as you choose below.")) +
         (ps1 ? ""
              : lang::t(" The 1998 scenes are a pack of their own (scenes-1998 in the mods folder): it is not here.")) +
         lang::t(
@@ -384,17 +381,13 @@ void pageScenes(settings::Settings& s) {
         const bool sel = rowBegin(
             lang::t("All the scenes"),
             lang::t("The same choice for every scene of the list at once (a scene without it stays as in the game)."));
-        int ways[3] = {kSceneVanilla}, n = 1, cur = -1;
-        if (reduced) ways[n++] = kSceneReduced;
-        if (ps1) ways[n++] = kScenePs1;
-        for (int k = 0; k < n; k++)
-            if (ways[k] == same) cur = k;
-        const int step = choiceStep(std::max(cur, 0), n,
-                                    selector("allscenes", cur < 0 ? lang::t("MIXED") : lang::t(kSceneModes[ways[cur]]),
-                                             cur != 0, cur < n - 1, sel),
-                                    sel);
-        if (step != std::max(cur, 0) || (cur < 0 && sel && (s_in.accept || s_in.dxFirst))) {
-            for (int& mode : s.sceneModes) mode = ways[step];
+        const SceneVersions here = sceneVersions(reduced, ps1);
+        const int n = here.n, cur = here.at(same), from = cur < 0 ? here.at(kSceneVanilla) : cur;
+        const int step = choiceStep(
+            from, n,
+            selector("allscenes", cur < 0 ? lang::t("MIXED") : sceneModeName(same), cur != 0, cur < n - 1, sel), sel);
+        if (step != from || (cur < 0 && sel && (s_in.accept || s_in.dxFirst))) {
+            for (int& mode : s.sceneModes) mode = here.way[step];
             s_changed = true;
         }
     }
@@ -405,9 +398,9 @@ void pageScenes(settings::Settings& s) {
             if (c.disc != disc) continue;
             const bool less = sceneHas(i, kSceneReduced), old = sceneHas(i, kScenePs1);
             const std::string help =
-                std::string(lang::t("VANILLA: The Twin Snakes' own.")) +
-                (less ? lang::t(" REDUCED: without its most over-the-top seconds.") : "") +
-                (old ? lang::t(" 1998: with the PlayStation game's direction.") : "") +
+                std::string(old ? lang::t("1998: made again with the PlayStation game's direction. ") : "") +
+                lang::t("2004: The Twin Snakes' own.") +
+                (less ? lang::t(" 2004 (Reduced): without its most over-the-top seconds.") : "") +
                 (old && !sceneFits(i)
                      ? lang::t(" (The pack's version is for another edition of this disc: the game's own plays.)")
                      : "") +

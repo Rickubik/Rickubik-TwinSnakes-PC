@@ -1153,5 +1153,33 @@
   "why": "a whole staircase taken for a few steps",
   "from": "kFew = 1600.f",
   "to": "kFew = 2600.f"
+ },
+ {
+  "test": "scene-versions",
+  "file": "game/src/runtime/scene_versions.h",
+  "why": "2004 listed before 1998",
+  "from": "{int(kScenePs1), int(kSceneVanilla), int(kSceneReduced), int(kSceneCustom)}",
+  "to": "{int(kSceneVanilla), int(kScenePs1), int(kSceneReduced), int(kSceneCustom)}"
+ },
+ {
+  "test": "scene-versions",
+  "file": "game/src/runtime/scene_versions.h",
+  "why": "the numbers of the settings file in the order shown",
+  "from": "kSceneVanilla, kSceneReduced, kScenePs1, kSceneCustom }",
+  "to": "kScenePs1, kSceneVanilla, kSceneReduced, kSceneCustom }"
+ },
+ {
+  "test": "scene-versions",
+  "file": "game/src/runtime/scene_versions.h",
+  "why": "the choice not in the list when its pack is gone",
+  "from": "mode == held || ",
+  "to": "mode == held + 9 || "
+ },
+ {
+  "test": "scene-versions",
+  "file": "game/src/runtime/scene_versions.h",
+  "why": "1998 called 2004",
+  "from": "mode == kScenePs1 ? \"1998\"",
+  "to": "mode == kSceneCustom ? \"1998\""
  }
 ]

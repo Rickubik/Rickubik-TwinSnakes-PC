@@ -293,7 +293,6 @@ int sceneModeOfStream(u32 stream, const char** piece) {
 }
 
 std::string sceneSays(u32 stream) {
-    static constexpr const char* kNames[] = {"VANILLA", "REDUCED", "1998"};
     const char* piece = nullptr;
     const int gets = sceneModeOfStream(stream, &piece), all = modeOfAll();
     if (!piece)
@@ -307,7 +306,7 @@ std::string sceneSays(u32 stream) {
                                        }) -
                           std::begin(kSceneList));
     const int asked = all == kSceneCustom ? std::clamp(settings::get().sceneModes[scene], 0, int(kScenePs1)) : all;
-    std::string says = std::string(kSceneList[scene].key) + "/" + piece + ": " + kNames[asked] + " asked" +
+    std::string says = std::string(kSceneList[scene].key) + "/" + piece + ": " + sceneVersionName(asked) + " asked" +
                        (s_theater.load() >= 0 && demoTheaterOn() ? " (on the theater's page)"
                         : all == kSceneCustom                    ? " (its own choice)"
                                                                  : " (for all the scenes)");

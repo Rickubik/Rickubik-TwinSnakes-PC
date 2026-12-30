@@ -21,6 +21,7 @@
 #include <string>
 
 #include "ctx.h"
+#include "scene_versions.h"
 
 namespace rt {
 
@@ -50,7 +51,6 @@ bool sceneRemakeHasPicture(u32 stream);  // the pack has any of it for this scen
 // The scenes one by one (the setting exaggerated_scenes=3, each one's in scene_modes): their name in the settings file is
 // the same whatever the disc, the region and the pack. A scene has up to four streams: its versions (armed or not, Meryl's
 // story or Otacon's) or its parts, each at its place in the European demo.dat and in the American (and Japanese) one.
-enum SceneMode : int { kSceneVanilla, kSceneReduced, kScenePs1, kSceneCustom };  // (the values of exaggerated_scenes)
 struct SceneChoice {
     const char* key;
     const char* title;  // a key of lang.h

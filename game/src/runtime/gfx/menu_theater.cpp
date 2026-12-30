@@ -103,7 +103,8 @@ bool s_pageUp = false;
 // The versions a card's scenes can be seen in (none: the whole chapter's), and the one they will play in: the theater's
 // own choice where the card has it, or as the settings say (kSceneCustom: not all of them the same)
 struct Versions {
-    int ways[3] = {kSceneVanilla}, n = 1, now = kSceneVanilla;
+    SceneVersions here;
+    int now = kSceneVanilla;
 };
 Versions versionsOf(const LibPart* p) {
     Versions v;
@@ -115,31 +116,23 @@ Versions versionsOf(const LibPart* p) {
         const int mode = sceneModeOf(i);
         same = same < 0 || same == mode ? mode : int(kSceneCustom);
     }
-    if (reduced) v.ways[v.n++] = kSceneReduced;
-    if (old) v.ways[v.n++] = kScenePs1;
+    v.here = sceneVersions(reduced, old);
     if (const int own = sceneTheaterChoice(); own >= 0) {
-        for (int k = 0; k < v.n; k++)
-            if (v.ways[k] == own) v.now = own;
+        if (v.here.at(own) >= 0) v.now = own;
     } else if (same >= 0) {
         v.now = same;
     }
     return v;
 }
-const char* versionName(int mode) {
-    static const char* const kNames[] = {"ORIGINAL", "REDUCED", "1998", "MIXED"};
-    return lang::t(kNames[std::clamp(mode, 0, 3)]);
-}
+const char* versionName(int mode) { return lang::t(mode == kSceneCustom ? "MIXED" : sceneVersionName(mode)); }
 void nextVersion(const LibPart* p) {
     const Versions v = versionsOf(p);
-    if (v.n < 2) return;
-    int k = 0;
-    while (k < v.n && v.ways[k] != v.now) k++;
-    const int mode = v.ways[k < v.n ? (k + 1) % v.n : 0];
+    if (v.here.n < 2) return;
+    const int mode = v.here.after(v.now);
     sceneTheaterChoose(mode);
     menuCursorSound();
-    static const char* const kNames[] = {"original", "reduced", "1998"};
     logf("scenes", "theater: %s, the scenes in their %s version (the story's setting stays)", p ? p->id : "the chapter",
-         kNames[mode]);
+         sceneVersionName(mode));
 }
 
 }  // namespace
@@ -322,9 +315,9 @@ void theaterChosen(const std::vector<const LibPart*>& parts, int n, int kWhole, 
         if (p ? p->kind != LibKind::Scenes : s_sel != kWhole) return;
         const Versions v = versionsOf(p);
         ty += 4.f;
-        lines(std::string(lang::t("VERSION")) + ": " + versionName(v.now), v.n > 1 ? kAmber : kDim, 1);
-        lines(lang::t(v.n < 2              ? "This part has only the original."
-                      : v.now == kScenePs1 ? "What was not made again plays as the original."
+        lines(std::string(lang::t("VERSION")) + ": " + versionName(v.now), v.here.n > 1 ? kAmber : kDim, 1);
+        lines(lang::t(v.here.n < 2         ? "This part has only its 2004 version."
+                      : v.now == kScenePs1 ? "What was not made again plays in its 2004 version."
                                            : ""),
               kDim, 3);
     }
@@ -465,7 +458,7 @@ void theaterPage(float t) {
         const LibPart* const chosen = card1 ? parts[size_t(s_sel)] : nullptr;
         const Versions v = versionsOf(chosen);
         const std::string version = std::string(lang::t("VERSION")) + ": " + versionName(v.now);
-        if (s_sel != kMake && v.n > 1) h.push_back({s_usingPad ? padName("Y", "TRIANGLE") : "V", version.c_str()});
+        if (s_sel != kMake && v.here.n > 1) h.push_back({s_usingPad ? padName("Y", "TRIANGLE") : "V", version.c_str()});
         h.push_back({s_usingPad ? padName("B", "CIRCLE") : lang::t("ESC"), lang::t("CHAPTERS")});
         float w = -px * 1.5f, fit = px;
         for (const auto& [key, what] : h)
