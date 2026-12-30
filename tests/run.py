@@ -41,6 +41,7 @@ CPP = {
         "card_image", "pack_table", "stage_pack", "content/json", "content/pack_streams", "content/vcdiff", "content/xz_stream")], [], ["z", "zstd"]),
     "damaged-states": (3800, ["tests/damaged/states_test.cpp", "tests/damaged/new.cpp", RUNTIME + "/state_file.cpp"], [], ["zstd"]),
     "dpad-keys": (39, ["tests/dpad-keys/dpad_keys_test.cpp"], [], []),
+    "dub-cuts": (4000, ["tests/dub-cuts/dub_cuts_test.cpp", RUNTIME + "/dub_cuts.cpp"], [], []),
     "effect-sound": (900, ["tests/effect-sound/effect_sound_test.cpp"] + [RUNTIME + "/%s.cpp" % s for s in ("effect_sound", "pack_table")], [], []),
     "extra-content": (60, ["tests/extra-content/extra_content_test.cpp", "game/src/common/disc_image.cpp"] + [
         RUNTIME + "/content/%s.cpp" % s for s in ("content", "json", "pack_streams", "vcdiff", "xz_stream")], ["tests/extra-content"], ["z", "zstd"]),

@@ -310,6 +310,7 @@ set(MGSTT_RUNTIME_SOURCES
     src/runtime/codes.cpp
     src/runtime/code_patch.cpp
     src/runtime/file_mods.cpp
+    src/runtime/dub_cuts.cpp
     src/runtime/file_mods_build.cpp
     src/runtime/file_mods_read.cpp
     src/runtime/voice_pack.cpp

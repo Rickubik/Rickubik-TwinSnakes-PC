@@ -37,6 +37,15 @@ bool readReplaced(const Replaced& r, u64 at, u8* dst, u32 len) {
     if (got < std::streamsize(len)) memset(dst + got, 0, len - size_t(got));
     return got == std::streamsize(len);
 }
+
+bool readMounted(disc::Image& img, const Replaced& r, u64 at, u8* dst, u32 len) {
+    if (r.disc) return img.read(r.origOff + at, dst, len);
+    return eachPiece(r.fromDisc, at, len, [&](bool fromDisc, u64 from, u32 n) {
+        u8* to = dst + (from - at);
+        return fromDisc ? img.read(r.origOff + from, to, n) : readReplaced(r, from, to, n);
+    });
+}
+
 namespace {
 // Regression: disc 2, Communication Tower A, Otacon 141.12; Codec call closes immediately.
 // The PT-BR translation's codec.dat is 15,824 bytes smaller than the disc's and its calls moved; the game still asks

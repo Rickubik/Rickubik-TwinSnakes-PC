@@ -202,9 +202,7 @@ void mountScenes(Overlay& o, disc::Image& img, int number, u8* entry) {
     if (by != o.byPath.end()) demo = o.files[by->second];
     else demo.disc = true, demo.origOff = be32(entry + 4), demo.origSize = demo.size = be32(entry + 8);
     if (demo.made || demo.size % 2048) return;
-    const auto get = [&](u64 at, u8* to, u32 n) {
-        return demo.disc ? img.read(demo.origOff + at, to, n) : readReplaced(demo, at, to, n);
-    };
+    const auto get = [&](u64 at, u8* to, u32 n) { return readMounted(img, demo, at, to, n); };
     const std::string made = sceneRemakeMount(number, u32(demo.size / 2048), get);
     std::error_code ec;
     const u64 more = made.empty() ? 0 : fs::file_size(pathOf(made), ec);
@@ -383,6 +381,17 @@ ModRules modRules(int number, const std::vector<u8>& fst, const std::map<std::st
     return {pairOn, ninjaOn, demoAny, modStage, langDemo, langMovie, discDemoSize};
 }
 
+// The scenes a dub's demo.dat has with too little sound (dub_cuts.h) are read from the disc, and its lines are heard over
+// them: only from a dub that has them in a pack (sceneSoundDub). MGSTT_DUB_CUTS=0: they are left as the dub has them
+void dubCuts(Replaced& r, const ModFolder& m) {
+    static const bool off = rt::envGet("MGSTT_DUB_CUTS") && !strcmp(rt::envGet("MGSTT_DUB_CUTS"), "0");
+    if (off || !m.scenes || r.size != r.origSize) return;
+    r.fromDisc = dubCutScenes(r.size, [&](u64 at, u8* to, u32 n) { return readReplaced(r, at, to, n); });
+    if (!r.fromDisc.empty())
+        logf("mods", "%s: %zu cutscenes whose sound ends early in its demo.dat: the disc's, with its lines over them",
+             m.name.c_str(), r.fromDisc.size());
+}
+
 // a mod's file that stays out under these rules; file: its vox.dat may be another one of the mod's
 bool leftOut(const ModFolder& m, const std::string& rel, fs::path& file, const ModRules& rules) {
     const auto& [pairOn, ninjaOn, demoAny, modStage, langDemo, langMovie, discDemoSize] = rules;
@@ -537,6 +546,7 @@ void build(Overlay& o, disc::Image& img, int number) {
             put32(e + 8, u32(size));
             o.byPath[rel] = o.files.size();
             o.files.push_back({voff, size, file, paths[it->second], int(k), origOff, origSize});
+            if (rel == "demo.dat") dubCuts(o.files.back(), m);
             perMod[k]++;
             voff += (size + kAlign - 1) / kAlign * kAlign;
             if (who != characters::kSnake && rel == "stage.dat") madeAt = voff, voff += kMadeRoom;

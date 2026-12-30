@@ -959,6 +959,20 @@
   "to": "camera -= 0.f * ahead;"
  },
  {
+  "test": "dub-cuts",
+  "file": "game/src/runtime/dub_cuts.cpp",
+  "why": "a scene of the dub put right is still taken from the disc",
+  "from": "crcOf(start.data(), start.size()) == c.check",
+  "to": "crcOf(start.data(), start.size()) != 0"
+ },
+ {
+  "test": "dub-cuts",
+  "file": "game/src/runtime/dub_cuts.cpp",
+  "why": "a read that begins before the scene takes it from the dub",
+  "from": "upTo(from, false), upTo(to, true);",
+  "to": "at < from ? upTo(to, false) : upTo(to, true);"
+ },
+ {
   "test": "effect-sound",
   "file": "game/src/runtime/effect_sound.cpp",
   "why": "an old pack's cries are taken as they are (2.1.14 and before)",

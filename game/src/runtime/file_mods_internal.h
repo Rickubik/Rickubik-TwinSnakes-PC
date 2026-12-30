@@ -4,6 +4,7 @@
 #include "file_mods.h"
 #include "bytes.h"
 #include "cut60_route.h"
+#include "dub_cuts.h"
 #include <atomic>
 #include <algorithm>
 #include <chrono>
@@ -70,6 +71,7 @@ struct Replaced {
     bool scenes = false;  // the scene pack's streams (scene_remake.h)
     int vr = 0;  // (VR Missions) 1 the title's pack, 2 and 3 the two stages': made when asked for (vr/vr_stage.cpp)
     bool song = false;  // (VR Missions) music
+    Parts fromDisc = {};  // (a dub's demo.dat) the scenes that are read from the disc's own: dub_cuts.h
 };
 // bytes of the disc the game gets changed
 struct Patch {
@@ -126,7 +128,8 @@ fs::path pathOf(const std::string& s);
 void put32(u8* p, u32 v);
 bool readReplaced(const Replaced& r, u64 at, u8* dst, u32 len);
 extern std::atomic<bool> s_characterOn;
-bool readReplaced(const Replaced& r, u64 at, u8* dst, u32 len);
+// a replaced file as the drive gives it: the mod's, and the disc's own where that is the one to read
+bool readMounted(disc::Image& img, const Replaced& r, u64 at, u8* dst, u32 len);
 // The heliport's sound bank is on the first disc alone. With the second in the drive its two files, kept from the first,
 // go past the end of the disc; the game's table has no room for a line more, so while a mission's stage is the one asked
 // for they have the lines of a bank only the story there loads (vrStageAsked)

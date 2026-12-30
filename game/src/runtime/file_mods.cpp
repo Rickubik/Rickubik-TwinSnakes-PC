@@ -510,7 +510,7 @@ bool read(disc::Image& img, int number, u64 off, void* dst, u32 len) {
             if (r && off < r->voff + r->size) {
                 n = u32(std::min<u64>(end, r->voff + r->size) - off);
                 const u64 at = codecRemap(img, *r, off - r->voff, n);  // (stale call places of a replaced codec.dat)
-                ok &= r->disc ? img.read(r->origOff + at, d, n) : readReplaced(*r, at, d, n);
+                ok &= readMounted(img, *r, at, d, n);
                 ptbrSavePrompt(*r, at, d, n);  // (Mei Ling's save prompt: the Spanish pair in Portuguese)
                 if (r->scenes) sceneRemakeCaptions(at, d, n);
                 // a codec.dat's call blocks each start with the file's stamp (its first word, on
