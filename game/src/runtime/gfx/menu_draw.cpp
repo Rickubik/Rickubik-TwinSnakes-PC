@@ -89,15 +89,22 @@ static void applyFrameGeneration() {
 
 static int s_upscaledHeight = 0;  // the window's height the upscaler's scale was worked out from; 0 without it
 
+// V-Sync as the setting has it, and off while the game runs unseen (the boot's skip, a scene's cut: hle_game.cpp): each
+// of those pictures waited for the display though nobody sees it. With V-Sync on a 60 Hz display the run went at 13
+// pictures a second and not 600: a minute for the logos, and a black screen for seconds at each cut (issue 17).
+void applyVsync() {
+    const bool setting = settings::get().vsync, on = setting && !cinematicSkip();
+    static int applied = -1;
+    if (applied < 0) applied = setting;  // (Aurora started with the setting: gx_bridge.cpp)
+    if (int(on) == applied) return;
+    applied = on;
+    aurora_enable_vsync(on);
+    logf("display", "V-Sync %s%s", on ? "on" : "off", on == setting ? "" : " while the game runs unseen");
+}
+
 void applyDisplaySettings() {
     const settings::Settings& s = settings::get();
-    static int vsyncApplied = -1;  // (Aurora started with the setting: gx_bridge.cpp)
-    if (vsyncApplied < 0) vsyncApplied = s.vsync;
-    if (int(s.vsync) != vsyncApplied) {
-        vsyncApplied = s.vsync;
-        aurora_enable_vsync(s.vsync);
-        logf("display", "V-Sync %s", s.vsync ? "on" : "off");
-    }
+    applyVsync();
     {
         float scale = settings::resolutionScale(s.resolution);
         // 8x (BETA): the API has 1 or 4 samples only, so 4x MSAA on a picture with twice

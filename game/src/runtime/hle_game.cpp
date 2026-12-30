@@ -80,12 +80,16 @@ bool bootToTitle() {
     return on;
 }
 
+namespace gfx {
+void applyVsync();  // (menu_draw.cpp)
+}
 // Applies s_fast and s_mute (after a change).
 void bootApply() {
     const double speed = s_fast ? kSkipHz * 1001.0 / 60000.0 : 1.0;
     viSetRate(s_fast ? kSkipHz : settings::appliedFps(settings::get().fps));
     setAudioSpeed(speed, s_mute);
     setDvdBoost(speed);
+    gfx::applyVsync();
 }
 
 void bootShow(const char* why) {
