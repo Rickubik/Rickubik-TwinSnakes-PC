@@ -17,7 +17,7 @@
 // MGSTT_CASE3D_DIR: the page's folder. Tests: MGSTT_CASE_SHOTS=<dir> saves the viewer's window every 2 s (case_<s>.bmp),
 // MGSTT_CASE_CLOSE_AT=<s> closes it that long after it opened.
 // the
-// page (a 32 MB case, 4K textures: 6-13 s to draw) is started hidden as soon as the menu's Game page is up, and kept
+// page (a 32 MB case, 4K textures: 6-13 s to draw) is started hidden as soon as the cursor rests on its row of the menu, and kept
 // hidden between openings (released when the menu closes): the case opens at once. Under it while it comes and goes,
 // a veil in the page's own colour fades in / out (0.22 s) with a spinner after 0.3 s - no black screen; the page's
 // browser process is watched (gone: the veil fades the menu back). The game's mouse is sent to the page too (used
@@ -364,6 +364,8 @@ void caseEdgeFrame() {
 // Tests: MGSTT_CASE_SHOTS=<dir> (the page every 2 s through CapturePreview, case_<s>.png), MGSTT_CASE_CLOSE_AT=<s>, MGSTT_CASE_PAD_SCRIPT=<file> (a virtual SDL controller played from the
 // moment the page shows: "<s> PAD <sdl button> [held s]", "<s> GIRO <l|r> <turns> <turns/s> <+1|-1>",
 // "<s> EIXO <l|r> <x> <y> <s>", "<s> FECHAR").
+#include "webview2_calls.h"
+
 #include <objbase.h>
 #include <tlhelp32.h>
 #include <unknwn.h>
@@ -374,139 +376,6 @@ void caseEdgeFrame() {
 namespace rt::gfx {
 namespace menu_impl {
 namespace cxwv {
-
-struct Color {
-    BYTE A, R, G, B;
-};
-#define CXS(n) virtual HRESULT STDMETHODCALLTYPE s##n() = 0;
-// clang-format off: it moves one of these slots to another line at every run
-struct ISettings : IUnknown {  // ICoreWebView2Settings
-    CXS(0)
-    CXS(1) CXS(2) CXS(3) CXS(4) CXS(5) CXS(6) virtual HRESULT STDMETHODCALLTYPE put_IsStatusBarEnabled(BOOL) = 0;  // 7
-    CXS(8)
-    virtual HRESULT STDMETHODCALLTYPE put_AreDevToolsEnabled(BOOL) = 0;  // 9
-    CXS(10)
-    virtual HRESULT STDMETHODCALLTYPE put_AreDefaultContextMenusEnabled(BOOL) = 0;  // 11
-    CXS(12) CXS(13) CXS(14) virtual HRESULT STDMETHODCALLTYPE put_IsZoomControlEnabled(BOOL) = 0;  // 15
-};
-struct IWebView : IUnknown {  // ICoreWebView2
-    virtual HRESULT STDMETHODCALLTYPE get_Settings(ISettings**) = 0;  // 0
-    CXS(1)
-    virtual HRESULT STDMETHODCALLTYPE Navigate(LPCWSTR) = 0;  // 2
-    CXS(3)
-    CXS(4) CXS(5) CXS(6) CXS(7) CXS(8) CXS(9) CXS(10) CXS(11) CXS(12) CXS(13) CXS(14) CXS(15) CXS(16) CXS(17) CXS(18)
-        CXS(19) CXS(20) CXS(21) CXS(22) CXS(23) CXS(24) CXS(25) CXS(26) virtual HRESULT STDMETHODCALLTYPE
-        CapturePreview(int format, IStream*, IUnknown* handler) = 0;  // 27
-    CXS(28)
-    virtual HRESULT STDMETHODCALLTYPE PostWebMessageAsJson(LPCWSTR) = 0;  // 29
-    CXS(30) CXS(31) CXS(32) CXS(33) virtual HRESULT STDMETHODCALLTYPE get_BrowserProcessId(UINT32*) = 0;  // 34
-    CXS(35)
-    CXS(36) CXS(37) CXS(38) CXS(39) CXS(40) CXS(41) CXS(42) CXS(43) CXS(44) virtual HRESULT STDMETHODCALLTYPE
-        get_DocumentTitle(LPWSTR*) = 0;  // 45
-};
-struct IController : IUnknown {  // ICoreWebView2Controller
-    CXS(0)
-    virtual HRESULT STDMETHODCALLTYPE put_IsVisible(BOOL) = 0;  // 1
-    CXS(2)
-    virtual HRESULT STDMETHODCALLTYPE put_Bounds(RECT) = 0;  // 3
-    CXS(4)
-    CXS(5) CXS(6) CXS(7) CXS(8) CXS(9) CXS(10) CXS(11) CXS(12) CXS(13) CXS(14) CXS(15) CXS(16) CXS(17) CXS(18)
-        CXS(19) virtual HRESULT STDMETHODCALLTYPE NotifyParentWindowPositionChanged() = 0;  // 20
-    virtual HRESULT STDMETHODCALLTYPE Close() = 0;  // 21
-    virtual HRESULT STDMETHODCALLTYPE get_CoreWebView2(IWebView**) = 0;  // 22
-};
-struct IController2 : IController {  // ICoreWebView2Controller2
-    virtual HRESULT STDMETHODCALLTYPE get_DefaultBackgroundColor(Color*) = 0;
-    virtual HRESULT STDMETHODCALLTYPE put_DefaultBackgroundColor(Color) = 0;
-};
-struct IEnv : IUnknown {  // ICoreWebView2Environment
-    virtual HRESULT STDMETHODCALLTYPE CreateCoreWebView2Controller(HWND parent, IUnknown* handler) = 0;  // 0
-    CXS(1)
-    virtual HRESULT STDMETHODCALLTYPE get_BrowserVersionString(LPWSTR*) = 0;  // 2
-};
-// clang-format on
-#undef CXS
-constexpr GUID kController2{0xC979903E, 0xD4CA, 0x4228, {0x92, 0xEB, 0x47, 0xEE, 0x3F, 0xA9, 0x6E, 0xAB}};
-constexpr GUID kOptions{0x2FDE08A8, 0x1E9A, 0x4766, {0x8C, 0x05, 0x95, 0xA9, 0xCE, 0xB9, 0xD1, 0xC5}};
-constexpr GUID kEnvDone{0x4E8A3389, 0xC9D8, 0x4BD2, {0xB6, 0xB5, 0x12, 0x4F, 0xEE, 0x6C, 0xC1, 0x4D}};
-constexpr GUID kCtlDone{0x6C4819F3, 0xC9B7, 0x4260, {0x81, 0x27, 0xC9, 0xF5, 0xBD, 0xE7, 0xF6, 0x8C}};
-constexpr GUID kShotDone{0x697E05E9, 0x3D8F, 0x45FA, {0x96, 0xF4, 0x8F, 0xFE, 0x1E, 0xDE, 0xDA, 0xF5}};
-constexpr GUID kUnknown{0x00000000, 0x0000, 0x0000, {0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46}};
-
-// a completion handler: IUnknown + Invoke(HRESULT, arg) (the capture's Invoke has no arg: the register is ignored)
-struct Handler final : IUnknown {
-    LONG ref = 1;
-    GUID iid;
-    std::function<void(HRESULT, IUnknown*)> fn;
-    Handler(const GUID& i, std::function<void(HRESULT, IUnknown*)> f) : iid(i), fn(std::move(f)) {}
-    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID r, void** o) override {
-        if (IsEqualGUID(r, kUnknown) || IsEqualGUID(r, iid)) {
-            *o = this;
-            AddRef();
-            return S_OK;
-        }
-        *o = nullptr;
-        return E_NOINTERFACE;
-    }
-    ULONG STDMETHODCALLTYPE AddRef() override { return ULONG(InterlockedIncrement(&ref)); }
-    ULONG STDMETHODCALLTYPE Release() override {
-        const LONG n = InterlockedDecrement(&ref);
-        if (!n) delete this;
-        return ULONG(n);
-    }
-    HRESULT STDMETHODCALLTYPE Invoke(HRESULT hr, IUnknown* arg) {
-        if (fn) fn(hr, arg);
-        return S_OK;
-    }
-};
-
-LPWSTR dupw(const std::wstring& s) {
-    auto* p = static_cast<LPWSTR>(CoTaskMemAlloc((s.size() + 1) * sizeof(wchar_t)));
-    if (p) memcpy(p, s.c_str(), (s.size() + 1) * sizeof(wchar_t));
-    return p;
-}
-
-// ICoreWebView2EnvironmentOptions: the browser's arguments (only this interface is answered: the runtime takes
-// defaults for the later ones)
-struct Options final : IUnknown {
-    LONG ref = 1;
-    std::wstring args;
-    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID r, void** o) override {
-        if (IsEqualGUID(r, kUnknown) || IsEqualGUID(r, kOptions)) {
-            *o = this;
-            AddRef();
-            return S_OK;
-        }
-        *o = nullptr;
-        return E_NOINTERFACE;
-    }
-    ULONG STDMETHODCALLTYPE AddRef() override { return ULONG(InterlockedIncrement(&ref)); }
-    ULONG STDMETHODCALLTYPE Release() override {
-        const LONG n = InterlockedDecrement(&ref);
-        if (!n) delete this;
-        return ULONG(n);
-    }
-    HRESULT STDMETHODCALLTYPE get_AdditionalBrowserArguments(LPWSTR* v) {
-        *v = dupw(args);
-        return S_OK;
-    }
-    HRESULT STDMETHODCALLTYPE put_AdditionalBrowserArguments(LPCWSTR) { return S_OK; }
-    HRESULT STDMETHODCALLTYPE get_Language(LPWSTR* v) {
-        *v = dupw(L"");
-        return S_OK;
-    }
-    HRESULT STDMETHODCALLTYPE put_Language(LPCWSTR) { return S_OK; }
-    HRESULT STDMETHODCALLTYPE get_TargetCompatibleBrowserVersion(LPWSTR* v) {
-        *v = dupw(L"86.0.616.0");
-        return S_OK;
-    }
-    HRESULT STDMETHODCALLTYPE put_TargetCompatibleBrowserVersion(LPCWSTR) { return S_OK; }
-    HRESULT STDMETHODCALLTYPE get_AllowSingleSignOnUsingOSPrimaryAccount(BOOL* v) {
-        *v = FALSE;
-        return S_OK;
-    }
-    HRESULT STDMETHODCALLTYPE put_AllowSingleSignOnUsingOSPrimaryAccount(BOOL) { return S_OK; }
-};
 
 // the newest WebView2 runtime: <root>\Microsoft\EdgeWebView\Application\<version>\EBWebView\x64\EmbeddedBrowserWebView.dll
 std::filesystem::path runtimeDll() {
@@ -550,8 +419,8 @@ struct CaseWv {
     std::string url;
     bool battle = false, enc = false;
     int proofs = 0;
-    // the page lives on hidden: started early (prewarm, the menu's Game page) and kept between
-    // openings; live = the WebView exists or is coming (active or not)
+    // the page lives on hidden: started early (cxPrewarmOn) and kept between openings while the menu is up;
+    // live = the WebView exists or is coming (active or not)
     bool live = false, reopenWait = false, readyLogged = false, prewarmed = false;
     u64 createdTicks = 0, parkedTicks = 0, menuGoneTicks = 0, watchTicks = 0;
     HANDLE proc = nullptr;
@@ -888,11 +757,18 @@ bool cxKeep() {
     static const bool keep = !(rt::envGet("MGSTT_CASE_KEEP") && atoi(rt::envGet("MGSTT_CASE_KEEP")) == 0);
     return keep;
 }
-// (cx3) the page started hidden ahead of time while the menu's Game page (the case's row) is up. MGSTT_CASE_PREWARM=0:
-// only when the case is asked for
+// The page started hidden ahead of time, once the cursor rests on the case's row of the menu's GAME page. Not with the page
+// alone: whoever only went by that tab had a whole browser with a 3D page of its own started beside the game.
+// MGSTT_CASE_PREWARM=0: only when the case is asked for
 bool cxPrewarmOn() {
     static const bool on = !(rt::envGet("MGSTT_CASE_PREWARM") && atoi(rt::envGet("MGSTT_CASE_PREWARM")) == 0);
     return on;
+}
+bool cxOnItsRow(u64 now) {
+    static u64 since = 0;
+    if (!s_open || ImGui::GetFrameCount() - s_caseRowFrame > 2) since = 0;
+    else if (!since) since = now;
+    return since && now - since >= 400;
 }
 void cxPost(const char* json) {
     if (s_wv.wv) s_wv.wv->PostWebMessageAsJson(widen(json).c_str());
@@ -1161,7 +1037,7 @@ void cxTick() {
         }
     }
     if (s_wv.active || cxEdgeHost()) return;
-    const bool menuGame = s_open && !s_launcher && !s_secret && s_section == Game;
+    const bool menuGame = cxOnItsRow(now) && !s_launcher && !s_secret && s_section == Game;
     const bool testNow = testPrewarm && *testPrewarm && now - t0 >= u64(atof(testPrewarm) * 1000.0);
     if (!s_wv.live) {
         if (cxPrewarmOn() && !s_cxWarmGaveUp && (menuGame || testNow)) {

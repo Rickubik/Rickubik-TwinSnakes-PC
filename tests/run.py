@@ -60,6 +60,7 @@ CPP = {
     "throw-path": (1500, ["tests/throw-path/throw_path_test.cpp"], [], []),
     "vertex-indices": (300000, ["tests/vertex-indices/vertex_indices_test.cpp"], [RUNTIME + "/gfx"], []),
     "vr-awards": (2183, ["tests/vr-awards/vr_awards_test.cpp"], [RUNTIME + "/vr"], []),
+    "webview-calls": (13, ["tests/webview-calls/webview_calls_test.cpp"], [RUNTIME + "/gfx"], []),
     "wheel-core": (99, ["tests/wheel-core/wheel_core_test.cpp"], [], []),
 }
 # drawn by Windows' software adapter through Dawn: least checks, the test, the source with the shader
@@ -140,6 +141,10 @@ class Runner:
         least, sources, includes, libraries = CPP[name]
         if WINDOWS and libraries:
             raise NotRun("needs " + ", ".join(libraries))
+        if name == "webview-calls":  # (COM is Windows' own)
+            if not WINDOWS:
+                raise NotRun("the browser it speaks to is Windows' own")
+            libraries = ["ole32"]
         more = []
         if name == "damaged-states":  # (a header alone; MGSTT_XXHASH: where it is, when not among the system's)
             folder = Path(os.environ.get("MGSTT_XXHASH", "/usr/include"))

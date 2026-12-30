@@ -1230,5 +1230,26 @@
   "why": "he does not go along it at all",
   "from": "by <= 896",
   "to": "by <= 64"
+ },
+ {
+  "test": "webview-calls",
+  "file": "game/src/runtime/gfx/webview2_calls.h",
+  "why": "two of the functions the browser calls in each other's place",
+  "from": "    virtual HRESULT STDMETHODCALLTYPE get_Language(LPWSTR*) = 0;\n    virtual HRESULT STDMETHODCALLTYPE put_Language(LPCWSTR) = 0;\n",
+  "to": "    virtual HRESULT STDMETHODCALLTYPE put_Language(LPCWSTR) = 0;\n    virtual HRESULT STDMETHODCALLTYPE get_Language(LPWSTR*) = 0;\n"
+ },
+ {
+  "test": "webview-calls",
+  "file": "game/src/runtime/gfx/webview2_calls.h",
+  "why": "the options are not known by their id",
+  "from": "IsEqualGUID(r, kUnknown) || IsEqualGUID(r, kOptions)",
+  "to": "IsEqualGUID(r, kUnknown)"
+ },
+ {
+  "test": "webview-calls",
+  "file": "game/src/runtime/gfx/webview2_calls.h",
+  "why": "a handler hears of nothing",
+  "from": "if (fn) fn(hr, arg);",
+  "to": "if (!fn) fn(hr, arg);"
  }
 ]

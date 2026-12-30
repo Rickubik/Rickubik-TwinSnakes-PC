@@ -556,6 +556,7 @@ void gameplayRows(settings::Settings& s) {
             if (caseHere) caseViewerOpen();
             else s_artFocus = true;
         }
+        if (caseHere && s_row - 1 == s_rowSel[s_section] && s_footSel < 0) s_caseRowFrame = ImGui::GetFrameCount();
     }
 }
 }  // namespace
