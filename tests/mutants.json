@@ -1073,6 +1073,13 @@
  {
   "test": "extra-content",
   "file": "game/src/runtime/content/content.cpp",
+  "why": "the voices with the cries of other characters are asked for again",
+  "from": "\"vr24-ps1-voices-2115-r2\",",
+  "to": "\"vr24-ps1-voices\","
+ },
+ {
+  "test": "extra-content",
+  "file": "game/src/runtime/content/content.cpp",
   "why": "any list of the server is taken",
   "from": "if (sha.hex() != kListSha ||",
   "to": "if (!kListSha ||"

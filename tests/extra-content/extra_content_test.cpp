@@ -169,7 +169,7 @@ int main(int argc, char** argv) {
     const Made each{
         "vr24-soundtrack",
         {{stream + "disc1/audio/stream/0037L", noise(9000, 1)}, {stream + "disc2/audio/stream/0049L", noise(8000, 2)}}};
-    const Made voices{"vr24-ps1-voices", {{"mods/ps1-voices/effects.bin", noise(70000, 3)}}};
+    const Made voices{"vr24-ps1-voices-2115-r2", {{"mods/ps1-voices/effects.bin", noise(70000, 3)}}};
     const Made spanish{"vr24-voice-es",
                        {{"mods/voice-es/disc1/demo.dat", noise(50000, 4)}, {"mods/voice-es/mod.txt", "es"}}};
     const Made both{"classic-ost-v14-shared-2115-r1",
@@ -245,6 +245,29 @@ int main(int argc, char** argv) {
     check(asked(voices.name) == 1 && asked(both.name) == 1 && s_asked.size() == 2,
           "a pack made anew: it and the new one are fetched");
     inPlace(louder.files, "a pack made anew");
+
+    // --- as 2.1.15 left it: the voices' pack under its first name, with the guards' cries of other characters in it
+    {
+        fs::remove_all(s_user);
+        const std::string cries = "mods/ps1-voices/effects.bin";
+        const Made first{"vr24-ps1-voices", {{cries, noise(70000, 17)}}};
+        std::string version, files;
+        for (const Made* m : {&each, &first, &spanish, &both}) {
+            version += sha(bytesOf(*m)).substr(0, 16);
+            for (const auto& [path, data] : m->files) writeAll(s_user / path, data), files += path + "\n";
+        }
+        writeAll(s_user / record, version + "\n" + files);
+        serve(now);
+        check(
+            list() == State::Ready && audio().outdated && audio().download == s_server[voices.name + ".000.rkz"].size(),
+            "from 2.1.15: only the voices are to download");
+        check(install() == State::Done && s_asked == std::vector<std::string>{voices.name + ".000.rkz"},
+              "from 2.1.15: the voices' new pack fetched, and no other");
+        for (const auto& m : now) inPlace(m.files, "from 2.1.15");
+        const std::string record2 = readAll(s_user / record);
+        check(record2.find(cries) != std::string::npos && record2.find(cries) == record2.rfind(cries),
+              "from 2.1.15: their file is in the record once");
+    }
 
     // --- a server that sends something else
     before();
