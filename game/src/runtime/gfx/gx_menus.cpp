@@ -10,6 +10,7 @@
 // (the sprites move together).
 #include "gx_bridge_internal.h"
 #include "gfx/pass_draw.h"
+#include "gfx/tape_look.h"
 
 namespace rt::gfx {
 namespace gx_impl {
@@ -85,6 +86,27 @@ bool drawExtent(const u8* p, u32 len, float& minX, float& maxX, float* minY, flo
         }
     }
     return true;
+}
+
+// The briefing without the marks of its tape and the bars (tape_look.h, the setting briefing_clean): a flat draw left out
+static std::atomic<bool> s_tapeClean{false};
+bool tapeMark(const u8* p, u32 len) {
+    if (!s_tapeClean.load(std::memory_order_relaxed)) return false;
+    static TapeLook look;
+    static u64 frame = ~0ull;
+    if (frame != s_frames) frame = s_frames, look.frame();
+    TapeDraw d;
+    d.count = be16(p + 1), d.lines = (p[0] & 0xF8) == 0xA8, d.quads = (p[0] & 0xF8) == 0x80;
+    if ((!d.lines && !d.quads) || !drawExtent(p, len, d.x0, d.x1, &d.y0, &d.y1)) return false;
+    if (const u32 order = s_bp[0x28]; order & 0x40) {
+        const u32 image = s_bp[texRegBase(order & 7) + 0x08];
+        d.wide = (image & 0x3FF) + 1, d.tall = ((image >> 10) & 0x3FF) + 1, d.format = (image >> 20) & 0xF;
+    }
+    // (its colour after its place, both in the draw itself, eight bits each)
+    const u32 vat = s_vatA[p[0] & 7], place = ((vat & 1) ? 3 : 2) * compSize((vat >> 1) & 7);
+    if ((s_vcdLo & 0x7FFF) == 0x2200 && ((vat >> 14) & 7) == 5 && 3 + place + 4 <= len)
+        d.coloured = true, d.black = !(p[3 + place] | p[4 + place] | p[5 + place]);
+    return look.mark(d);
 }
 
 // Match the same lower-screen caption quad as the PAL layout, including scripted dialogue during play.
@@ -902,4 +924,6 @@ void tileFrameEnd() {
 }
 
 }  // namespace gx_impl
+
+void setTapeClean(bool on) { gx_impl::s_tapeClean.store(on, std::memory_order_relaxed); }
 }  // namespace rt::gfx

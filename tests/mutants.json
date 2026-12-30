@@ -1300,5 +1300,54 @@
   "why": "items blink",
   "from": "std::cos(seconds * 6.283185307179586 / kPickupBeat)",
   "to": "std::cos(seconds * 62.83185307179586 / kPickupBeat)"
+ },
+ {
+  "test": "tape-look",
+  "file": "game/src/runtime/gfx/tape_look.h",
+  "why": "a mark is taken for one before the tape's picture",
+  "from": "if (!picture_ || !across) return false;",
+  "to": "if (!across) return false;"
+ },
+ {
+  "test": "tape-look",
+  "file": "game/src/runtime/gfx/tape_look.h",
+  "why": "the next picture still counts as the tape's",
+  "from": "void frame() { picture_ = false; }",
+  "to": "void frame() {}"
+ },
+ {
+  "test": "tape-look",
+  "file": "game/src/runtime/gfx/tape_look.h",
+  "why": "a short line goes too",
+  "from": "if (!picture_ || !across) return false;",
+  "to": "if (!picture_) return false;"
+ },
+ {
+  "test": "tape-look",
+  "file": "game/src/runtime/gfx/tape_look.h",
+  "why": "the bars of one half",
+  "from": "return d.count == 8 && d.black && down;",
+  "to": "return d.count == 8 && d.black;"
+ },
+ {
+  "test": "tape-look",
+  "file": "game/src/runtime/gfx/tape_look.h",
+  "why": "a coloured pair goes too",
+  "from": "return d.count == 8 && d.black && down;",
+  "to": "return d.count == 8 && down;"
+ },
+ {
+  "test": "tape-look",
+  "file": "game/src/runtime/gfx/tape_look.h",
+  "why": "the fade goes too",
+  "from": "return d.wide == 8 && d.tall == 8 && d.y1 - d.y0 < 1;",
+  "to": "return d.wide == 8 && d.tall == 8;"
+ },
+ {
+  "test": "tape-look",
+  "file": "game/src/runtime/gfx/tape_look.h",
+  "why": "words go too",
+  "from": "if (!d.quads || !d.coloured) return false;",
+  "to": "if (!d.quads) return false;"
  }
 ]

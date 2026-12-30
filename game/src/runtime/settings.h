@@ -227,6 +227,7 @@ struct Settings {
     // The black bars of cutscenes and event cameras (setting no_letterbox): 0 kept, 1 left out (the whole
     // picture behind them shows), 2 fill - in widescreen the band between them zoomed to the screen's
     // height, the sides opening up (what the bars hid stays hidden); at 4:3 the bars stay
+    bool briefingClean = false;  // the mission briefing without its tape's lines and bars (gfx/tape_look.h)
     bool noLetterbox = false;  // the black bars of cutscenes and event cameras left out (the whole 4:3 picture)
     // Cutscenes centered (setting center_cutscenes): the picture between the bars moved down to the screen's
     // middle, both bars the same height; their subtitles are not shown (the lower bar that held them is smaller).

@@ -360,6 +360,7 @@ extern bool s_wingOffsetKnown;
 bool drawExtent(const u8* p, u32 len, float& minX, float& maxX, float* minY = nullptr, float* maxY = nullptr,
                 bool ownMatrix = false);
 bool nativeCaption(const u8* p, u32 len);
+bool tapeMark(const u8* p, u32 len);
 void openingCardTrace(const u8* p, u32 len);
 bool openingCardProjection(const u8* p, u32 len, OrthoAdjustment& a);
 bool nativeOptionsLayer();

@@ -360,6 +360,12 @@ void pageDisplay(settings::Settings& s) {
                     "picture.")))
         s_changed = true;
     if (toggleRow(
+            lang::t("Clean briefing"), s.briefingClean,
+            lang::t(
+                "The mission briefing without the tape's lines, the noise that runs down it and the black bars. The "
+                "grey picture, the time, the words and the sound stay as they are. Off: as in the original.")))
+        s_changed = true;
+    if (toggleRow(
             lang::t("Center cutscenes"), s.centerCutscenes,
             lang::t(
                 "Cutscenes sit in the middle of the screen, between black bars of the same height, their subtitles in "

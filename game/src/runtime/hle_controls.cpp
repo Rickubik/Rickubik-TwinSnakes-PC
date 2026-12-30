@@ -660,6 +660,7 @@ void hudAtTheEdges() {
             static bool last = false;
             const bool on = !columnsOff && cur == "area99a";
             if (on != last) ::AuroraSetStretchColumns(last = on);
+            gfx::setTapeClean(settings::get().briefingClean && cur == "area99a");
         }
         gameOptionsTick();  // (the player's game options over a save's)
         // (tests) MGSTT_CADENCE_LOG=1: the game's cadence divisor (PAL: module bss + 0x4F464; 0 =

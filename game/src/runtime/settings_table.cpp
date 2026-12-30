@@ -361,6 +361,9 @@ const Row kRows[] = {
         "# cutscenes and event cameras without the black bars above and below (1)\n"
         "# cutscenes' black bars: 0 kept, 1 left out (the whole picture), 2 fill the widescreen (zoomed, the sides opened up)\n",
         readLetterbox, write<&Settings::noLetterbox>},
+    flag<&Settings::briefingClean>(
+        "briefing_clean",
+        "# the mission briefing without what makes it a security camera's tape: the lines, the bands and the black bars (1)\n"),
     flag<&Settings::centerCutscenes>(
         "center_cutscenes",
         "# cutscenes centered between bars of equal height (their subtitles hidden); 0: the game's framing\n"),

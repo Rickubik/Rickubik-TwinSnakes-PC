@@ -353,6 +353,7 @@ void touchLayoutReset();  // gfx/touch.cpp: the default layout again
 void touchScriptTick();  // gfx/touch.cpp: MGSTT_TOUCH_SCRIPT's fingers (test runs), before each poll
 void menuTouchScroll(float dy);  // gfx/menu.cpp: a finger dragged the menu's page this far (points)
 void setHudAnchoring(bool on);  // gfx/menu.cpp: widescreen HUD pieces at the screen edges
+void setTapeClean(bool on);  // gfx/gx_menus.cpp: the briefing without the marks of its tape
 bool frameHadWorld();  // gfx/menu.cpp: the frame last shown drew the 3D scene (not an all-2D screen: the codec)
 u32 shadeRingSeenAt();  // gfx/gx_bridge.cpp: the retrace the crawl view's ring last drew (0: never)
 void noteWidenedAspect(float aspect);  // gfx/menu.cpp: a projection aspect a camera was widened to

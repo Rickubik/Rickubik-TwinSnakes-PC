@@ -290,6 +290,7 @@ void onDraw(const u8* p, u32 len, u8 op) {
     }
     codecFaceNote();
     if ((op & 0xF8) == 0x80 && preIntroFogBackdrop(p, len)) return;
+    if (flat && tapeMark(p, len)) return;  // (the briefing without its tape)
     if (flat && nativeCaption(p, len)) return;
     const int ring = s_dropWindow || s_screenSpaceAllWindow ? ringKind(p, len) : 0;
     s_ringDraw = ring == 1;
