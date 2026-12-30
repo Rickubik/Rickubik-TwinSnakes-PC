@@ -2,7 +2,7 @@
 
 [English](#english) · [Português](#português)
 
-What the port does not do, or does only partly, as of version 2.1.15. A fault that is not here is worth a
+What the port does not do, or does only partly, as of version 2.1.16. A fault that is not here is worth a
 [report](REPORTING.md).
 
 ## English

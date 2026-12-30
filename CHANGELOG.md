@@ -1,3 +1,79 @@
+# MGSTT — 2.1.16
+
+30 December 2026
+
+## English
+
+What players reported of 2.1.15 on handheld computers and Android, and what they asked for since. Everything new that shows something on the screen is off until you turn it on.
+
+This is a beta. It was tested on one computer, with Windows 11 and with Linux. **Nothing was tested on a ROG Ally, a Steam Deck or an Android device**: if you have one, tell us what you see. Your saves, settings and mods are not changed by the update, and [going back to 2.1.15](docs/INSTALL-FOLDER.md) is possible.
+
+### Fixed
+
+- On Windows, with the 3D game box installed, 2.1.15 closed when MODS > GAME was opened. It no longer does.
+- Crouched beside a wall, a crate or a rail, Snake could be let into it little by little and be held there. He stops where he can still turn away.
+- Lying under something with the view's button held, the right stick looked the wrong way, and the mouse and the gyro did nothing. They look as they do standing.
+- A Codec call between two parts of a cutscene, as after Snake takes his mask off, ran in slow motion.
+- With the PSX Spanish dub on the European disc, the DARPA chief's scene lost its sound and stopped for good. It plays to its end, and so do nine other scenes that lost their last seconds.
+- With nothing in Snake's hand, the game's thread took up to twice the time it takes with a weapon up, and a punch lost pictures. On our computer the dock went from 14.1 to 6.4 ms a picture.
+- At the dock's few steps and the ledge above them the 3D camera stays, where the game's fixed one used to take over.
+
+### Sound
+
+- The PlayStation's sounds of taking an item and of opening the inventory were cut short or out of tune. They, and 114 other sound numbers, are made anew.
+- The PlayStation voices have the guards' right cries. They are downloaded again, about 820 MB; the effects are a pack of their own now, 24 MB, so the next correction of a sound is a small one.
+
+### New options, all in MODS
+
+- **Clean briefing**: the mission briefing without the lines, the band and the bars of its tape.
+- The view of the **cameras**, the **claymores'** area and the **throw guide** each have an opacity and one of five colours. A claymore of yours keeps its mark after it is laid.
+- With the 3D cameras, items can be **shown higher**, **glow** a little and **stand still**, each on its own. The light and the ring that 2.1.15 put on them are gone.
+- The versions of a scene are called **1998**, **2004** and **2004 (Reduced)**.
+
+### Known limits
+
+- Nine Codec calls of the Spanish dub end early.
+- The gyro was not tested, and neither were the colours of the cameras' view and of the throw guide beyond a look at them.
+- Aiming while lying down, and the call within a cutscene, were tested in play on Linux only.
+- What a player told of the scenes' versions and the soundtrack (issue #17) and the top of the screen cut on a phone (issue #19) are still open.
+- Only twelve scenes have a reduced or a 1998 version.
+
+## Português
+
+O que os jogadores relataram da 2.1.15 em consoles portáteis e no Android, e o que pediram desde então. Tudo de novo que mostra algo na tela vem desligado.
+
+É uma beta. Foi testada em um computador, com Windows 11 e com Linux. **Nada foi testado em ROG Ally, Steam Deck ou aparelho Android**: se você tem um, conte o que vê. A atualização não muda seus saves, ajustes e mods, e dá para [voltar à 2.1.15](docs/INSTALL-FOLDER.md).
+
+### Corrigido
+
+- No Windows, com a caixa 3D do jogo instalada, a 2.1.15 fechava ao abrir MODS > JOGO. Não fecha mais.
+- Agachado junto de uma parede, caixa ou grade, o Snake podia entrar nela aos poucos e ficar preso. Agora ele para onde ainda consegue se virar.
+- Deitado debaixo de algo com o botão de mira apertado, o analógico direito olhava para o lado errado, e o mouse e o giroscópio não faziam nada. Agora olham como em pé.
+- Uma chamada do Codec entre duas partes de uma cena, como depois de o Snake tirar a máscara, andava em câmera lenta.
+- Com a dublagem espanhola do PSX no disco europeu, a cena do chefe da DARPA perdia o som e parava de vez. Ela vai até o fim, e também outras nove cenas que perdiam os últimos segundos.
+- Com a mão vazia, o jogo levava até o dobro do tempo por quadro que leva com uma arma, e um soco perdia quadros. No nosso computador a doca foi de 14,1 para 6,4 ms por quadro.
+- Nos poucos degraus da doca e na borda acima deles a câmera 3D continua, onde antes a fixa do jogo tomava o lugar.
+
+### Som
+
+- Os sons do PlayStation de pegar um item e de abrir o inventário saíam cortados ou desafinados. Eles, e outros 114 números de som, foram refeitos.
+- As vozes do PlayStation trazem os gritos certos dos guardas. Elas são baixadas de novo, cerca de 820 MB; os efeitos agora são um pacote à parte, de 24 MB, e a próxima correção de som será pequena.
+
+### Opções novas, todas em MODS
+
+- **Briefing limpo**: o briefing da missão sem as linhas, a faixa e as barras da fita.
+- A visão das **câmeras**, a área das **claymores** e o **guia de arremesso** têm, cada um, opacidade e uma de cinco cores. A claymore que você põe continua marcada.
+- Com as câmeras 3D, os itens podem ficar **mais altos**, **brilhar** um pouco e **ficar parados**, cada coisa por si. A luz e o aro que a 2.1.15 punha neles saíram.
+- As versões de uma cena se chamam **1998**, **2004** e **2004 (Reduzida)**.
+
+### Limites conhecidos
+
+- Nove chamadas do Codec da dublagem espanhola terminam antes da hora.
+- O giroscópio não foi testado, e as cores da visão das câmeras e do guia de arremesso só foram vistas, não medidas.
+- A mira deitado e a chamada dentro de uma cena foram testadas em jogo só no Linux.
+- O que um jogador contou das versões das cenas e da trilha (issue #17) e o alto da tela cortado em um telefone (issue #19) continuam em aberto.
+- Só doze cenas têm versão reduzida ou de 1998.
+
 # MGSTT — 2.1.15
 
 29 December 2026
