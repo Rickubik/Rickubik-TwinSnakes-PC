@@ -42,6 +42,8 @@
 #include <unordered_set>
 #include <vector>
 
+#include <xxhash.h>
+
 namespace rt::gfx {
 namespace {
 
@@ -589,6 +591,15 @@ void drawCjk(Out& o, const Line& L, int texW, const CjkLabel& c) {
 }
 
 std::unordered_set<std::string> s_seen;  // textures looked at (a name each)
+// The same by their bytes: this is asked for in every draw with a texture of such a size, the area's own too, and its name
+// takes a hash and a pass over all of it
+bool sameAgain(u32 fmt, u32 w, u32 h, const u8* data, u32 bytes, const u8* tlut, u32 tlutEntries) {
+    static std::unordered_set<u64> had;
+    const u64 palette = tlut ? XXH3_64bits(tlut, size_t(tlutEntries) * 2) : 0;
+    const u64 key = XXH3_64bits_withSeed(data, bytes, palette ^ (u64(fmt) << 40 | u64(w) << 20 | h));
+    if (had.size() > 16384) had.clear();
+    return !had.insert(key).second;
+}
 struct Made {
     std::vector<u8> rgba;  // (Aurora keeps a view of it)
     aurora::texture::ReplacementRegistration reg;
@@ -775,10 +786,9 @@ void glowLabel(std::vector<float>& rowA, bool glow, std::vector<float>& rowRgb, 
 
 void menuLabelsNoteTexture(u32 fmt, u32 w, u32 h, const u8* data, u32 bytes, u32 tlutFmt, const u8* tlut,
                            u32 tlutEntries) {
-    (void)bytes;
     // (up to 6 lines: the memory card screen's CARTÃO DE MEMÓRIA A is 5 of them, its SIM / NÃO 6)
     if (!data || (fmt != 8 && fmt != 9 && fmt != 14) || h % kBand || h > 6 * kBand || w < 8 || w > 640 ||
-        envFlag("MGSTT_NO_MENU_LABELS"))
+        envFlag("MGSTT_NO_MENU_LABELS") || sameAgain(fmt, w, h, data, bytes, tlut, tlutEntries))
         return;
     const std::string lang = settings::languageNow();
     // other languages than PT-BR: every label of the European disc's (CMPR, English) drawn again - in the

@@ -47,6 +47,7 @@ CPP = {
     "extra-content": (60, ["tests/extra-content/extra_content_test.cpp", "game/src/common/disc_image.cpp"] + [
         RUNTIME + "/content/%s.cpp" % s for s in ("content", "json", "pack_streams", "vcdiff", "xz_stream")], ["tests/extra-content"], ["z", "zstd"]),
     "own-view": (8, ["tests/own-view/own_view_test.cpp"], [], []),
+    "palette-range": (9005, ["tests/palette-range/palette_range_test.cpp"], [], []),
     "tape-look": (40, ["tests/tape-look/tape_look_test.cpp"], [], []),
     "field-marks": (2947, ["tests/field-marks/field_marks_test.cpp"], [], []),
     "guest-math": (700000, ["tests/guest-math/guest_math_test.cpp"], [], []),

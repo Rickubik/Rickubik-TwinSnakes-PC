@@ -42,6 +42,7 @@ and prints. On Linux the tests of damaged files want zlib, zstd and xxhash (`zli
 | `handheld/` | which computers are handheld ones, by what their maker wrote in them |
 | `field-marks/` | the cones, the throw guide and the claymores' areas: how strong at each opacity, the five colours, and which claymores are Snake's; how much higher an item is shown, under what is over it, and its glow |
 | `own-view/` | when the stick, the mouse and the gyro look around through Snake's eyes: on his feet, and crawling under something only with the view's button held |
+| `palette-range/` | the entries of its palette a texture uses, part of its name in a texture pack: as one entry at a time has them |
 | `tape-look/` | the mission briefing's tape: which draws are its lines, its bands and its bars, and that the picture, the time, the words and a fade are not |
 | `throw-path/` | how a thrown grenade goes, for the guide that draws it |
 | `vr-awards/` | the VR Missions' own achievements: rules, words and pictures |

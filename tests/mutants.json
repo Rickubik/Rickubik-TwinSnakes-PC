@@ -1363,5 +1363,33 @@
   "why": "crawling counts as looking",
   "from": "(!ring || (status & kViewHeld))",
   "to": "(!ring || (status & 0x20))"
+ },
+ {
+  "test": "palette-range",
+  "file": "game/src/runtime/gfx/palette_range.h",
+  "why": "only the low half of a byte",
+  "from": "high = a < b ? b : a;",
+  "to": "high = a;"
+ },
+ {
+  "test": "palette-range",
+  "file": "game/src/runtime/gfx/palette_range.h",
+  "why": "it stops too soon",
+  "from": "if (r.lo == 0 && r.hi == most) return r;",
+  "to": "if (r.lo == 0 && r.hi >= most / 2) return r;"
+ },
+ {
+  "test": "palette-range",
+  "file": "game/src/runtime/gfx/palette_range.h",
+  "why": "one byte of each block is not read",
+  "from": "const uint32_t end = std::min(at + kBlock, bytes);",
+  "to": "const uint32_t end = std::min(at + kBlock - 1, bytes);"
+ },
+ {
+  "test": "palette-range",
+  "file": "game/src/runtime/gfx/palette_range.h",
+  "why": "the two bits over the entry",
+  "from": "& 0x3FFF",
+  "to": "& 0xFFFF"
  }
 ]

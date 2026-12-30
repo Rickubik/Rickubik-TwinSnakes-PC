@@ -4,6 +4,7 @@
 // (texture_replacement.cpp: XXH64 of the palette range the texture's indices use).
 #include "../os.h"
 #include "../bytes.h"
+#include "palette_range.h"
 #include "tex_dump.h"
 
 #include "../runtime.h"
@@ -266,20 +267,7 @@ std::string name(u32 fmt, u32 w, u32 h, bool mips, const u8* data, const u8* tlu
         return buf;
     }
     // the palette range the indices use, as Aurora (and Dolphin) hash it
-    u32 lo = 0xFFFF, hi = 0;
-    for (u32 i = 0; i < bytes; i++) {
-        if (fmt == 8) {
-            lo = std::min({lo, u32(data[i] & 15), u32(data[i] >> 4)});
-            hi = std::max({hi, u32(data[i] & 15), u32(data[i] >> 4)});
-        } else if (fmt == 9) {
-            lo = std::min(lo, u32(data[i]));
-            hi = std::max(hi, u32(data[i]));
-        } else if (i % 2 == 0) {
-            const u32 v = be16(data + i) & 0x3FFF;
-            lo = std::min(lo, v);
-            hi = std::max(hi, v);
-        }
-    }
+    const auto [lo, hi] = paletteRange(fmt, data, bytes);
     unsigned long long ph = 0;
     if (tlut && lo <= hi && hi < tlutEntries) ph = XXH64(tlut + 2 * lo, 2 * (hi + 1 - lo), 0);
     snprintf(buf, sizeof buf, "tex1_%ux%u%s_%016llx_%016llx_%u", w, h, mips ? "_m" : "", th, ph, fmt);
