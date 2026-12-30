@@ -125,8 +125,9 @@ void everyMember(const std::string& header, const std::string& table) {
     const std::regex declaration(
         R"(\n    (?:bool|int|unsigned long long|unsigned|std::string|Resolution|Aspect|GyroMode|Speakers|ButtonPrompts|StickCurve|std::array<[^>]+>) ([^;]+);)");
     for (std::sregex_iterator i(body.begin(), body.end(), declaration), end; i != end; ++i) {
-        std::string names = std::regex_replace((*i)[1].str(), std::regex(R"(\{[^}]*\}|"[^"]*")"), "");
-        const std::regex name(R"((?:^|,)\s*(\w+))");
+        // (a comma before each, the first too: for an older library ^ is the start of any line, and a value on its own is a name)
+        std::string names = "," + std::regex_replace((*i)[1].str(), std::regex(R"(\{[^}]*\}|"[^"]*")"), "");
+        const std::regex name(R"(,\s*(\w+))");
         for (std::sregex_iterator n(names.begin(), names.end(), name); n != std::sregex_iterator(); ++n) {
             const std::string m = (*n)[1];
             if (m == "operator") continue;
