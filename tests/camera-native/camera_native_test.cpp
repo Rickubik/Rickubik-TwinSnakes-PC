@@ -180,6 +180,14 @@ void scenes() {
     want(n.update(i), W::kStairs, "his again, still on them");
     i.status = 0x22;
     want(n.update(i), W::kStairs | W::kPassage, "both");
+    i.status = 0, i.sight = true;
+    want(n.update(i), W::kStairs | W::kSight, "a sight at his eye, on the stairs");
+    i.floor = 0x000037C3, i.x += 9000.f;
+    want(n.update(i), W::kSight, "and off them");
+    i.sight = false;
+    want(n.update(i), 0, "the sight put away");
+    i.floor = 0x0003BFD1, i.status = 0x22;
+    n.update(i);
     i.play = false;
     want(n.update(i), 0, "out of play");
     i = here();

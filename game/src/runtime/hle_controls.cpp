@@ -279,7 +279,7 @@ static CameraNative::In nativeSigns() {
     return i;
 }
 static void nativeCameraTick(bool loaded) {
-    static const u32 mask = rt::envGet("MGSTT_CAM_NATIVE") ? u32(atoi(rt::envGet("MGSTT_CAM_NATIVE"))) : 15u;
+    static const u32 mask = rt::envGet("MGSTT_CAM_NATIVE") ? u32(atoi(rt::envGet("MGSTT_CAM_NATIVE"))) : 31u;
     if (loaded) s_native.forget();
     else if (codecOpen()) return;  // (a call over the whole screen: what was before it is after it)
     CameraNative::In signs = nativeSigns();
@@ -290,6 +290,7 @@ static void nativeCameraTick(bool loaded) {
     signs.crawls = s_crawls;
     signs.hangs = signs.play && hangsFromEdge();
     signs.passes = signs.play && passesOver();
+    signs.sight = signs.play && !(signs.status & 3) && firstPersonAim();
     cameraCrawls(s_crawls && (zone || low), signs.ground, low ? signs.room : CameraNative::kLow);
     const u32 why = s_native.update(signs) & mask, was = s_nativeWhy.exchange(why);
     cameraHangs(s_native.hangs());
@@ -307,7 +308,8 @@ static void nativeCameraTick(bool loaded) {
     } kNames[] = {{CameraNative::kPassage, "duct"},
                   {CameraNative::kStairs, "stairs"},
                   {CameraNative::kScene, "scene"},
-                  {CameraNative::kTaken, "taken"}};
+                  {CameraNative::kTaken, "taken"},
+                  {CameraNative::kSight, "sight"}};
     for (const auto& n : kNames)
         if ((why ^ was) & n.bit)
             logf("camera", "%s camera: %s (the player's: %s), vi=%u", n.name,

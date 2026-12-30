@@ -15,6 +15,8 @@
 //    Hanging from an edge is such an action too, but the player moves him there, for as long as his hands hold out: from the
 //    moment he has hold of it the picture is the player's again, until he is up or down. And so are a step off a ledge onto
 //    a floor in sight below, and into the water and out of it: a second or so each, on the spot
+//  - he looks through a sight (the PSG1's, the Stinger's): his own eyes, without the mark the first person view puts in his
+//    status, which is all the mod goes by. Its picture was from behind his back there
 // All of it is there again in a state loaded in the middle, and in several at once the game's camera stays until the last is over.
 #pragma once
 
@@ -25,7 +27,7 @@ namespace rt {
 
 class CameraNative {
 public:
-    enum Why : uint32_t { kNone = 0, kPassage = 1, kStairs = 2, kScene = 4, kTaken = 8 };
+    enum Why : uint32_t { kNone = 0, kPassage = 1, kStairs = 2, kScene = 4, kTaken = 8, kSight = 16 };
     struct In {
         bool play = false;  // the game is in play and has a Snake
         uint32_t status = 0;  // his status word (ViewMode)
@@ -39,6 +41,7 @@ public:
         bool crawls = false;  // the player's camera stays in passages too (crawl_camera.h)
         bool hangs = false;  // by the hands from an edge
         bool steps = false;  // onSteps(): the marked floor is of a few steps only
+        bool sight = false;  // the picture is through his own eyes, by the game's own flag
         bool passes = false;  // off a ledge, into the water or out of it: his state's function is one of those
     };
     static constexpr uint32_t kCrawlView = 2, kNoControl = 0x40002000u, kStairMark = 0x8000u;
@@ -75,6 +78,7 @@ public:
         else if (!taken || i.passes) passes_ = 0;
         else if (passes_) passes_--;
         if (taken && !hung_ && !passes_) why |= kTaken;
+        if (i.sight) why |= kSight;
         return why_ = why;
     }
     uint32_t why() const { return why_; }

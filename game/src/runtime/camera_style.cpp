@@ -472,6 +472,7 @@ float between(V3 a, V3 b) {  // the angle, radians
     return l < 1e-3f ? 0.f : std::acos(std::clamp((a.x * b.x + a.y * b.y + a.z * b.z) / l, -1.f, 1.f));
 }
 bool mayPass(Ctx& c, V3 eye, V3 target) {
+    if (cameraNativeWhy() & CameraNative::kSight) return false;  // (through his back)
     if (len(eye - s_drawn.eye) > 14000.f || between(target - eye, s_drawn.target - s_drawn.eye) > 1.75f) return false;
     const u32 ctl = snakeControl();
     return ctl && !wallBetween(c, rd32(ctl + 0xA4), s_drawn.eye, eye);
@@ -517,6 +518,14 @@ void passOver(Ctx& c, bool mods) {
 void lookAtHook(Ctx& c) {
     static const u32 record = gameSym("CameraRecord");
     const bool mods = c.r[4] == kEye && c.r[6] == kTarget;
+    if (static const bool log = envFlag("MGSTT_CAM_EYE_LOG"); log && viRetraceCount() % 30 < 2) {
+        const V3 e = rdv(c.r[4]), at = rdv(c.r[6]);
+        const u32 ctl = snakeControl();
+        const V3 him = ctl ? rdv(ctl) : V3{};
+        logf("camera", "eye: vi=%u from %08X, %s, record %d: eye %.0f %.0f %.0f at %.0f %.0f %.0f, him %.0f %.0f %.0f",
+             viRetraceCount(), c.lr, mods ? "the mod's" : "the game's", record && c.r[30] == record, e.x, e.y, e.z, at.x,
+             at.y, at.z, him.x, him.y, him.z);
+    }
     if (mods) modLook(c);
     if (record && c.r[30] == record) passOver(c, mods);  // (the main picture: the mod's own test)
 }
