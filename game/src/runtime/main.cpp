@@ -91,6 +91,7 @@ void restartGame(bool toLauncher, bool toTitle) {
 #elif !defined(_WIN32)
     const std::string program = s_restartProgram.empty() ? selfPath().string() : s_restartProgram;
     std::vector<char*> args;
+    args.reserve(s_commandLine.size() + 1);
     for (std::string& a : s_commandLine) args.push_back(a.data());
     args.push_back(nullptr);
     logf("main", "restarting");

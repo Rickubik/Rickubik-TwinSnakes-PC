@@ -108,7 +108,7 @@ Response fetch(const Request& r) {
     std::unique_ptr<curl_slist, decltype(curl.freeList)> headers(nullptr, curl.freeList);
     const auto header = [&](const std::string& line) {
         if (curl_slist* longer = curl.append(headers.get(), line.c_str())) {
-            (void)headers.release();
+            [[maybe_unused]] const curl_slist* const same = headers.release();  // (the list's own head goes on)
             headers.reset(longer);
         }
     };

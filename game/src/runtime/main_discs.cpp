@@ -256,6 +256,7 @@ void relaunchForRegion(const std::string& disc, bool play) {
     line.insert(line.end(), {"--disc", disc});
     if (play) line.push_back("--play");
     std::vector<char*> args;
+    args.reserve(line.size() + 1);
     for (std::string& a : line) args.push_back(a.data());
     args.push_back(nullptr);
     rt::logw::handOver();

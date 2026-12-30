@@ -348,9 +348,9 @@ void retrace() {
             Chunk& ch = s_chunks[s_scanPos];
             s_scanPos = (s_scanPos + 1) % s_chunks.size();
             const Range& r = s_ranges[ch.range];
-            if (!r.live) continue;
-            const u8* host = r.vm ? vmPeek(ch.lo, false) : (isMem1(ch.lo) ? hp(ch.lo) : nullptr);
-            if (!host) continue;
+            if (!r.live || (!r.vm && !isMem1(ch.lo))) continue;
+            const u8* host = r.vm ? vmPeek(ch.lo, false) : hp(ch.lo);
+            if (r.vm && !host) continue;  // (a page that is not in)
             const u8* orig = r.code.data() + (ch.lo - r.lo);
             const u32 len = ch.hi - ch.lo;
             if (!memcmp(host, orig, len)) {
