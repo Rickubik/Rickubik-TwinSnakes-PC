@@ -1251,5 +1251,40 @@
   "why": "a handler hears of nothing",
   "from": "if (fn) fn(hr, arg);",
   "to": "if (!fn) fn(hr, arg);"
+ },
+ {
+  "test": "field-marks",
+  "file": "game/src/runtime/field_colours.h",
+  "why": "at 0 it is still seen a little",
+  "from": "if (percent <= 0 || base <= 0) return 0;",
+  "to": "if (base <= 0) return 0;\n    percent = std::max(percent, 5);"
+ },
+ {
+  "test": "field-marks",
+  "file": "game/src/runtime/field_colours.h",
+  "why": "100 is no stronger than it came",
+  "from": "float(std::min(percent, 100)) / float(kFieldOpacity)",
+  "to": "float(std::min(percent, 30)) / float(kFieldOpacity)"
+ },
+ {
+  "test": "field-marks",
+  "file": "game/src/runtime/field_colours.h",
+  "why": "green and blue in each other's place",
+  "from": "{.25f, 1, .35f}, {.25f, .5f, 1}",
+  "to": "{.25f, .5f, 1}, {.25f, 1, .35f}"
+ },
+ {
+  "test": "field-marks",
+  "file": "game/src/runtime/mine_marks.h",
+  "why": "the enemy's claymores are shown",
+  "from": "(kind & 3) == 1",
+  "to": "(kind & 3) != 0"
+ },
+ {
+  "test": "field-marks",
+  "file": "game/src/runtime/mine_marks.h",
+  "why": "the area of one taken back stays",
+  "from": "!(kind & 0x300)",
+  "to": "!(kind & 0x100)"
  }
 ]

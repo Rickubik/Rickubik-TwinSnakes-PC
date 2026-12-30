@@ -1,20 +1,22 @@
-// The game module: four aids drawn over the world, each off as it comes. They look at what the game has in memory and ask it
+// The game module: three aids drawn over the world, each off as it comes. They look at what the game has in memory and ask it
 // with its own rays; nothing of it is written, and nothing but Snake himself is shown where the camera does not see it.
-//  - item lights (item_lights): the things that lie there to be taken are small from the camera mod's cameras. Each of them
-//    seen from the camera - nothing between by the map - has a soft light on it and a ring on the floor, less with the distance
 //  - throw guide (throw_guide): while a grenade is held ready, the way it would go and where it would come down
 //    (throw_path.h). The hand's swing as it lets go and the luck of the frame are not known before: the ring where it comes
 //    down is as wide as what those may change
-//  - claymore guide (claymore_guide): with a claymore in hand, where it would lie, which way and where it would be set off
+//  - claymore guide (claymore_guide): with a claymore in hand, where it would lie, which way and where it would be set off;
+//    and of each one he has laid, for as long as it lies there, where it is set off. The map's own are not told of
 //  - Snake's outline (snake_outline): with the camera mod's cameras, his own shape where something stands before him
 //    (gfx/world_figure.h), from where his bones are
-// MGSTT_AIDS_LOG=1: each item once; each grenade thrown and claymore laid with what was said of it before, and how far off.
+// How strongly the guides are painted and in which colour: field_colours.h.
+// MGSTT_AIDS_LOG=1: each grenade thrown and claymore laid with what was said of it before, and how far off.
 #include "field_aids.h"
 
 #include "camera.h"
+#include "field_colours.h"
 #include "gfx/world_figure.h"
 #include "gfx/world_paint.h"
 #include "guest_rays.h"
+#include "mine_marks.h"
 #include "throw_path.h"
 #include "vr/vr.h"
 
@@ -35,68 +37,18 @@ constexpr u32 kSightMarks = 0x10000;
 constexpr float kTurn = 6.2831853f;
 
 V place(u32 a) { return {guestFloat(a), guestFloat(a + 4), guestFloat(a + 8)}; }
-float smooth(float a, float b, float v) {
-    const float t = std::clamp((v - a) / (b - a), 0.f, 1.f);
-    return t * t * (3 - 2 * t);
-}
-float wave(u32 vi, float seconds) { return .5f + .5f * std::sin(float(vi % 36000) * kTurn / (seconds * 60)); }
 bool logs() {
     static const bool on = envFlag("MGSTT_AIDS_LOG");
     return on;
 }
 struct Game {
-    u32 slot = gameSym("PlayerSlot"), item = gameSym("ItemUpdate"), grenade = gameSym("GrenadeUpdate"),
-        claymore = gameSym("ClaymoreUpdate"), throws = gameSym("SnakeThrows"), other = gameSym("SnakeThrowsOther"),
-        inView = gameSym("SnakeThrowsInView"), pitch = gameSym("FirstPersonPitch"), yaw = gameSym("FirstPersonYaw");
+    u32 slot = gameSym("PlayerSlot"), grenade = gameSym("GrenadeUpdate"), claymore = gameSym("ClaymoreUpdate"),
+        throws = gameSym("SnakeThrows"), other = gameSym("SnakeThrowsOther"), inView = gameSym("SnakeThrowsInView"),
+        pitch = gameSym("FirstPersonPitch"), yaw = gameSym("FirstPersonYaw");
 };
 const Game& game() {
     static const Game g;
     return g;
-}
-
-// --- the items ---
-constexpr u32 kItemAt = 0x230, kItemTaken = 0x5C, kItemModel = 0x21C, kModelFlags = 0x50, kHidden = 0x3000;
-constexpr float kItemNear = 6500, kItemFar = 11000;
-struct Item {
-    float shown = 0;
-    u32 seen = 0;
-    bool clear = false, told = false;
-};
-std::map<u32, Item> s_items;
-
-void itemLights(const Ctx& c, u32 room, u32 vi) {
-    float eye[3], ahead[3];
-    if (!settings::get().itemLights || cameraPicked() == kCameraGame || cameraModLent() ||
-        !gfx::paintView(eye, ahead)) {
-        s_items.clear();
-        return;
-    }
-    GuestRays q(c);
-    q.map = room;
-    gfx::paintBegin(gfx::PaintOwner::Items);
-    for (const u32 actor : actorsThatRun(game().item, kItemAt + 12)) {
-        const V at = place(actor + kItemAt);
-        const u32 model = rd32(actor + kItemModel);
-        const bool there = !rd32(actor + kItemTaken) && isMem1(model) && !(rd32(model + kModelFlags) & kHidden);
-        Item& k = s_items[actor];
-        if (k.seen != vi - 1 && k.seen != vi) k = {};  // (another one in the same place in memory, or he was away)
-        k.seen = vi;
-        if (logs() && !k.told && there)
-            logf("aids", "item %08X at %.0f %.0f %.0f, %u %u", actor, at.x, at.y, at.z, rd32(actor + 0x30),
-                 rd32(actor + 0x34)),
-                k.told = true;
-        const float to[3] = {at.x, at.y + 60, at.z},
-                    away = (V{to[0], to[1], to[2]} - V{eye[0], eye[1], eye[2]}).length();
-        if (((vi + (actor >> 4)) & 3) == 0) k.clear = there && away < kItemFar && !q.between(eye, to, kSightMarks);
-        k.shown = std::clamp(k.shown + (there && k.clear ? .08f : -.12f), 0.f, 1.f);
-        const float a = k.shown * (1 - smooth(kItemNear, kItemFar, away)), beat = wave(vi, 1.8f);
-        if (a <= .01f) continue;
-        const float up[3] = {0, 1, 0};
-        gfx::paintPoint(to, 230 + 30 * beat, {.55f, .9f, 1, a * (.16f + .1f * beat)});
-        gfx::paintRing(to, 200 + 14 * beat, 14, {.6f, .95f, 1, a * (.35f + .25f * beat)}, up);
-    }
-    gfx::paintEnd(gfx::PaintOwner::Items);
-    std::erase_if(s_items, [&](const auto& i) { return i.second.seen != vi; });
 }
 
 // --- the grenade ---
@@ -160,7 +112,8 @@ private:
 bool throwGuide(const Ctx& c, u32 me, u32 room, u32 vi) {  // (whether it drew one)
     const Game& g = game();
     const u32 weapon = rd32(me + kWeapon), state = rd32(me + kState), action = rd32(me + kAction);
-    const bool ready = settings::get().throwGuide && GuestRays::surfaces() &&
+    const int percent = settings::get().throwGuideOpacity;
+    const bool ready = settings::get().throwGuide && percent && GuestRays::surfaces() &&
                        (weapon == kChaff || weapon == kStun || weapon == kGrenade || weapon == kMagazine) &&
                        (state == g.throws || state == g.other || state == g.inView || action == g.inView) &&
                        rd32(me + kPart) == 1;
@@ -189,6 +142,10 @@ bool throwGuide(const Ctx& c, u32 me, u32 room, u32 vi) {  // (whether it drew o
         return m;
     };
     ThrowPath way(s.from, ThrowPath::turned(ThrowPath::speed(s.hard, s.low, s.back, 2), s.yaw, s.pitch));
+    const FieldTint tint = fieldTint(settings::get().throwGuideColour);
+    const auto light = [&](float base, float shown) {
+        return gfx::PaintColour{tint.r, tint.g, tint.b, fieldAlpha(base, percent) * shown};
+    };
     gfx::paintBegin(gfx::PaintOwner::Throw);
     const OverHim over(q, him, s.view);
     bool met = false;
@@ -200,7 +157,7 @@ bool throwGuide(const Ctx& c, u32 me, u32 room, u32 vi) {  // (whether it drew o
         for (; since + kDots <= n; since += kDots) {
             const V a = last + leg * ((since + kDots) / n);
             const float shown = over.at(a), p[3] = {a.x, a.y, a.z};
-            gfx::paintPoint(p, met ? 26.f : 34.f, {.75f, 1, .85f, (met ? .28f : .6f) * shown}, .35f);
+            gfx::paintPoint(p, met ? 26.f : 34.f, light(met ? .28f : .6f, shown), .35f);
         }
         since -= n, last = way.at;
         if (way.meets && !met) met = true, s.first = way.at;
@@ -213,10 +170,10 @@ bool throwGuide(const Ctx& c, u32 me, u32 room, u32 vi) {  // (whether it drew o
     const float first[3] = {s.first.x, s.first.y - ThrowPath::kBody + 12, s.first.z},
                 rests[3] = {s.last.x, s.last.y - ThrowPath::kBody + 12, s.last.z};
     float shown = over.at(s.first);
-    gfx::paintRing(first, wide, over.width(s.first, 18), {.75f, 1, .85f, .7f * shown}, up);
+    gfx::paintRing(first, wide, over.width(s.first, 18), light(.7f, shown), up);
     shown = over.at(s.last);
-    gfx::paintRing(rests, wide * 1.4f, over.width(s.last, 14), {1, .85f, .5f, .55f * shown}, up);
-    gfx::paintPoint(rests, wide * 1.4f, {1, .85f, .5f, .12f * shown});
+    gfx::paintRing(rests, wide * 1.4f, over.width(s.last, 14), light(.45f, shown), up);
+    gfx::paintPoint(rests, wide * 1.4f, light(.12f, shown));
     gfx::paintEnd(gfx::PaintOwner::Throw);
     s_guess = s;
     return true;
@@ -259,40 +216,68 @@ void thrown(u32 me, u32 vi) {
 // --- the claymore ---
 // where it is left, from his place and as he faces; what sets it off: a box before it, its middle and its halves
 constexpr V kLaid{-40, 0, 588}, kZone{0, 339, 886}, kZoneHalf{400, 400, 800};
-bool claymoreGuide(const Ctx& c, u32 me, u32 room) {  // (whether it drew one)
+constexpr u32 kMineAt = 0x150, kMineRoom = 0x35C, kMineKind = 0x360, kMineEnds = 0x370, kMineWay = 0x378,
+              kMineTold = 0x388;
+
+class MineArea {
+public:
+    MineArea()
+        : tint_(fieldTint(settings::get().claymoreGuideColour)), percent_(settings::get().claymoreGuideOpacity) {}
+    // the box that sets it off, on the floor it lies on, and the way it faces
+    void paint(V at, float yaw) const {
+        const auto of = [&](float side, float ahead) {
+            const V p = at + ThrowPath::turned({side, 0, ahead}, yaw, 0);
+            return std::array<float, 3>{p.x, p.y + 10, p.z};
+        };
+        const gfx::PaintColour edge = light(tint_, .75f), in = light(tint_, .16f), far = light(tint_, .03f),
+                               mine = light(fieldPaler(tint_, .5f), .9f);
+        const float side = kZoneHalf.x, back = kZone.z - kZoneHalf.z, front = kZone.z + kZoneHalf.z;
+        const auto a = of(-side, back), b = of(side, back), d = of(side, front), e = of(-side, front);
+        gfx::paintFlat(a.data(), b.data(), d.data(), in, in, far);
+        gfx::paintFlat(a.data(), d.data(), e.data(), in, far, far);
+        gfx::paintLine(a.data(), e.data(), 16, edge, far);
+        gfx::paintLine(b.data(), d.data(), 16, edge, far);
+        gfx::paintLine(a.data(), b.data(), 16, edge);
+        gfx::paintLine(of(-110, 0).data(), of(110, 0).data(), 34, mine);
+        gfx::paintLine(of(0, 60).data(), of(0, 330).data(), 16, mine);
+        gfx::paintLine(of(-90, 230).data(), of(0, 330).data(), 16, mine);
+        gfx::paintLine(of(90, 230).data(), of(0, 330).data(), 16, mine);
+    }
+
+private:
+    gfx::PaintColour light(FieldTint t, float base) const { return {t.r, t.g, t.b, fieldAlpha(base, percent_)}; }
+    FieldTint tint_;
+    int percent_;
+};
+
+int claymoreGuide(const Ctx& c, u32 me, u32 room) {  // (how many it drew)
     const Game& g = game();
-    const u32 lo = rd32(g.slot - kStatusLo);
-    if (!settings::get().claymoreGuide || rd32(me + kWeapon) != kClaymore || (lo & kFirstPerson) || codecOpen())
-        return false;
-    const float yaw = float(rd16s(me + kFacing));
-    const V him = place(me + kAt);
-    V at = him + ThrowPath::turned({kLaid.x, 0, kLaid.z}, yaw, 0);
+    if (!settings::get().claymoreGuide || !settings::get().claymoreGuideOpacity) return 0;
     GuestRays q(c);
-    q.map = room;
-    const float from[3] = {him.x, him.y, him.z}, to[3] = {at.x, him.y, at.z};
-    if (q.between(from, to, kThrown, kThrownAlso) || !q.floorUnder(at.x, him.y, at.z, at.y)) return false;
-    at.y += 10;
-    const auto of = [&](float side, float ahead) {
-        const V p = at + ThrowPath::turned({side, 0, ahead}, yaw, 0);
-        return std::array<float, 3>{p.x, p.y, p.z};
+    const MineArea area;
+    int drawn = 0;
+    const auto paint = [&](V at, float yaw) {
+        if (!drawn++) gfx::paintBegin(gfx::PaintOwner::Claymore);
+        area.paint(at, yaw);
     };
-    constexpr gfx::PaintColour kEdge{1, .62f, .3f, .75f}, kIn{1, .5f, .25f, .16f}, kFar{1, .5f, .25f, .03f},
-        kMine{.8f, 1, .85f, .9f};
-    const float side = kZoneHalf.x, back = kZone.z - kZoneHalf.z, front = kZone.z + kZoneHalf.z;
-    const auto a = of(-side, back), b = of(side, back), d = of(side, front), e = of(-side, front);
-    gfx::paintBegin(gfx::PaintOwner::Claymore);
-    gfx::paintFlat(a.data(), b.data(), d.data(), kIn, kIn, kFar);
-    gfx::paintFlat(a.data(), d.data(), e.data(), kIn, kFar, kFar);
-    gfx::paintLine(a.data(), e.data(), 16, kEdge, kFar);
-    gfx::paintLine(b.data(), d.data(), 16, kEdge, kFar);
-    gfx::paintLine(a.data(), b.data(), 16, kEdge);
-    // itself, and the way it faces
-    gfx::paintLine(of(-110, 0).data(), of(110, 0).data(), 34, kMine);
-    gfx::paintLine(of(0, 60).data(), of(0, 330).data(), 16, kMine);
-    gfx::paintLine(of(-90, 230).data(), of(0, 330).data(), 16, kMine);
-    gfx::paintLine(of(90, 230).data(), of(0, 330).data(), 16, kMine);
-    gfx::paintEnd(gfx::PaintOwner::Claymore);
-    return true;
+    for (const u32 a : actorsThatRun(g.claymore, kMineTold)) {
+        if (!mineOfHis(rd32(a + kMineKind), s32(rd32(a + kMineEnds)), rd32(a + kMineTold))) continue;
+        V at = place(a + kMineAt);
+        q.map = rd32(a + kMineRoom);
+        if (float floor; q.map && q.floorUnder(at.x, at.y + 200, at.z, floor)) at.y = floor;
+        paint(at, float(s32(rd32(a + kMineWay))));
+    }
+    // and with one in hand, where it would lie
+    if (rd32(me + kWeapon) == kClaymore && !(rd32(g.slot - kStatusLo) & kFirstPerson) && !codecOpen()) {
+        const float yaw = float(rd16s(me + kFacing));
+        const V him = place(me + kAt);
+        V at = him + ThrowPath::turned({kLaid.x, 0, kLaid.z}, yaw, 0);
+        q.map = room;
+        const float from[3] = {him.x, him.y, him.z}, to[3] = {at.x, him.y, at.z};
+        if (!q.between(from, to, kThrown, kThrownAlso) && q.floorUnder(at.x, him.y, at.z, at.y)) paint(at, yaw);
+    }
+    if (drawn) gfx::paintEnd(gfx::PaintOwner::Claymore);
+    return drawn;
 }
 
 void laid(u32 me, u32 vi) {
@@ -388,15 +373,14 @@ void snakeOutline(u32 me) {
 void fieldAidsTick(Ctx& c, u32 me) {
     const Game& g = game();
     const auto& set = settings::get();
-    if (!(set.itemLights || set.throwGuide || set.claymoreGuide || set.snakeOutline || logs()) ||
-        !(s_inPlay || vr::inPlay()) || !g.slot || !GuestRays::whole() || !isMem1(me) || rd32(g.slot) != me)
+    if (!(set.throwGuide || set.claymoreGuide || set.snakeOutline || logs()) || !(s_inPlay || vr::inPlay()) ||
+        !g.slot || !GuestRays::whole() || !isMem1(me) || rd32(g.slot) != me)
         return;
     const u32 control = rd32(g.slot - 4), vi = viRetraceCount();
     if (!isMem1(control)) return;
     const u32 room = rd32(control + kMap);
     if (!room) return;
-    itemLights(c, room, vi);
-    const int drawn = int(throwGuide(c, me, room, vi)) + 2 * int(claymoreGuide(c, me, room));
+    const int drawn = int(throwGuide(c, me, room, vi)) + 2 * claymoreGuide(c, me, room);
     if (static int told = 0; logs() && drawn != told)
         logf("aids", "guides drawn: throw %d, claymore %d", drawn & 1, drawn >> 1), told = drawn;
     thrown(me, vi);

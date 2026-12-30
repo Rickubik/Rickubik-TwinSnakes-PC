@@ -293,8 +293,12 @@ struct Settings {
     bool weaponWheel = false;
     std::string wheelOrder;
     bool cameraCones = false;  // what the security cameras see, on the floor (camera_cones.cpp)
+    // how strongly those, a claymore's area and a throw's way are painted (percent), and in which colour (field_colours.h:
+    // red, yellow, green, blue, white), each on its own
+    int cameraConesOpacity = 30, claymoreGuideOpacity = 30, throwGuideOpacity = 30;
+    int cameraConesColour = 0, claymoreGuideColour = 1, throwGuideColour = 4;
     // (field_aids.cpp) with the camera mod's cameras a light on what lies there to be taken; where a grenade held ready
-    // would go; where a claymore in hand would lie and be set off; and, with those cameras, his own outline where
+    // would go; where a claymore in hand would lie, and it and those he has laid be set off; and, with those cameras, his own outline where
     // something hides him
     bool itemLights = false, throwGuide = false, claymoreGuide = false, snakeOutline = false;
     bool detectMark = false;  // MGSV's mark: from where a guard is noticing Snake (gfx/detect_mark.cpp)

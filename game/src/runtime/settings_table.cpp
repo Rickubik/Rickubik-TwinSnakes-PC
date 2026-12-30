@@ -9,6 +9,7 @@
 
 #include "characters.h"
 #include "cheat_list.h"
+#include "field_colours.h"
 #include "runtime.h"
 #include "scene_remake.h"
 
@@ -402,13 +403,22 @@ const Row kRows[] = {
     words<&Settings::posture, kPostureWords>("posture", nullptr),
     flag<&Settings::detectMark>("detect_mark",
                                 "# a mark towards the guard who is noticing Snake, white, then red (0 off)\n"),
-    flag<&Settings::cameraCones>("camera_cones", "# what the security cameras see, in red on the floor\n"),
+    flag<&Settings::cameraCones>(
+        "camera_cones",
+        "# what the security cameras see, on the floor; and how strongly (percent) and in which colour it is painted:\n"
+        "# red, yellow, green, blue or white. The same for the throw guide and the claymore guide, each on its own\n"),
+    number<&Settings::cameraConesOpacity, 0, 100>("camera_cones_opacity", nullptr),
+    words<&Settings::cameraConesColour, kFieldColourWords>("camera_cones_colour", nullptr),
     flag<&Settings::itemLights>(
         "item_lights",
         "# with the camera mod's cameras: a light on the items there are to take, where they are seen\n"),
     flag<&Settings::throwGuide>("throw_guide", "# where a grenade held ready would go and come down\n"),
-    flag<&Settings::claymoreGuide>("claymore_guide",
-                                   "# where a claymore in hand would lie, and where it would be set off\n"),
+    number<&Settings::throwGuideOpacity, 0, 100>("throw_guide_opacity", nullptr),
+    words<&Settings::throwGuideColour, kFieldColourWords>("throw_guide_colour", nullptr),
+    flag<&Settings::claymoreGuide>(
+        "claymore_guide", "# where a claymore in hand would lie, and where it and those laid would be set off\n"),
+    number<&Settings::claymoreGuideOpacity, 0, 100>("claymore_guide_opacity", nullptr),
+    words<&Settings::claymoreGuideColour, kFieldColourWords>("claymore_guide_colour", nullptr),
     flag<&Settings::snakeOutline>(
         "snake_outline",
         "# with the camera mod's cameras: Snake's own outline where something stands between him and the camera\n"),

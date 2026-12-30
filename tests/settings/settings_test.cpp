@@ -41,16 +41,37 @@ std::string fileAt(const char* path) {
 }
 
 // what a value of this key can be: each of these is offered, and what is taken must be written and read back the same
-const char* const kOffers[] = {"0",      "1",      "2",      "3",        "4",           "5",
-                               "8",      "10",     "16",     "30",       "45",          "60",
-                               "75",     "90",     "100",    "110",      "150",         "250",
-                               "-1",     "-60",    "999999", "-999999",  "true",        "off",
-                               "auto",   "manual", "modern", "classic",  "shortcuts",   "walk",
-                               "dpad",   "none",   "sticks", "gamecube", "mgs2",        "mc_a",
-                               "mc_b",   "r3",     "both",   "l3",       "items",       "map",
-                               "melee",  "all",    "few",    "many",     "warm",        "game",
-                               "stereo", "5.1",    "7.1",    "xbox",     "playstation", "smooth",
-                               "linear", "ja",     "pt-br",  "en-psx",   "naomi|ninja", "a folder/with = and spaces"};
+const char* const kOffers[] = {"0",           "1",
+                               "2",           "3",
+                               "4",           "5",
+                               "8",           "10",
+                               "16",          "30",
+                               "45",          "60",
+                               "75",          "90",
+                               "100",         "110",
+                               "150",         "250",
+                               "-1",          "-60",
+                               "999999",      "-999999",
+                               "true",        "off",
+                               "auto",        "manual",
+                               "yellow",      "blue",
+                               "modern",      "classic",
+                               "shortcuts",   "walk",
+                               "dpad",        "none",
+                               "sticks",      "gamecube",
+                               "mgs2",        "mc_a",
+                               "mc_b",        "r3",
+                               "both",        "l3",
+                               "items",       "map",
+                               "melee",       "all",
+                               "few",         "many",
+                               "warm",        "game",
+                               "stereo",      "5.1",
+                               "7.1",         "xbox",
+                               "playstation", "smooth",
+                               "linear",      "ja",
+                               "pt-br",       "en-psx",
+                               "naomi|ninja", "a folder/with = and spaces"};
 
 void eachKey() {
     const Settings first;

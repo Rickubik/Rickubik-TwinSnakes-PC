@@ -1,11 +1,11 @@
-// MODS > Security cameras' view: what each security camera sees, in soft red on the floor.
+// MODS > Security cameras' view: what each security camera sees, painted on the floor.
 //
 // Nothing here is a guess and nothing of it is written: a camera's actor (WatchCameraUpdate; the same one for those that
 // shoot) keeps its eye at +0x35C, and all the game asks is there. The eye: +0 where it is (a pointer), +8 and +0xA the way it
 // looks (up and down, round; 4096 a turn), +0x10 and +0x12 how far to either side of that, +0x18 how far, +0x40 the rooms it is
 // in (0: any), +0x44 what it sees (bit 0: Snake). Seen is what is within both openings and the distance, with nothing between by the map (SightRay, all
 // of it, the marks 0x10000) - and what it looks for of Snake is his middle, not his feet: lower when he crouches or lies.
-// So the floor is red where Snake, as he stands or lies just now, would be seen.
+// So the floor is painted where Snake, as he stands or lies just now, would be seen.
 //
 // How: round each camera the ways are looked along once, a few each tick (its place never changes): for each of them the
 // floor's height at steps outwards (a ray down) and whether he would be seen there. They are looked along again bit by bit,
@@ -14,6 +14,7 @@
 // (diagnosis) MGSTT_CONES_LOG=1: the cameras found, their numbers and what the rays cost.
 #include "camera_cones.h"
 
+#include "field_colours.h"
 #include "gfx/world_paint.h"
 #include "guest_rays.h"
 #include "hle_game_internal.h"
@@ -128,9 +129,9 @@ void paint(const Camera& k, const View& v, float tall) {
         return Corner{{k.at[0] + std::sin(a) * d, floor + 14 + d * .002f, k.at[2] + std::cos(a) * d},
                       inside(v, float(way) * 4096 / kWays, d, k.at[1] - floor - tall)};
     };
-    const auto colour = [&](float a) {
-        return gfx::PaintColour{1, .13f - .05f * k.lit, .09f - .04f * k.lit, a * k.shown * (.20f + .17f * k.lit), .5f};
-    };
+    const FieldTint tint = fieldDeeper(fieldTint(settings::get().cameraConesColour), .4f * k.lit);
+    const float strong = k.shown * fieldAlpha(.20f + .17f * k.lit, settings::get().cameraConesOpacity);
+    const auto colour = [&](float a) { return gfx::PaintColour{tint.r, tint.g, tint.b, a * strong, .5f}; };
     const auto tri = [&](const Corner& a, const Corner& b, const Corner& c) {
         if (a.a + b.a + c.a > .003f) gfx::paintFlat(a.at, b.at, c.at, colour(a.a), colour(b.a), colour(c.a));
     };
@@ -176,7 +177,8 @@ void paint(const Camera& k, const View& v, float tall) {
 void cameraConesTick(Ctx& c, u32 me) {
     static const u32 slot = gameSym("PlayerSlot"), update = gameSym("WatchCameraUpdate");
     static const bool log = envFlag("MGSTT_CONES_LOG");
-    if (!settings::get().cameraCones || !(s_inPlay || vr::inPlay()) || !GuestRays::whole() || !slot) {
+    if (!settings::get().cameraCones || !settings::get().cameraConesOpacity || !(s_inPlay || vr::inPlay()) ||
+        !GuestRays::whole() || !slot) {
         s_cameras.clear();
         return;
     }
@@ -227,10 +229,7 @@ void cameraConesTick(Ctx& c, u32 me) {
             reach > k.reach || reach < k.reach - 1500) {
             k.ways.assign(kWays, Way{}), std::copy(at, at + 3, k.at), k.reach = reach, k.shown = 0;
         }
-        // from afar nothing of it is on the picture
-        const float away = std::hypot(at[0] - him[0], at[2] - him[2]);
-        const bool on = works && away < v.range + 14000;
-        k.shown = std::clamp(k.shown + (on ? .05f : -.08f), 0.f, 1.f);
+        k.shown = std::clamp(k.shown + (works ? .05f : -.08f), 0.f, 1.f);  // (however far he is of it)
         if (k.shown <= 0) continue;
 
         q.map = map;
@@ -262,9 +261,9 @@ void cameraConesTick(Ctx& c, u32 me) {
             }
             logf(
                 "cones",
-                "camera %08X at %.0f %.0f %.0f state %d yaw %.0f pitch %.0f range %.0f sees %d in %d lit %.2f shown %.2f tall %d away %.0f look %.0f %.0f %.0f (%.2f)",
+                "camera %08X at %.0f %.0f %.0f state %d yaw %.0f pitch %.0f range %.0f sees %d in %d lit %.2f shown %.2f tall %d look %.0f %.0f %.0f (%.2f)",
                 actor, at[0], at[1], at[2], state, v.yaw, v.pitch, v.range, int(sees), int(in), k.lit, k.shown, tall,
-                away, look[0], look[1], look[2], best);
+                look[0], look[1], look[2], best);
         }
     }
     gfx::paintEnd(gfx::PaintOwner::Cones);

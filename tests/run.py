@@ -46,6 +46,7 @@ CPP = {
     "effect-sound": (900, ["tests/effect-sound/effect_sound_test.cpp"] + [RUNTIME + "/%s.cpp" % s for s in ("effect_sound", "pack_table")], [], []),
     "extra-content": (60, ["tests/extra-content/extra_content_test.cpp", "game/src/common/disc_image.cpp"] + [
         RUNTIME + "/content/%s.cpp" % s for s in ("content", "json", "pack_streams", "vcdiff", "xz_stream")], ["tests/extra-content"], ["z", "zstd"]),
+    "field-marks": (582, ["tests/field-marks/field_marks_test.cpp"], [], []),
     "guest-math": (700000, ["tests/guest-math/guest_math_test.cpp"], [], []),
     "handheld": (23, ["tests/handheld/handheld_test.cpp"], [], []),
     "posture-button": (70, ["tests/posture-button/posture_button_test.cpp"], [], []),

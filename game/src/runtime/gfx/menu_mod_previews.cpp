@@ -1,5 +1,6 @@
 // MODS > GAMEPLAY AND INTERFACE: its switches (each on its own, kept in settings.ini) and, under them, a small
 // moving picture of what the one chosen does, on or off as it is set at that moment.
+#include "../field_colours.h"
 #include "detect_mark.h"
 #include "menu_internal.h"
 
@@ -8,7 +9,7 @@
 namespace rt::gfx {
 namespace menu_impl {
 namespace {
-enum Which { kDetect, kCones, kItems, kThrow, kClaymore, kOutline, kSaveList, kLoadList };
+enum Which { kDetect, kCones, kThrow, kClaymore, kOutline, kSaveList, kLoadList };
 
 struct Stage {  // a picture of 640x200
     ImDrawList* dl;
@@ -29,6 +30,14 @@ constexpr ImU32 kFloor = IM_COL32(70, 110, 120, 38), kWall = IM_COL32(74, 92, 10
                 kWallTop = IM_COL32(128, 150, 156, 255);
 constexpr ImU32 kSnakes = IM_COL32(120, 214, 236, 255), kGuards = IM_COL32(222, 196, 120, 255);
 float part(float a, float b, float v) { return std::clamp((v - a) / (b - a), 0.f, 1.f); }
+struct Look {  // as it is set: how strongly and in which colour (field_colours.h)
+    FieldTint tint;
+    int percent;
+    ImU32 of(float base, float shown = 1) const { return of(tint, base, shown); }
+    ImU32 of(FieldTint t, float base, float shown) const {
+        return ImGui::ColorConvertFloat4ToU32(ImVec4(t.r, t.g, t.b, fieldAlpha(base, percent) * shown));
+    }
+};
 
 void ground(const Stage& p) {
     for (float x = 0; x <= p.wide; x += 32) p.line(x, 0, x, 200, kFloor);
@@ -49,7 +58,7 @@ void detect(const Stage& p, float t, bool on) {
     if (strong > 0) detectArc(p.dl, p.at(cx, cy), 62 * p.k, std::atan2(gx - cx, cy - gy), strong, red, .62f * p.k);
 }
 
-void cones(const Stage& p, float t, bool on) {
+void cones(const Stage& p, float t, bool on, const Look& look) {
     ground(p);
     const float cx = p.wide / 2, top = 14, half = .36f, far = 172;
     const float bx0 = cx + 30, by0 = 92, bx1 = cx + 92, by1 = 128;  // a crate in its way
@@ -77,10 +86,9 @@ void cones(const Stage& p, float t, bool on) {
         for (int i = 0; i < kRays; i++) {
             const float a0 = turn - half + 2 * half * float(i) / kRays,
                         a1 = turn - half + 2 * half * float(i + 1) / kRays, f0 = edge(i), f1 = edge(i + 1);
-            const float r0 = reach(a0), r1 = reach(a1), strong = 92 + 90 * lit;
-            const auto c = [&](float f, float r) {
-                return IM_COL32(255, int(58 - 20 * lit), int(44 - 16 * lit), int(strong * f * (1 - .78f * r / far)));
-            };
+            const float r0 = reach(a0), r1 = reach(a1);
+            const FieldTint tint = fieldDeeper(look.tint, .4f * lit);
+            const auto c = [&](float f, float r) { return look.of(tint, .36f + .35f * lit, f * (1 - .78f * r / far)); };
             const ImVec2 u = ImGui::GetFontTexUvWhitePixel();
             p.dl->PrimReserve(6, 4);
             const auto n = ImDrawIdx(p.dl->_VtxCurrentIdx);
@@ -100,29 +108,8 @@ void cones(const Stage& p, float t, bool on) {
     p.man(sx, sy, std::cos(t * .33f) > 0 ? 1.57f : -1.57f, kSnakes);
 }
 
-// what lies there to be taken, one of them behind a wall as he goes by
-void items(const Stage& p, float t, bool on) {
-    ground(p);
-    const float cx = p.wide / 2, sx = cx - 170 + std::fmod(t * 34, 340.f), beat = .5f + .5f * std::sin(t * 3.5f);
-    constexpr float kAt[3][2] = {{-120, 62}, {28, 44}, {150, 78}};
-    constexpr float kWallX = 6, kWallY = 74, kWide = 60, kDeep = 16;
-    for (const auto& i : kAt) {
-        const float x = cx + i[0], y = i[1];
-        p.box(x - 6, y - 5, x + 6, y + 5, IM_COL32(150, 160, 150, 255));
-        // seen from where he is: the way there does not cross the wall
-        const float k = (kWallY + kDeep / 2 - y) / (150 - y), over = x + (sx - x) * k - (cx + kWallX);
-        if (!on || (y < kWallY && over > 0 && over < kWide)) continue;
-        p.dl->AddCircleFilled(p.at(x, y), (15 + 2 * beat) * p.k, IM_COL32(120, 220, 255, int(26 + 20 * beat)), 32);
-        p.dl->AddCircle(p.at(x, y), (15 + 2 * beat) * p.k, IM_COL32(150, 235, 255, int(110 + 90 * beat)), 32,
-                        1.6f * p.k);
-    }
-    p.box(cx + kWallX, kWallY, cx + kWallX + kWide, kWallY + kDeep, kWall);
-    p.dl->AddRect(p.at(cx + kWallX, kWallY), p.at(cx + kWallX + kWide, kWallY + kDeep), kWallTop);
-    p.man(sx, 150, 1.57f, kSnakes);
-}
-
 // from the side: the grenade held harder and harder, let go, and where it was said to come down
-void throwing(const Stage& p, float t, bool on) {
+void throwing(const Stage& p, float t, bool on, const Look& look) {
     p.box(0, 168, p.wide, 200, kWall), p.line(0, 168, p.wide, 168, kWallTop);
     const float q = std::fmod(t, 5.f), x0 = p.wide / 2 - 190, y0 = 118;
     const int hard = std::min(int(std::min(q, 2.4f) / .8f), 2);
@@ -141,34 +128,37 @@ void throwing(const Stage& p, float t, bool on) {
     if (on && q < 2.6f) {
         for (float s = .06f; s < 3; s += .07f) {
             const ImVec2 at = way(s, down);
-            p.dl->AddCircleFilled(p.at(at.x, at.y), (down ? 1.6f : 2.2f) * p.k,
-                                  IM_COL32(190, 255, 216, down ? 90 : 190), 12);
+            p.dl->AddCircleFilled(p.at(at.x, at.y), (down ? 1.6f : 2.2f) * p.k, look.of(down ? .35f : .75f), 12);
         }
         const float land = (vy + std::sqrt(vy * vy + 2 * fall * (164 - y0))) / fall;
         const ImVec2 first = way(land, down), last = way(9, down);
-        p.dl->AddEllipse(p.at(first.x, 168), ImVec2(17 * p.k, 5 * p.k), IM_COL32(190, 255, 216, 220), 0, 0, 1.8f * p.k);
-        p.dl->AddEllipse(p.at(last.x, 168), ImVec2(23 * p.k, 6 * p.k), IM_COL32(255, 216, 128, 190), 0, 0, 1.6f * p.k);
+        p.dl->AddEllipse(p.at(first.x, 168), ImVec2(17 * p.k, 5 * p.k), look.of(.85f), 0, 0, 1.8f * p.k);
+        p.dl->AddEllipse(p.at(last.x, 168), ImVec2(23 * p.k, 6 * p.k), look.of(.6f), 0, 0, 1.6f * p.k);
     }
     const ImVec2 at = q < 2.6f ? ImVec2(x0, y0) : way(q - 2.6f, down);
     p.dl->AddCircleFilled(p.at(at.x, at.y), 4 * p.k, IM_COL32(150, 176, 120, 255), 16);
 }
 
-void claymore(const Stage& p, float t, bool on) {
+// carried about, laid, and he goes on without it
+void claymore(const Stage& p, float t, bool on, const Look& look) {
     ground(p);
-    const float cx = p.wide / 2 - 40 + 30 * std::sin(t * .5f), cy = 112, way = 1.57f + .5f * std::sin(t * .7f);
+    const float q = std::fmod(t, 8.f), held = std::min(q, 4.f), away = part(4.4f, 7.6f, q);
+    const float cx = p.wide / 2 - 40 + 30 * std::sin(held * .5f), cy = 112, way = 1.57f + .5f * std::sin(held * .7f);
     const float s = std::sin(way), c = std::cos(way);
     const auto of = [&](float side, float ahead) { return p.at(cx + s * ahead + c * side, cy + c * ahead - s * side); };
+    if (q > 4) p.dl->AddLine(of(-8, 34), of(8, 34), IM_COL32(128, 140, 110, 255), 5 * p.k);
     if (on) {
         const ImVec2 u = ImGui::GetFontTexUvWhitePixel(), at[4] = {of(-24, 44), of(24, 44), of(24, 140), of(-24, 140)};
         p.dl->PrimReserve(6, 4);
         const auto n = ImDrawIdx(p.dl->_VtxCurrentIdx);
         for (const int k : {0, 1, 2, 0, 2, 3}) p.dl->PrimWriteIdx(ImDrawIdx(n + k));
-        for (int k = 0; k < 4; k++) p.dl->PrimWriteVtx(at[k], u, IM_COL32(255, 140, 64, k < 2 ? 88 : 14));
-        p.dl->AddPolyline(at, 4, IM_COL32(255, 160, 80, 150), ImDrawFlags_Closed, 1.5f * p.k);
-        p.dl->AddLine(of(-8, 34), of(8, 34), IM_COL32(206, 255, 218, 255), 4 * p.k);
-        p.dl->AddTriangleFilled(of(-5, 42), of(5, 42), of(0, 52), IM_COL32(206, 255, 218, 230));
+        for (int k = 0; k < 4; k++) p.dl->PrimWriteVtx(at[k], u, look.of(k < 2 ? .34f : .05f));
+        p.dl->AddPolyline(at, 4, look.of(.6f), ImDrawFlags_Closed, 1.5f * p.k);
+        const FieldTint pale = fieldPaler(look.tint, .5f);
+        p.dl->AddLine(of(-8, 34), of(8, 34), look.of(pale, .9f, 1), 4 * p.k);
+        p.dl->AddTriangleFilled(of(-5, 42), of(5, 42), of(0, 52), look.of(pale, .85f, 1));
     }
-    p.man(cx, cy, way, kSnakes);
+    p.man(cx - 150 * away, cy + 26 * away, q < 4.4f ? way : -1.4f, kSnakes);
 }
 
 // from the side: he crawls under a table
@@ -238,6 +228,21 @@ void modsPlayRows(settings::Settings& s) {
         if (s_rowSel[s_section] == at && s_footSel < 0) shown = which;
         return turned;
     };
+    // of one that is on: how strongly it is painted, and in which colour
+    const auto look = [&](int which, int& percent, int& colour) {
+        const int at = s_row;
+        if (percentRow(lang::t("Opacity"), percent,
+                       lang::t("How strongly it is painted. 0: nothing of it is seen. 100: all but solid."), 0, 100, 5))
+            s_changed = true;
+        const char* text = lang::t("Colour");
+        const int cur = std::clamp(colour, 0, kFieldColours - 1);
+        const bool sel = rowBegin(text, lang::t("The colour it is painted in."));
+        const int next =
+            choiceStep(cur, kFieldColours,
+                       selector(text, lang::t(kFieldColourNames[cur]), cur > 0, cur < kFieldColours - 1, sel), sel);
+        if (next != cur) colour = next, s_changed = true;
+        if (s_rowSel[s_section] >= at && s_rowSel[s_section] < s_row && s_footSel < 0) shown = which;
+    };
     if (row(kDetect, lang::t("MGSV detection mark"), s.detectMark,
             lang::t(
                 "Says from where a guard is noticing Snake: white, stronger as he makes sure, red once he has seen him. It follows the "
@@ -245,25 +250,34 @@ void modsPlayRows(settings::Settings& s) {
         s_changed = true;
     if (row(kCones, lang::t("Security cameras' view"), s.cameraCones,
             lang::t(
-                "What each security camera sees, in soft red on the floor: it turns with the camera, stops at the walls and grows stronger "
-                "with Snake in it.")))
+                "What each security camera sees, painted on the floor: it turns with the camera, stops at the walls and grows stronger "
+                "with Snake in it. One switched off, jammed or destroyed has none.")))
         s_changed = true;
-    if (row(kItems, lang::t("Item lights"), s.itemLights,
-            lang::t(
-                "With the camera mod's cameras: a soft light and a ring on the items there to be taken, where the camera sees them. Nothing "
-                "shows through walls, it fades with the distance, and how items are taken does not change.")))
-        s_changed = true;
+    if (s.cameraCones) look(kCones, s.cameraConesOpacity, s.cameraConesColour);
     if (row(kThrow, lang::t("Throw guide"), s.throwGuide,
             lang::t(
                 "While a grenade (chaff and stun too) or an empty magazine is held ready: the way it will go, a circle where it first comes "
                 "down and one where it comes to rest. Each throw has a little luck in the game, and the circles are as wide as that. The "
                 "throw itself does not change.")))
         s_changed = true;
+    if (s.throwGuide) look(kThrow, s.throwGuideOpacity, s.throwGuideColour);
     if (row(kClaymore, lang::t("Claymore guide"), s.claymoreGuide,
             lang::t(
-                "With a claymore in hand: where it will lie, which way it faces and the area that sets it off. Laying it, taking it back "
-                "and the blast do not change.")))
+                "With a claymore in hand: where it will lie, which way it faces and the area that sets it off. Those Snake has laid keep "
+                "theirs until they go off or are taken back; the enemy's are never shown. Laying it, taking it back and the blast do not "
+                "change.")))
         s_changed = true;
+    if (s.claymoreGuide) look(kClaymore, s.claymoreGuideOpacity, s.claymoreGuideColour);
+    if ((s.cameraCones || s.throwGuide || s.claymoreGuide) &&
+        buttonRow(lang::t("Restore defaults"), lang::t("RESTORE"),
+                  lang::t("The cameras' view, the throw guide and the claymore guide back to 30% and to their own "
+                          "colours: red, white and yellow. Their switches stay as they are."))) {
+        const settings::Settings own;
+        s.cameraConesOpacity = own.cameraConesOpacity, s.cameraConesColour = own.cameraConesColour;
+        s.throwGuideOpacity = own.throwGuideOpacity, s.throwGuideColour = own.throwGuideColour;
+        s.claymoreGuideOpacity = own.claymoreGuideOpacity, s.claymoreGuideColour = own.claymoreGuideColour;
+        s_changed = true;
+    }
     if (row(kOutline, lang::t("Snake's outline"), s.snakeOutline,
             lang::t(
                 "With the camera mod's cameras: Snake's own outline where something stands between him and the camera, as under tables and "
@@ -304,7 +318,6 @@ void modsPlayRows(settings::Settings& s) {
     };
     const Shown now = shown == kDetect     ? Shown{"MGSV detection mark", s.detectMark}
                       : shown == kCones    ? Shown{"Security cameras' view", s.cameraCones}
-                      : shown == kItems    ? Shown{"Item lights", s.itemLights}
                       : shown == kThrow    ? Shown{"Throw guide", s.throwGuide}
                       : shown == kClaymore ? Shown{"Claymore guide", s.claymoreGuide}
                       : shown == kOutline  ? Shown{"Snake's outline", s.snakeOutline}
@@ -312,10 +325,9 @@ void modsPlayRows(settings::Settings& s) {
                                            : Shown{"Modern LOAD menu", load};
     switch (shown) {
     case kDetect: detect(p, t, now.on); break;
-    case kCones: cones(p, t, now.on); break;
-    case kItems: items(p, t, now.on); break;
-    case kThrow: throwing(p, t, now.on); break;
-    case kClaymore: claymore(p, t, now.on); break;
+    case kCones: cones(p, t, now.on, {fieldTint(s.cameraConesColour), s.cameraConesOpacity}); break;
+    case kThrow: throwing(p, t, now.on, {fieldTint(s.throwGuideColour), s.throwGuideOpacity}); break;
+    case kClaymore: claymore(p, t, now.on, {fieldTint(s.claymoreGuideColour), s.claymoreGuideOpacity}); break;
     case kOutline: outline(p, t, now.on); break;
     default: list(p, t, now.on, shown == kSaveList);
     }
