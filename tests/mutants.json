@@ -1349,5 +1349,19 @@
   "why": "words go too",
   "from": "if (!d.quads || !d.coloured) return false;",
   "to": "if (!d.quads) return false;"
+ },
+ {
+  "test": "own-view",
+  "file": "game/src/runtime/own_view.h",
+  "why": "under a box the held button does not count (as up to 2.1.15)",
+  "from": "(!ring || (status & kViewHeld))",
+  "to": "(!ring || (status & 4))"
+ },
+ {
+  "test": "own-view",
+  "file": "game/src/runtime/own_view.h",
+  "why": "crawling counts as looking",
+  "from": "(!ring || (status & kViewHeld))",
+  "to": "(!ring || (status & 0x20))"
  }
 ]

@@ -7,6 +7,7 @@
 #include "camera.h"
 #include "camera_native.h"
 #include "crawl_camera.h"
+#include "own_view.h"
 #include "stair_flights.h"
 #include "cover.h"
 #include "dev_saves.h"
@@ -945,7 +946,7 @@ void hle_OverlayDraw(Ctx& c) {
 // FirstPersonFlag (bss) is 1 while the view is Snake's own: Z / RB held, and the crawl view (found
 // by memory diffs in the holding cells). The look is the stick: up looks up, right turns right,
 // pitch and yaw at FirstPersonPitch / FirstPersonYaw. The crawl view is left out - there the stick
-// crawls ahead and turns - by its dark ring: the bridge notes the retrace the ring's bracket last held
+// crawls ahead and turns, unless the button is held there too (own_view.h) - by its dark ring: the bridge notes the retrace the ring's bracket last held
 // draws (gfx::shadeRingSeenAt; also with the ring left out).
 // The pause screen (Start in play): HudWindowFlags has 0x40000 while it is up (0x0004003F; 0x800 in
 // play, 0x0100180F with the codec - the cell and the Tower B roof). The first-person flag
@@ -971,10 +972,10 @@ bool snakeAgainstWall() {
 }
 
 bool firstPersonAim() {
-    static const u32 flag = gameSym("FirstPersonFlag");
+    static const u32 flag = gameSym("FirstPersonFlag"), status = gameSym("ViewMode");
     if (!inHand() || !flag || codecOpen()) return false;
-    if (const u32 ring = gfx::shadeRingSeenAt(); ring && viRetraceCount() - ring < 10) return false;
-    return rd32(flag) == 1;
+    const u32 ring = gfx::shadeRingSeenAt();
+    return ownView(rd32(flag), status ? rd32(status) : 0, ring && viRetraceCount() - ring < 10);
 }
 
 // --- the item and weapon windows -----------------------------------------------------------------
