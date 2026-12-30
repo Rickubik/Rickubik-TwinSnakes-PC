@@ -63,15 +63,17 @@ std::string stageName(const char* sym);
 // the card check at 19.2 s of the game's time from power-on (~1,150 retraces), the intro's load
 // begun ~0.3 s after it.
 constexpr int kSkipHz = 600;
-// A scene's cut (cut_trim.cpp) goes faster: what it leaves out is up to a minute long. Lab: MGSTT_CUT_HZ
+// A scene's cut (cut_trim.cpp) goes faster: what it leaves out is up to a minute long. Sound, disc and retraces in step and
+// every picture opened: with the sound's clock ahead, or fewer pictures, the scene stood still for good (both measured).
+// Lab: MGSTT_CUT_HZ
 int cutHz() {
     static const char* const asked = envGet("MGSTT_CUT_HZ");
     return asked ? std::clamp(atoi(asked), 60, 9600) : 2400;
 }
 constexpr u32 kLogoRetracesMax = 3000;  // (a safety net: 50 s of the game's time)
-constexpr u32 kCardAskRetraces = 90;    // 1.5 s at normal speed
+constexpr u32 kCardAskRetraces = 90;  // 1.5 s at normal speed
 constexpr u32 kTitleRetracesMax = 600;  // the title's load: shown after 10 s whatever happens
-constexpr int kIntroPressesMax = 20;    // Start pressed every 30 retraces, 20 times at most
+constexpr int kIntroPressesMax = 20;  // Start pressed every 30 retraces, 20 times at most
 enum class BootSkip { Unset, Logos, CardCheck, Intro, Title, Done };
 BootSkip s_boot = BootSkip::Unset;
 bool s_hide = false;  // nothing drawn (the boot is being skipped)
