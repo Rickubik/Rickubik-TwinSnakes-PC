@@ -5,8 +5,10 @@
 // They are looked for all round him, at the heights he has standing, and what is kept is where each was met and the way it
 // faces. From that alone it is known how near he would be a step further on any way: a way that takes him nearer than kKeep
 // is shut, one that does not take him nearer than he is stays open however near that is. So he is never held by a wall he
-// is already too near to (he may come up from lying beside one), and goes along it as along any other. Pure:
-// tests/crouch-walls.
+// is already too near to (he may come up from lying beside one), and goes along it as along any other.
+//
+// The step itself is not straight: his body goes from side to side with it, and each time he sets off he is some 20 to one
+// side of where he stood. What of that takes him nearer than he may be is taken back (back). Pure: tests/crouch-walls.
 #pragma once
 
 #include <algorithm>
@@ -54,6 +56,20 @@ public:
             for (const int side : {by, -by})
                 if (open(way + side)) return (way + side) & 0xFFF;
         return -1;
+    }
+
+    // since he was `was` from the nearest, a step has brought him nearer than kKeep: how far he is to be put back, straight
+    // away from it. More than a step is none of his walking: false
+    bool back(float was, float& x, float& z) const {
+        const Met* m = nullptr;
+        for (int i = 0; i < n_; i++)
+            if (!m || met_[i].far < m->far) m = &met_[i];
+        if (!m) return false;
+        const float by = std::min(was, kKeep) - m->far;
+        if (by <= kSame || by > kStep) return false;
+        const float off = by * m->off / m->far;  // (along the ray, off its plane)
+        x = -m->nx * off, z = -m->nz * off;
+        return true;
     }
 
 private:

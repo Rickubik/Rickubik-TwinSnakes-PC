@@ -52,6 +52,7 @@ constexpr u32 kLayers = kBody + 4, kLayerFlags = 24, kLayerSpeed = 52, kOver = 4
 constexpr s32 kWalk = 57;  // the walk under the cardboard box
 constexpr u32 kIdle = 24;  // (in the table) crouched, still
 constexpr u32 kWant = 120;  // frames a posture asked for is waited for
+constexpr int kStops = 12;  // frames after he stops in which his last step can still move him
 constexpr int kPushes =
     8;  // frames squarely into a wall before the game takes him against it (its own way, AUTOMATIC cover)
 
@@ -78,6 +79,8 @@ struct Now {
     bool fromDown = false;  // the button's press found him lying
     bool rose = false;  // he came to this crouch from lying
     int pushes = 0;  // frames he has been walking squarely into a wall
+    float near = 0;  // walking crouched: how near the nearest wall was, no more than he may be of one (0: not asked)
+    int still = 0;  // frames since he stopped: his last step goes on for a few
 };
 Now s;
 
@@ -203,6 +206,17 @@ bool walk(Ctx& c, u32 me, int way, const CrouchWalls& walls) {
     return true;
 }
 
+// The walls round him as he walks, or has just stopped, after what his last step had no right to is taken back
+CrouchWalls wallsKept(const Ctx& c, u32 me) {
+    CrouchWalls walls = wallsRound(c, me);
+    if (float x, z; s.near > 0 && walls.back(s.near, x, z)) {
+        wrf(me + kAt, rdf(me + kAt) + x), wrf(me + kAt + 8, rdf(me + kAt + 8) + z);
+        walls = wallsRound(c, me);
+    }
+    s.near = std::min(walls.nearest(), CrouchWalls::kKeep);
+    return walls;
+}
+
 }  // namespace
 
 bool postureModern() { return settings::get().posture == 1; }
@@ -266,13 +280,15 @@ void postureTick(Ctx& c, u32 me) {
             wr32(pad + kPadHeld, held | kOneDirection);
             wr32(me + kWay, rd16(me + kFacing) & 0xFFF), wr32(me + kSquare, ~0u);
         } else if ((held & kPadDirections) && way >= 0 && !(sees & kButton)) {
-            const CrouchWalls walls = wallsRound(c, me);
+            const CrouchWalls walls = wallsKept(c, me);
             const int to = walls.past(way & 0xFFF);
             if (to >= 0) walks = walk(c, me, to, walls);
+            s.still = 0;
             trace(me, fn, walks, to < 0 ? 2 : to != (way & 0xFFF));
             wr32(pad + kPadHeld, held & ~kPadDirections);
-        }
-    }
+        } else if (s.near > 0 && ++s.still <= kStops) wallsKept(c, me);
+        else s.near = 0;
+    } else s.near = 0;
     if (walked && !walks && fn == g.crouch && rd32(me + kLying) != 1) {
         // (the step he was in goes on under the one he stands still in, for the frames from one to the other: not into a wall)
         if (const u32 step = layer(me); step && !wallsRound(c, me).open(rd16(me + kFacing) & 0xFFF))

@@ -1213,6 +1213,27 @@
  {
   "test": "crouch-walls",
   "file": "game/src/runtime/crouch_walls.h",
+  "why": "what a step had no right to is taken back towards the wall",
+  "from": "x = -m->nx * off, z = -m->nz * off;",
+  "to": "x = m->nx * off, z = m->nz * off;"
+ },
+ {
+  "test": "crouch-walls",
+  "file": "game/src/runtime/crouch_walls.h",
+  "why": "it is not taken back at all",
+  "from": "by <= kSame || by > kStep",
+  "to": "by <= kStep || by > kStep"
+ },
+ {
+  "test": "crouch-walls",
+  "file": "game/src/runtime/crouch_walls.h",
+  "why": "put near a wall by something else, he is thrown off it",
+  "from": "by <= kSame || by > kStep",
+  "to": "by <= kSame"
+ },
+ {
+  "test": "crouch-walls",
+  "file": "game/src/runtime/crouch_walls.h",
   "why": "a wall gone past is a wall as far on the other side",
   "from": "m.far * (m.off - x * m.nx - z * m.nz) / m.off",
   "to": "m.far * std::abs(m.off - x * m.nx - z * m.nz) / m.off"

@@ -132,6 +132,36 @@ int main() {
         want(s.z > -2000 && distance(endless, s.x, s.z) > 400, "along a long wall: he comes no nearer");
     }
 
+    // --- each time he sets off he is thrown 20 to one side, and his body goes from side to side as he goes: to and fro along
+    // the wall, stopping each time, he is no nearer it in the end
+    for (const float side : {20.f, -20.f})
+        for (const int leg : {3, 8, 20}) {
+            Snake s{0, -1500, 1024};
+            for (int i = 0; i < 60; i++) s.step(endless, 2048);
+            float was = std::min(look(endless, s.x, s.z).nearest(), CrouchWalls::kKeep), least = 1e9f;
+            for (int i = 0; i < 6000; i++) {
+                const int way = i / leg % 4 == 0 ? 1024 : i / leg % 4 == 2 ? 3072 : 2048;
+                const bool sets = i % (2 * leg) == 0;
+                s.step(endless, way);
+                s.z += (sets ? side : 0) + 4 * std::sin(float(i) * .4f);
+                const CrouchWalls c = look(endless, s.x, s.z);
+                if (float x, z; c.back(was, x, z)) s.x += x, s.z += z;
+                was = std::min(look(endless, s.x, s.z).nearest(), CrouchWalls::kKeep);
+                least = std::min(least, distance(endless, s.x, s.z));
+            }
+            want(least > 395 && s.z > -2000 + 395, "setting off again and again: he comes no nearer");
+            want(distance(endless, s.x, s.z) < 900, "setting off again and again: he is not thrown off either");
+        }
+    {
+        float x = 0, z = 0;
+        const CrouchWalls c = look(endless, 0, -2000 + 300);
+        want(!c.back(300, x, z) && !c.back(200, x, z), "no nearer than he was: nothing to take back");
+        want(!c.back(400, x, z), "put there by something else: he is left there");
+        want(c.back(320, x, z) && std::abs(x) < 1 && z > 19 && z < 21,
+             "a step too near: put back straight away from it");
+        want(!look(endless, 0, -1000).back(424, x, z), "nothing near: nothing to take back");
+    }
+
     // --- anyhow, for long, among the container, a shelf's corner and a narrow way: never in anything, never held
     Walls more = docks;
     join(more, box(-4300, -5200, -3500, -2600));  // (825 from the container: less than he takes up)
