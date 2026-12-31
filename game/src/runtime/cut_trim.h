@@ -20,6 +20,7 @@ enum : u32 {
 };
 
 void cutTrimEvent(u32 kind, u32 subject, u32 value);
+void labProcTick(const Ctx& c);  // (lab) MGSTT_LAB_PROC: a routine of the area's own script run by hand
 void cutTrimTick();  // each retrace (hle_controls.cpp gameStateTick)
 bool cutTrimActive();  // a stretch is being cut now
 bool cutTrimHas(const char* piece);  // that scene (scene_remake.h's list: its stream there) has a stretch to cut

@@ -13,6 +13,7 @@
 #include "table.h"
 #include "code_patch.h"
 #include "file_mods.h"
+#include "cut_trim.h"
 #include "pickups.h"
 #include "hw/gx_fifo.h"
 #include "vr/vr.h"
@@ -381,7 +382,10 @@ bool fnEntry(Ctx& c, u32 addr, u32 index) {
         if (addr == kResidentInit) residentRoom();
         // the actor scheduler's pass under a live call: its levels without the
         // radio's pause bit, in four passes in the levels' order (realtime_codec.cpp)
-        if (addr == kScheduler) realtimeCodecRing(c);
+        if (addr == kScheduler) {
+            realtimeCodecRing(c);
+            labProcTick(c);
+        }
         if (realtimeCodecSchedulerBegin(addr)) {
             g_fnFlags[index] &= u8(~kFnCodecProbe);
             for (int group = 0; group < kCodecSchedulerGroups; ++group) {  // (realtime_codec.cpp)

@@ -6,6 +6,7 @@
 #include "file_mods.h"
 #include "game_id.h"
 #include "settings.h"
+#include "hle_game_internal.h"
 
 #include <SDL3/SDL_timer.h>
 
@@ -200,6 +201,29 @@ void cutTrimTick() {
         logf("trim", "demo %08x: cutting %s from clock %u (%.1f s) to %s", s_play.stream, s->what, clock,
              clock / double(kClockHz), s->to == kToTheEnd ? "its end" : std::to_string(s->to).c_str());
     }
+}
+
+// (lab) MGSTT_LAB_PROC=<area>:<routine, hex>:<seconds>[,...]: that routine of the area's script run once, after so many
+// seconds of play with nothing paused, as the game runs the routine of a call that ends: the story's own way on (the
+// lift out of the dock, a scene's start) without walking there. Before a frame's actors (cpu.cpp).
+void labProcTick(const Ctx& c) {
+    static std::string left = envGet("MGSTT_LAB_PROC") ? envGet("MGSTT_LAB_PROC") : "";
+    if (left.empty()) return;
+    static u32 since = 0, last = 0;
+    const u32 now = viRetraceCount();
+    if (now == last) return;
+    last = now;
+    char area[16] = {};
+    unsigned routine = 0, seconds = 0;
+    if (sscanf(left.c_str(), "%15[^:]:%x:%u", area, &routine, &seconds) != 3) return left.clear();
+    if (!gameInPlay() || currentStage() != area || rd32(gameSym("PauseMask"))) since = 0;
+    else if (!since) since = now | 1u;
+    if (!since || now + 1 - since < seconds * 60 + 1) return;
+    since = 0;
+    const size_t comma = left.find(',');
+    left = comma == std::string::npos ? "" : left.substr(comma + 1);
+    logf("trim", "lab: routine %06X of %s run vi=%u", routine, area, now);
+    cardGuestCall(c, gameSym("ActorScheduler") - 0x5A0, {routine, 0});
 }
 
 // (lab) MGSTT_STAGE_FORCE=<from>:<to>: the game's request for stage <from> (the stage function's name, r4) goes to
