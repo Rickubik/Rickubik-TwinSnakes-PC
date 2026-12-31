@@ -96,7 +96,7 @@ static class Report
         }
         catch (Exception e)
         {
-            sb.AppendLine("quick check: " + OneLine(Err.Title(Err.CodeOf(e))));
+            sb.AppendLine("quick check: " + OneLine(Err.Title(Err.CodeOf(e)) + Err.WhereOf(e)));
         }
         try
         {
@@ -112,7 +112,7 @@ static class Report
         }
         catch (Exception e)
         {
-            sb.AppendLine("hash: failed | " + OneLine(Err.Title(Err.CodeOf(e))));
+            sb.AppendLine("hash: failed | " + OneLine(Err.Title(Err.CodeOf(e)) + Err.WhereOf(e)));
         }
         try
         {
@@ -127,7 +127,7 @@ static class Report
         }
         catch (Exception e)
         {
-            sb.AppendLine("content: failed | " + OneLine(Err.Title(Err.CodeOf(e))));
+            sb.AppendLine("content: failed | " + OneLine(Err.Title(Err.CodeOf(e)) + Err.WhereOf(e)));
         }
     }
 

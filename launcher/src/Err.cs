@@ -10,7 +10,12 @@ using System.Runtime.CompilerServices;
 sealed class MgsError : IOException
 {
     public readonly int Code;
-    public MgsError(int code, string message) : base(message) { Code = code; }
+    public readonly string Where = "";  // for the report, in English: nothing of the player's in it
+    public MgsError(int code, string message, string where = "") : base(message)
+    {
+        Code = code;
+        Where = where;
+    }
 }
 
 static class Err
@@ -40,6 +45,20 @@ static class Err
     }
 
     public static MgsError E(int code, string message) => new MgsError(code, message);
+
+    // Whatever a decoder of a compressed disc stops on (a table that adds up to nothing, a copy past the end) says one
+    // thing: the file is not what was written. What Windows says of the drive itself (a bad sector, unplugged) stays.
+    public static Exception Damaged(Exception e, string where)
+    {
+        if (e is OutOfMemoryException || (CodeOf(e) != 999 && !(e is InvalidDataException) && !(e is MgsError))) return e;
+        if (e is MgsError m && (m.Code != 109 || m.Where.Length > 0)) return e;
+        return new MgsError(
+            109,
+            Lang.S("O arquivo do disco está incompleto ou danificado.") + " " +
+                Lang.S("Confira-o no Dolphin (Propriedades › Verificar) e converta de novo a partir do dump original."),
+            where + ", " + e.GetType().Name);
+    }
+    public static string WhereOf(Exception e) => e is MgsError m && m.Where.Length > 0 ? " | " + m.Where : "";
 
     // "E105 · " in front of the message (nothing for 0)
     public static string Prefix(int code) => code > 0? "E" + code + " · " : "";

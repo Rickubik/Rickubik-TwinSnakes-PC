@@ -1234,6 +1234,14 @@ static class Lang
                     "Die Disc-Datei ist unvollständig oder beschädigt.",
                     "El archivo del disco está incompleto o dañado.", "Il file del disco è incompleto o danneggiato.",
                     "ディスクのファイルが不完全か、破損しています。", "디스크 파일이 불완전하거나 손상되었습니다." },
+        ["Confira-o no Dolphin (Propriedades › Verificar) e converta de novo a partir do dump original."] =
+            new[] { "Check it in Dolphin (Properties › Verify) and convert it again from the original dump.",
+                    "Vérifiez-le dans Dolphin (Propriétés › Vérifier) et convertissez-le à nouveau depuis le dump d'origine.",
+                    "Prüfe sie in Dolphin (Eigenschaften › Verifizieren) und konvertiere sie erneut aus dem Original-Dump.",
+                    "Compruébalo en Dolphin (Propiedades › Verificar) y conviértelo de nuevo desde el volcado original.",
+                    "Controllalo in Dolphin (Proprietà › Verifica) e convertilo di nuovo dal dump originale.",
+                    "Dolphinで確認(プロパティ › 検証)し、元のダンプからもう一度変換してください。",
+                    "Dolphin에서 확인(속성 › 검증)하고 원본 덤프에서 다시 변환하세요." },
         ["Todos os arquivos"] = new[] { "All files", "Tous les fichiers", "Alle Dateien", "Todos los archivos",
                                         "Tutti i file", "すべてのファイル", "모든 파일" },
         ["Escolha o cartão ou os saves"] =

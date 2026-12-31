@@ -78,9 +78,11 @@ static class DiscImage
             }
             return f;
         }
-        catch
+        catch (Exception e)
         {
             f.Dispose();
+            var d = Err.Damaged(e, "its tables");
+            if (d != e) throw d;
             throw;
         }
     }
@@ -193,13 +195,27 @@ abstract class BlockStream : Stream
     protected BlockStream(FileStream f) { F = f; }
     // the decoded block holding offset 'at'; start = its first offset
     protected abstract byte[] Block(long at, out long start);
+    protected virtual string Kind => "";
+    byte[] Decoded(long at, out long start)
+    {
+        try
+        {
+            return Block(at, out start);
+        }
+        catch (Exception e)
+        {
+            var d = Err.Damaged(e, "at 0x" + at.ToString("X") + " of the image" + Kind);
+            if (d != e) throw d;
+            throw;
+        }
+    }
 
     public override int Read(byte[] buffer, int offset, int count)
     {
         int done = 0;
         while (done < count && pos < Size)
         {
-            if (cur == null || pos < curStart || pos >= curStart + cur.Length) cur = Block(pos, out curStart);
+            if (cur == null || pos < curStart || pos >= curStart + cur.Length) cur = Decoded(pos, out curStart);
             int k = (int)Math.Min(Math.Min(count - done, curStart + cur.Length - pos), Size - pos);
             Buffer.BlockCopy(cur, (int)(pos - curStart), buffer, offset + done, k);
             pos += k;
@@ -382,6 +398,7 @@ sealed class WiaStream : BlockStream
         }
     }
 
+    protected override string Kind => ", method " + method + ", blocks of " + chunk;
     protected override byte[] Block(long at, out long start)
     {
         if (at < 0x80)
