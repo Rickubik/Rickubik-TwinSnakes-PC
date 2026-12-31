@@ -22,7 +22,7 @@ Ranges: 1xx discs · 2xx installation · 3xx saves · 4xx updates · 9xx Windows
 | E106 | Not one of the game's two discs | Same as above |
 | E107 | Dump incomplete: download or copy stopped | Download or copy it again |
 | E108 | The disc's file table is damaged | Dump the disc again |
-| E109 | Compressed disc file (RVZ/WIA/GCZ/CISO) damaged | Convert it again from the original dump |
+| E109 | Compressed disc file (RVZ/WIA/GCZ/CISO) damaged | Check it in Dolphin (Properties > Verify) and convert it again from the original dump |
 | E110 | Discs swapped | Choose Disc 1 and then Disc 2 |
 | E111 | The two discs are from different editions (different game ID) | Use Disc 1 and Disc 2 from the same edition |
 | E112 | Edition not supported | Supported: USA, Europe (PAL), Japan, Korea; see [DUMPS.md](DUMPS.md) |

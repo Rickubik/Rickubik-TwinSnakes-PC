@@ -1,3 +1,53 @@
+# MGSTT — 2.1.17
+
+31 December 2026
+
+## English
+
+A correction of 2.1.16, made of what players reported. No new options, and nothing to download again but the programs. The rest of what was planned for this version comes in the next one.
+
+This is a beta. **Nothing was tested on a ROG Ally, a Steam Deck or an Android device**: if you have one, tell us what you see. Your saves, settings and mods are not changed by the update, and [going back to 2.1.16](docs/INSTALL-FOLDER.md) is possible.
+
+### Fixed
+
+- **Real-time Codec, black screen at the heliport** (issue #24): after Mei Ling is introduced the call went on over a black screen, with no picture and no captions. The area's script darkens the screen there, expecting the Codec's own. The picture, the faces and the captions now stay from the lift to Liquid's leaving.
+- In those calls Snake crouches while he talks and gets up once at the end, and the controllers rest until the story gives them back: a button could free him in the middle, open the pause or start an alert, and the conversation stopped. No button skips a line of a real-time call of the story; the Codec's own screen still can (F8, or L3 + R3).
+- The call just before the heliport, and one more at the end of a scene (05a), are in the real-time Codec too. The other calls that come at the end of a cutscene still open the Codec's own screen.
+- **Installer, "E999 unexpected error" with an RVZ** (issue #25): a damaged RVZ, WIA, GCZ or CISO ended in that. It now says that the file is damaged and what to do (E109), and the report says where in the disc.
+- **Reduced cutscenes, black pauses** (issue #17): what is left out of a scene goes by in about half the time, and V-Sync no longer slows it. There is still a short black in the longest cuts.
+- With the 3D cameras, the picture through a rifle's sight came from behind Snake, and the shot did not go where the cross was.
+- With the item or weapon window open over the digital camera or the binoculars, pieces of their frame no longer jump to the window's side.
+- **Android**: the game starts with the whole screen, not less the system's bars. The top cut off on a Retroid Pocket 6 (issue #19) could not be reproduced here: please tell us how it is.
+
+### Known limits
+
+- On a ROG Ally, standing in the dock's water with the camera under it is still slow (issue #15).
+- Nine Codec calls of the Spanish dub end early.
+- Only twelve scenes have a reduced or a 1998 version.
+
+## Português
+
+Uma correção da 2.1.16, feita do que os jogadores relataram. Sem opções novas, e nada para baixar de novo além dos programas. O resto do que estava planejado para esta versão vem na próxima.
+
+É uma beta. **Nada foi testado em ROG Ally, Steam Deck ou aparelho Android**: se você tem um, conte o que vê. A atualização não muda seus saves, ajustes e mods, e dá para [voltar à 2.1.16](docs/INSTALL-FOLDER.md).
+
+### Corrigido
+
+- **Codec em tempo real, tela preta no heliporto** (issue #24): depois da apresentação da Mei Ling, a chamada seguia sobre uma tela preta, sem imagem e sem legenda. O roteiro da fase escurece a tela ali, contando com a tela do próprio Codec. Agora a imagem, os rostos e as legendas ficam, do elevador até a partida do Liquid.
+- Nessas chamadas o Snake agacha enquanto fala e levanta uma vez no fim, e os controles descansam até a história devolvê-los: um botão podia soltá-lo no meio, abrir a pausa ou causar um alerta, e a conversa parava. Nenhum botão pula falas numa chamada da história em tempo real; na tela do próprio Codec ainda dá (F8, ou L3 + R3).
+- A chamada logo antes do heliporto e mais uma no fim de uma cena (05a) também ficam no Codec em tempo real. As outras chamadas que vêm no fim de uma cena ainda abrem a tela do próprio Codec.
+- **Instalador, "E999 erro inesperado" com um RVZ** (issue #25): um RVZ, WIA, GCZ ou CISO danificado acabava nisso. Agora ele diz que o arquivo está danificado e o que fazer (E109), e o relatório diz em que ponto do disco.
+- **Cenas reduzidas, pausas pretas** (issue #17): o que fica de fora de uma cena passa em cerca de metade do tempo, e o V-Sync não atrasa mais isso. Ainda há um preto curto nos cortes mais longos.
+- Com as câmeras 3D, a imagem da luneta de um rifle saía de trás do Snake, e o tiro não ia aonde estava a cruz.
+- Com a janela de itens ou de armas aberta sobre a câmera digital ou o binóculo, pedaços da moldura não pulam mais para o lado da janela.
+- **Android**: o jogo já começa com a tela inteira, sem descontar as barras do sistema. O alto cortado num Retroid Pocket 6 (issue #19) não foi reproduzido aqui: conte como ficou.
+
+### Limites conhecidos
+
+- Num ROG Ally, parado na água da doca com a câmera por baixo dela, ainda fica lento (issue #15).
+- Nove chamadas do Codec da dublagem espanhola terminam antes da hora.
+- Só doze cenas têm versão reduzida ou de 1998.
+
 # MGSTT — 2.1.16
 
 30 December 2026
