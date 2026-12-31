@@ -523,6 +523,23 @@ void rightStickLooks(PADStatus& pad, bool aims) {
 }
 }  // namespace
 
+// (a scene is skipped: its picture is kept for the live call it may end in)
+static void sceneSkipKept(const PADStatus& pad) {
+    static bool started = false;
+    const bool start = pad.err == PAD_ERR_NONE && (pad.button & PAD_BUTTON_START);
+    if (start && !started && s_inScene && realtimeCodecEnabled() && cutTrimPlaying()) gfx::codecKeepPicture();
+    started = start;
+}
+// a call bound for the game, before its lines run: no button reaches the codec (realtimeCodecHoldsInput)
+// - nor one that was down as they are given back, until it is let go: it would skip a line, or open the pause
+static void callHolds(PADStatus& pad) {
+    static bool held = false;
+    held = realtimeCodecHoldsInput() || (held && pad.button);
+    if (!held || pad.err != PAD_ERR_NONE) return;
+    pad = PADStatus{};
+    pad.err = PAD_ERR_NONE;
+}
+
 void poll() {
     if (!s_ready) return;
     s_vblank++;
@@ -616,22 +633,11 @@ void poll() {
                             (st[0].button & (PAD_BUTTON_START | PAD_BUTTON_A)) == (PAD_BUTTON_START | PAD_BUTTON_A);
         if (realtimeCodecAnswers(startA)) st[0].button &= u16(~(PAD_BUTTON_START | PAD_BUTTON_A));
         else realtimeCodecPad(startA);
-        static bool started = false;
-        const bool start = st[0].err == PAD_ERR_NONE && (st[0].button & PAD_BUTTON_START);
-        if (start && !started && s_inScene && realtimeCodecEnabled() && cutTrimPlaying()) gfx::codecKeepPicture();
-        started = start;
+        sceneSkipKept(st[0]);
     }
     rightStickLooks(st[0], aims);
     releaseForView(st);
-    // a call bound for the game, before its lines run: no button reaches the codec (realtimeCodecHoldsInput)
-    // - nor one that was down as they are given back, until it is let go: it would skip a line, or open the pause
-    static bool held = false;
-    held = realtimeCodecHoldsInput() || (held && st[0].button);
-    if (held && st[0].err == PAD_ERR_NONE) {
-        const auto err = st[0].err;
-        st[0] = PADStatus{};
-        st[0].err = err;
-    }
+    callHolds(st[0]);
     cardListPads(st, scripted);
     titleExitPad(st[0].button, st[0].stickY);
     if (st[0].err == PAD_ERR_NONE || sceneLibState() != LibState::Off) {  // (the DEMO THEATER's cards)

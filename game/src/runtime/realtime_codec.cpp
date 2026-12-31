@@ -142,6 +142,7 @@ bool s_padsHidden = false;
 // Hind is gone; live he walked off, opened the pause and hit guards, and the alert left the call waiting and the story
 // with it. No button reaches the game while such a call talks (realtimeCodecHoldsInput) - and all do in an alert.
 std::atomic<bool> s_scripted{false};
+u32 s_liveOverAt = 0;  // when the last call that ended in the game did
 // From the end of one until the next begins or the area gives way to the scene (Mei Ling's words about the radar, half a
 // minute): when that began. Not after a call its player took to the Codec's own screen, where the game's ways are his
 std::atomic<u32> s_between{0};
@@ -1198,22 +1199,6 @@ void realtimeCodecPad(bool startA) {
     was = startA;
 }
 
-// (511 world draws a frame at the heliport in play,
-// 9500 under the live call, piling up over its first 20 s) the codec's opening (7F24AEF0 in PAL) frees every object's
-// draw packets (7F123D04): its own screen does not need the world. Live, the world is drawn and they were built again
-// every frame without the ones before going. With the live Codec on, the opening keeps them (the original view draws only
-// the codec's objects anyway). MGSTT_CODEC_LIVE_KEEP_PACKETS=0: freed as the original.
-const u32 kFreePackets = gameSym("FreePackets"), kCodecOpening = gameSym("CodecOpening"),
-          kCodecOpeningEnd = gameSym("CodecOpeningEnd");
-bool realtimeCodecSkipsFunction(u32 address, const Ctx& context) {
-    if (!kFreePackets || address != kFreePackets || !realtimeCodecEnabled()) return false;
-    static const bool keep =
-        !(rt::envGet("MGSTT_CODEC_LIVE_KEEP_PACKETS") && rt::envGet("MGSTT_CODEC_LIVE_KEEP_PACKETS")[0] == '0');
-    if (!keep || context.lr < kCodecOpening || context.lr >= kCodecOpeningEnd) return false;
-    logf("codec", "the codec's opening keeps the world's draw packets (lr %08X) vi=%u", context.lr, viRetraceCount());
-    return true;
-}
-
 // The renderer draws its fifth channel, the 2D one, object by object: the codec's pieces and the game's HUD in one list. An
 // object of the codec's has bit 0x8000 in its flags (with the codec's screen up the game draws no others). The routine
 // that sets a draw up is called before each object, and once more after it: there the bridge is told whose draws follow
@@ -1234,57 +1219,13 @@ bool realtimeCodecObject(u32 address, const Ctx& c) {
     return true;
 }
 
-// (issue 24) The heliport's script goes to black round Mei Ling's calls, the Codec's own screen standing over it: it
-// darkens in a second before the second one, and comes up from black after the first. Live there is no such screen: the
-// call went on over nothing, its faces as dark as the game. The command is 25D14B; its option c is the colour it goes to,
-// its option i the one it begins at. Neither is found by it where it is a live call's: the area stays as it was.
-//  - darkening: the radio's command comes next in the same breath. By the script itself, so that every edition is served;
-//    in the whole game only this area does it, twice, the call within 60 bytes
-//  - from black: a live call is just over
-// MGSTT_CODEC_LIVE_DARK=1: as the script has it (tests).
-u32 s_liveOverAt = 0;  // when the last call that ended in the game did
-bool goesDarkForACall(char option) {
-    static const bool kept = envFlag("MGSTT_CODEC_LIVE_DARK");
-    if (kept || !realtimeCodecEnabled() || !gameInPlay()) return false;
-    // (the interpreter's state, from the option's own first instructions: lis rX, high; addi rY, rX, low)
-    static const u32 state = [] {
-        for (u32 i = 0; i < 6; ++i) {
-            const u32 high = rd32(addr::kScriptOption + 4 * i);
-            if ((high & 0xFC1F0000u) != 0x3C000000u) continue;
-            for (u32 k = i + 1; k < 10; ++k)
-                if (const u32 low = rd32(addr::kScriptOption + 4 * k);
-                    (low & 0xFC000000u) == 0x38000000u && ((low >> 16) & 31u) == ((high >> 21) & 31u))
-                    return (high << 16) + u32(s32(s16(low & 0xFFFFu)));
-        }
-        logf("codec", "live: the script's interpreter was not found: a call's darkness stays");
-        return 0u;
-    }();
-    if (!isMem1(state)) return false;
-    const u32 stack = rd32(state + 0xC);
-    if (!isMem1(stack)) return false;
-    const u32 at = rd32(stack - 4);  // (the command's options, some 13 bytes after its name)
-    if (!isMem1(at) && !isVm(at)) return false;
-    const auto has = [&](u32 from, std::initializer_list<u8> bytes) {
-        for (const u8 b : bytes)
-            if (rd8(from++) != b) return false;
-        return true;
-    };
-    const auto within = [&](u32 from, u32 count, std::initializer_list<u8> bytes) {
-        for (u32 i = 0; i < count; ++i)
-            if (has(from + i, bytes)) return true;
-        return false;
-    };
-    if (!within(at - 24, 28, {0x4B, 0xD1, 0x25})) return false;
-    return option == 'i' ? s_liveOverAt && s32(viRetraceCount() - s_liveOverAt) < 60
-                         : within(at, 72, {0xCB, 0xCB, 0x4A});
-}
-
 // The script of a way out of the area puts the radio to rest with Snake in it (option r of its command; a call that the
 // story made is spared). With the player's own call live that found the Codec halfway through its close, stopped it there
 // and left the radio's pause on: its screen for good, or a black one. Under a live call the command does not find the
 // option: the Codec comes to the same rest by itself.
 bool realtimeCodecHidesOption(u32 address, Ctx& c) {
-    if (address == addr::kScriptOption && (c.r[3] == 'c' || c.r[3] == 'i') && goesDarkForACall(char(c.r[3]))) {
+    if (address == addr::kScriptOption && (c.r[3] == 'c' || c.r[3] == 'i') &&
+        codecDarkens(char(c.r[3]), s_liveOverAt)) {
         logf("codec", "live: the area's script %s black for a call: not a live one's vi=%u",
              c.r[3] == 'c' ? "goes to" : "comes from", viRetraceCount());
         c.r[3] = 0;
@@ -1299,6 +1240,7 @@ bool realtimeCodecHidesOption(u32 address, Ctx& c) {
 }
 
 bool realtimeCodecTracksFunction(u32 address) {
+    static const u32 kFreePackets = gameSym("FreePackets");
     return address == kObjectSetup || address == addr::kScriptOption || (kFreePackets && address == kFreePackets) ||
            address == A.scheduler || address == A.codecEntry || address == A.codecActorTick ||
            address == A.codecPartyVoiceReset || address == A.codecDialogueParse || address == A.pauseClear ||

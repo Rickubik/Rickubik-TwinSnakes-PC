@@ -522,10 +522,11 @@ void lookAtHook(Ctx& c) {
         const V3 e = rdv(c.r[4]), at = rdv(c.r[6]);
         const u32 ctl = snakeControl();
         const V3 him = ctl ? rdv(ctl) : V3{};
-        logf("camera", "eye: vi=%u from %08X, %s, record %d: eye %.0f %.0f %.0f at %.0f %.0f %.0f, him %.0f %.0f %.0f; "
+        logf("camera",
+             "eye: vi=%u from %08X, %s, record %d: eye %.0f %.0f %.0f at %.0f %.0f %.0f, him %.0f %.0f %.0f; "
              "status %08X, his eyes %d, why %u, the mod's words %08X %08X %08X",
-             viRetraceCount(), c.lr, mods ? "the mod's" : "the game's", record && c.r[30] == record, e.x, e.y, e.z, at.x,
-             at.y, at.z, him.x, him.y, him.z, rd32(gameSym("ViewMode")), firstPersonAim(), cameraNativeWhy(),
+             viRetraceCount(), c.lr, mods ? "the mod's" : "the game's", record && c.r[30] == record, e.x, e.y, e.z,
+             at.x, at.y, at.z, him.x, him.y, him.z, rd32(gameSym("ViewMode")), firstPersonAim(), cameraNativeWhy(),
              rd32(addr::kCameraModMode), rd32(addr::kCameraModAside), rd32(kCore + 0x188));
     }
     if (mods) modLook(c);

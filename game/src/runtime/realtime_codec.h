@@ -54,6 +54,7 @@ bool realtimeCodecObject(u32 address, const Ctx& context);
 bool realtimeCodecSkipsFunction(u32 address, const Ctx& context);  // the codec opening's packet free kept out
 bool realtimeCodecHidesOption(u32 address,
                               Ctx& context);  // an option of a script's command the live call must not have
+bool codecDarkens(char option, u32 liveOverAt);  // codec_dark.cpp: that option is a darkness for a live call
 // black: the codec asks for no background; lit: how much of the game's last picture is not black, in thousandths
 void realtimeCodecOpened(u32 caller, u32 background, bool black, u32 lit);
 void realtimeCodecClosed();

@@ -14,7 +14,8 @@ sealed class MgsError : IOException
     public MgsError(int code, string message, string where = "") : base(message)
     {
         Code = code;
-        Where = where;
+        Where =
+            where;
     }
 }
 
@@ -50,7 +51,8 @@ static class Err
     // thing: the file is not what was written. What Windows says of the drive itself (a bad sector, unplugged) stays.
     public static Exception Damaged(Exception e, string where)
     {
-        if (e is OutOfMemoryException || (CodeOf(e) != 999 && !(e is InvalidDataException) && !(e is MgsError))) return e;
+        if (e is OutOfMemoryException || (CodeOf(e) != 999 && !(e is InvalidDataException) && !(e is MgsError)))
+            return e;
         if (e is MgsError m && (m.Code != 109 || m.Where.Length > 0)) return e;
         return new MgsError(
             109,
@@ -58,7 +60,7 @@ static class Err
                 Lang.S("Confira-o no Dolphin (Propriedades › Verificar) e converta de novo a partir do dump original."),
             where + ", " + e.GetType().Name);
     }
-    public static string WhereOf(Exception e) => e is MgsError m && m.Where.Length > 0 ? " | " + m.Where : "";
+    public static string WhereOf(Exception e) => e is MgsError m && m.Where.Length > 0? " | " + m.Where : "";
 
     // "E105 · " in front of the message (nothing for 0)
     public static string Prefix(int code) => code > 0? "E" + code + " · " : "";

@@ -251,6 +251,7 @@ set(MGSTT_RUNTIME_SOURCES
     src/runtime/codec_answer.cpp
     src/runtime/realtime_codec.cpp
     src/runtime/realtime_codec_core.c
+    src/runtime/codec_dark.cpp
     src/runtime/codec_lines.cpp
     src/common/disc_image.cpp
     src/runtime/hw/ax_dsp.cpp

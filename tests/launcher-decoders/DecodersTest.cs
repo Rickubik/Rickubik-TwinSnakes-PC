@@ -107,7 +107,8 @@ static class DecodersTest
         {
             var v = Vectors.All.First(x => x[0] == name && x[1] == "zstd");
             byte[] packed = Convert.FromBase64String(v[5]), whole = Zstd.Decode(packed, int.Parse(v[2]));
-            Is(Reading(path, Rvz(whole, packed), out var got) == null && got.SequenceEqual(whole), name + ": an RVZ whole");
+            Is(Reading(path, Rvz(whole, packed), out var got) == null && got.SequenceEqual(whole),
+               name + ": an RVZ whole");
             var rnd = new Random(25);
             int stopped = 0;
             for (int i = 0; i < 200; i++)

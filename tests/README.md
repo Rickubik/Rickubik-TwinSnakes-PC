@@ -29,7 +29,6 @@ and prints. On Linux the tests of damaged files want zlib, zstd and xxhash (`zli
 | `environment/`, `launcher-environment/` | no test's key in the environment counts without `MGSTT_DEV=1` |
 | `characters/` | the playable characters' packs; given discs, their own `stage.dat` too |
 | `camera-frame/`, `camera-native/`, `crawl-camera/` | the free camera's geometry, and when the game's own has the picture |
-| `screen-area/` | a phone's screen: how much larger the menus are on it, and every on-screen control whole, off the camera's hole and large enough for a finger, on 9 screens |
 | `codec-state/` | where a Codec call is, one state at a time, who the controllers answer to in each and what may follow what |
 | `crouch-walls/` | where a crouched Snake may go: against a wall, a crate off the floor and the corners of both, from every side, and always out again |
 | `codec-ring/` | a call the Codec gets: when Select answers it, when it is answered for the player, and never twice |
