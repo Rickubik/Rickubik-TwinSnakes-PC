@@ -555,8 +555,8 @@ static void leaveForTheScreen() {
     const u32 asked = s_leavingAt.load(), now = viRetraceCount();
     if (!asked) return;
     const bool live = realtimeCodecLive() && !s_alertPaused.load();
-    if (live && !s_darkFrom.load() && (callPoseHeld() || now - asked > 90)) s_darkFrom = now | 1u;
-    if (live && (!s_darkFrom.load() || now - s_darkFrom.load() < kDark)) return;
+    if (live && !s_darkFrom.load() && (callPoseHeld() || s32(now - asked) > 90)) s_darkFrom = now | 1u;
+    if (live && (!s_darkFrom.load() || s32(now - s_darkFrom.load()) < s32(kDark))) return;
     s_leavingAt = s_darkFrom = 0;
     if (!activeCall.load()) {  // (over before he was there)
         s_lightFrom = now | 1u;
@@ -570,8 +570,8 @@ static void leaveForTheScreen() {
 }
 float realtimeCodecDark() {
     const u32 now = viRetraceCount();
-    if (const u32 from = s_darkFrom.load()) return std::min(1.f, float(now - from + 1) / kDark);
-    if (const u32 from = s_lightFrom.load(); from && now - from < kDark && s32(now - from) >= -1)
+    if (const u32 from = s_darkFrom.load()) return std::clamp(float(s32(now - from) + 1) / kDark, 0.f, 1.f);
+    if (const u32 from = s_lightFrom.load(); from && s32(now - from) < s32(kDark) && s32(now - from) >= -1)
         return 1.f - std::max(0.f, float(s32(now - from))) / kDark;
     return 0;
 }
@@ -749,7 +749,7 @@ bool realtimeCodecSchedulerBegin(u32 address) {
     }
     // (its true end: the next call, below; the stage; a chase; and never more than a minute and a half)
     if (const u32 since = s_between.load();
-        since && (!gameInPlay() || currentStage() != s_callStage || viRetraceCount() - since > 5400u ||
+        since && (!gameInPlay() || currentStage() != s_callStage || s32(viRetraceCount() - since) > 5400 ||
                   (!activeCall.load() && openingDanger(gameAlertPhase()))))
         s_between = 0;
     followState();
@@ -1275,7 +1275,8 @@ bool goesDarkForACall(char option) {
         return false;
     };
     if (!within(at - 24, 28, {0x4B, 0xD1, 0x25})) return false;
-    return option == 'i' ? s_liveOverAt && viRetraceCount() - s_liveOverAt < 60u : within(at, 72, {0xCB, 0xCB, 0x4A});
+    return option == 'i' ? s_liveOverAt && s32(viRetraceCount() - s_liveOverAt) < 60
+                         : within(at, 72, {0xCB, 0xCB, 0x4A});
 }
 
 // The script of a way out of the area puts the radio to rest with Snake in it (option r of its command; a call that the
