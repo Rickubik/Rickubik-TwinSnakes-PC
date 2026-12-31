@@ -243,7 +243,8 @@ struct CallPose {
     bool rises = false;  // he stood before it
 };
 CallPose s_call;
-void postureForget() { s = {}, s_call = {}; }
+u32 s_pressedOn = 0;  // the pad a press of his button was put on for the call's pose
+void postureForget() { s = {}, s_call = {}, s_pressedOn = 0; }
 
 // (the lab) MGSTT_LAB_MOTION=<first>:<last>:<frames>: his motions one after the other, a line for each
 // MGSTT_LAB_UPPER=<motion>:<bones, hex>,...: each over his crouch instead, a second and a half
@@ -307,7 +308,7 @@ bool callPose(Ctx& c, u32 me) {
     if (!wants && s_call.at == CallPose::kNone) return false;
     const u32 pad = rd32(me + kPad), fn = rd32(me + kState), now = viRetraceCount();
     if (!isMem1(pad) && !isVm(pad)) return false;
-    const auto press = [&] { wr32(pad + kPadPressed, rd32(pad + kPadPressed) | kButton); };
+    const auto press = [&] { wr32(pad + kPadPressed, rd32(pad + kPadPressed) | kButton), s_pressedOn = pad; };
     const auto become = [&](decltype(s_call.at) to) {
         s_call.at = to, s_call.since = now;
         if (to == CallPose::kNone) s_call.rises = false;
@@ -334,7 +335,9 @@ bool callPose(Ctx& c, u32 me) {
         } else if (fn == game().stand && now - s_call.since > 60) press(), s_call.since = now;
         break;
     case CallPose::kTalks:
-        if (!his) {
+        if (fn == game().stand && now - s_call.since > 30) {  // (another area's: he comes to it on his feet)
+            become(CallPose::kNone);
+        } else if (!his) {
             if (motion >= 0) upper(c, me, -1, 4, bones);
             become(CallPose::kNone);
         } else if (!wants) {
@@ -364,6 +367,9 @@ void postureTick(Ctx& c, u32 me) {
     const Game& g = game();
     if (!g.whole || !isMem1(me) || rd32(g.slot) != me) return;
     labMotions(c, me);
+    // (one frame's press: where the area's script holds the pad nothing writes it anew, and he crouched and rose for ever)
+    if (const u32 pad = std::exchange(s_pressedOn, 0); pad && pad == rd32(me + kPad))
+        wr32(pad + kPadPressed, rd32(pad + kPadPressed) & ~kButton);
     if (callPose(c, me)) {
         s = {};
         trace(me, rd32(me + kState), false);

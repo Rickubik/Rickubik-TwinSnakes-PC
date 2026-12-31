@@ -51,7 +51,7 @@ const char* stageKind(const std::string& n);
 void bootSkipTick();
 
 // hle_options.cpp: the stage and the status record
-extern bool s_inPlay, s_inScene, s_inTitle, s_codec;
+extern bool s_inPlay, s_inScene, s_inTitle, s_codec, s_sceneCalls;
 bool callStage();  // a stage the game opens Codec calls in: the areas and the scenes
 extern u32 s_codecAt;
 extern std::mutex s_stageMutex;

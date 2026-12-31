@@ -646,6 +646,7 @@ void hudAtTheEdges() {
         const char* kind = stageKind(cur);
         s_inPlay = !strcmp(kind, "in play");
         s_inScene = !strcmp(kind, "cutscene");
+        s_sceneCalls = s_inScene && (cur == "demo02a" || cur == "demo05a");
         if (s_inPlay) gfx::codecForgetKept();
         s_inTitle = !strcmp(kind, "title and menus");
         // The stealth camouflage is taken off when a cutscene comes: the scenes were never staged with

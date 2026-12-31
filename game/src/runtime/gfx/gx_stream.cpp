@@ -610,8 +610,7 @@ CodecCard codecCard(const CodecSpeaker& sp) {
     // 0.244 of the frame's height wide and starts 0.0203 of its width in; without the HUD at the edges it sits in the
     // 4:3 screen, 2.7% of its width in
     const float boxW = 0.244f / aspect;
-    const float boxLeft =
-        std::max(settings::get().hudEdges ? 0.0203f : (1.f - 1.f / K) * 0.5f + 0.027f / K, codecLiveSide() + 0.006f);
+    const float boxLeft = settings::get().hudEdges ? 0.0203f : (1.f - 1.f / K) * 0.5f + 0.027f / K;
     const float boxCentre = boxLeft + boxW * 0.5f;
     const float left =
         side ? X(1.f - boxCentre) - cardW * 0.5f + slide * out : X(boxCentre) - cardW * 0.5f - slide * out;

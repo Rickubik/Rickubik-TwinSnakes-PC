@@ -171,11 +171,12 @@ bool s_codec = false;
 u32 s_codecAt = 0;
 // The story opens most of its own calls as a scene ends, still in the scene's stage (demo*): some twenty over the
 // campaign, and with the areas alone counted here all of them were the Codec's own screen whatever the player chose.
-// MGSTT_CODEC_LIVE_SCENES=0: as before
+// Live so far in the scenes where that was seen through to its end (hle_controls.cpp); on the Codec's own screen in the
+// others. MGSTT_CODEC_LIVE_SCENES=0: in none, 1: in all (tests)
+bool s_sceneCalls = false;
 bool callStage() {
-    static const bool scenes =
-        !(rt::envGet("MGSTT_CODEC_LIVE_SCENES") && rt::envGet("MGSTT_CODEC_LIVE_SCENES")[0] == '0');
-    return s_inPlay || (scenes && s_inScene);
+    static const char* const scenes = rt::envGet("MGSTT_CODEC_LIVE_SCENES");
+    return s_inPlay || (s_inScene && (scenes && *scenes ? scenes[0] != '0' : s_sceneCalls));
 }
 bool codecOpen() {
     if (s_codec && (!callStage() || (!s_inPlay && !realtimeCodecOwnsCall()) ||
