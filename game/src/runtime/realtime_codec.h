@@ -1,5 +1,6 @@
 #pragma once
 
+#include "codec_state.h"
 #include "ctx.h"
 
 namespace rt {
@@ -9,12 +10,16 @@ bool realtimeCodecEnabled();
 bool realtimeCodecOwnsCall();
 bool realtimeCodecHudActive();
 bool realtimeCodecToggleView();
+float realtimeCodecDark();  // on the way to and from the Codec's own screen: how dark the picture is, 0 to 1
 // L3 + R3 and F8 are the codec's: during a call of its, as one is about to open and for a moment after it
 bool realtimeCodecTakesKeys();
 // a conversation is under way and its view can be switched: not on the tuner, nor while the call asks something
 bool realtimeCodecTalks();
 // the actors run under the call (the scheduler released after the call's first voice read)
 bool realtimeCodecLive();
+// a live call over the last picture of the scene it follows (no area, nothing running): the Codec's background is drawn
+bool realtimeCodecOverPicture();
+codec::State realtimeCodecState();  // where the call is (codec_state.h)
 // a call that a chase stopped rings again: its CALL is on the screen (lit: this moment of its blink); waits: the player's
 // to answer. cpu.cpp: its sound; input.cpp: the codec's button answers it (true: that press is not the game's)
 bool realtimeCodecRings();

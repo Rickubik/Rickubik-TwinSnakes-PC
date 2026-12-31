@@ -646,6 +646,7 @@ void hudAtTheEdges() {
         const char* kind = stageKind(cur);
         s_inPlay = !strcmp(kind, "in play");
         s_inScene = !strcmp(kind, "cutscene");
+        if (s_inPlay) gfx::codecForgetKept();
         s_inTitle = !strcmp(kind, "title and menus");
         // The stealth camouflage is taken off when a cutscene comes: the scenes were never staged with
         // Snake see-through, and he goes back to play without it. The record keeps the item in hand at
@@ -906,15 +907,18 @@ void hle_XfbToTexture(Ctx& c) {
     // of the game as its background. MGSTT_CODEC_KEEP_BACKGROUND=0: copied as before
     static const bool keepBg =
         !rt::envGet("MGSTT_CODEC_KEEP_BACKGROUND") || atoi(rt::envGet("MGSTT_CODEC_KEEP_BACKGROUND")) != 0;
-    if (keepBg && s_codec && realtimeCodecBackgroundKept()) {
+    if (keepBg && s_codec && (realtimeCodecBackgroundKept() || realtimeCodecOverPicture())) {
         s_codecAt = viRetraceCount();
         return;
     }
     if (!black) gfx::readXfbToRam(c.r[3], w, xfbHeight);
     const u32 lit = black || s_codec ? 0 : pictureLit(c.r[3], w, xfbHeight);
+    if (!s_codec && s_inScene && caller == gameSym("CodecSnapshotLR") && realtimeCodecEnabled() && lit < 30 &&
+        gfx::codecUseKept())
+        logf("codec", "live: the scene was skipped: the call goes over the picture it was left at");
     orig(c);  // Convert YUYV to tiled RGB565 in guest RAM.
     gfx::codecSnapshotWritten(dest, w, textureHeight, black);
-    if (s_inPlay) {
+    if (s_inPlay || (callStage() && (s_codec || caller == gameSym("CodecSnapshotLR")))) {
         if (!s_codec) {
             logf("state", "codec open");
             coverHintGone();

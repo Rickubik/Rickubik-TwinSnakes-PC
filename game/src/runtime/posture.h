@@ -9,4 +9,7 @@ void postureTick(Ctx& c, u32 me);
 void postureForget();
 // The button is a tap or a hold and he walks crouched (posture=modern); else all of it is the game's own
 bool postureModern();
+// The Codec's pose (crouched, a hand to his ear) in a live call: whether he can take it where he is, and has taken it
+bool callPoseCan();
+bool callPoseHeld();
 }  // namespace rt

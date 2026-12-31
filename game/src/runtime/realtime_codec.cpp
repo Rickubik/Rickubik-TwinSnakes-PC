@@ -16,6 +16,8 @@ extern "C" {
 }
 
 #include "codec_answer.h"
+#include "codec_state.h"
+#include "posture.h"
 #include "runtime.h"
 #include "settings.h"
 #include "gfx/codec_hud.h"
@@ -116,6 +118,12 @@ std::atomic<int> livePhase{0};
 std::atomic<u32> voiceAt{0};
 std::atomic<bool> activeCall{false};
 std::atomic<bool> showOnHud{true};
+// The story's own call as a scene ends, in the scene's stage: there is no area behind it, only the scene's last picture
+// (Snake with his hand to his ear, more often than not), which the Codec takes for its background. Live, the call's card
+// and words go over that picture, whole; nothing runs under it, as in the original - the script goes on from this call
+// (another scene, an area), so there is nothing to walk in either.
+std::atomic<bool> s_overPicture{false};
+bool s_passesOverPicture = false;  // as this frame's passes began: the call may end in one of them
 u32 s_cleared = 0;  // the levels released in the second pass
 std::array<u32, 12> s_levelWords{};  // the levels' pause words before the second pass
 constexpr u32 kGclStateBytes = 0xF8,
@@ -129,6 +137,14 @@ bool s_gclPlaySeen = false;
 constexpr u32 kPadEntries = 8, kPadEntry = 0x2C, kPadButtons = 0x28;  // (two tables of 4; +0x28 the flags, kept)
 std::array<u8, kPadEntries * kPadButtons> s_pads{};
 bool s_padsHidden = false;
+// A call that the area's script waits for, with Snake where it wants him: the heliport as he comes off the lift (Campbell
+// and Mei Ling, how the radar works, Liquid leaving). In the original nothing answers to him from the first word until the
+// Hind is gone; live he walked off, opened the pause and hit guards, and the alert left the call waiting and the story
+// with it. No button reaches the game while such a call talks (realtimeCodecHoldsInput) - and all do in an alert.
+std::atomic<bool> s_scripted{false};
+// From the end of one until the next begins or the area gives way to the scene (Mei Ling's words about the radar, half a
+// minute): when that began. Not after a call its player took to the Codec's own screen, where the game's ways are his
+std::atomic<u32> s_between{0};
 u32 s_dgSavedW[5] = {};
 u32 s_dgPlayW[5] = {0, 0, 1, 1, 1};  // (the renderer's words as the game last had them in play, no codec open)
 bool s_dgPlaySeen = false;
@@ -293,6 +309,11 @@ u32 s_playSince = 0;
 // Another pause of the game's own under the live call (a scene, a screen of its script): the actors stop for it, and the
 // call went on over a frozen or black picture. It is the original codec from there on.
 u32 s_otherPauseAt = 0;
+// The player asked for the Codec's own screen (F8, L3+R3) with Snake on his feet: he crouches, his hand to his ear, the
+// picture goes dark and the screen is there, at the word the call had come to. When he asked; and the dark, from and to
+std::atomic<u32> s_leavingAt{0}, s_darkFrom{0}, s_lightFrom{0};
+std::atomic<bool> s_leftByHand{false};  // (its end lights the picture again, Snake where he crouched)
+constexpr u32 kDark = 15;  // frames
 u32 s_togglesAtOpen = 0;  // the switches of view counted at that moment (a call switched by hand stays as chosen)
 u32 s_liveAtFirst =
     0;  // (test: MGSTT_CODEC_TEST_ALERT counts from here)  // the codec's actor whose function is held at 0 for the codec's pass
@@ -412,19 +433,33 @@ bool realtimeCodecAnswers(bool startA) {
 bool realtimeCodecHidden() { return s_alertPaused.load() && realtimeCodecLive(); }
 bool realtimeCodecLive() { return livePhase.load() == 3 && activeCall.load() && showOnHud.load() && !s_hold.load(); }
 
+bool realtimeCodecOverPicture() { return s_overPicture.load() && realtimeCodecLive(); }
+
 bool realtimeCodecBackgroundKept() { return activeCall.load() && livePhase.load() == 3 && !realtimeCodecLive(); }
+
+// The call's state (codec_state.h): the one place that says who the controllers answer to while it is in the game
+codec::State realtimeCodecState() {
+    codec::Signals s;
+    s.active = activeCall.load(), s.rings = s_incomingAt.load() && viRetraceCount() - s_incomingAt.load() < 150;
+    s.wantsGame = showOnHud.load() && !s_hold.load(), s.runs = livePhase.load() == 3;
+    s.overScene = s_overPicture.load(), s.scripted = s_scripted, s.alert = s_alertPaused.load();
+    s.between = s_between.load() != 0, s.leaving = s_leavingAt.load() != 0;
+    return codec::stateOf(s);
+}
 
 // A call bound for the game, before its lines run under it (phases 1 and 2: the game is
 // paused, the codec reads the controllers): a press there skipped or hurried its first line. The controllers are
 // held back from the game until the call is live (then the codec's pass never sees them), for at most 10 s (a call
-// whose voice never comes is not left without them). The player's own codec (the tuner) keeps them.
+// whose voice never comes is not left without them). The player's own codec (the tuner) keeps them. Held back as well
+// for as long as the script waits for the call, or it goes over a scene's last picture: nothing there may answer.
 // MGSTT_CODEC_LIVE_HOLD_INPUT=0: as before
 bool realtimeCodecHoldsInput() {
     static const bool on =
         !(rt::envGet("MGSTT_CODEC_LIVE_HOLD_INPUT") && rt::envGet("MGSTT_CODEC_LIVE_HOLD_INPUT")[0] == '0');
-    const int phase = livePhase.load();
-    return on && activeCall.load() && showOnHud.load() && !s_hold.load() && (phase == 1 || phase == 2) &&
-           s_kind.load() != 3 && viRetraceCount() - s_openedAt < 600;
+    if (!on) return false;
+    const codec::State state = realtimeCodecState();
+    if (codec::ownersOf(state).pads != codec::Pads::kNobody) return false;
+    return state != codec::State::kOpening || (s_kind.load() != 3 && viRetraceCount() - s_openedAt < 600);
 }
 
 // the HUD layout of the call's pieces: a mission call from its first picture (the game's frozen picture behind until its
@@ -465,6 +500,16 @@ static bool callAsks() {
     return state == 20 || state == 21;
 }
 
+// (once a frame) what became of it, for the log and the lab
+static void followState() {
+    static codec::State before = codec::State::kIdle;
+    const codec::State now = realtimeCodecState();
+    if (now == before) return;
+    logf("codec", "state: %s -> %s%s vi=%u", codec::kNames[int(before)], codec::kNames[int(now)],
+         codec::follows(before, now) ? "" : " (NOT EXPECTED)", viRetraceCount());
+    before = now;
+}
+
 bool realtimeCodecTalks() { return activeCall.load() && realtimeCodecEnabled() && talking() && !callAsks(); }
 
 // the game's alert phase. MGSTT_CODEC_TEST_ALERT="<from>:<to>": an alert from <from> to <to> seconds after the call went live
@@ -492,10 +537,43 @@ bool realtimeCodecToggleView() {
         logf("codec", "live view refused: the call asks something vi=%u", viRetraceCount());
         return true;
     }
+    if (s_leavingAt.load()) return true;  // (on its way there)
+    if (!hud && realtimeCodecLive() && !s_overPicture.load() && !s_alertPaused.load() && callPoseCan()) {
+        s_leavingAt = viRetraceCount() | 1u;
+        logf("codec", "live: the Codec's own screen asked for: he crouches first vi=%u", viRetraceCount());
+        return true;
+    }
+    if (hud && s_leftByHand.exchange(false)) s_lightFrom = viRetraceCount() | 1u;
     showOnHud.store(hud);
     s_toggles.fetch_add(1);
     logf("codec", "same call view=%s vi=%u", hud ? "hud" : "classic", viRetraceCount());
     return true;
+}
+
+// (before a frame's actors) the way to the Codec's own screen: the pose, the dark, the screen. Never more than two seconds
+static void leaveForTheScreen() {
+    const u32 asked = s_leavingAt.load(), now = viRetraceCount();
+    if (!asked) return;
+    const bool live = realtimeCodecLive() && !s_alertPaused.load();
+    if (live && !s_darkFrom.load() && (callPoseHeld() || now - asked > 90)) s_darkFrom = now | 1u;
+    if (live && (!s_darkFrom.load() || now - s_darkFrom.load() < kDark)) return;
+    s_leavingAt = s_darkFrom = 0;
+    if (!activeCall.load()) {  // (over before he was there)
+        s_lightFrom = now | 1u;
+        return;
+    }
+    s_leftByHand = true;
+    s_lightFrom = now | 1u;
+    showOnHud.store(false);
+    s_toggles.fetch_add(1);
+    logf("codec", "same call view=classic vi=%u", now);
+}
+float realtimeCodecDark() {
+    const u32 now = viRetraceCount();
+    if (const u32 from = s_darkFrom.load()) return std::min(1.f, float(now - from + 1) / kDark);
+    if (const u32 from = s_lightFrom.load(); from && now - from < kDark && s32(now - from) >= -1)
+        return 1.f - std::max(0.f, float(s32(now - from))) / kDark;
+    return 0;
 }
 
 // The ring's sound, the game's own (its codec's daemon plays that one for a call that comes in): before a frame's actors
@@ -510,6 +588,7 @@ void realtimeCodecRing(const Ctx& c) {
 
 namespace {
 void watchLiveCall() {
+    if (s_overPicture.load()) return;  // (nobody moves under it: no chase, no death)
     if (livePhase.load() == 3 && activeCall.load() && showOnHud.load() && !s_hold.load()) {
         const int style = dangerStyle();
         const int alert = alertUnderCall();
@@ -657,6 +736,7 @@ bool realtimeCodecSchedulerBegin(u32 address) {
     if (address != A.scheduler) return false;
     areaWaitsForTheCall();
     buttonsForTheCall();
+    leaveForTheScreen();
     if (activeCall.load() && showOnHud.load() && !realtimeCodecEnabled()) {
         showOnHud.store(false);
         s_toggles.fetch_add(1);
@@ -667,15 +747,21 @@ bool realtimeCodecSchedulerBegin(u32 address) {
         s_toggles.fetch_add(1);
         logf("codec", "live: the call asks something: the original codec vi=%u", viRetraceCount());
     }
+    // (its true end: the next call, below; the stage; a chase; and never more than a minute and a half)
+    if (const u32 since = s_between.load();
+        since && (!gameInPlay() || currentStage() != s_callStage || viRetraceCount() - since > 5400u ||
+                  (!activeCall.load() && openingDanger(gameAlertPhase()))))
+        s_between = 0;
+    followState();
     if (!activeCall.load()) {
-        if (!gameInPlay() || areaText().rfind("loading stage", 0) == 0) {
+        if (!callStage() || areaText().rfind("loading stage", 0) == 0) {
             s_playSince = 0;
         } else if (const std::string stage = currentStage(); !s_playSince || stage != s_playStage) {
             s_playStage = stage;
             s_playSince = viRetraceCount() | 1u;
         }
     }
-    if (!activeCall.load() && !codecShown() && gameInPlay()) {  // (the renderer's words in play: the live call's own)
+    if (!activeCall.load() && !codecShown() && callStage()) {  // (the renderer's words in play: the live call's own)
         const u32 base = A.dgClose - 0x1278;
         const u32 at[5] = {A.dgStop, base + 0x1280, base + 0x384, base + 2 * 0x3B4 + 0x388, base + 3 * 0x3B4 + 0x388};
         // (only a frame the world is really drawn in: the main channel on, no codec-only mode - not the codec's opening)
@@ -753,8 +839,8 @@ bool realtimeCodecSchedulerBegin(u32 address) {
         !(rt::envGet("MGSTT_CODEC_LIVE_SCHEDULER") && rt::envGet("MGSTT_CODEC_LIVE_SCHEDULER")[0] == '0');
     // (the world drawn behind the call under another pause of the game's too: an item window open over it)
     const u32 maskNow = rd32(A.pauseMask);
-    drawTriggerLive(activeCall.load() && realtimeCodecLive() && realtimeCodecEnabled() && schedulerOn &&
-                    (maskNow == kRadioPause || (livePasses() && (maskNow & kRadioPause))));
+    drawTriggerLive(activeCall.load() && !s_overPicture.load() && realtimeCodecLive() && realtimeCodecEnabled() &&
+                    schedulerOn && (maskNow == kRadioPause || (livePasses() && (maskNow & kRadioPause))));
     if (!realtimeCodecLive() || !realtimeCodecEnabled()) return false;
     static const bool scheduler =
         !(rt::envGet("MGSTT_CODEC_LIVE_SCHEDULER") && rt::envGet("MGSTT_CODEC_LIVE_SCHEDULER")[0] == '0');
@@ -871,7 +957,7 @@ bool liveMail() {
 }
 bool realtimeCodecMailBegin(u32 address) {
     if ((address != kMailRead && address != kMailDaemon) || s_group < 0 || s_group == 2) return false;
-    if (!liveMail() || rd32(A.pauseMask) != kRadioPause) return false;
+    if (!liveMail() || s_passesOverPicture || rd32(A.pauseMask) != kRadioPause) return false;
     if (address == kMailDaemon && rd32(mailToRead())) return false;  // (not read yet)
     wr32(A.pauseMask, 0);
     return true;
@@ -884,9 +970,14 @@ void realtimeCodecSchedulerGroup(int group) {
     static const bool gclPlay =
         !(rt::envGet("MGSTT_CODEC_LIVE_GCL_PLAY") && rt::envGet("MGSTT_CODEC_LIVE_GCL_PLAY")[0] == '0');
     static const bool padsToCodec = envFlag("MGSTT_CODEC_LIVE_PADS");
-    static const bool split = !(rt::envGet("MGSTT_CODEC_LIVE_SPLIT") && rt::envGet("MGSTT_CODEC_LIVE_SPLIT")[0] == '0');
+    static const bool splits =
+        !(rt::envGet("MGSTT_CODEC_LIVE_SPLIT") && rt::envGet("MGSTT_CODEC_LIVE_SPLIT")[0] == '0');
+    // (over a scene's last picture: the passes are the original's, only the controllers are kept from the call)
+    if (group == 0) s_passesOverPicture = s_overPicture.load();
+    const bool picture = s_passesOverPicture, split = splits && !picture;
     const bool swapGcl = s_gclPlaySeen && gclPlay;
     const auto toPlay = [&] {  // the call's interpreter kept, the game's in
+        if (picture) return;
         for (u32 i = 0; i < kGclStateBytes; i += 4) wr32be(s_gcl.data() + i, rd32(A.gclState + i));
         for (u32 i = 0; i < kGclStackBytes; i += 4)
             wr32be(s_gcl.data() + kGclStateBytes + i, rd32(A.actorLists - kGclStackBytes + i));
@@ -896,6 +987,7 @@ void realtimeCodecSchedulerGroup(int group) {
             wr32(A.actorLists - kGclStackBytes + i, rd32be(s_gclPlay.data() + kGclStateBytes + i));
     };
     const auto toCall = [&] {  // the game's interpreter kept for its next pass, the call's back
+        if (picture) return;
         if (swapGcl) {
             for (u32 i = 0; i < kGclStateBytes; i += 4) wr32be(s_gclPlay.data() + i, rd32(A.gclState + i));
             for (u32 i = 0; i < kGclStackBytes; i += 4)
@@ -935,7 +1027,7 @@ void realtimeCodecSchedulerGroup(int group) {
                                     : group == 4;
         const u32 word = s_levelWords[i];
         bool run = here && !(word & kRadioPause);
-        if (here && (word & kRadioPause) && group == 3 && (levels & (1u << i))) {
+        if (here && (word & kRadioPause) && group == 3 && !picture && (levels & (1u << i))) {
             run = true;
             s_cleared |= 1u << i;
         }
@@ -1019,7 +1111,8 @@ bool realtimeCodecSchedulerPass(Ctx& c, int group) {
                 // (the mail's daemon hands a frame's messages over only once the last ones are read: the first live frame
                 // reads those that waited, realtimeCodecMailBegin)
                 const bool mailWaits = fn == kMailDaemon && liveMail() && rd32(mailToRead());
-                const bool callSide = group == 2 || daemon || mailWaits;
+                const bool callSide =
+                    group == 2 || daemon || mailWaits || (s_passesOverPicture && s_overPicture.load());
                 const bool hidePads = daemon && !padsToCodec && !s_padsHidden;
                 if (hidePads)
                     for (u32 p = 0; p < kPadEntries; ++p)
@@ -1058,7 +1151,7 @@ bool realtimeCodecSchedulerPass(Ctx& c, int group) {
 
 void realtimeCodecSchedulerEnd() {
     s_group = -1;
-    if (liveMail()) wr32(mailToRead(), 0);  // (every actor has read its own)
+    if (liveMail() && !s_passesOverPicture) wr32(mailToRead(), 0);  // (every actor has read its own)
     releaseHeld();
     if (s_padsHidden) {
         for (u32 n = 0; n < kPadEntries; ++n)
@@ -1141,11 +1234,61 @@ bool realtimeCodecObject(u32 address, const Ctx& c) {
     return true;
 }
 
+// (issue 24) The heliport's script goes to black round Mei Ling's calls, the Codec's own screen standing over it: it
+// darkens in a second before the second one, and comes up from black after the first. Live there is no such screen: the
+// call went on over nothing, its faces as dark as the game. The command is 25D14B; its option c is the colour it goes to,
+// its option i the one it begins at. Neither is found by it where it is a live call's: the area stays as it was.
+//  - darkening: the radio's command comes next in the same breath. By the script itself, so that every edition is served;
+//    in the whole game only this area does it, twice, the call within 60 bytes
+//  - from black: a live call is just over
+// MGSTT_CODEC_LIVE_DARK=1: as the script has it (tests).
+u32 s_liveOverAt = 0;  // when the last call that ended in the game did
+bool goesDarkForACall(char option) {
+    static const bool kept = envFlag("MGSTT_CODEC_LIVE_DARK");
+    if (kept || !realtimeCodecEnabled() || !gameInPlay()) return false;
+    // (the interpreter's state, from the option's own first instructions: lis rX, high; addi rY, rX, low)
+    static const u32 state = [] {
+        for (u32 i = 0; i < 6; ++i) {
+            const u32 high = rd32(addr::kScriptOption + 4 * i);
+            if ((high & 0xFC1F0000u) != 0x3C000000u) continue;
+            for (u32 k = i + 1; k < 10; ++k)
+                if (const u32 low = rd32(addr::kScriptOption + 4 * k);
+                    (low & 0xFC000000u) == 0x38000000u && ((low >> 16) & 31u) == ((high >> 21) & 31u))
+                    return (high << 16) + u32(s32(s16(low & 0xFFFFu)));
+        }
+        logf("codec", "live: the script's interpreter was not found: a call's darkness stays");
+        return 0u;
+    }();
+    if (!isMem1(state)) return false;
+    const u32 stack = rd32(state + 0xC);
+    if (!isMem1(stack)) return false;
+    const u32 at = rd32(stack - 4);  // (the command's options, some 13 bytes after its name)
+    if (!isMem1(at) && !isVm(at)) return false;
+    const auto has = [&](u32 from, std::initializer_list<u8> bytes) {
+        for (const u8 b : bytes)
+            if (rd8(from++) != b) return false;
+        return true;
+    };
+    const auto within = [&](u32 from, u32 count, std::initializer_list<u8> bytes) {
+        for (u32 i = 0; i < count; ++i)
+            if (has(from + i, bytes)) return true;
+        return false;
+    };
+    if (!within(at - 24, 28, {0x4B, 0xD1, 0x25})) return false;
+    return option == 'i' ? s_liveOverAt && viRetraceCount() - s_liveOverAt < 60u : within(at, 72, {0xCB, 0xCB, 0x4A});
+}
+
 // The script of a way out of the area puts the radio to rest with Snake in it (option r of its command; a call that the
 // story made is spared). With the player's own call live that found the Codec halfway through its close, stopped it there
 // and left the radio's pause on: its screen for good, or a black one. Under a live call the command does not find the
 // option: the Codec comes to the same rest by itself.
 bool realtimeCodecHidesOption(u32 address, Ctx& c) {
+    if (address == addr::kScriptOption && (c.r[3] == 'c' || c.r[3] == 'i') && goesDarkForACall(char(c.r[3]))) {
+        logf("codec", "live: the area's script %s black for a call: not a live one's vi=%u",
+             c.r[3] == 'c' ? "goes to" : "comes from", viRetraceCount());
+        c.r[3] = 0;
+        return true;
+    }
     if (address != addr::kScriptOption || c.r[3] != 'r' || c.lr != A.codecDialogueParse + 0xF10) return false;
     if (!activeCall.load() || livePhase.load() != 3 || !holdsAreas()) return false;
     logf("codec", "live: the area's script puts the radio to rest: the call has its own end first vi=%u",
@@ -1163,7 +1306,7 @@ bool realtimeCodecTracksFunction(u32 address) {
 
 void realtimeCodecFunctionEntry(u32 address, const Ctx& context) {
     if (address == A.pauseClear) {
-        if (context.lr == A.releaseCaller && context.r[3] == kRadioPause && activeCall.exchange(false)) {
+        if (context.lr == A.releaseCaller && context.r[3] == kRadioPause && activeCall.load()) {
             logf("codec", "native call released vi=%u (live phase %d)", viRetraceCount(), livePhase.load());
             realtimeCodecClosed();
         }
@@ -1221,19 +1364,23 @@ void realtimeCodecOpened(u32 caller, u32 background, bool black, u32 lit) {
                          : startA && s32(now - startA) < 90       ? 3
                                                                   : 2;
         s_kind.store(kind);
+        s_overPicture.store(!gameInPlay());
         s_openedAt = now;
         s_togglesAtOpen = s_toggles.load();
         static const bool any = envFlag("MGSTT_CODEC_LIVE_ANY");
         // the mission's calls always in the game with the live Codec on; the player's own
         // codec the original (F8 / L3+R3: live), unless its first voice shows it was a call answered (realtimeCodecDiscRead)
-        showOnHud.store(any || kind != 3);
+        // (tests) MGSTT_CODEC_LIVE_FROM=<n>: the first n calls in the original view, to be skipped on the way to another
+        static const u32 from = envU32("MGSTT_CODEC_LIVE_FROM", 0);
+        static u32 calls = 0;
+        showOnHud.store((any || kind != 3) && calls++ >= from);
         s_hold.store(false);
         s_alertPaused.store(false);
         s_openedInChase = false;
         s_ringSince.store(0);
         s_playersCall.store(kind == 3 || type == 1 || type == 2);
         logf("codec", "call type %u: %s", type, s_playersCall.load() ? "the player's to answer" : "an order");
-        if (const int phase = gameAlertPhase(); showOnHud.load() && openingDanger(phase)) {
+        if (const int phase = s_overPicture.load() ? 0 : gameAlertPhase(); showOnHud.load() && openingDanger(phase)) {
             s_hold.store(true);  // (the original codec, the game paused: no enemy moves under the call)
             s_openedInChase = true;
             logf("codec", "live: the call opens in %s: the original codec, the game paused vi=%u", phaseName(phase),
@@ -1254,6 +1401,9 @@ void realtimeCodecOpened(u32 caller, u32 background, bool black, u32 lit) {
         }
         s_otherPauseAt = 0;
         s_callStage = currentStage();
+        s_scripted = type == 4 && !s_overPicture.load() && s_callStage == "area02a";
+        if (s_scripted) logf("codec", "live: the script waits for this call: the controllers rest until it is over");
+        s_between = 0;
         activeCall.store(true);
         s_faceSeen = false;
         s_linesOverAt = 0;
@@ -1268,6 +1418,7 @@ void realtimeCodecOpened(u32 caller, u32 background, bool black, u32 lit) {
             livePhase.store(3);
             s_liveAt = s_liveAtFirst = now;
             logf("codec", "live: the call opens in the game, the actors run from its first frame vi=%u", now);
+            if (realtimeCodecTracing()) logLevelActors();
         } else {
             livePhase.store(1);
         }
@@ -1297,7 +1448,13 @@ void realtimeCodecOpened(u32 caller, u32 background, bool black, u32 lit) {
 }
 
 void realtimeCodecClosed() {
+    if (const auto state = realtimeCodecState(); codec::ownersOf(state).lines && state != codec::State::kNative) {
+        s_liveOverAt = viRetraceCount() | 1u;
+        if (state == codec::State::kScripted) s_between = s_liveOverAt;
+    }
+    if (s_leftByHand.exchange(false)) s_lightFrom = viRetraceCount() | 1u;
     activeCall.store(false);
+    s_overPicture.store(false);
     s_closedAt.store(viRetraceCount() | 1u);
     s_dgForced = false;  // (the codec's close swapped its own value back)
     s_statusCleared = 0;
@@ -1322,7 +1479,9 @@ void realtimeCodecStateLoaded() {
     s_alertPaused = false;
     s_openedInChase = false;
     s_ringSince = 0;
-    s_padsHidden = false;
+    s_padsHidden = s_scripted = false;
+    s_between = s_liveOverAt = 0;
+    s_leavingAt = s_darkFrom = s_lightFrom = 0, s_leftByHand = false;
     s_gclPlaySeen = false;
     s_dgPlaySeen = false;
     s_cleared = s_codecDaemon = s_playSince = 0;

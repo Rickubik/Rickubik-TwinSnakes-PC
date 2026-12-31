@@ -21,6 +21,7 @@ namespace rt::gfx {
 namespace gx_impl {
 
 bool s_enabled = false;
+std::atomic<u32> s_shownXfb{0};  // where the last whole picture went (gx_commands.cpp)
 bool s_inFrame = false;
 u64 s_lastFrameTb = 0;
 u64 s_frames = 0;
@@ -489,15 +490,12 @@ static void captureCodecPicture(const u8* pixels, u32 pitch, u32 width, u32 heig
     }
 }
 
-// Guest XFB memory stores native-resolution Y0 Cb Y1 Cr pairs.
-void readXfbToRam(u32 addr, u32 width, u32 height) {
-    clearCodecPicture();
-    if (!s_enabled || !s_xfb || !width || !height || (width & 1) || width > 1024 || height > 1024) return;
-    auto* dest = physPtr(addr, width * height * 2);
-    if (!dest) return;
+// The picture at the guest's address, read back from the renderer: its rows to use(pixels, pitch, width, height, bgra)
+template <typename Use>
+static bool readShownPicture(u32 addr, Use&& use) {
     fifo::drain();
     const auto xfb = aurora::gfx::detail::xfb_at(addr & 0x3FFFFFFF);
-    if (!xfb.texture) return;
+    if (!xfb.texture) return false;
     // The current frame may still contain the copy we need to read.
     if (s_hasDisplayCopy) endFrame();
     aurora::gfx::synchronize();
@@ -518,16 +516,22 @@ void readXfbToRam(u32 addr, u32 width, u32 height) {
     while (g_instance.WaitAny(future, 100'000'000) == wgpu::WaitStatus::TimedOut) {}
     if (buffer.GetMapState() != wgpu::BufferMapState::Mapped) {
         logf("gfx", "could not map XFB %08X for CPU conversion", addr);
-        return;
+        return false;
     }
-    const auto* pixels = static_cast<const u8*>(buffer.GetConstMappedRange());
-    const bool bgra = xfb.format == wgpu::TextureFormat::BGRA8Unorm;
+    use(static_cast<const u8*>(buffer.GetConstMappedRange()), pitch, xfb.size.width, xfb.size.height,
+        xfb.format == wgpu::TextureFormat::BGRA8Unorm);
+    buffer.Unmap();
+    return true;
+}
+
+static void writeGuestPicture(u8* dest, u32 width, u32 height, const u8* pixels, u32 pitch, u32 fromW, u32 fromH,
+                              bool bgra) {
     for (u32 y = 0; y < height; ++y) {
-        const auto* row = pixels + size_t((2 * y + 1) * xfb.size.height / (2 * height)) * pitch;
+        const auto* row = pixels + size_t((2 * y + 1) * fromH / (2 * height)) * pitch;
         for (u32 x = 0; x < width; x += 2) {
             int rs = 0, gs = 0, bs = 0;
             for (u32 i = 0; i < 2; ++i) {
-                const auto* pixel = row + 4 * ((2 * (x + i) + 1) * xfb.size.width / (2 * width));
+                const auto* pixel = row + 4 * ((2 * (x + i) + 1) * fromW / (2 * width));
                 const int r = pixel[bgra ? 2 : 0], g = pixel[1], b = pixel[bgra ? 0 : 2];
                 dest[2 * i] = 16 + ((66 * r + 129 * g + 25 * b + 128) >> 8);
                 rs += r;
@@ -539,9 +543,59 @@ void readXfbToRam(u32 addr, u32 width, u32 height) {
             dest += 4;
         }
     }
-    captureCodecPicture(pixels, pitch, xfb.size.width, xfb.size.height, bgra);
-    buffer.Unmap();
-    logf("gfx", "read XFB %08X (%ux%u YUYV) for CPU conversion", addr, width, height);
+}
+
+// Guest XFB memory stores native-resolution Y0 Cb Y1 Cr pairs.
+void readXfbToRam(u32 addr, u32 width, u32 height) {
+    clearCodecPicture();
+    if (!s_enabled || !s_xfb || !width || !height || (width & 1) || width > 1024 || height > 1024) return;
+    auto* dest = physPtr(addr, width * height * 2);
+    if (!dest) return;
+    if (readShownPicture(addr, [&](const u8* pixels, u32 pitch, u32 fromW, u32 fromH, bool bgra) {
+            writeGuestPicture(dest, width, height, pixels, pitch, fromW, fromH, bgra);
+            captureCodecPicture(pixels, pitch, fromW, fromH, bgra);
+        }))
+        logf("gfx", "read XFB %08X (%ux%u YUYV) for CPU conversion", addr, width, height);
+}
+
+// A scene the player skips is black by the time its call opens: the picture he skipped it at is kept for the live call
+// to go over (one read, at that press).
+static CodecPicture s_keptPicture;
+void codecKeepPicture() {
+    const u32 shown = s_shownXfb.load();
+    if (!s_enabled || !s_xfb || !shown) return;
+    CodecPicture was;
+    {
+        std::lock_guard lock(s_codecPictureMutex);
+        std::swap(was, s_codecPicture);
+    }
+    const bool got = readShownPicture(shown, [](const u8* pixels, u32 pitch, u32 w, u32 h, bool bgra) {
+        captureCodecPicture(pixels, pitch, w, h, bgra);
+    });
+    std::lock_guard lock(s_codecPictureMutex);
+    size_t lit = 0;  // (pressed again as the scene goes dark: the picture before stays)
+    const auto& now = s_codecPicture.pixels;
+    // (a night scene is dark as it is: a little light is enough for the first one, half as much as the last for another)
+    for (size_t i = 0; i + 64 <= now.size(); i += 64) lit += now[i] > 10 || now[i + 1] > 10 || now[i + 2] > 10;
+    static size_t keptLit = 0;
+    if (s_keptPicture.pixels.empty()) keptLit = 0;
+    if (got && lit * 64 * 16 > now.size() && lit * 2 > keptLit) {
+        keptLit = lit;
+        s_keptPicture.pixels = std::move(s_codecPicture.pixels);
+        s_keptPicture.width = s_codecPicture.width, s_keptPicture.height = s_codecPicture.height;
+    }
+    s_codecPicture = std::move(was);
+    ++s_codecPictureSerial;
+}
+void codecForgetKept() { s_keptPicture = {}; }
+bool codecUseKept() {
+    if (s_keptPicture.pixels.empty()) return false;
+    std::lock_guard lock(s_codecPictureMutex);
+    s_codecPicture.pixels = std::move(s_keptPicture.pixels);
+    s_codecPicture.width = s_keptPicture.width, s_codecPicture.height = s_keptPicture.height;
+    s_keptPicture = {};
+    ++s_codecPictureSerial;
+    return true;
 }
 
 // the game's last picture before the call - the

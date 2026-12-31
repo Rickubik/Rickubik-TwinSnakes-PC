@@ -17,6 +17,8 @@ void codecLiveText(const u8* i4, u32 width, u32 height);
 void codecPlayFrameLogArm();
 // how long the words on screen take to read, in seconds
 float codecLiveTextReading();
+// what a phone keeps at the picture's sides (the camera's hole), of its width: the card stays off it
+float codecLiveSide();
 u64 codecLivePortraitAge();  // (gx_bridge: frames since the codec's screen last drew a face - the call's lines over)  // (gx_bridge: MGSTT_CODEC_LIVE_DRAWLOG logs the frame of START + A, the play before the codec)
 // (inner: how far in from its side the card reaches where it rests, for the words beside it)
 void codecLiveCard(int side, float x0, float y0, float x1, float y1, float stripY, float aspect, float inner);

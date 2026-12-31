@@ -359,6 +359,9 @@ bool frameHadWorld();  // gfx/menu.cpp: the frame last shown drew the 3D scene (
 u32 shadeRingSeenAt();  // gfx/gx_bridge.cpp: the retrace the crawl view's ring last drew (0: never)
 void noteWidenedAspect(float aspect);  // gfx/menu.cpp: a projection aspect a camera was widened to
 void readXfbToRam(u32 addr, u32 width, u32 height);
+void codecKeepPicture();  // the picture on the screen kept for a call that opens over a black one
+void codecForgetKept();
+bool codecUseKept();
 void codecSnapshotWritten(u32 addr, u32 width, u32 height, bool black);
 void buttonIconsUpdate();  // gfx/button_icons.cpp: Xbox / PlayStation button prompts per the setting, controller and bindings
 void buttonIconsNoteTexture(u32 fmt, u32 w, u32 h, const u8* data, u32 bytes);  // a bound texture (baked prompts)

@@ -388,6 +388,8 @@ void openWhereAsked() {
 // the HUD only while the call is live (before its first voice the original screen: the tuner,
 // the ring); MGSTT_CODEC_HUD_PREVIEW=1 with the live Codec off: the old preview over the paused call
 void drawCallWords(settings::Settings& s, const ImGuiIO& io, float ui) {
+    if (const float dark = realtimeCodecDark(); dark > 0 && !s_open)
+        ImGui::GetForegroundDrawList()->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(0, 0, 0, int(255 * dark)));
     if (!s_open && (codecCenteredWordsShown() ||
                     (codecHudPreviewVisible() &&
                      (realtimeCodecHudLayout() || (!realtimeCodecEnabled() && codecHudPreviewEnabled())))))

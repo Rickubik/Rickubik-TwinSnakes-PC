@@ -25,14 +25,19 @@
 // stops him, all round, at three heights - for the lab to see him go into something.
 #include "posture.h"
 
+#include "codec_state.h"
 #include "crouch_walls.h"
 #include "guest_rays.h"
 #include "posture_button.h"
+#include "realtime_codec.h"
 #include "vr/vr.h"
 
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <utility>
 
 namespace rt {
 namespace {
@@ -59,12 +64,13 @@ constexpr int kPushes =
 // The states by what is between them in the code, the same in the four editions
 constexpr u32 kRoll = 0x117C, kLies = 0x2260, kProne = 0x26B4, kCrawl = 0x2C30, kCrawlRound = 0x31CC, kGetsUp = 0x370C,
               kRises = 0x39DC;  // from SnakeStand
+constexpr u32 kUpper = 0x618;  // before it too: (his work, motion or -1, frames to blend, the bones it takes)
 constexpr u32 kAnim = 0x7BC;  // before SnakeStateSet: (his work, motion, from, frames to blend)
 
 struct Game {
     u32 slot = gameSym("PlayerSlot"), stand = gameSym("SnakeStand"), run = gameSym("SnakeRun"),
         crouch = gameSym("SnakeCrouch"), set = gameSym("SnakeStateSet"), wall = gameSym("SnakeWall");
-    GuestFn anim = set ? lookupFn(set - kAnim) : nullptr;
+    GuestFn anim = set ? lookupFn(set - kAnim) : nullptr, upper = set ? lookupFn(set - kUpper) : nullptr;
     bool whole = slot && stand && run && set && anim && crouch == stand + 0x1E8C && wall == stand + 0x3C74;
 };
 const Game& game() {
@@ -94,6 +100,16 @@ void anim(Ctx& c, u32 me, s32 motion, u32 blend) {
     c.r[3] = me, c.r[4] = u32(motion), c.r[5] = 0, c.r[6] = blend;
     c.lr = 0;
     game().anim(c);
+    c = saved;
+}
+// a motion of some of his bones over the one he is in (1 to 12: his body, his head, his arms); -1: none
+void upper(Ctx& c, u32 me, s32 motion, u32 blend, u32 bones) {
+    if (!game().upper) return;
+    const Ctx saved = c;
+    c.r[1] = (c.r[1] - 0x400u) & ~0xFu;
+    c.r[3] = me, c.r[4] = u32(motion), c.r[5] = blend, c.r[6] = bones;
+    c.lr = 0;
+    game().upper(c);
     c = saved;
 }
 u32 layer(u32 me) {
@@ -221,12 +237,138 @@ CrouchWalls wallsKept(const Ctx& c, u32 me) {
 
 bool postureModern() { return settings::get().posture == 1; }
 
-void postureForget() { s = {}; }
+struct CallPose {
+    enum { kNone, kDown, kTalks, kUp } at = kNone;
+    u32 since = 0;
+    bool rises = false;  // he stood before it
+};
+CallPose s_call;
+void postureForget() { s = {}, s_call = {}; }
+
+// (the lab) MGSTT_LAB_MOTION=<first>:<last>:<frames>: his motions one after the other, a line for each
+// MGSTT_LAB_UPPER=<motion>:<bones, hex>,...: each over his crouch instead, a second and a half
+void labUppers(Ctx& c, u32 me) {
+    static const char* at = rt::envGet("MGSTT_LAB_UPPER");
+    static u32 since = 0;
+    if (!at || !*at || !inHand() || codecOpen()) return;
+    if (rd32(me + kState) != game().crouch || rdf(me + kSettling) >= kSettled) return;
+    const u32 now = viRetraceCount();
+    if (since && now - since < 90) return;
+    int motion = 0;
+    unsigned bones = 0;
+    if (sscanf(at, "%d:%x", &motion, &bones) != 2) return;
+    since = now | 1u;
+    upper(c, me, motion, 6, bones);
+    logf("posture", "lab: upper %d of %X vi=%u", motion, bones, now);
+    const char* next = strchr(at, ',');
+    at = next ? next + 1 : "";
+}
+void labMotions(Ctx& c, u32 me) {
+    labUppers(c, me);
+    static int first = -1, last = 0, frames = 60;
+    static const bool on = [] {
+        const char* e = rt::envGet("MGSTT_LAB_MOTION");
+        return e && sscanf(e, "%d:%d:%d", &first, &last, &frames) == 3;
+    }();
+    static u32 since = 0, home[4] = {};
+    if (!on || first > last || !inHand() || codecOpen()) return;
+    if (!since && (rd32(me + kState) != game().crouch || rdf(me + kSettling) >= kSettled)) return;
+    const u32 now = viRetraceCount();
+    // (where he is, and crouched: some of them run)
+    const u32 at[4] = {me + kAt, me + kAt + 4, me + kAt + 8, me + kFacing};
+    for (int i = 0; i < 4; ++i)
+        if (!since) home[i] = i < 3 ? rd32(at[i]) : rd16(at[i]);
+        else if (i < 3) wr32(at[i], home[i]);
+        else wr16(at[i], u16((home[i] + (first & 1) * 0x800) & 0xFFF));  // (seen from behind, then from the front)
+    if (since && rd32(me + kState) != game().crouch) wr32(me + kState, game().crouch);
+    if (!since || now - since >= u32(frames)) {
+        if (since) ++first;
+        since = now | 1u;
+        if (first <= last) logf("posture", "lab: motion %d vi=%u", first, now);
+    }
+    if (first <= last && s32(rd32(me + kMotion)) != first) anim(c, me, first, 4);
+}
+
+// A call that the area's script waits for, live (codec_state.h): the original showed him crouched, his hand to his ear,
+// on the Codec's own screen; here he does it where he stands, once, and gets up once when the script lets him go. By the
+// game's own crouch and rise, a press of its button as he sees it, so that nothing of him is moved
+constexpr s32 kCallMotion = -1;  // (of his left arm, over the crouch)
+constexpr u32 kCallBones = 0x1E0;
+bool callPose(Ctx& c, u32 me) {
+    static const auto [motion, bones] = [] {  // (tests: MGSTT_CODEC_POSE_MOTION=<motion>:<bones, hex>)
+        std::pair<s32, u32> is{kCallMotion, kCallBones};
+        if (const char* e = rt::envGet("MGSTT_CODEC_POSE_MOTION")) sscanf(e, "%d:%x", &is.first, &is.second);
+        return is;
+    }();
+    const codec::State state = realtimeCodecState();
+    const bool wants = state == codec::State::kScripted || state == codec::State::kBetween ||
+                       state == codec::State::kLeaving ||
+                       (state == codec::State::kNative && s_call.at != CallPose::kNone);
+    if (!wants && s_call.at == CallPose::kNone) return false;
+    const u32 pad = rd32(me + kPad), fn = rd32(me + kState), now = viRetraceCount();
+    if (!isMem1(pad) && !isVm(pad)) return false;
+    const auto press = [&] { wr32(pad + kPadPressed, rd32(pad + kPadPressed) | kButton); };
+    const auto become = [&](decltype(s_call.at) to) {
+        s_call.at = to, s_call.since = now;
+        if (to == CallPose::kNone) s_call.rises = false;
+        logf("posture", "call: %s vi=%u",
+             to == CallPose::kDown    ? "he crouches"
+             : to == CallPose::kTalks ? "his hand to his ear"
+             : to == CallPose::kUp    ? "he gets up"
+                                      : "his player's again",
+             now);
+    };
+    const bool settled = fn == game().crouch && rd32(me + kFrames) && rdf(me + kSettling) < kSettled;
+    // (hit, taken, on a ladder: what the game does with him goes first)
+    const bool his = fn == game().stand || fn == game().run || fn == game().crouch;
+    switch (s_call.at) {
+    case CallPose::kNone:
+        if (fn == game().stand) press(), become(CallPose::kDown), s_call.rises = true;
+        else if (settled) become(CallPose::kDown);  // (crouched already: he stays so after it)
+        break;
+    case CallPose::kDown:
+        if (!wants) become(CallPose::kUp);
+        else if (settled) {
+            if (motion >= 0) upper(c, me, motion, 12, bones);
+            become(CallPose::kTalks);
+        } else if (fn == game().stand && now - s_call.since > 60) press(), s_call.since = now;
+        break;
+    case CallPose::kTalks:
+        if (!his) {
+            if (motion >= 0) upper(c, me, -1, 4, bones);
+            become(CallPose::kNone);
+        } else if (!wants) {
+            if (motion >= 0) upper(c, me, -1, 8, bones);
+            become(CallPose::kUp);
+        }
+        break;
+    case CallPose::kUp:
+        if (settled && !s_call.rises) become(CallPose::kNone);
+        else if (settled && now - s_call.since >= 8) press(), become(CallPose::kNone);
+        else if (!settled && now - s_call.since > 90) become(CallPose::kNone);
+        break;
+    }
+    return true;
+}
+
+bool callPoseCan() {
+    const u32 me = game().whole && inHand() && !vr::running() ? rd32(game().slot) : 0;
+    if (!isMem1(me)) return false;
+    const u32 fn = rd32(me + kState);
+    return !rd32(me + kAction) && (fn == game().stand || (fn == game().crouch && rdf(me + kSettling) < kSettled));
+}
+bool callPoseHeld() { return s_call.at == CallPose::kTalks && viRetraceCount() - s_call.since >= 15; }
 
 void postureTick(Ctx& c, u32 me) {
     using P = PostureButton;
     const Game& g = game();
     if (!g.whole || !isMem1(me) || rd32(g.slot) != me) return;
+    labMotions(c, me);
+    if (callPose(c, me)) {
+        s = {};
+        trace(me, rd32(me + kState), false);
+        return;
+    }
     const u32 pad = rd32(me + kPad);
     if (!isMem1(pad) && !isVm(pad)) return;
     const u32 fn = rd32(me + kState), at = fn - g.stand, held = rd32(pad + kPadHeld), pressed = rd32(pad + kPadPressed);

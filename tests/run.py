@@ -41,6 +41,8 @@ CPP = {
     "damaged-files": (9000, ["tests/damaged/files_test.cpp", "tests/damaged/new.cpp"] + [RUNTIME + "/%s.cpp" % s for s in (
         "card_image", "pack_table", "stage_pack", "content/json", "content/pack_streams", "content/vcdiff", "content/xz_stream")], [], ["z", "zstd"]),
     "damaged-states": (3800, ["tests/damaged/states_test.cpp", "tests/damaged/new.cpp", RUNTIME + "/state_file.cpp"], [], ["zstd"]),
+    "screen-area": (33000, ["tests/screen-area/screen_area_test.cpp"], [], []),
+    "codec-state": (10000, ["tests/codec-state/codec_state_test.cpp"], [], []),
     "dpad-keys": (39, ["tests/dpad-keys/dpad_keys_test.cpp"], [], []),
     "dub-cuts": (4000, ["tests/dub-cuts/dub_cuts_test.cpp", RUNTIME + "/dub_cuts.cpp"], [], []),
     "effect-sound": (900, ["tests/effect-sound/effect_sound_test.cpp"] + [RUNTIME + "/%s.cpp" % s for s in ("effect_sound", "pack_table")], [], []),

@@ -37,6 +37,8 @@
 #include <vector>
 
 void AuroraSetStretchColumns(bool on);  // (our Aurora, command_processor.cpp: the briefing's full-height columns)
+void AuroraSetHudInset(
+    float ndc);  // (the same: what the display keeps at its sides, the anchored HUD stops short of it)
 void AuroraSetEfbKeep(bool on);  // (our Aurora, recording.cpp: the EFB kept between frames, the pre-intro)
 
 namespace rt {
@@ -50,6 +52,7 @@ void bootSkipTick();
 
 // hle_options.cpp: the stage and the status record
 extern bool s_inPlay, s_inScene, s_inTitle, s_codec;
+bool callStage();  // a stage the game opens Codec calls in: the areas and the scenes
 extern u32 s_codecAt;
 extern std::mutex s_stageMutex;
 extern std::string s_stageNow;

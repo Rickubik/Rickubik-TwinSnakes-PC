@@ -1,6 +1,8 @@
 // Once a retrace: port 1 as the game is to read it, from the script, the controllers, the keyboard and what comes from
 // outside (MGSTT_INPUT_FILE, the virtual pad); and the card's windows, which take the buttons first.
 #include "input_internal.h"
+#include "cut_trim.h"
+#include "hle_game_internal.h"
 
 namespace rt::input {
 // Skip intro logos (hle_game.cpp) presses Start for the player while the intro plays: the game's
@@ -614,13 +616,21 @@ void poll() {
                             (st[0].button & (PAD_BUTTON_START | PAD_BUTTON_A)) == (PAD_BUTTON_START | PAD_BUTTON_A);
         if (realtimeCodecAnswers(startA)) st[0].button &= u16(~(PAD_BUTTON_START | PAD_BUTTON_A));
         else realtimeCodecPad(startA);
+        static bool started = false;
+        const bool start = st[0].err == PAD_ERR_NONE && (st[0].button & PAD_BUTTON_START);
+        if (start && !started && s_inScene && realtimeCodecEnabled() && cutTrimPlaying()) gfx::codecKeepPicture();
+        started = start;
     }
     rightStickLooks(st[0], aims);
     releaseForView(st);
     // a call bound for the game, before its lines run: no button reaches the codec (realtimeCodecHoldsInput)
-    if (realtimeCodecHoldsInput() && st[0].err == PAD_ERR_NONE) {
-        st[0].button = 0;
-        st[0].triggerLeft = st[0].triggerRight = 0;
+    // - nor one that was down as they are given back, until it is let go: it would skip a line, or open the pause
+    static bool held = false;
+    held = realtimeCodecHoldsInput() || (held && st[0].button);
+    if (held && st[0].err == PAD_ERR_NONE) {
+        const auto err = st[0].err;
+        st[0] = PADStatus{};
+        st[0].err = err;
     }
     cardListPads(st, scripted);
     titleExitPad(st[0].button, st[0].stickY);

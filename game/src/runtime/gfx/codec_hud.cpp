@@ -6,12 +6,14 @@
 #include <algorithm>
 #include <cstdlib>
 #include <array>
+#include <atomic>
 #include <mutex>
 #include <vector>
 
 #include "../realtime_codec.h"
 #include "../runtime.h"
 #include "../settings.h"
+#include "screen_area.h"
 #include "tex_dump.h"
 
 extern "C" {
@@ -338,11 +340,16 @@ void liveFrame(const ImVec2 window, float& fx, float& fy, float& fw, float& fh) 
     fy = (window.y - fh) * 0.5f;
 }
 
+// (what the phone keeps at the picture's sides, of its width: codecLiveSide)
+std::atomic<float> s_liveSide{0.f};
+
 void liveDraw() {
     const ImVec2 window = ImGui::GetIO().DisplaySize;
     if (window.x <= 0 || window.y <= 0) return;
     float fx, fy, fw, fh;
     liveFrame(window, fx, fy, fw, fh);
+    const ScreenEdges edges = screenEdges();
+    s_liveSide.store(std::max(0.f, std::max(edges.left, edges.right) - fx) / fw);
     const auto& settings = settings::get();
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
     const u64 now = SDL_GetTicks();
@@ -397,10 +404,12 @@ void liveDraw() {
             rx0 = cx - cb.halfWidth * w43 * 0.5f, rx1 = cx + cb.halfWidth * w43 * 0.5f;
             ry0 = fy + cb.top * fh, ry1 = fy + cb.bottom * fh;
         }
+        rx1 = std::min(rx1, window.x - edges.right), ry1 = std::min(ry1, window.y - edges.bottom);
         if (rx1 - rx0 > fw * 0.2f && ry1 - ry0 > fh * 0.08f) {
             const float mx = (ry1 - ry0) * 0.10f, my = (ry1 - ry0) * 0.10f;
             const float W = rx1 - rx0 - 2.f * mx, H = ry1 - ry0 - 2.f * my;
-            float t = H / (2.f * w.pitch + w.lineH) * float(std::clamp(settings.subtitleScale, 50, 200)) / 100.f;
+            float t =
+                H / (2.f * w.pitch + w.lineH) * float(std::clamp(settings.subtitleScale, 50, 200)) / 100.f * uiBoost();
             struct Placed {
                 const LiveWords::Word* word;
                 float x;
@@ -455,7 +464,7 @@ void liveDraw() {
         }
     }
     // a texel of the codec's words as one of our subtitles' (the game's 448 lines), at the subtitles' size
-    float texel = fh / 448.f * float(std::clamp(settings.subtitleScale, 50, 200)) / 100.f;
+    float texel = fh / 448.f * float(std::clamp(settings.subtitleScale, 50, 200)) / 100.f * uiBoost();
     const float maxW = fw * 0.60f;
     if (w.inkW * texel > maxW) texel = maxW / float(w.inkW);
     const float tw = w.inkW * texel, th = w.inkH * texel;
@@ -471,6 +480,8 @@ void liveDraw() {
     draw->AddImage(tex.id, {x0, y0}, {x0 + tw, y1}, uv0, uv1, ink);
 }
 }  // namespace
+
+float codecLiveSide() { return s_liveSide.load(); }
 
 bool codecHudPreviewEnabled() {
     // every edition, the choice in the options read in the game (realtimeCodecEnabled)

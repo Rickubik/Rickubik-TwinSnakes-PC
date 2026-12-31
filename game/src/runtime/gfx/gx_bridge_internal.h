@@ -292,7 +292,7 @@ extern u32 s_scopeSeenAt;
 extern u32 s_maskDraws;
 extern u32 s_maskSeenAt;
 extern u32 s_ringDraws;
-extern std::atomic<u32> s_ringSeenAt;
+extern std::atomic<u32> s_ringSeenAt, s_shownXfb;
 extern bool s_screenSpaceWindow;
 extern bool s_screenSpaceAllWindow;
 int ringKind(const u8* p, u32 len);

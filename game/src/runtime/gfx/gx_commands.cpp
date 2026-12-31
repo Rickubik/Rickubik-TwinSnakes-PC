@@ -257,6 +257,29 @@ bool drawsWatched() {
     return on;
 }
 
+// A draw of the texture's own colour, over what was there: one TEV stage that lets it through, no blending; the game's
+// words back after it
+struct PictureWhole {
+    bool on;
+    explicit PictureWhole(bool wanted) : on(wanted && s_bpMask == 0xFFFFFF) {
+        if (!on) return;
+        put(0x00, s_bp[0x00] & ~0x3C00u);  // (one stage)
+        put(0xC0, 0x08FFF8);  // (colour: the texture's)
+        put(0xC1, (s_bp[0xC1] & 0xFu) | 0x08FFC0);  // (alpha: the same; the swap tables stay)
+        put(0x41, (s_bp[0x41] & ~0x7E0u) | 0x100u | 1u);  // (one, zero)
+    }
+    ~PictureWhole() {
+        if (!on) return;
+        for (const u8 reg : {u8(0x00), u8(0xC0), u8(0xC1), u8(0x41)}) put(reg, s_bp[reg]);
+    }
+    PictureWhole(const PictureWhole&) = delete;
+    PictureWhole& operator=(const PictureWhole&) = delete;
+    static void put(u8 reg, u32 value) {
+        fifo::write_u8(0x61);
+        fifo::write_u32(u32(reg) << 24 | (value & 0xFFFFFFu));
+    }
+};
+
 void onDraw(const u8* p, u32 len, u8 op) {
     if (cinematicSkip() || s_leftOut) return;
     if (skipDraw(op)) [[unlikely]]
@@ -280,8 +303,11 @@ void onDraw(const u8* p, u32 len, u8 op) {
         // keeps it)
         static const bool skipBg =
             !(rt::envGet("MGSTT_CODEC_LIVE_SKIP_BG") && rt::envGet("MGSTT_CODEC_LIVE_SKIP_BG")[0] == '0');
-        if (skipBg && realtimeCodecLive()) return;
+        if (skipBg && realtimeCodecLive() && !realtimeCodecOverPicture()) return;
     }
+    // (over a scene's last picture that quad is the picture: whole and as bright as the scene was, where the Codec's
+    // screen has it at a third for a background)
+    const PictureWhole whole(snapshot && flat && realtimeCodecOverPicture() && be16(p + 1) == 4);
     if (drawsWatched()) [[unlikely]] {
         codecLayerLog(p, len);
         openingCardTrace(p, len);
@@ -601,6 +627,7 @@ void onCopy(const u8* p, u32 len, u32 v) {
     fifo::write_data(p, len);
     fifo::publish();
     closePacket(splitCardPacket);
+    if (completes && shown) s_shownXfb.store(dest - line * stride);
     if (completes && s_xfb) endFrame();  // the XFB is complete
     if (completes) pictureCounted();
 }
