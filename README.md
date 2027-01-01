@@ -4,7 +4,9 @@
 
 **MGSTT 2.1 — Metal Gear Solid: The Twin Snakes, native on PC**
 
-DirectX 12 · Vulkan · USA · PAL · JP · KO · 8 languages
+DirectX 12 · Vulkan · Windows · Linux · Android (experimental) · USA · PAL · JP · KO · 8 languages
+
+**Preserve the original. Modernize by choice. Evolve the code without breaking the game.**
 
 <p>
 <a href="https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest"><img alt="Download" src="https://img.shields.io/badge/Download-2.1.17%20beta-E5A00D?style=for-the-badge&logo=windows&logoColor=white"></a>
@@ -15,7 +17,8 @@ DirectX 12 · Vulkan · USA · PAL · JP · KO · 8 languages
 
 <p>
 <img alt="Platform" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-0078D6?style=flat-square&logo=windows&logoColor=white">
-<img alt="Coming soon" src="https://img.shields.io/badge/coming%20soon-Android%20%7C%20Linux%20%7C%20macOS-8A2BE2?style=flat-square">
+<img alt="Linux beta" src="https://img.shields.io/badge/Linux-AppImage%20%7C%20tar.gz-FCC624?style=flat-square&logo=linux&logoColor=black">
+<img alt="Android experimental" src="https://img.shields.io/badge/Android-arm64%20experimental-3DDC84?style=flat-square&logo=android&logoColor=white">
 <img alt="Renderers" src="https://img.shields.io/badge/renderer-DirectX%2012%20%7C%20Vulkan-555?style=flat-square">
 <img alt="Editions" src="https://img.shields.io/badge/editions-USA%20%7C%20PAL%20%7C%20JP%20%7C%20KO-555?style=flat-square">
 <img alt="Languages" src="https://img.shields.io/badge/languages-8-555?style=flat-square">
@@ -43,7 +46,7 @@ DirectX 12 · Vulkan · USA · PAL · JP · KO · 8 languages
 
 ## English
 
-An independent fan project that brings **Metal Gear Solid: The Twin Snakes** to modern PCs as a native Windows program. The game's code is recompiled to x86-64 and runs directly on the CPU, with no emulator. It renders through Direct3D 12 or Vulkan at any resolution.
+An independent fan project that brings **Metal Gear Solid: The Twin Snakes** to modern hardware. What began as a Brazilian Portuguese localization has grown into a native port with optional modern gameplay, presentation and preservation features. The current public beta uses static recompilation and a native runtime, with Direct3D 12 or Vulkan on Windows and Vulkan on Linux and experimental Android. Our long-term direction is a **hybrid architecture with a gradual transition to verified C implementations**.
 
 > [!WARNING]
 > **BETA VERSION — it may have errors and bugs.** This is a test version: some scenes, menus, languages or PC setups can still break. If something goes wrong, please tell us (it takes 2 minutes, see below). Every report helps fix the game for everyone.
@@ -59,6 +62,17 @@ An independent fan project that brings **Metal Gear Solid: The Twin Snakes** to 
 Updates arrive through the launcher: it checks this page's releases and only installs files that were verified first. Since 2.1.12 it also brings the game's new content: it tells you the size and downloads only what is missing or changed.
 
 📖 **Step-by-step guides with pictures:** [How to install (using your disc dumps)](docs/TUTORIAL-INSTALAR.md#english) · [Import your GameCube / Dolphin saves, any region](docs/TUTORIAL-SAVES.md#english) · [Accepted dumps and hashes](docs/DUMPS.md#english) · [Picture, saves and game options](docs/OPTIONS.md#english) · [Known limits](docs/LIMITS.md#english)
+
+### Choose your platform
+
+| Platform | Official package | Status |
+| --- | --- | --- |
+| Windows x64 | `MGSTT-2.1.17-Instalador.zip` | Public beta; installer and launcher |
+| Linux x86-64 / Steam Deck | `MGSTT-2.1.17-x86_64.AppImage` or `MGSTT-2.1.17-Linux-x86_64.tar.gz` | Native Vulkan beta; physical handheld validation is ongoing |
+| Android arm64 | `MGSTT-2.1.17-Android-arm64-teste.apk` | Experimental beta; test-signed |
+| RecompLauncher | `MGSTT-2.1.17-RecompLauncher.zip` | Integration package |
+
+All packages are in [official releases](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest). Use your own discs and the **Extra Content** menu where applicable. The current Linux release requires the camera content pack for modern cameras; a fix is being validated for 2.1.18. Android display cropping on Retroid Pocket 6 was confirmed fixed by the reporter in [#19](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/issues/19).
 
 ### Found a bug? Report it in 4 easy steps
 
@@ -83,6 +97,57 @@ Never upload disc images, game files or saves of other people. More tips: [docs/
 | **Controls** | Optional third-person camera, rumble, controller remapping. |
 | **Extras** | Its own achievements menu, hidden extras to discover, and a new save menu with 10 saves a page over the title's animated background (or the game's own list over the same scene, in its light version). |
 
+### Gameplay, presentation and preservation
+
+| Feature | What the current public beta offers |
+| --- | --- |
+| **Modern camera and movement** | Optional free third-person and over-the-shoulder views, first-person aiming, shoulder switching, crouch movement, sprint, rolls, tactical movement and expanded combat controls; original camera and controls remain available. |
+| **Weapon wheel and tactical aids** | Optional radial weapon selection, detection indicators, camera vision cones, claymore and grenade guides, with configurable colors and opacity where supported. |
+| **Real-time Codec** | Calls in the game world, HD portraits, original Codec option, Select to answer, and optional auto-answer. Story restrictions still apply in 2.1.17. |
+| **Saves and menus** | Optional modern save/load lists, original memory-card format, developer saves, save states, classic PSX-style menus and optional clean mission briefings. |
+| **Graphics and sound** | Original and HD texture choices, 30/60 fps options, widescreen and ultrawide support, configurable presets, optional PS1 effects and music. |
+
+### VR Missions — a separate playable mode
+
+VR Missions is an optional expansion, not a replacement for Snake's campaign. It has a high-resolution title screen, a redesigned mission list and results screens, six selectable animated backgrounds, progression-based unlocking, retry/continue behavior, and classic-style audiovisual effects. Additional playable characters such as Gray Fox, Ocelot and Psycho Mantis belong to VR, not the story campaign. Missions preserve their own objectives and progression. Further work focuses on polishing character-specific movement, effects, mission behavior and compatibility; the original PS1 Movies, Photo and Album extras are not currently included.
+
+### Demo Theater, cinematics and music
+
+The Demo Theater is accessible with the developer save. Where alternatives are available, choose **1998**, **2004**, or **2004 (Reduced)** using Y / Triangle on a card, independently of your campaign setting. The current public content includes **12 reconstructed 1998-inspired scenes (21 components)**, retaining the Twin Snakes models and the option to watch the 2004 originals. The reduced versions are a separate choice, not a replacement for either original. Supported cinematics have 60 fps and widescreen/ultrawide presentation options. The library is being expanded; not every scene has an alternative.
+
+Audio is modular: the original Twin Snakes soundtrack is retained, while **Classic OST v1.4 by AfroJackX**, PS1 English voices, classic sound effects and the Spanish voice pack provide optional alternatives. The shared missing tracks and incorrect guard/item sounds were addressed in recent public updates. Some Spanish Codec calls and reduced-scene transitions still need fixes in 2.1.17. Additional original PS1 language voice packs are future work.
+
+### Engineering direction — from static recompilation to C, without a big-bang rewrite
+
+Our public beta remains based on static PowerPC-to-native recompilation. Our independent PAL research laboratory is reconstructing functions in readable C and checking them against the original disc's compiled PowerPC code. **The goal is to gradually replace verified recompiled routines with maintainable C implementations**, not to abandon the working runtime overnight.
+
+A high binary match percentage is valuable, but it does not by itself establish correct behavior on a modern platform. Replacing everything in one step can introduce regressions in guest memory layout, byte order, calling conventions, object lifetimes, scripting, timing, audio/video synchronization, renderer integration and existing mod hooks. It also makes a failure much harder to isolate.
+
+Our approach:
+
+1. Reconstruct and compile each complete function against a legitimate reference disc; track exact matches, divergences and dependencies separately.
+2. Audit symbols, ABI, endianness, memory accesses, relocations, regional differences and existing hooks.
+3. Integrate small coherent modules behind a reversible dispatch path, retaining the working recompiled implementation as a fallback.
+4. Compare behavior, gameplay, saves, audio, rendering and performance with focused regression tests before enabling a replacement.
+5. Extend coverage only when the evidence supports it. C integration does not automatically improve frame rate; profile actual bottlenecks instead.
+
+The first PAL handoff contains 723 byte-matched functions independently checked against the reference disc by the integration team; one has a known existing cinematic hook conflict and remains excluded from replacement. **This is research progress, not code already enabled in the public release, nor a percentage of the whole game.** No proprietary disc images or extracted game assets are distributed as part of this research.
+
+### Development preview — 2.1.18 (not released)
+
+| Area | In development / validation |
+| --- | --- |
+| **Native runtime** | A revised code generator reduced measured CPU time per frame by approximately 26–33% in selected local Windows USA scenes, without an observed visual change in those tests. This is not a guaranteed FPS increase or a physical handheld benchmark. Further DX12/Vulkan, water and frame-pacing work remains. |
+| **Cinematics** | Three additional sequences (capture, Ocelot torture, return from the session) are being validated; Raven lighting/contrast corrected in a test build. The 1998/2004/reduced choices remain independent; polish of transitions is ongoing. |
+| **Classic audio** | The dramatic music accompanying Naomi's account of her past is restored in a local Classic OST test; campaign/Live Codec and region validation remains. Nine Spanish Codec calls have been corrected in local tests, with further disc/save validation pending. |
+| **Live Codec** | Full UI/audio suspension when detected, continued normal gameplay, and resumption from the same point when safe. The current development behavior avoids forced crouching during free gameplay. |
+| **Inventory and saves** | Separate key items and consumables, sniper-scope Pentazemin shortcut, Continue/checkpoint and memory-card recovery improvements. |
+| **Tactical Recon** | Optional Type 2 radar reconnaissance via binoculars and line of sight, simple guard dots and camera cones; off by default. Persistence and regression checks remain. |
+| **Linux / Steam Deck** | Missing camera content reproduced and fixed in Linux tests; physical Steam Deck confirmation still required. |
+| **HDR / mobile** | HDR crash correction tested with a simulated HDR surface; real HDR hardware and further Android interface checks remain. |
+
+See [CHANGELOG.md](CHANGELOG.md) for public release history and known limits. Development previews are not promises of final release contents.
+
 ### Supported discs
 
 You must dump the discs **from your own original copy** of the game. Both discs of the same edition are needed.
@@ -96,7 +161,7 @@ You must dump the discs **from your own original copy** of the game. Both discs 
 
 - **How to dump:** use a GameCube or a Wii with a disc-dumping homebrew such as CleanRip, and keep the full 1:1 image (`.iso`, about 1.4 GB per disc).
 - **Format:** any clean dump of your own discs works: full ISO/GCM, NKit, trimmed, and Dolphin's RVZ, WIA, GCZ and CISO (from 2.1.1). Only `.zip`/`.7z`/`.rar` must be extracted first. [Accepted dumps and Redump hashes](docs/DUMPS.md#english).
-- **Any edition works:** the installer recognizes which edition you have from the discs themselves, and every edition gets all eight languages and every feature.
+- **Any edition works:** the installer recognizes which edition you have from the discs themselves, and every edition supports the eight interface/subtitle languages; optional content and platform compatibility vary.
 
 ### Source code
 
@@ -141,7 +206,7 @@ Developer notes are in [DEVELOPMENT.md](DEVELOPMENT.md).
 
 | | |
 | --- | --- |
-| **OS** | Windows 10 or 11, 64-bit |
+| **OS** | Windows 10/11 x64; Linux x86-64 beta; Android arm64 experimental |
 | **Graphics** | Direct3D 12 or Vulkan |
 | **Needs** | Both discs of your own copy of the game |
 
@@ -178,19 +243,21 @@ Found a bug, or want to tell us how the game runs on your PC? Use the [issue for
 
 ### FAQ
 
-**Is this an emulator?** No. The game's own code is recompiled into a native Windows program. There is no GameCube emulation layer, which is why it runs at 4K and 60 fps on mid-range PCs.
+**Is this an emulator?** No. The game uses statically recompiled native code and a runtime implementing the console interfaces. Performance depends on the scene, hardware and configuration. Gradual C replacement is a development objective.
 
 **Do I need the original game?** Yes. Nothing from the game is included here or in any download: you need images of both discs of your own copy.
 
-**Which edition should I dump?** Any of the four. The installer detects it, and every edition gets every language and every feature.
+**Which edition should I dump?** Any of the four. The installer detects it, and every edition supports the eight interface/subtitle languages; optional features may have limitations.
 
 **Does it replace my saves?** No. Saves live in the install folder's profile, per edition, and the original memory card layout is kept.
 
 ### Roadmap
 
-- **Coming soon: Android, Linux and macOS versions.** The PC port comes first; the other platforms follow it.
-- Leave beta after the bug reports of the public test are fixed.
-- Wider GPU coverage in the tested setups table: send yours with the **Setup test** form.
+- **2.1.18:** optimization and stabilization, cinematic/audio polish, Linux camera compatibility and experimental PAL C integration, subject to validation.
+- **Later 2.1.x:** further bug fixes, performance, VR polish and compatibility; expand optional classic voice languages when ready.
+- **Long-term:** gradual verified C migration; study advanced enemy AI separately for a future milestone, while preserving the original behavior as an option.
+- **Platforms:** continue improving Windows, Linux/Steam Deck and experimental Android before revisiting macOS and possible Switch/PS5 homebrew ports. No release date or hardware certification promised.
+- Leave beta only when the evidence supports it; wider GPU and real-device testing is welcome through the **Setup test** form.
 
 ### Credits and licenses
 
@@ -207,7 +274,7 @@ The project also uses third-party software and community work (Korean localizati
 
 ## Português
 
-Projeto independente de fã que leva **Metal Gear Solid: The Twin Snakes** ao PC moderno como programa nativo para Windows: o código do jogo foi recompilado para x86-64 e roda direto no processador, sem emulador. A imagem sai por Direct3D 12 ou Vulkan, em qualquer resolução.
+Projeto independente de fã que leva **Metal Gear Solid: The Twin Snakes** ao hardware moderno. O que começou como uma localização para português do Brasil cresceu para um port nativo com opções de jogabilidade moderna, apresentação e preservação. A beta pública atual usa recompilação estática e runtime nativo, com Direct3D 12 ou Vulkan no Windows e Vulkan no Linux e Android experimental. Nosso objetivo a longo prazo é uma **arquitetura híbrida com transição gradual para implementações verificadas em C**.
 
 > [!WARNING]
 > **VERSÃO BETA — pode conter erros e bugs.** Esta é uma versão de teste: algumas cenas, menus, idiomas ou configurações de PC ainda podem dar problema. Se algo der errado, conte pra gente (leva 2 minutos, veja abaixo). Cada relato ajuda a deixar o jogo melhor pra todo mundo.
@@ -223,6 +290,17 @@ Projeto independente de fã que leva **Metal Gear Solid: The Twin Snakes** ao PC
 As atualizações chegam pelo launcher: ele consulta os releases desta página e só instala arquivos conferidos antes. Desde a 2.1.12 ele também traz o conteúdo novo do jogo: mostra o tamanho e baixa só o que falta ou mudou.
 
 📖 **Passo a passo com imagens:** [Como instalar (com as dumps dos seus discos)](docs/TUTORIAL-INSTALAR.md#português) · [Importar seus saves do GameCube / Dolphin, de qualquer região](docs/TUTORIAL-SAVES.md#português) · [Dumps aceitas e hashes](docs/DUMPS.md#português) · [Opções de imagem, saves e jogo](docs/OPTIONS.md#português) · [Limites conhecidos](docs/LIMITS.md#português)
+
+### Escolha sua plataforma
+
+| Plataforma | Pacote oficial | Situação |
+| --- | --- | --- |
+| Windows x64 | `MGSTT-2.1.17-Instalador.zip` | Beta pública; instalador e launcher |
+| Linux x86-64 / Steam Deck | `MGSTT-2.1.17-x86_64.AppImage` ou `MGSTT-2.1.17-Linux-x86_64.tar.gz` | Beta nativa Vulkan; validação em portáteis físicos em andamento |
+| Android arm64 | `MGSTT-2.1.17-Android-arm64-teste.apk` | Beta experimental; assinatura de teste |
+| RecompLauncher | `MGSTT-2.1.17-RecompLauncher.zip` | Pacote de integração |
+
+Todos os pacotes estão nos [releases oficiais](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases/latest). Use seus próprios discos e o menu **Conteúdo Extra** quando aplicável. A versão Linux atual exige o pacote de câmera para os modos modernos; uma correção está em validação para a 2.1.18. O corte da tela no Retroid Pocket 6 foi confirmado como resolvido pelo jogador na [#19](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/issues/19).
 
 ### Achou um bug? Reporte em 4 passos fáceis
 
@@ -247,6 +325,57 @@ Nunca envie imagens de disco, arquivos do jogo ou saves de outras pessoas. Mais 
 | **Controles** | Câmera em terceira pessoa opcional, vibração, mapeamento de controle. |
 | **Extras** | Menu próprio de conquistas, extras escondidos para descobrir e menu de saves novo, com 10 saves por página sobre o fundo animado do título (ou a lista do próprio jogo sobre a mesma cena, na versão leve). |
 
+### Jogabilidade, apresentação e preservação
+
+| Recurso | O que a beta pública atual oferece |
+| --- | --- |
+| **Câmeras e movimentação modernas** | Terceira pessoa livre, câmera sobre o ombro, mira em primeira pessoa, troca de ombro, andar agachado, sprint, rolamentos, movimentação tática e combate ampliado opcionais; câmera e controles originais continuam disponíveis. |
+| **Roda de armas e auxílios táticos** | Seleção radial opcional, indicadores de detecção, cones de visão das câmeras, guias de minas e granadas, com cores e opacidade configuráveis onde disponíveis. |
+| **Codec em tempo real** | Chamadas dentro do jogo, retratos em HD, opção de Codec original, Select para atender e atendimento automático opcional. Restrições da história ainda se aplicam na 2.1.17. |
+| **Saves e menus** | Listas modernas de save/load opcionais, formato original de cartão de memória, saves de desenvolvedor, save states, menus clássicos PSX e briefings limpos opcionais. |
+| **Gráficos e áudio** | Texturas originais ou HD, opções de 30/60 FPS, suporte widescreen e ultrawide, presets configuráveis, efeitos e músicas do PS1 opcionais. |
+
+### Missões VR — modo jogável independente
+
+As VR Missions são uma expansão opcional, não uma substituição do Snake na campanha. Têm tela de título em alta resolução, lista de missões e telas de resultado renovadas, seis fundos animados selecionáveis, desbloqueio por progresso, repetição/Continue e efeitos audiovisuais inspirados no original. Personagens adicionais, como Gray Fox, Ocelot e Psycho Mantis, pertencem ao VR, não à campanha. As missões preservam seus objetivos e progressão. Os próximos passos incluem polir a movimentação específica dos personagens, efeitos, comportamento das missões e compatibilidade; os extras Filmes, Foto e Álbum do PS1 não estão incluídos atualmente.
+
+### Demo Theater, cinematics e música
+
+O Demo Theater pode ser acessado pelo save de desenvolvedor. Onde há alternativas, escolha **1998**, **2004** ou **2004 (Reduzida)** com Y / Triângulo no cartão, independentemente da configuração da campanha. O conteúdo público atual inclui **12 cenas reconstruídas inspiradas em 1998 (21 componentes)**, mantendo os modelos do Twin Snakes e a opção de assistir aos originais de 2004. A versão reduzida é uma terceira escolha, não uma substituição das outras. Cenas compatíveis oferecem apresentação a 60 FPS, widescreen e ultrawide. A galeria está em expansão; nem toda cena tem alternativa.
+
+O áudio é modular: preservamos a trilha original do Twin Snakes, enquanto o **Classic OST v1.4 de AfroJackX**, as vozes inglesas do PS1, efeitos sonoros clássicos e o pacote de dublagem espanhola são alternativas opcionais. Faixas compartilhadas ausentes e sons incorretos de guardas e itens receberam correções nas atualizações públicas recentes. Algumas chamadas espanholas do Codec e transições reduzidas ainda precisam de ajustes na 2.1.17. Outras dublagens originais do PS1 ficam para o futuro.
+
+### Direção técnica — da recompilação estática ao C, sem uma reescrita abrupta
+
+Nossa beta pública permanece baseada na recompilação estática de PowerPC para código nativo. Nosso laboratório independente PAL reconstrói funções em C legível e as compara com o código PowerPC compilado do disco original. **O objetivo é substituir gradualmente rotinas recompiladas por implementações em C verificadas e sustentáveis**, sem abandonar de uma vez o runtime funcional.
+
+Um alto percentual de correspondência binária é valioso, mas não comprova sozinho o comportamento correto em plataformas modernas. Substituir tudo em uma única etapa pode introduzir regressões no layout de memória, ordem dos bytes, convenções de chamada, vida útil de objetos, scripts, temporização, sincronização audiovisual, integração gráfica e hooks dos mods existentes. Também torna muito mais difícil isolar uma falha.
+
+Nossa estratégia:
+
+1. Reconstruir e compilar cada função completa contra um disco legítimo de referência, registrando correspondências exatas, divergências e dependências separadamente.
+2. Auditar símbolos, ABI, endianness, acessos à memória, relocações, diferenças regionais e hooks existentes.
+3. Integrar módulos pequenos e coerentes por um caminho de despacho reversível, preservando a implementação recompilada funcional como fallback.
+4. Comparar comportamento, jogabilidade, saves, áudio, renderização e desempenho com testes de regressão focados antes de habilitar a substituição.
+5. Ampliar a cobertura somente com evidências. Integrar C não garante ganho automático de FPS; é preciso medir os gargalos reais.
+
+O primeiro lote PAL entregue contém 723 funções com correspondência binária conferida de forma independente pela equipe de integração contra o disco de referência; uma tem conflito conhecido com um hook de cinematic e permanece excluída da substituição. **Isso é progresso de pesquisa, não código já habilitado na versão pública nem percentual de todo o jogo.** Não distribuímos imagens de discos proprietários ou assets extraídos do jogo como parte da pesquisa.
+
+### Prévia de desenvolvimento — 2.1.18 (não lançada)
+
+| Área | Em desenvolvimento / validação |
+| --- | --- |
+| **Runtime nativo** | Novo gerador reduziu em aproximadamente 26–33% o tempo de CPU por quadro em cenas selecionadas no Windows USA, sem diferença visual observada nesses testes. Não representa ganho garantido de FPS nem benchmark em portátil físico. Ainda há trabalho em DX12/Vulkan, água e frame pacing. |
+| **Cinematics** | Três sequências adicionais (captura, tortura do Ocelot e retorno da sessão) em validação; contraste e iluminação do Raven corrigidos em build de teste. As escolhas 1998/2004/reduzida continuam independentes; o polimento das transições prossegue. |
+| **Áudio clássico** | Música dramática do relato do passado da Naomi restaurada em teste local do Classic OST; falta validação na campanha/Live Codec e nas regiões. Nove chamadas espanholas corrigidas em testes locais, com validação de disco/save pendente. |
+| **Codec em tempo real** | Suspensão completa da interface e áudio ao ser detectado, gameplay normal e retomada no mesmo ponto após segurança. O comportamento em desenvolvimento evita agachamento forçado durante gameplay livre. |
+| **Inventário e saves** | Separação de itens-chave e consumíveis, atalho de Pentazemin na luneta, melhorias de Continue/checkpoint e recuperação do cartão de memória. |
+| **Tactical Recon** | Reconhecimento opcional no radar Tipo 2 com binóculos e linha de visão, pontos simples para guardas e cones para câmeras; desativado por padrão. Persistência e regressão ainda em verificação. |
+| **Linux / Steam Deck** | Ausência do conteúdo de câmera reproduzida e corrigida em testes Linux; falta confirmação no Steam Deck físico. |
+| **HDR / mobile** | Correção de crash HDR testada com superfície HDR simulada; hardware HDR real e novas verificações de interface Android ainda pendentes. |
+
+Consulte [CHANGELOG.md](CHANGELOG.md) para histórico público e limites conhecidos. Prévias de desenvolvimento não são promessa do conteúdo final do release.
+
 ### Discos compatíveis
 
 As imagens precisam ser tiradas (dump) **da sua própria cópia original** do jogo. São necessários os dois discos da mesma edição.
@@ -260,7 +389,7 @@ As imagens precisam ser tiradas (dump) **da sua própria cópia original** do jo
 
 - **Como fazer o dump:** use um GameCube ou um Wii com um homebrew de cópia de disco, como o CleanRip, e guarde a imagem completa 1:1 (`.iso`, cerca de 1,4 GB por disco).
 - **Formato:** qualquer dump limpa dos seus discos serve: ISO/GCM completa, NKit, reduzida, e os formatos do Dolphin RVZ, WIA, GCZ e CISO (a partir da 2.1.1). Só `.zip`/`.7z`/`.rar` precisam ser extraídos antes. [Dumps aceitas e hashes do Redump](docs/DUMPS.md#português).
-- **Qualquer edição serve:** o instalador reconhece a edição pelos próprios discos, e todas recebem os oito idiomas e todos os recursos.
+- **Qualquer edição serve:** o instalador reconhece a edição pelos próprios discos, e todas oferecem os oito idiomas de interface/legenda; o conteúdo opcional e a compatibilidade variam.
 
 ### Código-fonte
 
@@ -305,7 +434,7 @@ As notas de desenvolvimento estão em [DEVELOPMENT.md](DEVELOPMENT.md).
 
 | | |
 | --- | --- |
-| **Sistema** | Windows 10 ou 11, 64 bits |
+| **Sistema** | Windows 10/11 x64; Linux x86-64 beta; Android arm64 experimental |
 | **Vídeo** | Direct3D 12 ou Vulkan |
 | **Precisa** | Os dois discos da sua cópia do jogo |
 
@@ -342,19 +471,21 @@ Achou um bug ou quer contar como o jogo roda no seu PC? Use os [formulários](..
 
 ### Perguntas frequentes
 
-**É um emulador?** Não. O próprio código do jogo foi recompilado como programa nativo do Windows. Não existe camada de emulação de GameCube, por isso roda em 4K e 60 fps em PCs intermediários.
+**É um emulador?** Não. O jogo usa código nativo recompilado estaticamente e um runtime que implementa as interfaces do console. O desempenho depende da cena, hardware e configuração. A substituição gradual por C é um objetivo de desenvolvimento.
 
 **Preciso do jogo original?** Sim. Nada do jogo está aqui nem em qualquer download: você precisa das imagens dos dois discos da sua cópia.
 
-**Qual edição devo copiar?** Qualquer uma das quatro. O instalador reconhece a edição, e todas recebem todos os idiomas e recursos.
+**Qual edição devo copiar?** Qualquer uma das quatro. O instalador reconhece a edição, e todas oferecem os oito idiomas de interface/legenda; recursos opcionais podem ter limitações.
 
 **Meus saves são substituídos?** Não. Os saves ficam no perfil da pasta instalada, por edição, no formato do cartão de memória original.
 
 ### Próximos passos
 
-- **Em breve: versões para Android, Linux e macOS.** O port de PC vem primeiro; as outras plataformas vêm depois dele.
-- Sair do beta depois de corrigir os bugs relatados no teste público.
-- Mais placas na tabela de configurações testadas: envie a sua pelo formulário **Teste de configuração de PC**.
+- **2.1.18:** otimização, estabilidade, polimento de cenas e áudio, compatibilidade das câmeras no Linux e integração experimental C PAL, sujeita à validação.
+- **Próximas 2.1.x:** correções, desempenho, polimento VR e compatibilidade; ampliar as dublagens clássicas opcionais quando prontas.
+- **Longo prazo:** migração gradual e verificada para C; estudar IA inimiga avançada separadamente para uma futura etapa, preservando o comportamento original como opção.
+- **Plataformas:** continuar aprimorando Windows, Linux/Steam Deck e Android experimental antes de retomar macOS e possíveis ports homebrew para Switch/PS5. Sem promessa de data ou homologação de hardware.
+- Sair da beta somente com evidências suficientes; testes em outras GPUs e dispositivos reais são bem-vindos pelo formulário **Teste de configuração de PC**.
 
 ### Créditos e licenças
 
@@ -371,7 +502,7 @@ O projeto também usa software de terceiros e trabalhos da comunidade (localiza�
 
 <div align="center">
 
-**RICKUBIK** · 2026
+**RICKUBIK** · 2026–2027
 
 [Discord](https://discord.gg/Hh29Dy8FqV) · [YouTube](https://www.youtube.com/@Rickubick) · [Bugs](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/issues/new/choose)
 
