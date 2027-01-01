@@ -87,7 +87,7 @@ Never upload disc images, game files or saves of other people. More tips: [docs/
 
 | | |
 | --- | --- |
-| **Native** | A true PC port: the game's code runs natively on x86-64, with no emulation layer. Modern rendering through Direct3D 12 or Vulkan, any resolution up to 4K and beyond, up to 8x MSAA and a steady 60 fps. |
+| **Native** | A true PC port: the game's code runs natively on x86-64, with no emulation layer. Modern rendering through Direct3D 12 or Vulkan, any resolution up to 4K and beyond, up to 8x MSAA and a 60 fps target, depending on hardware and scene. |
 | **Four editions** | USA, PAL, Japan, and Japan with the Korean patch. See [Supported discs](#supported-discs). |
 | **Eight languages** | English, French, German, Italian, Spanish, Brazilian Portuguese, Japanese and Korean. |
 | **Brazilian Portuguese** | Full translation and adaptation by RICKUBIK. |
@@ -111,11 +111,24 @@ Never upload disc images, game files or saves of other people. More tips: [docs/
 
 VR Missions is an optional expansion, not a replacement for Snake's campaign. It has a high-resolution title screen, a redesigned mission list and results screens, six selectable animated backgrounds, progression-based unlocking, retry/continue behavior, and classic-style audiovisual effects. Additional playable characters such as Gray Fox, Ocelot and Psycho Mantis belong to VR, not the story campaign. Missions preserve their own objectives and progression. Further work focuses on polishing character-specific movement, effects, mission behavior and compatibility; the original PS1 Movies, Photo and Album extras are not currently included.
 
+<div align="center">
+<img src="docs/img/vr-missions-title.png" alt="VR Missions title screen, captured in-game" width="380">
+<img src="docs/img/vr-missions-menu.png" alt="VR Missions mode selection, captured in-game" width="380">
+</div>
+
+*Actual lab captures: localized VR title and mode selection, with Stealth, Weapon, Advanced and Special modes, character selection and progress saving.*
+
 ### Demo Theater, cinematics and music
 
 The Demo Theater is accessible with the developer save. Where alternatives are available, choose **1998**, **2004**, or **2004 (Reduced)** using Y / Triangle on a card, independently of your campaign setting. The current public content includes **12 reconstructed 1998-inspired scenes (21 components)**, retaining the Twin Snakes models and the option to watch the 2004 originals. The reduced versions are a separate choice, not a replacement for either original. Supported cinematics have 60 fps and widescreen/ultrawide presentation options. The library is being expanded; not every scene has an alternative.
 
 Audio is modular: the original Twin Snakes soundtrack is retained, while **Classic OST v1.4 by AfroJackX**, PS1 English voices, classic sound effects and the Spanish voice pack provide optional alternatives. The shared missing tracks and incorrect guard/item sounds were addressed in recent public updates. Some Spanish Codec calls and reduced-scene transitions still need fixes in 2.1.17. Additional original PS1 language voice packs are future work.
+
+<div align="center">
+<img src="docs/img/demo-theater-gallery.png" alt="Redesigned Demo Theater, scene cards and 1998 selection" width="760">
+</div>
+
+*The redesigned Theater provides numbered scene cards with thumbnails, duration, disc information, a large preview, playback of a selected segment or an entire chapter, and independent version selection. Actual Portuguese-language lab screenshot; the Meryl chapter displays 47 entries, not 47 reconstructed scenes.*
 
 ### Engineering direction — from static recompilation to C, without a big-bang rewrite
 
@@ -145,6 +158,12 @@ The first PAL handoff contains 723 byte-matched functions independently checked 
 | **Tactical Recon** | Optional Type 2 radar reconnaissance via binoculars and line of sight, simple guard dots and camera cones; off by default. Persistence and regression checks remain. |
 | **Linux / Steam Deck** | Missing camera content reproduced and fixed in Linux tests; physical Steam Deck confirmation still required. |
 | **HDR / mobile** | HDR crash correction tested with a simulated HDR surface; real HDR hardware and further Android interface checks remain. |
+
+<div align="center">
+<img src="docs/img/ocelot-1998-development.jpg" alt="Work-in-progress Ocelot sequence verification contact sheet" width="760">
+</div>
+
+*Development preview (2.1.18): contact sheet of actual frames from the reconstructed Ocelot sequence. The lab uses time-indexed captures to check camera composition, animation, lighting, voice and subtitle timing. Not yet released.*
 
 See [CHANGELOG.md](CHANGELOG.md) for public release history and known limits. Development previews are not promises of final release contents.
 
@@ -315,7 +334,7 @@ Nunca envie imagens de disco, arquivos do jogo ou saves de outras pessoas. Mais 
 
 | | |
 | --- | --- |
-| **Nativo** | Port de verdade para PC: o código do jogo roda nativo em x86-64, sem camada de emulação. Renderização moderna em Direct3D 12 ou Vulkan, qualquer resolução até 4K ou mais, MSAA até 8x e 60 fps estáveis. |
+| **Nativo** | Port de verdade para PC: o código do jogo roda nativo em x86-64, sem camada de emulação. Renderização moderna em Direct3D 12 ou Vulkan, qualquer resolução até 4K ou mais, MSAA até 8x e alvo de 60 FPS, conforme hardware e cena. |
 | **Quatro edições** | USA, PAL, Japão e Japão com o patch coreano. Veja [Discos compatíveis](#discos-compatíveis). |
 | **Oito idiomas** | Inglês, francês, alemão, italiano, espanhol, português do Brasil, japonês e coreano. |
 | **Localização PT-BR** | Tradução e adaptação completas por RICKUBIK. |
@@ -339,11 +358,24 @@ Nunca envie imagens de disco, arquivos do jogo ou saves de outras pessoas. Mais 
 
 As VR Missions são uma expansão opcional, não uma substituição do Snake na campanha. Têm tela de título em alta resolução, lista de missões e telas de resultado renovadas, seis fundos animados selecionáveis, desbloqueio por progresso, repetição/Continue e efeitos audiovisuais inspirados no original. Personagens adicionais, como Gray Fox, Ocelot e Psycho Mantis, pertencem ao VR, não à campanha. As missões preservam seus objetivos e progressão. Os próximos passos incluem polir a movimentação específica dos personagens, efeitos, comportamento das missões e compatibilidade; os extras Filmes, Foto e Álbum do PS1 não estão incluídos atualmente.
 
+<div align="center">
+<img src="docs/img/vr-missions-title.png" alt="Tela de título das Missões VR em jogo" width="380">
+<img src="docs/img/vr-missions-menu.png" alt="Menu de seleção de modos das Missões VR em jogo" width="380">
+</div>
+
+*Capturas reais do laboratório: título localizado e seleção de modos Furtivo, Armas, Avançado e Especial, com escolha de personagem e gravação de progresso.*
+
 ### Demo Theater, cinematics e música
 
 O Demo Theater pode ser acessado pelo save de desenvolvedor. Onde há alternativas, escolha **1998**, **2004** ou **2004 (Reduzida)** com Y / Triângulo no cartão, independentemente da configuração da campanha. O conteúdo público atual inclui **12 cenas reconstruídas inspiradas em 1998 (21 componentes)**, mantendo os modelos do Twin Snakes e a opção de assistir aos originais de 2004. A versão reduzida é uma terceira escolha, não uma substituição das outras. Cenas compatíveis oferecem apresentação a 60 FPS, widescreen e ultrawide. A galeria está em expansão; nem toda cena tem alternativa.
 
 O áudio é modular: preservamos a trilha original do Twin Snakes, enquanto o **Classic OST v1.4 de AfroJackX**, as vozes inglesas do PS1, efeitos sonoros clássicos e o pacote de dublagem espanhola são alternativas opcionais. Faixas compartilhadas ausentes e sons incorretos de guardas e itens receberam correções nas atualizações públicas recentes. Algumas chamadas espanholas do Codec e transições reduzidas ainda precisam de ajustes na 2.1.17. Outras dublagens originais do PS1 ficam para o futuro.
+
+<div align="center">
+<img src="docs/img/demo-theater-gallery.png" alt="Teatro de cenas renovado com cartões e seleção de 1998" width="760">
+</div>
+
+*O Teatro renovado apresenta cartões numerados com miniaturas, duração, disco, prévia ampliada, reprodução de um trecho ou capítulo completo e seleção independente de versão. Captura real do laboratório em português; as 47 entradas mostradas no capítulo da Meryl não significam 47 cenas reconstruídas.*
 
 ### Direção técnica — da recompilação estática ao C, sem uma reescrita abrupta
 
@@ -373,6 +405,12 @@ O primeiro lote PAL entregue contém 723 funções com correspondência binária
 | **Tactical Recon** | Reconhecimento opcional no radar Tipo 2 com binóculos e linha de visão, pontos simples para guardas e cones para câmeras; desativado por padrão. Persistência e regressão ainda em verificação. |
 | **Linux / Steam Deck** | Ausência do conteúdo de câmera reproduzida e corrigida em testes Linux; falta confirmação no Steam Deck físico. |
 | **HDR / mobile** | Correção de crash HDR testada com superfície HDR simulada; hardware HDR real e novas verificações de interface Android ainda pendentes. |
+
+<div align="center">
+<img src="docs/img/ocelot-1998-development.jpg" alt="Folha de validação da sequência reconstruída do Ocelot" width="760">
+</div>
+
+*Prévia de desenvolvimento (2.1.18): folha de quadros reais da sequência reconstruída do Ocelot. O laboratório utiliza capturas com marcação de tempo para conferir enquadramento, animação, iluminação e sincronização das vozes e legendas. Ainda não lançada.*
 
 Consulte [CHANGELOG.md](CHANGELOG.md) para histórico público e limites conhecidos. Prévias de desenvolvimento não são promessa do conteúdo final do release.
 
