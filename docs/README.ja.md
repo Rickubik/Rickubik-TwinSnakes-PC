@@ -1,8 +1,8 @@
 <div align="center">
 
-# RICKUBIK · TWIN SNAKES PC
+# PROJECT TWIN HELIX
 
-**Metal Gear Solid: The Twin Snakes — ネイティブPC移植**
+**Metal Gear Solid: The Twin Snakes 向けの独立したネイティブ再コンパイルプロジェクト**
 
 [English](../README.md) · [Português (BR)](README.pt-BR.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Italiano](README.it.md) · **日本語** · [한국어](README.ko.md)
 
