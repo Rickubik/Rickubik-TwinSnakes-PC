@@ -42,6 +42,12 @@ DirectX 12 · Vulkan · Windows · Linux · Android (experimental) · USA · PAL
 >
 > 👉 **[How to spot it and what to do if you ran it · Como reconhecer e o que fazer se você rodou](docs/SCAM-WARNING.md)**
 
+
+> [!IMPORTANT]
+> **Antivirus clarification — historical false positives.** The antivirus detections previously reported for official MGSTT packages, including version 2.1.9, were false positives according to the project team's review. All previously reported cases have been reviewed. Those historical reports do not reflect the current release. The installer and launcher source code is publicly available in this repository. Download only from [official releases](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases), verify published hashes where available, and report any new detection with the version, file hash and antivirus detection name. Do not disable your antivirus.
+>
+> **Esclarecimento sobre antivírus — falsos positivos antigos.** As detecções anteriormente relatadas nos pacotes oficiais do MGSTT, incluindo a versão 2.1.9, foram falsos positivos conforme a revisão da equipe do projeto. Todos os casos anteriormente relatados já foram revisados. Esses relatos antigos não representam a versão atual. O código-fonte do instalador e do launcher está disponível publicamente neste repositório. Baixe apenas pelos [releases oficiais](https://github.com/Rickubik/Rickubik-TwinSnakes-PC/releases), confira os hashes publicados quando disponíveis e reporte qualquer nova detecção informando versão, hash do arquivo e nome da detecção. Não desative seu antivírus.
+
 ---
 
 ## English
